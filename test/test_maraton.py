@@ -192,7 +192,8 @@ def test_retomar_desde_el_plan(tmp_path):
 
 def test_planner_da_los_pasos(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
-    m = Marathon(tmp_path / "sb", builder, planner=lambda task: ["suma"], lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", builder, planner=lambda task: ["suma"], planner_local=True,
+                 lessons_dir=tmp_path / "l")
     assert m.run("Calc", "x").exito
 
 

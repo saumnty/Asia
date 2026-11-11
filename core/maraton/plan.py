@@ -9,9 +9,10 @@ hasta dónde se llegó y la tarea se puede retomar desde el primer paso pendient
 
     ## Pasos
     - [x] 1. Crear Inventario con agregar() y existencias()
-    - [ ] 2. Quitar unidades con error si no alcanza
+    - [ ] 2. ↳ Quitar unidades (parte de un paso dividido)
     - [!] 3. Reporte CSV (parado: escalera agotada)
 
+"↳" marca los pasos que salieron de dividir otro: esos ya no se vuelven a dividir.
 NOTAS.md es la libreta de trabajo (errores, pistas, lo que se intentó); se borra al terminar.
 """
 import re
@@ -20,6 +21,8 @@ from pathlib import Path
 
 PLAN_NAME, NOTES_NAME = "PLAN.md", "NOTAS.md"
 PENDIENTE, HECHO, PARADO = " ", "x", "!"
+STEPS_HEADER = "## Pasos"
+CHILD = "↳ "
 STEP = re.compile(r"^- \[(?P<mark>[ x!])\] (?P<num>\d+)\. (?P<text>.+?)(?: \(parado: (?P<why>.+)\))?$")
 
 
@@ -28,6 +31,7 @@ class Step:
     texto: str
     estado: str = PENDIENTE
     motivo: str = ""
+    hijo: bool = False      # salió de dividir otro paso
 
 
 @dataclass
@@ -47,11 +51,15 @@ class Plan:
         return None
 
     def render(self) -> str:
-        lines = [f"# PLAN · {self.titulo}", "", self.tarea.strip(), "", "## Pasos"]
+        # La tarea no puede traer su propia línea "## Pasos": se le quita el título para no confundir el parse.
+        task = "\n".join(line if line.strip() != STEPS_HEADER else line.replace("##", "", 1).strip()
+                         for line in self.tarea.strip().splitlines())
+        lines = [f"# PLAN · {one_line(self.titulo)}", "", task, "", STEPS_HEADER]
 
         for i, step in enumerate(self.pasos, 1):
             why = f" (parado: {step.motivo})" if step.estado == PARADO and step.motivo else ""
-            lines.append(f"- [{step.estado}] {i}. {one_line(step.texto)}{why}")
+            child = CHILD if step.hijo else ""
+            lines.append(f"- [{step.estado}] {i}. {child}{one_line(step.texto)}{why}")
 
         return "\n".join(lines) + "\n"
 
@@ -62,19 +70,21 @@ class Plan:
     def parse(cls, text: str) -> "Plan":
         lines = text.splitlines()
         title = lines[0].removeprefix("# PLAN · ").strip() if lines else ""
+        headers = [i for i, line in enumerate(lines) if line.strip() == STEPS_HEADER]
 
-        try:
-            start = lines.index("## Pasos")
-        except ValueError:
+        if not headers:
             raise ValueError("PLAN.md sin la sección «## Pasos»")
 
+        start = headers[-1]
         task = "\n".join(lines[1:start]).strip()
         steps = []
 
         for line in lines[start + 1:]:
             match = STEP.match(line.strip())
             if match:
-                steps.append(Step(match["text"], match["mark"], match["why"] or ""))
+                text = match["text"]
+                child = text.startswith(CHILD)
+                steps.append(Step(text.removeprefix(CHILD), match["mark"], match["why"] or "", child))
 
         return cls(title, task, steps)
 

@@ -147,6 +147,8 @@ def _validar_criterio(nombre, ruta, c):
         cmd = c.get("cmd")
         if not _es_lista_str(cmd) or not cmd:
             errores.append(_err(nombre, f"{ruta}.cmd", "debe ser una lista no vacía de str", cmd))
+        elif cmd[0] not in ("python", "python3"):
+            errores.append(_err(nombre, f"{ruta}.cmd[0]", "debe ser python (no se corren otros programas)", cmd[0]))
         if not _es_int(c.get("codigo")):
             errores.append(_err(nombre, f"{ruta}.codigo", "debe ser un entero", c.get("codigo")))
         if "salida_contiene" in c and not isinstance(c["salida_contiene"], str):
@@ -388,25 +390,41 @@ def hasta_donde_llego(tarea, carpeta):
     """(pasos_ok, pasos_total, ultimo_ok): pasos seguidos desde el primero cuyo criterio se cumple;
     los pasos con criterio null cuentan si el siguiente con criterio se cumple."""
     pasos = tarea["pasos_esperados"]
-    ok, sin_criterio, ultimo = 0, 0, None
+    ok, sin_criterio, ultimo, fallo = 0, 0, None, False
     for paso in pasos:
         if paso["criterio"] is None:
             sin_criterio += 1
             continue
         cumple, _ = verificar_criterio(paso["criterio"], carpeta)
         if not cumple:
+            fallo = True
             break
         ok += sin_criterio + 1
         sin_criterio, ultimo = 0, paso["descripcion"]
+    if not fallo and ok:
+        ok += sin_criterio   # los pasos sin criterio del final cuentan si todo lo anterior se cumplió
     return ok, len(pasos), ultimo
 
 
 def evaluar(tarea, carpeta):
     """ResultadoTarea con éxito y "hasta dónde llegó" de lo que haya en carpeta (sin el consumo).
     Copia antes archivos_verificacion (los tests ocultos), como al final de una corrida."""
-    materializar(tarea.get("archivos_verificacion", {}), carpeta)
-    exito, _ = verificar_exito(tarea, carpeta)
-    ok, total, ultimo = hasta_donde_llego(tarea, carpeta)
+    ocultos = tarea.get("archivos_verificacion", {})
+    previos = {r: (Path(carpeta) / r).read_text(encoding="utf-8") for r in ocultos if (Path(carpeta) / r).is_file()}
+    materializar(ocultos, carpeta)
+    try:
+        exito, _ = verificar_exito(tarea, carpeta)
+        ok, total, ultimo = hasta_donde_llego(tarea, carpeta)
+    finally:
+        # Los tests ocultos no se quedan en el sandbox: al retomar, el modelo no debe verlos.
+        for ruta in ocultos:
+            destino = Path(carpeta) / ruta
+            if ruta in previos:
+                destino.write_text(previos[ruta], encoding="utf-8", newline=chr(10))
+            else:
+                destino.unlink(missing_ok=True)
+    if exito:
+        ok = total   # si se cumplen todos los criterios de éxito, llegó al final
     return ResultadoTarea(id=tarea["id"], exito=exito, pasos_ok=ok, pasos_total=total,
                           fraccion=ok / total if total else 0.0, ultimo_ok=ultimo,
                           motivo_fin="exito" if exito else "error")
@@ -422,7 +440,7 @@ def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitte
 
     inicio = time.monotonic()
     pasos = [p["descripcion"] for p in tarea["pasos_esperados"]] if plan_dado else None
-    m = Marathon(Path(carpeta), builder, planner=planner, splitter=splitter,
+    m = Marathon(Path(carpeta), builder, planner=planner, splitter=splitter, planner_local=True,
                  max_builder_calls=tarea["tope_pasos"], log=log)
     corrida = m.run(tarea["titulo"], tarea["prompt"], pasos=pasos, files=tarea["archivos_iniciales"])
     resultado = evaluar(tarea, carpeta)
@@ -438,10 +456,16 @@ def chat_local(modelo=None, max_tokens=2048):
     (un Ollama en otra máquina cuenta como envío externo, fase G)."""
     from providers.ollama_provider import OllamaProvider
 
+    import os
+    from urllib.parse import urlsplit
+
     proveedor = OllamaProvider()
-    host = str(proveedor.settings.get("ollama_host") or "")
-    if host and not any(h in host for h in ("localhost", "127.0.0.1", "[::1]")):
+    host = str(proveedor.settings.get("ollama_host") or os.environ.get("OLLAMA_HOST") or "localhost")
+    nombre = urlsplit(host if "://" in host else "http://" + host).hostname or ""
+    if nombre not in ("localhost", "127.0.0.1", "::1"):
         raise SystemExit(f"ollama_host no es local ({host}): check_m --modo local no envía código afuera")
+    if modelo and "cloud" in modelo.lower():
+        raise SystemExit(f"{modelo} corre en la nube de Ollama: check_m --modo local no envía código afuera")
     return lambda prompt: proveedor.complete([{"role": "user", "content": prompt}], model=modelo,
                                              max_tokens=max_tokens)
 

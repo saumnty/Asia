@@ -66,6 +66,6 @@ def test_m_con_el_adaptador_y_un_modelo_falso(tmp_path):
         "=== FIN ===\n",
     ])
     chat = lambda prompt: next(respuestas)
-    m = Marathon(tmp_path / "sb", llm.builder(chat), planner=llm.planner(chat), lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", llm.builder(chat), planner=llm.planner(chat), planner_local=True, lessons_dir=tmp_path / "l")
     result = m.run("Calc", "Una función suma con prueba.")
     assert result.exito and result.pasos_total == 1

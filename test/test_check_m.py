@@ -342,3 +342,65 @@ def test_chat_local_se_niega_con_ollama_remoto(monkeypatch):
     monkeypatch.setattr(ollama_provider, "OllamaProvider", Falso)
     with pytest.raises(SystemExit):
         check_m.chat_local()
+
+
+# 7. Casos de la revisión de M ------------------------------------------------
+
+def test_hasta_donde_llego_nulls_finales_y_exito(tmp_path):
+    (tmp_path / "a.txt").write_text("uno\n", encoding="utf-8")
+    tiene = {"tipo": "archivo_contiene", "ruta": "a.txt", "texto": "uno"}
+    assert check_m.hasta_donde_llego({"pasos_esperados": [{"descripcion": "uno", "criterio": tiene},
+                                                          {"descripcion": "fin", "criterio": None}]},
+                                     tmp_path) == (2, 2, "uno")
+    tarea = {"id": "x", "criterio_exito": [tiene], "pasos_esperados": [{"descripcion": "p", "criterio": None}]}
+    resultado = check_m.evaluar(tarea, tmp_path)
+    assert resultado.exito and resultado.fraccion == 1.0
+
+
+def test_evaluar_no_deja_los_tests_ocultos(tmp_path):
+    tarea = json.loads((CARPETA_REAL / "01_division_cero.json").read_text(encoding="utf-8"))
+    tarea["archivos_verificacion"] = {"test_oculto.py": "def test_x():\n    assert True\n"}
+    check_m.materializar(tarea["archivos_iniciales"], tmp_path)
+    check_m.evaluar(tarea, tmp_path)
+    assert not (tmp_path / "test_oculto.py").exists()
+
+
+def test_criterio_comando_solo_python():
+    datos = _minima(criterio_exito=[{"tipo": "comando", "cmd": ["cmd", "/c", "del", "x"], "codigo": 0}])
+    errores = check_m.validar_tarea(datos, "01_minima.json")
+    assert any("cmd[0]: debe ser python" in e for e in errores)
+
+
+@pytest.mark.parametrize("host, ok", [("http://localhost:11434", True), ("127.0.0.1:11434", True),
+                                      ("http://localhost.evil.com", False), ("http://x/?127.0.0.1", False),
+                                      ("http://10.0.0.5:11434", False)])
+def test_chat_local_compara_el_host_entero(monkeypatch, host, ok):
+    from providers import ollama_provider
+
+    class Falso:
+        settings = {"ollama_host": host}
+
+        def complete(self, *a, **k):
+            return "x"
+
+    monkeypatch.setattr(ollama_provider, "OllamaProvider", Falso)
+    if ok:
+        assert check_m.chat_local()("hola") == "x"
+    else:
+        with pytest.raises(SystemExit):
+            check_m.chat_local()
+
+
+def test_chat_local_sin_host_mira_ollama_host_y_rechaza_cloud(monkeypatch):
+    from providers import ollama_provider
+
+    class Falso:
+        settings = {}
+
+    monkeypatch.setattr(ollama_provider, "OllamaProvider", Falso)
+    monkeypatch.setenv("OLLAMA_HOST", "http://remoto.example:11434")
+    with pytest.raises(SystemExit):
+        check_m.chat_local()
+    monkeypatch.delenv("OLLAMA_HOST")
+    with pytest.raises(SystemExit):
+        check_m.chat_local("gpt-oss:120b-cloud")
