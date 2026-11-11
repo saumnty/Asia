@@ -46,6 +46,8 @@ LOGS_DIR = PROJECT_ROOT / "logs"
 EXTERNAL_AUDIT_FILE = LOGS_DIR / "external_audit.jsonl"
 # Una línea por decisión del motor de permisos (2.0), sin contenido.
 PERMISSIONS_AUDIT_FILE = LOGS_DIR / "permisos.jsonl"
+# Una línea por llamada a una herramienta MCP (fase N), sin argumentos ni resultado.
+MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
