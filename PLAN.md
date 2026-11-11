@@ -9,6 +9,8 @@ Rama creada desde noche-2026-11-11. Sin push, sin tocar main, lo instalado ni el
 
 ## En curso
 
+- [x] 3a) check_m: verificador de criterios sin modelo, "hasta dónde llegó", --modo local con M y Ollama local (core/maraton/llm.py), --out; las 10 tareas fallan con sus archivos iniciales.
+
 ## Pendiente
-- [ ] 3) check_m: verificador real de criterios y "hasta dónde llegó"; luego N (cliente MCP por stdio, sin hardware).
+- [ ] 3b) N sin hardware: cliente MCP por stdio con lista de servidores permitidos, el motor de permisos por herramienta y bitácora.
 - [ ] docs/MARATON_REPORTE.md.

@@ -163,10 +163,10 @@ def test_main_validar(tmp_path, capsys):
 
 def test_main_modo_pendiente(tmp_path, capsys):
     _escribir(tmp_path, "01_minima.json", MINIMA)
-    assert check_m.main(["--modo", "local", "--carpeta", str(tmp_path)]) == 2
-    assert "pendiente: M no existe" in capsys.readouterr().out
     assert check_m.main(["--modo", "directo", "--tarea", "01_minima",
                          "--carpeta", str(tmp_path)]) == 2
+    assert "pendiente: el modo directo todavía no existe" in capsys.readouterr().out
+    assert check_m.main(["--modo", "openrouter", "--carpeta", str(tmp_path)]) == 2
 
 
 def test_main_listar_por_defecto(tmp_path, capsys):
@@ -248,3 +248,97 @@ def test_criterio_pytest_pasa_con_solucion_y_falla_sin_ella(tmp_path, id_):
         r = _correr_pytest(con, c["args"])
         assert r.returncode == 0, r.stdout + r.stderr
         assert _correr_pytest(sin, c["args"]).returncode != 0
+
+
+# 6. Verificación sin modelo y corrida con M ------------------------------------
+
+def _todas():
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(CARPETA_REAL.glob("*.json"))]
+
+
+@pytest.mark.parametrize("tarea", _todas(), ids=lambda t: t["id"])
+def test_ninguna_tarea_se_cumple_con_los_archivos_iniciales(tmp_path, tarea):
+    check_m.materializar(tarea["archivos_iniciales"], tmp_path)
+    resultado = check_m.evaluar(tarea, tmp_path)
+    assert not resultado.exito
+    assert resultado.pasos_total == len(tarea["pasos_esperados"])
+
+
+@pytest.mark.parametrize("id_", sorted(SOLUCIONES))
+def test_con_la_solucion_se_cumple_y_llega_al_final(tmp_path, id_):
+    tarea = json.loads((CARPETA_REAL / f"{id_}.json").read_text(encoding="utf-8"))
+    check_m.materializar({**tarea["archivos_iniciales"], **SOLUCIONES[id_]}, tmp_path)
+    resultado = check_m.evaluar(tarea, tmp_path)
+    assert resultado.exito and resultado.motivo_fin == "exito"
+    assert resultado.pasos_ok == resultado.pasos_total and resultado.fraccion == 1.0
+
+
+def test_criterios_comando_y_archivo(tmp_path):
+    (tmp_path / "a.txt").write_text("hola\nhola\n", encoding="utf-8")
+    assert check_m.verificar_criterio({"tipo": "archivo_contiene", "ruta": "a.txt", "texto": "hola",
+                                       "min_coincidencias": 2}, tmp_path)[0]
+    assert not check_m.verificar_criterio({"tipo": "archivo_contiene", "ruta": "a.txt", "regex": "^adios",
+                                           }, tmp_path)[0]
+    assert not check_m.verificar_criterio({"tipo": "archivo_contiene", "ruta": "b.txt", "texto": "x"},
+                                          tmp_path)[0]
+    ok, _ = check_m.verificar_criterio({"tipo": "comando", "cmd": ["python", "-c", "print('listo')"],
+                                        "codigo": 0, "salida_contiene": "listo"}, tmp_path)
+    assert ok
+    ok, detalle = check_m.verificar_criterio({"tipo": "comando", "cmd": ["python", "-c", "import sys; sys.exit(3)"],
+                                              "codigo": 0}, tmp_path)
+    assert not ok and "código 3" in detalle
+
+
+def test_hasta_donde_llego_cuenta_pasos_sin_criterio(tmp_path):
+    (tmp_path / "a.txt").write_text("uno\n", encoding="utf-8")
+    tiene = lambda texto: {"tipo": "archivo_contiene", "ruta": "a.txt", "texto": texto}
+    tarea = {"pasos_esperados": [
+        {"descripcion": "leer", "criterio": None},
+        {"descripcion": "uno", "criterio": tiene("uno")},
+        {"descripcion": "pensar", "criterio": None},
+        {"descripcion": "dos", "criterio": tiene("dos")},
+        {"descripcion": "tres", "criterio": tiene("uno")},
+    ]}
+    assert check_m.hasta_donde_llego(tarea, tmp_path) == (2, 5, "uno")
+
+
+def test_correr_tarea_con_m_y_un_constructor_falso(tmp_path):
+    from core.maraton import Edit
+
+    tarea = json.loads((CARPETA_REAL / "01_division_cero.json").read_text(encoding="utf-8"))
+    solucion = SOLUCIONES["01_division_cero"]["calc.py"]
+    vistos = []
+
+    def builder(contexto):
+        vistos.append(contexto.paso)
+        return [Edit("calc.py", solucion)]
+
+    resultado = check_m.correr_tarea(tarea, tmp_path / "sb", builder, plan_dado=True, log=lambda m: None)
+    assert resultado.exito and resultado.fraccion == 1.0
+    assert vistos == [p["descripcion"] for p in tarea["pasos_esperados"]]
+    assert resultado.pasos_usados == 2 and resultado.tiempo_s >= 0
+
+
+def test_main_modo_local_con_chat_falso(tmp_path, capsys):
+    tarea = json.loads((CARPETA_REAL / "01_division_cero.json").read_text(encoding="utf-8"))
+    solucion = SOLUCIONES["01_division_cero"]["calc.py"]
+    respuestas = ["1. Arreglar dividir", f"=== ARCHIVO: calc.py ===\n{solucion}=== FIN ===\n"]
+    chat = lambda prompt: respuestas.pop(0) if len(respuestas) > 1 else respuestas[0]
+    out = tmp_path / "resultado.json"
+    codigo = check_m.main(["--modo", "local", "--tarea", "01_division_cero", "--trabajo", str(tmp_path / "t"),
+                           "--out", str(out)], chat=chat)
+    assert codigo == 0
+    assert "1 de 1 con éxito" in capsys.readouterr().out
+    datos = json.loads(out.read_text(encoding="utf-8"))
+    assert datos["resumen"]["exitos"] == 1 and datos["tareas"][0]["id"] == "01_division_cero"
+
+
+def test_chat_local_se_niega_con_ollama_remoto(monkeypatch):
+    from providers import ollama_provider
+
+    class Falso:
+        settings = {"ollama_host": "http://192.168.1.50:11434"}
+
+    monkeypatch.setattr(ollama_provider, "OllamaProvider", Falso)
+    with pytest.raises(SystemExit):
+        check_m.chat_local()

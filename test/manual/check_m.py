@@ -1,7 +1,8 @@
 """Tareas de prueba para medir a M (el modo maratón de 2.0) frente a un modelo directo.
 
-Hoy solo valida y lista las tareas de test/manual/check_m_tasks/*.json; M todavía
-no existe, así que --modo termina con "pendiente: M no existe" (código 2):
+Valida y lista las tareas de test/manual/check_m_tasks/*.json y, con --modo local,
+las corre con M (core.maraton) y un modelo de Ollama local; openrouter y directo
+siguen pendientes (código 2):
 
     .venv\\Scripts\\python.exe test\\manual\\check_m.py --listar
     .venv\\Scripts\\python.exe test\\manual\\check_m.py --validar
@@ -13,7 +14,7 @@ Cada tarea trae archivos_iniciales (lo que ve el modelo), archivos_verificacion
 cumplirse) y pasos_esperados (para medir "hasta dónde llegó"). Ver
 validar_tarea() para el esquema completo.
 
-Resultado futuro (--out resultado.json, no implementado): una lista de
+Resultado (--out resultado.json; tokens y usd todavía en 0): una lista de
 ResultadoTarea más un resumen, p. ej.
     {"modo": "local", "modelo": "qwen2.5-coder:7b", "fecha": "2026-11-11T22:00",
      "commit": "caf7d1b", "tareas": [...],
@@ -23,7 +24,9 @@ ResultadoTarea más un resumen, p. ej.
 import argparse
 import json
 import re
+import subprocess
 import sys
+import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,7 +52,7 @@ _SIN_VALOR = object()
 
 @dataclass
 class ResultadoTarea:
-    """Resultado futuro de correr una tarea (solo documentado; nadie lo usa aún).
+    """Resultado de correr una tarea (evaluar y correr_tarea; tokens, usd y sobrecosto aún sin medir).
 
     exito: si se cumplieron todos los criterios de criterio_exito.
     pasos_ok / pasos_total: pasos seguidos desde el primero cuyo criterio se
@@ -316,6 +319,140 @@ def cargar_tareas(carpeta):
     return tareas, errores
 
 
+# ---------------------------------------------------------------- verificación
+
+TIEMPO_CRITERIO_S = 120
+
+
+def materializar(archivos, carpeta):
+    """Escribe {ruta: contenido} en carpeta (rutas ya validadas: relativas, sin ..)."""
+    carpeta = Path(carpeta)
+    for ruta, contenido in archivos.items():
+        destino = carpeta / ruta
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(contenido, encoding="utf-8", newline="\n")
+
+
+def _comando(cmd):
+    """El intérprete de la sesión en lugar de "python" (el del .venv)."""
+    return [sys.executable if i == 0 and c in ("python", "python3") else c for i, c in enumerate(cmd)]
+
+
+def verificar_criterio(criterio, carpeta):
+    """(cumple, detalle) de un criterio en la carpeta. Sin modelo: lo decide el código."""
+    carpeta = Path(carpeta)
+    tipo = criterio["tipo"]
+
+    if tipo == "archivo_contiene":
+        ruta = carpeta / criterio["ruta"]
+        if not ruta.is_file():
+            return False, f"no existe {criterio['ruta']}"
+        texto = ruta.read_text(encoding="utf-8", errors="replace")
+        if "texto" in criterio:
+            n = texto.count(criterio["texto"])
+        else:
+            n = len(re.findall(criterio["regex"], texto, re.MULTILINE))
+        minimo = criterio.get("min_coincidencias", 1)
+        return n >= minimo, f"{n} coincidencias (mínimo {minimo}) en {criterio['ruta']}"
+
+    if tipo == "pytest":
+        cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *criterio["args"]]
+        esperado, contiene = 0, None
+    else:
+        cmd, esperado, contiene = _comando(criterio["cmd"]), criterio["codigo"], criterio.get("salida_contiene")
+
+    try:
+        r = subprocess.run(cmd, cwd=carpeta, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=TIEMPO_CRITERIO_S)
+    except subprocess.TimeoutExpired:
+        return False, f"pasó de {TIEMPO_CRITERIO_S} s"
+    except OSError as e:
+        return False, f"no se pudo correr ({e})"
+
+    salida = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != esperado:
+        ultima = [l for l in salida.splitlines() if l.strip()]
+        return False, f"código {r.returncode} (esperado {esperado}): {ultima[-1][:150] if ultima else 'sin salida'}"
+    if contiene is not None and contiene not in salida:
+        return False, f"la salida no contiene {contiene!r}"
+    return True, f"código {r.returncode}"
+
+
+def verificar_exito(tarea, carpeta):
+    """(todos los criterios de criterio_exito se cumplen, detalles)."""
+    detalles = [verificar_criterio(c, carpeta) for c in tarea["criterio_exito"]]
+    return all(ok for ok, _ in detalles), [d for _, d in detalles]
+
+
+def hasta_donde_llego(tarea, carpeta):
+    """(pasos_ok, pasos_total, ultimo_ok): pasos seguidos desde el primero cuyo criterio se cumple;
+    los pasos con criterio null cuentan si el siguiente con criterio se cumple."""
+    pasos = tarea["pasos_esperados"]
+    ok, sin_criterio, ultimo = 0, 0, None
+    for paso in pasos:
+        if paso["criterio"] is None:
+            sin_criterio += 1
+            continue
+        cumple, _ = verificar_criterio(paso["criterio"], carpeta)
+        if not cumple:
+            break
+        ok += sin_criterio + 1
+        sin_criterio, ultimo = 0, paso["descripcion"]
+    return ok, len(pasos), ultimo
+
+
+def evaluar(tarea, carpeta):
+    """ResultadoTarea con éxito y "hasta dónde llegó" de lo que haya en carpeta (sin el consumo).
+    Copia antes archivos_verificacion (los tests ocultos), como al final de una corrida."""
+    materializar(tarea.get("archivos_verificacion", {}), carpeta)
+    exito, _ = verificar_exito(tarea, carpeta)
+    ok, total, ultimo = hasta_donde_llego(tarea, carpeta)
+    return ResultadoTarea(id=tarea["id"], exito=exito, pasos_ok=ok, pasos_total=total,
+                          fraccion=ok / total if total else 0.0, ultimo_ok=ultimo,
+                          motivo_fin="exito" if exito else "error")
+
+
+def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitter=None, log=print):
+    """Corre una tarea con M (core.maraton) en carpeta y la evalúa. builder/planner/splitter son las
+    funciones de M (core.maraton.llm las arma sobre un modelo). Sin nadie presente: lo que M
+    preguntaría (red, escribir fuera del sandbox) se niega."""
+    import time
+
+    from core.maraton import Marathon
+
+    inicio = time.monotonic()
+    pasos = [p["descripcion"] for p in tarea["pasos_esperados"]] if plan_dado else None
+    m = Marathon(Path(carpeta), builder, planner=planner, splitter=splitter,
+                 max_builder_calls=tarea["tope_pasos"], log=log)
+    corrida = m.run(tarea["titulo"], tarea["prompt"], pasos=pasos, files=tarea["archivos_iniciales"])
+    resultado = evaluar(tarea, carpeta)
+    resultado.pasos_usados = corrida.pasos_usados
+    resultado.tiempo_s = round(time.monotonic() - inicio, 1)
+    if not resultado.exito:
+        resultado.motivo_fin = corrida.motivo_fin if corrida.motivo_fin != "exito" else "error"
+    return resultado
+
+
+def chat_local(modelo=None, max_tokens=2048):
+    """chat(prompt) -> texto con el Ollama de esta máquina; se niega si ollama_host no es local
+    (un Ollama en otra máquina cuenta como envío externo, fase G)."""
+    from providers.ollama_provider import OllamaProvider
+
+    proveedor = OllamaProvider()
+    host = str(proveedor.settings.get("ollama_host") or "")
+    if host and not any(h in host for h in ("localhost", "127.0.0.1", "[::1]")):
+        raise SystemExit(f"ollama_host no es local ({host}): check_m --modo local no envía código afuera")
+    return lambda prompt: proveedor.complete([{"role": "user", "content": prompt}], model=modelo,
+                                             max_tokens=max_tokens)
+
+
+def resumen(resultados):
+    n = len(resultados)
+    return {"exitos": sum(r.exito for r in resultados), "de": n,
+            "fraccion_media": round(sum(r.fraccion for r in resultados) / n, 2) if n else 0.0,
+            "tokens": 0, "usd": 0.0, "tiempo_s": round(sum(r.tiempo_s for r in resultados), 1)}
+
+
 # ---------------------------------------------------------------- runner
 
 def _listar(tareas):
@@ -330,14 +467,45 @@ def _listar(tareas):
     print(f"\n{len(tareas)} tareas ({resumen})")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Tareas de prueba para M (hoy solo valida y lista)")
+def _correr(tareas, args, chat):
+    from core.maraton import llm
+
+    trabajo = Path(args.trabajo or tempfile.mkdtemp(prefix="check_m_"))
+    builder, planner, splitter = llm.builder(chat), llm.planner(chat), llm.splitter(chat)
+    resultados = []
+    for t in tareas:
+        print(f"== {t['id']}: {t['titulo']}")
+        r = correr_tarea(t, trabajo / t["id"], builder, planner=None if args.plan_dado else planner,
+                         plan_dado=args.plan_dado, splitter=splitter, log=lambda m: print("   " + m))
+        resultados.append(r)
+        marca = "OK " if r.exito else "-- "
+        print(f"{marca}{t['id']}: {r.pasos_ok}/{r.pasos_total} pasos ({r.fraccion:.0%}), "
+              f"{r.pasos_usados} intentos, {r.tiempo_s} s, {r.motivo_fin}")
+    res = resumen(resultados)
+    print()
+    print(f"{res['exitos']} de {res['de']} con éxito; hasta dónde llegó, en promedio: "
+          f"{res['fraccion_media']:.0%}; carpetas en {trabajo}")
+    if args.out:
+        from dataclasses import asdict
+        Path(args.out).write_text(json.dumps({"modo": args.modo, "modelo": args.modelo, "tareas":
+                                              [asdict(r) for r in resultados], "resumen": res},
+                                             ensure_ascii=False, indent=2), encoding="utf-8")
+    return 0 if res["exitos"] == res["de"] else 1
+
+
+def main(argv=None, chat=None):
+    parser = argparse.ArgumentParser(description="Tareas de prueba para M (el modo maratón de 2.0)")
     grupo = parser.add_mutually_exclusive_group()
     grupo.add_argument("--listar", action="store_true", help="tabla de tareas (por defecto)")
     grupo.add_argument("--validar", action="store_true", help="solo validar; código 1 si hay errores")
-    grupo.add_argument("--modo", choices=MODOS, help="correr las tareas (pendiente: M no existe)")
+    grupo.add_argument("--modo", choices=MODOS, help="correr las tareas (hoy solo local)")
     parser.add_argument("--tarea", help="id de una sola tarea (con --modo)")
     parser.add_argument("--carpeta", default=str(CARPETA_TAREAS), help="carpeta con los .json")
+    parser.add_argument("--modelo", help="modelo de Ollama (por defecto, ollama_model)")
+    parser.add_argument("--plan-dado", action="store_true",
+                        help="usar pasos_esperados como plan (mide solo al constructor)")
+    parser.add_argument("--trabajo", help="carpeta donde se crean los sandboxes (por defecto, una temporal)")
+    parser.add_argument("--out", help="guardar el resultado en este JSON")
     args = parser.parse_args(argv)
 
     tareas, errores = cargar_tareas(args.carpeta)
@@ -356,8 +524,12 @@ def main(argv=None):
         if args.tarea and args.tarea not in {t["id"] for t in tareas}:
             print(f"no existe la tarea {args.tarea!r}")
             return 1
-        print("pendiente: M no existe")
-        return 2
+        if args.modo != "local":
+            print(f"pendiente: el modo {args.modo} todavía no existe (solo local)")
+            return 2
+        seleccion = [t for t in tareas if args.modo in t["modos_aplicables"]
+                     and (not args.tarea or t["id"] == args.tarea)]
+        return _correr(seleccion, args, chat or chat_local(args.modelo))
     _listar(tareas)
     return 0
 
