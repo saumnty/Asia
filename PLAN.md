@@ -8,8 +8,12 @@ Trabajo sin supervisión. Reglas: un commit por paso con pytest completo, sin pu
 - [x] 2) Explorador de modelos (core/model_explorer.py, model_explorer y model_catalog en defaults.json, 21 pruebas con hardware simulado; CLI: python -m core.model_explorer).
 - [x] 3) Esqueleto de check_m (test/manual/check_m.py: validar y listar; 10 tareas en test/manual/check_m_tasks/; --modo responde "pendiente: M no existe"; 27 pruebas).
 
+## Cierre
+- [x] docs/NOCHE_REPORTE.md y docs/NOCHE_PREGUNTAS.md escritos; CONTEXTO al día.
+
 ## En curso
 
 ## Pendiente
+- Revisar y fusionar la rama (ver docs/NOCHE_PREGUNTAS.md, pregunta 3).
 
-- Cierre: docs/NOCHE_REPORTE.md (qué terminé, qué no, commits, preguntas).
+

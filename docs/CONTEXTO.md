@@ -107,6 +107,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   - Para 1.0 solo quedan J3 (17/20 o más y 0,5 o menos falsas por
     hora), check_voz --timing con el micrófono y grabar la demo.
 
+- Noche del 2026-11-11 (rama noche-2026-11-11, sin fusionar ni push;
+  docs/NOCHE_REPORTE.md y docs/NOCHE_PREGUNTAS.md): generar_wake.py
+  sin negativos casi homófonos y con positivos sin silencio largo ni
+  cortados (hay que regenerar sintetico.zip); explorador de modelos
+  de solo lectura (python -m core.model_explorer); esqueleto de
+  check_m con 10 tareas (M aún no existe).
+
 ## Hoja de ruta
 
 ### Hecho
