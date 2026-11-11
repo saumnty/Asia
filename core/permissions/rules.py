@@ -96,6 +96,7 @@ class Request:
     detalle: str = ""                 # diff, código o lista: va a la pantalla
     importe: float | None = None      # nivel dinero
     sha256: str | None = None         # hash de lo que se escribe o envía
+    deshacer: str | None = None       # id de la copia previa (core/permissions/undo.py) para /deshacer
 
     def __post_init__(self):
         # Mayúsculas no cambian nada: "Archivo" es "archivo" y "Emocional" es "emocional".

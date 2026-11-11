@@ -32,7 +32,8 @@ from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER
 from core.provenance import DESCONOCIDO
 from tools.sandbox import minimal_env
 
-SERVER_KEYS = {"comando", "remoto", "herramientas", "permisos", "path_extra"}
+SERVER_KEYS = {"comando", "remoto", "herramientas", "permisos", "path_extra", "raiz"}
+# "raiz": carpeta contra la que el servidor resuelve las rutas relativas; el motor revisa esa ruta real.
 PATH_KEYS = {"path", "paths", "file", "filename", "filepath", "file_path", "ruta", "archivo", "directory", "dir",
              "folder", "carpeta", "source", "destination", "target", "uri"}
 MAX_RESULT_CHARS = 20_000
@@ -81,6 +82,16 @@ def validate_servers(servers) -> list[str]:
         if not isinstance(server.get("remoto", False), bool):
             errors.append(f"{name}: remoto debe ser true o false")
     return errors
+
+
+FILES_SERVER = Path(__file__).with_name("servidor_archivos.py")
+
+
+def files_server(root) -> dict:
+    """El único servidor que viene con Asia (decisión 7): leer archivos, solo dentro de `root`."""
+    root = str(Path(root).resolve())
+    return {"comando": ["python", "-I", str(FILES_SERVER), root], "raiz": root,
+            "herramientas": {"listar": "leer", "leer": "leer"}, "permisos": {"listar": "libre", "leer": "libre"}}
 
 
 def path_arguments(arguments) -> list[str]:
@@ -199,7 +210,10 @@ class MCPHub:
             path_action = request.accion
         else:
             path_action = "escribir"
+        root = self.servers[name].get("raiz")
         for path in path_arguments(arguments):
+            if root and not Path(path).is_absolute() and not path.startswith(("\\", "/")):
+                path = str(Path(root) / path)
             check = self.engine.authorize(Request(f"mcp:{name}", path_action, path, origen=request.origen), self.ask)
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,

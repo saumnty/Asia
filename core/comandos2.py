@@ -1,0 +1,185 @@
+"""Comandos de 2.0: /permisos, /deshacer y /mcp, sobre el motor de permisos.
+
+Brain todavía no los usa (decisión 1 del maratón): viven aquí, detrás del flag `asia_2_0`
+(apagado por defecto), y no están en la tabla de core/commands.py para no cambiar /opciones ni el
+golden de 1.0. Quien los conecte llama a `Comandos2.handle(texto)`: devuelve la respuesta, o None
+si el texto no es uno de estos comandos (o el flag está apagado).
+
+    /permisos                      modo, reglas propias y permisos dados (sesión y siempre)
+    /permisos log [n]              últimas n decisiones de logs/permisos.jsonl (10 por defecto)
+    /permisos revocar <n>|sesion   quita el permiso "siempre" n, o todos los de la sesión
+    /deshacer [n]                  revierte las n últimas acciones reversibles de la sesión
+    /mcp                           servidores permitidos y sus herramientas
+    /mcp listar [ruta]             lista una carpeta con el servidor de archivos (solo lectura)
+    /mcp leer <ruta>               lee un archivo con el servidor de archivos
+"""
+from dataclasses import dataclass, field
+
+from core.mcp.client import MCPError
+from core.mcp.tools import MCPHub, files_server
+from core.permissions import PermissionEngine
+from core.permissions import audit
+from core.permissions.undo import UndoJournal
+
+FLAG = "asia_2_0"
+FILES = "archivos"
+MAX_UNDO = 20
+MAX_LOG = 100
+NAMES = ("/permisos", "/deshacer", "/mcp")
+
+
+def enabled(settings) -> bool:
+    getter = getattr(settings, "get", None)
+    return bool(getter(FLAG, False)) if getter else False
+
+
+@dataclass
+class Comandos2:
+    engine: PermissionEngine
+    journal: UndoJournal | None = None
+    hub: MCPHub | None = None
+    ask: object = None                    # ask(pregunta, detalle) → (texto, via) o None
+    settings: object = field(default_factory=dict)
+    files_root: str | None = None         # raíz del servidor de archivos; por defecto la carpeta de trabajo
+
+    def __post_init__(self):
+        if self.journal is None:
+            self.journal = UndoJournal(session=self.engine.session)
+
+    # ------------------------------------------------------------ despacho
+
+    def handle(self, text: str) -> str | None:
+        if not enabled(self.settings):
+            return None
+        words = (text or "").strip().split()
+        if not words or words[0].lower() not in NAMES:
+            return None
+        name, args = words[0].lower(), words[1:]
+        if name == "/permisos":
+            return self.permisos(args)
+        if name == "/deshacer":
+            return self.deshacer(args)
+        return self.mcp(args, (text or "").strip()[len(words[0]):].strip())
+
+    # ------------------------------------------------------------ /permisos
+
+    def permisos(self, args) -> str:
+        if not args:
+            return self._overview()
+        sub = args[0].lower()
+        if sub == "log":
+            limit = self._number(args[1:], audit.DEFAULT_SHOWN, MAX_LOG)
+            if limit is None:
+                return "Uso: /permisos log [n], con n entre 1 y 100."
+            return audit.summary(limit, self.engine.audit_path)
+        if sub == "revocar":
+            return self._revoke(args[1:])
+        return "Uso: /permisos · /permisos log [n] · /permisos revocar <n>|sesion"
+
+    def _overview(self) -> str:
+        engine = self.engine
+        lines = [f"Modo: {engine.mode}. " + ("Hay alguien presente." if engine.attended
+                                             else "Sin nadie presente: lo que preguntaría se niega.")]
+        rules = [*engine.file_rules, *engine.rules]
+        lines.append(f"Reglas propias: {len(rules)}." if rules else "Reglas propias: ninguna (valen las de fábrica).")
+        for rule in rules[:15]:
+            lines.append(f"  - {rule.id}: {rule.efecto} · {rule.herramienta}/{rule.accion} · {rule.objetivo}")
+        lines.append("Permisos de esta sesión: " + (str(len(engine.grants)) if engine.grants else "ninguno."))
+        for grant in engine.grants:
+            lines.append(f"  - {grant.herramienta}/{grant.accion} · {self._grant_target(grant)} · {grant.alcance}")
+        always = engine.permanent_grants()
+        lines.append("Permisos «siempre»: " + (str(len(always)) if always else "ninguno."))
+        for number, grant in enumerate(always, 1):
+            lines.append(f"  {number}. {grant.herramienta}/{grant.accion} · {self._grant_target(grant)}")
+        if always:
+            lines.append("Para quitar uno: /permisos revocar <número>.")
+        return "\n".join(lines)
+
+    def _grant_target(self, grant) -> str:
+        if grant.todo:
+            return "todo dentro de la carpeta de trabajo"
+        target = grant.objetivo
+        for folder in self.engine.folders:
+            prefix = str(folder).replace("\\", "/").lower().rstrip("/") + "/"
+            if target.startswith(prefix):
+                target = target[len(prefix):]
+        return target + ("/ (carpeta)" if grant.carpeta else "")
+
+    def _revoke(self, args) -> str:
+        if args and args[0].lower() in ("sesion", "sesión"):
+            count = len(self.engine.grants)
+            self.engine.grants.clear()
+            return f"Quité {count} permiso(s) de esta sesión." if count else "No había permisos de esta sesión."
+        number = self._number(args, None, 10_000)
+        if number is None:
+            return "Uso: /permisos revocar <número> (el de /permisos) o /permisos revocar sesion."
+        grant = self.engine.revoke_always(number)
+        if grant is None:
+            return f"No hay un permiso «siempre» número {number}."
+        return f"Quitado: {grant.herramienta}/{grant.accion} · {self._grant_target(grant)}."
+
+    # ------------------------------------------------------------ /deshacer
+
+    def deshacer(self, args) -> str:
+        count = self._number(args, 1, MAX_UNDO)
+        if count is None:
+            return f"Uso: /deshacer [n], con n entre 1 y {MAX_UNDO}."
+        if not self.journal.pending():
+            return "No hay nada que deshacer en esta sesión."
+        lines = []
+        for outcome in self.journal.undo(self.engine, count, self.ask):
+            lines.append(outcome.mensaje)
+            if outcome.diff:
+                lines.append("Te lo dejo como propuesta (lo que cambiaría):\n" + outcome.diff)
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------ /mcp
+
+    def _hub(self) -> MCPHub:
+        if self.hub is None:
+            root = self.files_root or (self.engine.folders[0] if self.engine.folders else None)
+            if root is None:
+                raise MCPError("no hay carpeta de trabajo para el servidor de archivos")
+            self.hub = MCPHub({FILES: files_server(root)}, self.engine, ask=self.ask)
+        return self.hub
+
+    def mcp(self, args, rest: str) -> str:
+        try:
+            hub = self._hub()
+            if not args:
+                lines = ["Servidores MCP permitidos:"]
+                for name in hub.servers:
+                    lines.append(f"- {name}:")
+                    for tool in hub.list_tools(name):
+                        lines.append(f"    {tool['nombre']} ({tool['accion']}): {tool['descripcion']}")
+                return "\n".join(lines)
+            sub = args[0].lower()
+            if sub in ("listar", "leer"):
+                path = rest[len(args[0]):].strip()
+                if sub == "leer" and not path:
+                    return "Uso: /mcp leer <ruta>"
+                result = hub.call(FILES, sub, {"ruta": path or "."})
+                if not result.permitido:
+                    return result.mensaje or "Permiso negado."
+                if result.error:
+                    return result.texto or result.mensaje or "El servidor devolvió un error."
+                return result.texto + ("\n(recortado)" if result.recortado else "")
+            return "Uso: /mcp · /mcp listar [ruta] · /mcp leer <ruta>"
+        except MCPError as error:
+            return f"MCP: {error}"
+
+    def close(self):
+        if self.hub:
+            self.hub.close()
+
+    # ------------------------------------------------------------ ayuda
+
+    @staticmethod
+    def _number(args, default, maximum):
+        if not args:
+            return default
+        try:
+            value = int(args[0])
+        except ValueError:
+            return None
+        return value if 1 <= value <= maximum else None

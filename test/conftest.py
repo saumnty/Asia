@@ -32,6 +32,7 @@ def reflection_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "WIKIPEDIA_CACHE_FILE", tmp_path / "wikipedia" / "embeddings.sqlite3")
     monkeypatch.setattr(paths, "TOOL_OUTPUT_DIR", tmp_path / "salidas")
     monkeypatch.setattr(paths, "LESSONS_DIR", tmp_path / "lecciones")
+    monkeypatch.setattr(paths, "UNDO_DIR", tmp_path / "deshacer")
 
 
 @pytest.fixture(autouse=True)

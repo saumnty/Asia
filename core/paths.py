@@ -33,6 +33,7 @@ REFLECTION_DIR = DATA_DIR / "reflexion"
 TOOL_OUTPUT_DIR = DATA_DIR / "salidas"
 # Resúmenes de ~20 líneas de cada tarea de M (modo maratón).
 LESSONS_DIR = DATA_DIR / "lecciones"
+UNDO_DIR = DATA_DIR / "deshacer"           # copias previas y diario de /deshacer (2.0)
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).

@@ -701,7 +701,7 @@ class PermissionEngine:
             "decidio": decided,
             "regla": decision.regla,
             "alcance": scope,
-            "deshacer": None,
+            "deshacer": request.deshacer,
             "sha256": request.sha256,
         }, self.audit_path)
 
