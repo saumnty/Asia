@@ -140,5 +140,30 @@
         "save_project_summary": {"max_files": 15, "max_chars_per_file": 1500},
         "map_project": {"max_files": 30, "max_chars_per_file": 800},
         "generate_code_project": {"max_files": 25, "max_chars_per_file": 800}
+    },
+    "model_explorer": {
+        "vram_reserva_gb": 0.6,
+        "gpu_overhead_gb": 0.5,
+        "ram_reserva_gb": 4.0,
+        "unificada_reserva_gb": 2.0,
+        "cpu_overhead_gb": 0.3,
+        "kv_cache_type": "q8_0",
+        "kv_factor": {"f16": 1.0, "q8_0": 0.53, "q4_0": 0.28},
+        "fraccion_gpu_minima": 0.3
+    },
+    "model_catalog": {
+        "_nota": "Datos de orientación: tamaños, capas y KV a verificar en ollama.com/HF antes de usarlos.",
+        "modelos": [
+            {"ollama": "qwen2.5-coder:7b", "params_b": 7.6, "uso": ["code"], "ctx_max": 32768, "capas": 29, "kv_mib_por_1k_f16": 56, "cuantizaciones": {"Q4_K_M": 4.7, "Q5_K_M": 5.4, "Q8_0": 8.1}},
+            {"ollama": "qwen2.5-coder:3b", "params_b": 3.1, "uso": ["code"], "ctx_max": 32768, "capas": 37, "kv_mib_por_1k_f16": 36, "cuantizaciones": {"Q4_K_M": 1.9, "Q5_K_M": 2.2, "Q8_0": 3.3}},
+            {"ollama": "qwen2.5-coder:1.5b", "params_b": 1.5, "uso": ["code", "intent"], "ctx_max": 32768, "capas": 29, "kv_mib_por_1k_f16": 28, "cuantizaciones": {"Q4_K_M": 1.0, "Q5_K_M": 1.1, "Q8_0": 1.6}},
+            {"ollama": "qwen2.5-coder:14b", "params_b": 14.8, "uso": ["code"], "ctx_max": 32768, "capas": 49, "kv_mib_por_1k_f16": 192, "cuantizaciones": {"Q4_K_M": 9.0, "Q5_K_M": 10.5, "Q8_0": 15.7}},
+            {"ollama": "qwen3:4b-instruct-2507-q4_K_M", "params_b": 4.0, "uso": ["chat", "intent"], "ctx_max": 262144, "capas": 37, "kv_mib_por_1k_f16": 144, "cuantizaciones": {"Q4_K_M": 2.5, "Q5_K_M": 2.9, "Q8_0": 4.3}},
+            {"ollama": "qwen3:8b", "params_b": 8.2, "uso": ["chat", "code"], "ctx_max": 40960, "capas": 37, "kv_mib_por_1k_f16": 144, "cuantizaciones": {"Q4_K_M": 5.2, "Q5_K_M": 5.9, "Q8_0": 8.9}},
+            {"ollama": "qwen3:1.7b", "params_b": 2.0, "uso": ["intent", "chat"], "ctx_max": 40960, "capas": 29, "kv_mib_por_1k_f16": 112, "cuantizaciones": {"Q4_K_M": 1.4, "Q5_K_M": 1.5, "Q8_0": 2.2}},
+            {"ollama": "llama3.2:3b", "params_b": 3.2, "uso": ["chat"], "ctx_max": 131072, "capas": 29, "kv_mib_por_1k_f16": 112, "cuantizaciones": {"Q4_K_M": 2.0, "Q5_K_M": 2.3, "Q8_0": 3.4}},
+            {"ollama": "phi4-mini:3.8b", "params_b": 3.8, "uso": ["chat"], "ctx_max": 131072, "capas": 33, "kv_mib_por_1k_f16": 128, "cuantizaciones": {"Q4_K_M": 2.5, "Q5_K_M": 2.8, "Q8_0": 4.1}},
+            {"ollama": "gemma3:4b", "params_b": 4.3, "uso": ["chat"], "ctx_max": 131072, "capas": 35, "kv_mib_por_1k_f16": 136, "cuantizaciones": {"Q4_K_M": 3.3, "Q5_K_M": 3.6, "Q8_0": 4.8}}
+        ]
     }
 }
