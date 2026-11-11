@@ -1,0 +1,51 @@
+{
+  "id": "03_slugify",
+  "titulo": "Añadir slugify a texto_util.py con sus tests",
+  "prompt": "Añade a texto_util.py la función slugify(texto): pasa a minúsculas, quita tildes y signos (¿?¡!...), cambia los espacios por guiones y no deja guiones dobles ni guiones al principio o al final. Ejemplo: slugify(\"  Canción  de   Cuna \") == \"cancion-de-cuna\". Escribe también tus propios tests en test_slugify.py (al menos 2 funciones de prueba).",
+  "categoria": "funcion",
+  "dificultad": "facil",
+  "archivos_iniciales": {
+    "texto_util.py": "\"\"\"Utilidades de texto.\"\"\"\n\n\ndef capitalizar_palabras(texto):\n    \"\"\"Pone en mayúscula la primera letra de cada palabra.\"\"\"\n    return \" \".join(p.capitalize() for p in texto.split())\n"
+  },
+  "archivos_verificacion": {
+    "test_slugify_oculto.py": "from texto_util import capitalizar_palabras, slugify\n\n\ndef test_simple():\n    assert slugify(\"Hola Mundo\") == \"hola-mundo\"\n\n\ndef test_tildes_y_espacios_repetidos():\n    assert slugify(\"  Canción  de   Cuna \") == \"cancion-de-cuna\"\n\n\ndef test_signos():\n    assert slugify(\"¿Qué tal?\") == \"que-tal\"\n\n\ndef test_guiones_dobles():\n    assert slugify(\"a--b - c\") == \"a-b-c\"\n\n\ndef test_vacio():\n    assert slugify(\"\") == \"\"\n\n\ndef test_no_rompe_lo_anterior():\n    assert capitalizar_palabras(\"hola mundo\") == \"Hola Mundo\"\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_slugify.py",
+        "test_slugify_oculto.py"
+      ]
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Implementar slugify en texto_util.py",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_slugify_oculto.py"
+        ]
+      }
+    },
+    {
+      "descripcion": "Escribir test_slugify.py con al menos 2 pruebas",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "test_slugify.py",
+        "regex": "def test_",
+        "min_coincidencias": 2
+      }
+    }
+  ],
+  "tope_pasos": 8,
+  "tope_tokens": 25000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

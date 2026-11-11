@@ -6,10 +6,10 @@ Trabajo sin supervisión. Reglas: un commit por paso con pytest completo, sin pu
 - [x] Rama creada.
 - [x] 1) Filtro fonético de negativos, positivos con ≤ 0,1 s de silencio al final y sin clips cortados; J3_V02.md al día.
 - [x] 2) Explorador de modelos (core/model_explorer.py, model_explorer y model_catalog en defaults.json, 21 pruebas con hardware simulado; CLI: python -m core.model_explorer).
+- [x] 3) Esqueleto de check_m (test/manual/check_m.py: validar y listar; 10 tareas en test/manual/check_m_tasks/; --modo responde "pendiente: M no existe"; 27 pruebas).
 
 ## En curso
 
 ## Pendiente
 
-- 3) Esqueleto de check_m (formato de tarea, runner que valida y lista, ~10 tareas).
 - Cierre: docs/NOCHE_REPORTE.md (qué terminé, qué no, commits, preguntas).

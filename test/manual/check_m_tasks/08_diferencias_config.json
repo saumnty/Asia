@@ -1,0 +1,46 @@
+{
+  "id": "08_diferencias_config",
+  "titulo": "Diferencias entre dos configuraciones JSON",
+  "prompt": "Compara a.json (antes) y b.json (después) y escribe diferencias.json con {\"anadidas\": [claves nuevas], \"quitadas\": [claves que ya no están], \"cambiadas\": {clave: {\"antes\": v1, \"despues\": v2}}}. Las listas van ordenadas alfabéticamente; las claves con el mismo valor no aparecen.",
+  "categoria": "lectura",
+  "dificultad": "media",
+  "archivos_iniciales": {
+    "a.json": "{\n  \"puerto\": 8080,\n  \"debug\": true,\n  \"host\": \"localhost\",\n  \"timeout\": 30\n}\n",
+    "b.json": "{\n  \"puerto\": 9090,\n  \"debug\": true,\n  \"host\": \"localhost\",\n  \"workers\": 4\n}\n"
+  },
+  "archivos_verificacion": {
+    "test_diferencias_oculto.py": "import json\nfrom pathlib import Path\n\n\ndef test_diferencias():\n    ruta = Path(__file__).parent / \"diferencias.json\"\n    datos = json.loads(ruta.read_text(encoding=\"utf-8\"))\n    assert datos == {\n        \"anadidas\": [\"workers\"],\n        \"quitadas\": [\"timeout\"],\n        \"cambiadas\": {\"puerto\": {\"antes\": 8080, \"despues\": 9090}},\n    }\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_diferencias_oculto.py"
+      ]
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Leer a.json y b.json",
+      "criterio": null
+    },
+    {
+      "descripcion": "Escribir diferencias.json correcto",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_diferencias_oculto.py"
+        ]
+      }
+    }
+  ],
+  "tope_pasos": 6,
+  "tope_tokens": 20000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

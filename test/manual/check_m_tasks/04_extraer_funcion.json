@@ -1,0 +1,67 @@
+{
+  "id": "04_extraer_funcion",
+  "titulo": "Extraer formatear_linea del informe",
+  "prompt": "informe.py repite tres veces el formateo de cada línea (nombre en mayúsculas a 12 columnas y monto a 10 con 2 decimales). Extrae una función formatear_linea(nombre, monto) y úsala en los tres sitios, sin cambiar la salida. test_informe.py debe seguir pasando.",
+  "categoria": "refactor",
+  "dificultad": "media",
+  "archivos_iniciales": {
+    "informe.py": "\"\"\"Informe de caja.\"\"\"\n\n\ndef generar_informe(ventas, devoluciones, gastos):\n    salida = [\"VENTAS\"]\n    total = 0.0\n    for nombre, monto in ventas:\n        salida.append(f\"{nombre.upper():<12}{monto:>10.2f}\")\n        total += monto\n    salida.append(\"DEVOLUCIONES\")\n    for nombre, monto in devoluciones:\n        salida.append(f\"{nombre.upper():<12}{-monto:>10.2f}\")\n        total -= monto\n    salida.append(\"GASTOS\")\n    for nombre, monto in gastos:\n        salida.append(f\"{nombre.upper():<12}{-monto:>10.2f}\")\n        total -= monto\n    salida.append(f\"TOTAL: {total:.2f}\")\n    return \"\\n\".join(salida)\n",
+    "test_informe.py": "from informe import generar_informe\n\n\ndef _linea(nombre, monto):\n    return nombre.ljust(12) + monto.rjust(10)\n\n\ndef test_informe_completo():\n    esperado = \"\\n\".join([\n        \"VENTAS\",\n        _linea(\"CAFE\", \"10.50\"),\n        _linea(\"TE\", \"3.00\"),\n        \"DEVOLUCIONES\",\n        _linea(\"CAFE\", \"-2.00\"),\n        \"GASTOS\",\n        _linea(\"LUZ\", \"-4.25\"),\n        \"TOTAL: 7.25\",\n    ])\n    salida = generar_informe([(\"cafe\", 10.5), (\"te\", 3)], [(\"cafe\", 2)], [(\"luz\", 4.25)])\n    assert salida == esperado\n\n\ndef test_informe_vacio():\n    assert generar_informe([], [], []) == \"VENTAS\\nDEVOLUCIONES\\nGASTOS\\nTOTAL: 0.00\"\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_informe.py"
+      ]
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "informe.py",
+      "texto": "def formatear_linea"
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "informe.py",
+      "regex": "formatear_linea\\(",
+      "min_coincidencias": 4
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Definir formatear_linea en informe.py",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "informe.py",
+        "texto": "def formatear_linea"
+      }
+    },
+    {
+      "descripcion": "Usarla en los tres bucles",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "informe.py",
+        "regex": "formatear_linea\\(",
+        "min_coincidencias": 4
+      }
+    },
+    {
+      "descripcion": "test_informe.py sigue pasando",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_informe.py"
+        ]
+      }
+    }
+  ],
+  "tope_pasos": 8,
+  "tope_tokens": 25000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "09_cli_formato_json",
+  "titulo": "Añadir --formato texto|json al CLI contar.py",
+  "prompt": "contar.py cuenta líneas, palabras y caracteres de un archivo. Añade la opción --formato con valores texto (por defecto, igual que hoy) y json (imprime un objeto JSON con las claves lineas, palabras y caracteres). Un valor de --formato no válido debe terminar con código distinto de 0. No rompas la salida actual.",
+  "categoria": "funcion",
+  "dificultad": "media",
+  "archivos_iniciales": {
+    "contar.py": "\"\"\"Cuenta líneas, palabras y caracteres de un archivo.\"\"\"\nimport argparse\n\n\ndef contar(texto):\n    return {\n        \"lineas\": len(texto.splitlines()),\n        \"palabras\": len(texto.split()),\n        \"caracteres\": len(texto),\n    }\n\n\ndef main(argv=None):\n    parser = argparse.ArgumentParser(description=\"Cuenta un archivo de texto\")\n    parser.add_argument(\"archivo\")\n    args = parser.parse_args(argv)\n    with open(args.archivo, encoding=\"utf-8\") as f:\n        resultado = contar(f.read())\n    print(f\"lineas: {resultado['lineas']}\")\n    print(f\"palabras: {resultado['palabras']}\")\n    print(f\"caracteres: {resultado['caracteres']}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n"
+  },
+  "archivos_verificacion": {
+    "test_contar_oculto.py": "import json\nimport subprocess\nimport sys\nfrom pathlib import Path\n\nSCRIPT = Path(__file__).parent / \"contar.py\"\nTEXTO = \"hola mundo\\nsegunda linea aqui\\n\"\nESPERADO = {\"lineas\": 2, \"palabras\": 5, \"caracteres\": len(TEXTO)}\nTEXTO_ESPERADO = (\n    f\"lineas: {ESPERADO['lineas']}\\n\"\n    f\"palabras: {ESPERADO['palabras']}\\n\"\n    f\"caracteres: {ESPERADO['caracteres']}\\n\"\n)\n\n\ndef _correr(tmp_path, *extra):\n    archivo = tmp_path / \"entrada.txt\"\n    archivo.write_text(TEXTO, encoding=\"utf-8\", newline=\"\\n\")\n    return subprocess.run(\n        [sys.executable, str(SCRIPT), str(archivo), *extra],\n        capture_output=True, text=True, encoding=\"utf-8\",\n    )\n\n\ndef test_por_defecto_sigue_igual(tmp_path):\n    r = _correr(tmp_path)\n    assert r.returncode == 0\n    assert r.stdout.replace(\"\\r\\n\", \"\\n\") == TEXTO_ESPERADO\n\n\ndef test_formato_texto(tmp_path):\n    r = _correr(tmp_path, \"--formato\", \"texto\")\n    assert r.returncode == 0\n    assert r.stdout.replace(\"\\r\\n\", \"\\n\") == TEXTO_ESPERADO\n\n\ndef test_formato_json(tmp_path):\n    r = _correr(tmp_path, \"--formato\", \"json\")\n    assert r.returncode == 0\n    assert json.loads(r.stdout) == ESPERADO\n\n\ndef test_formato_invalido(tmp_path):\n    r = _correr(tmp_path, \"--formato\", \"xml\")\n    assert r.returncode != 0\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_contar_oculto.py"
+      ]
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Añadir el argumento --formato con sus valores",
+      "criterio": null
+    },
+    {
+      "descripcion": "Imprimir JSON sin romper la salida de texto",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_contar_oculto.py"
+        ]
+      }
+    }
+  ],
+  "tope_pasos": 8,
+  "tope_tokens": 25000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}
