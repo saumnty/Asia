@@ -114,6 +114,17 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   de solo lectura (python -m core.model_explorer); esqueleto de
   check_m con 10 tareas (M aún no existe).
 
+- Maratón del 2026-11-11 (rama 2.0-permisos, sale de
+  noche-2026-11-11; sin fusionar ni push; docs/MARATON_REPORTE.md y
+  docs/MARATON_PREGUNTAS.md): motor de permisos (core/permissions:
+  libre/preguntar/prohibido, políticas fijas, bitácora
+  logs/permisos.jsonl, sí/no por voz o texto); M modo maratón
+  (core/maraton: sandbox con git, prueba y commit por paso, escalera
+  de ayuda, lección); check_m con verificador y --modo local; N sin
+  hardware (core/mcp: cliente MCP por stdio con permisos). Fable
+  revisó el motor y M (27 hallazgos, todos arreglados). Nada
+  conectado a Brain todavía.
+
 ## Hoja de ruta
 
 ### Hecho
@@ -141,9 +152,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ### Asia 2.0 · 2027
 - Motor de permisos y M (agente de varios pasos), delegando la
-  programación grande a OpenCode o Claude Code. Diseño escrito en
-  docs/DISENO_PERMISOS.md, con 10 decisiones abiertas y su opción
-  recomendada; sin código.
+  programación grande a OpenCode o Claude Code. Diseño en
+  docs/DISENO_PERMISOS.md. Primera versión en la rama 2.0-permisos
+  (motor, M, check_m --modo local, cliente MCP); falta conectarlo a
+  Brain, deshacer, la delegación y correr check_m con un modelo.
 - Programación: check_code, arnés (contexto, ediciones pequeñas,
   ruff, tipos, pytest en el ciclo), ruteo a modelos fuertes.
 - Proveedores: OpenRouter, control de gastos y créditos con avisos.
@@ -174,6 +186,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - L: servidor (decidir hardware con check_code; Jetson para el robot).
 
 ## Pendientes míos
+- Revisar docs/MARATON_PREGUNTAS.md (10 preguntas) y fusionar la rama
+  2.0-permisos (incluye noche-2026-11-11); borrar PLAN.md al fusionar.
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - check_voz.py --timing con "explica el archivo launcher.py" dicho.
