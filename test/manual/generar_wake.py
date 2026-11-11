@@ -5,15 +5,20 @@
 1. Positivos con Piper y las voces de data/voices, repartidos (v0.2) para que el
    modelo no aprenda "voz que sigue tras Asia" (el v0.1 daba 0,01 a "oye Asia"
    sola y 0,8 con una frase detrás):
-   - 50 % "oye Asia" sola y sus variantes, con silencio después;
+   - 50 % "oye Asia" sola y sus variantes, con 0–0,1 s de silencio después (nunca más);
    - 35 % "oye Asia, <frase corta>";
    - 15 % con algo antes ("bueno, oye Asia"), para que no dependa de empezar en silencio.
    Variando length_scale (0,8–1,3), noise_scale y noise_w. WAV de 16 kHz mono, de
    1 a 3 s: lo que pasa de 3 s se corta con un desvanecido (por delante si la
-   palabra va al final), lo corto se rellena con silencio.
-2. Negativos con las mismas voces y variaciones: la mitad, las frases que engañaban
-   al v0.1 ("hoy hacia", "oye Alicia"...), varias también con una frase detrás;
-   la otra mitad, el resto de las parecidas.
+   palabra va al final), lo corto se rellena con silencio. Los positivos no se cortan: si no
+   caben, se vuelven a sintetizar más rápido y, si aun así no, se descartan; tampoco
+   terminan en silencio (lo corto se rellena por delante).
+2. Negativos con las mismas voces y variaciones: la mitad, las frases parecidas que
+   engañaban al v0.1 ("oye Alicia"...), varias también con una frase detrás; la otra
+   mitad, el resto de las parecidas. Sin los casi homófonos de "oye Asia" ("hoy hacia",
+   "hoy hacía frío", "oye, así"): is_wake_homophone() compara cómo suena el principio
+   (sin acentos ni h muda) y los descarta; sonar igual que la palabra y llevar el
+   rótulo "negativo" confunde al modelo.
 3. En --destino: sintetico.zip (positivos/, negativos/ y clips.csv con el grupo,
    la voz, el texto y los parámetros de cada clip) y LEEME.txt. mi_voz.zip (lo
    grabado con check_wake) se arma si falta; si ya está, solo se cuenta (para
@@ -25,11 +30,14 @@ Solo voz sintética y lo que el usuario grabó; subirlo a Drive lo decide él.
 import argparse
 import csv
 import io
+import re
 import sys
 import time
+import unicodedata
 import wave
 import zipfile
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
@@ -43,8 +51,16 @@ FADE_S = 0.05
 POSITIVES = 5000
 NEGATIVES = 3000
 SEED = 2026
-# Silencio tras "oye Asia" sola: que el modelo la vea terminar.
-SILENCE_AFTER_S = (0.3, 1.0)
+# Silencio tras "oye Asia" sola: casi nada. Con más, el modelo aprende "palabra y silencio" y no "oye Asia"
+# (v0.2 fallido); lo que Piper deja al final también se recorta a este máximo.
+SILENCE_AFTER_S = (0.0, 0.1)
+MAX_TAIL_S = 0.1
+TAIL_THRESHOLD = 0.02          # fracción del pico por debajo de la cual se considera silencio
+RETRIES = 4                    # un positivo que no cabe en MAX_S se vuelve a sintetizar más rápido, no se corta
+RETRY_SPEEDUP = 0.85
+# Negativos casi homófonos de la palabra de activación ("hoy hacia", "oye, así"): se descartan al armar el plan.
+WAKE_PHRASE = "oye Asia"
+HOMOPHONE_RATIO = 0.8
 
 # (voz, hablante): sharvard trae dos (M y F).
 VOICES = [("es_MX-claude-high", None), ("es_MX-ald-medium", None), ("es_ES-sharvard-medium", 0),
@@ -76,6 +92,45 @@ POSITIVE_SHARES = {"sola": 0.50, "detrás": 0.35, "delante": 0.15}
 HARD_SHARE = 0.5
 
 
+def phonetic_key(text) -> str:
+    """Cómo suena el texto en español de México, sin acentos, h muda, puntuación ni espacios:
+    "hoy hacia" -> "oyasia", "oye, así" -> "oyeasi", "¿Oye Asia?" -> "oyeasia"."""
+    text = unicodedata.normalize("NFD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub("[^a-z]", "", text)
+
+    for old, new in (("ch", "#"), ("qu", "k"), ("ll", "y"), ("gue", "ge"), ("gui", "gi"), ("ge", "je"), ("gi", "ji")):
+        text = text.replace(old, new)
+
+    text = re.sub("c(?=[ei])", "s", text)
+    text = text.replace("h", "").replace("c", "k").replace("v", "b").replace("z", "s").replace("w", "u")
+    text = text.replace("#", "ch")
+    return re.sub("(.)@1+".replace("@", chr(92)), lambda m: m.group(1), text)
+
+
+def is_wake_homophone(text, wake=WAKE_PHRASE, ratio=HOMOPHONE_RATIO) -> bool:
+    """True si el principio de text suena como la palabra de activación (con o sin frase detrás)."""
+    key, target = phonetic_key(text), phonetic_key(wake)
+    return SequenceMatcher(None, key[:len(target)], target).ratio() >= ratio
+
+
+def drop_homophones(texts) -> list:
+    return [text for text in texts if not is_wake_homophone(text)]
+
+
+def trim_tail(audio, keep_s=MAX_TAIL_S) -> np.ndarray:
+    """Recorta el silencio del final dejando como mucho keep_s."""
+    if not len(audio):
+        return audio
+
+    loud = np.flatnonzero(np.abs(audio) > TAIL_THRESHOLD * np.abs(audio).max())
+
+    if not len(loud):
+        return audio
+
+    return audio[:min(len(audio), int(loud[-1]) + 1 + int(keep_s * RATE))]
+
+
 @dataclass
 class Clip:
     name: str
@@ -91,6 +146,7 @@ class Clip:
     keep_end: bool = False
     seconds: float = 0.0
     trimmed: bool = False
+    dropped: bool = False
 
 
 def positive_groups() -> dict:
@@ -105,8 +161,14 @@ def positive_texts() -> list:
     return [text for texts in positive_groups().values() for text in texts]
 
 
+def hard_negatives() -> dict:
+    """HARD_NEGATIVES sin las frases que suenan como la palabra de activación (y sin las familias que quedan vacías)."""
+    kept = {family: drop_homophones(texts) for family, texts in HARD_NEGATIVES.items()}
+    return {family: texts for family, texts in kept.items() if texts}
+
+
 def negative_texts() -> list:
-    return [text for texts in HARD_NEGATIVES.values() for text in texts] + NEGATIVE_PHRASES
+    return [text for texts in hard_negatives().values() for text in texts] + drop_homophones(NEGATIVE_PHRASES)
 
 
 def split_count(total, shares) -> list:
@@ -127,11 +189,13 @@ def positive_plan(count) -> list:
 
 
 def negative_plan(count) -> list:
-    """[(grupo, textos, cuántos)]: HARD_SHARE para los difíciles, a partes iguales; el resto, para los demás."""
+    """[(grupo, textos, cuántos)]: HARD_SHARE para los difíciles, a partes iguales; el resto, para los demás.
+    Sin casi homófonos de "oye Asia": son la misma palabra con otro rótulo y confunden al modelo."""
+    families = hard_negatives()
     hard, rest = split_count(count, [HARD_SHARE, 1 - HARD_SHARE])
-    per_family = split_count(hard, [1 / len(HARD_NEGATIVES)] * len(HARD_NEGATIVES))
-    plan = [(family, texts, n) for (family, texts), n in zip(HARD_NEGATIVES.items(), per_family)]
-    return plan + [("parecidas", NEGATIVE_PHRASES, rest)]
+    per_family = split_count(hard, [1 / len(families)] * len(families))
+    plan = [(family, texts, n) for (family, texts), n in zip(families.items(), per_family)]
+    return plan + [("parecidas", drop_homophones(NEGATIVE_PHRASES), rest)]
 
 
 def plan(groups, kind, rng, start=0) -> list:
@@ -191,9 +255,10 @@ def to_16k(audio, rate) -> np.ndarray:
     return resample_poly(audio, RATE // common, rate // common).astype(np.float32)
 
 
-def fit(audio, keep_end=False) -> tuple:
+def fit(audio, keep_end=False, pad_front=False) -> tuple:
     """(audio de MIN_S a MAX_S, si se cortó). Se corta con un desvanecido: por el final, o por
-    el principio si keep_end (la palabra va al final). Lo corto se rellena con silencio."""
+    el principio si keep_end (la palabra va al final). Lo corto se rellena con silencio, por el final
+    (negativos) o por delante (pad_front, positivos: así no terminan en silencio)."""
     longest, shortest = int(MAX_S * RATE), int(MIN_S * RATE)
     fade = int(FADE_S * RATE)
 
@@ -208,7 +273,8 @@ def fit(audio, keep_end=False) -> tuple:
         return audio, True
 
     if len(audio) < shortest:
-        return np.concatenate([audio, np.zeros(shortest - len(audio), dtype=np.float32)]), False
+        gap = np.zeros(shortest - len(audio), dtype=np.float32)
+        return np.concatenate([gap, audio] if pad_front else [audio, gap]), False
 
     return audio, False
 
@@ -230,11 +296,35 @@ def all_clips(positives, negatives) -> list:
     return plan(positive_plan(positives), "positivos", rng) + plan(negative_plan(negatives), "negativos", rng)
 
 
+def make_audio(voice, clip, synth):
+    """El audio listo (16 kHz, de MIN_S a MAX_S) del clip, o None si es un positivo que no cabe.
+
+    Positivos: sin más de MAX_TAIL_S de silencio al final y nunca cortados: si pasan de MAX_S se
+    vuelve a sintetizar más rápido (RETRIES veces) y, si aun así no caben, se descartan.
+    Negativos: como antes (se cortan con un desvanecido)."""
+    if clip.kind != "positivos":
+        audio, clip.trimmed = fit(to_16k(*synth(voice, clip)), clip.keep_end)
+        return audio
+
+    for _ in range(RETRIES):
+        audio = trim_tail(to_16k(*synth(voice, clip)), keep_s=0.0)   # y solo entonces silence_after (≤ 0,1 s)
+
+        if clip.silence_after:
+            audio = np.concatenate([audio, np.zeros(int(clip.silence_after * RATE), dtype=np.float32)])
+
+        if len(audio) <= int(MAX_S * RATE):
+            return fit(audio, clip.keep_end, pad_front=True)[0]
+
+        clip.length_scale = round(clip.length_scale * RETRY_SPEEDUP, 3)
+
+    return None
+
+
 def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=load_piper, synth=synthesize,
              log=print) -> list:
     """Escribe sintetico.zip en destination; devuelve los clips con su duración."""
     clips = all_clips(positives, negatives)
-    voices = {}
+    voices, kept = {}, []
     destination.mkdir(parents=True, exist_ok=True)
 
     with zipfile.ZipFile(destination / "sintetico.zip", "w", zipfile.ZIP_DEFLATED) as archive:
@@ -242,14 +332,16 @@ def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=l
             if clip.voice not in voices:
                 voices[clip.voice] = load_voice(clip.voice)
 
-            audio = to_16k(*synth(voices[clip.voice], clip))
+            audio = make_audio(voices[clip.voice], clip, synth)
 
-            if clip.silence_after:
-                audio = np.concatenate([audio, np.zeros(int(clip.silence_after * RATE), dtype=np.float32)])
+            if audio is None:
+                clip.seconds, clip.dropped = 0.0, True
+                log(f"{clip.name}: no cabe en {MAX_S:g} s ni hablando más rápido; no se guarda ({clip.text!r})")
+                continue
 
-            audio, clip.trimmed = fit(audio, clip.keep_end)
             clip.seconds = round(len(audio) / RATE, 3)
             archive.writestr(f"{clip.kind}/{clip.name}", wav_bytes(audio))
+            kept.append(clip)
 
             if number % 500 == 0:
                 log(f"{number}/{len(clips)} clips", flush=True)
@@ -259,7 +351,7 @@ def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=l
         writer.writerow(["archivo", "tipo", "grupo", "voz", "hablante", "texto", "length_scale", "noise_scale", "noise_w",
                          "silencio_despues", "segundos", "cortado"])
         writer.writerows([f"{c.kind}/{c.name}", c.kind, c.group, c.voice, "" if c.speaker is None else c.speaker, c.text,
-                          c.length_scale, c.noise_scale, c.noise_w, c.silence_after, c.seconds, c.trimmed] for c in clips)
+                          c.length_scale, c.noise_scale, c.noise_w, c.silence_after, c.seconds, c.trimmed] for c in kept)
         archive.writestr("clips.csv", table.getvalue())
 
     return clips
