@@ -74,14 +74,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   - numeros_a_palabras.csv (32 frases con dígitos o %, columna
     "final" para corregir a mano; 5 con nota para escuchar el
     audio) en C:\AsiaVoz\dataset\fa\. dataset_final.py --reemplazos
-    lo aplica al regenerar las variantes; todavía no regeneradas.
+    lo aplicó: variantes regeneradas con las 32 frases
+    en palabras (las anteriores, en fa\sin_reemplazos\).
   - Cuaderno test/manual/colab/entrenar_voz_propia.ipynb (sin
     probar en Colab), con modo humo (SMOKE = True: 20 frases, ✅/❌
     de max_time, reanudar y exportar/sintetizar), y pasos en
     docs/VOZ_PROPIA.md, sección 6.
   - Decidido: 22 050 Hz; base es_MX/ald/medium, plan B sharvard F.
-  - Falta: corregir el CSV, regenerar las variantes con
-    --reemplazos, confirmarle a ella que sus audios irán a Colab,
+  - Falta: confirmarle a ella que sus audios irán a Colab,
     subir el zip a Drive, correr el modo humo, entrenar (3–12 h en 2–3 sesiones), probar la voz
     con voice.tts_voice y vaciar la Papelera de Drive.
 - Cierre de 1.0 (docs/CIERRE_1.0.md, 2026-11-10):
@@ -172,8 +172,6 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - check_voz.py --timing con "explica el archivo launcher.py" dicho.
 - Grabar la demo (docs/DEMO.md).
 - Decidir el alcance de 2.0 (solo el núcleo o la lista completa).
-- Corregir a mano C:\AsiaVoz\dataset\fa\numeros_a_palabras.csv
-  (columna final) y avisarme para regenerar las variantes.
 - Responder las decisiones abiertas de docs/DISENO_PERMISOS.md,
   sección 9 (si no, se usa la recomendada).
 - Confirmarle a la persona de la voz que sus audios irán a Colab; luego
