@@ -1,0 +1,721 @@
+"""Motor de permisos (Asia 2.0): decide si una acción es libre, se pregunta o se prohíbe.
+
+Lo decide el código, nunca el modelo (docs/DISENO_PERMISOS.md, principio 3). Orden:
+
+1. Políticas fijas (solo prohíben; ninguna regla ni respuesta las abre), para
+   cualquier herramienta cuyo objetivo sea una ruta: .env y claves, archivos
+   protegidos (config/settings.json, config/apps.json, config/permisos.json y las
+   bitácoras), memory/*.json (salvo las acciones de memoria), .git, rutas UNC o
+   con ":" en un nombre, enlaces que escapan, objetivos vacíos y archivos de más
+   de 1 MB como lectura. Además: git push en cualquier forma, lo emocional hacia
+   fuera y pagar sin importe.
+2. Modo confidencial: en modo local, todo lo de red se prohíbe.
+3. Reglas (las del código, las de config/permisos.json y las de quien crea el
+   motor): prohibido > preguntar > libre. Una regla libre no abre dinero ni la
+   salida de contenido local.
+4. Permisos ya dados ("sí en esta sesión", "sí a todo en core/", "sí, siempre")
+   convierten un preguntar en libre, con el objetivo exacto o la carpeta, nunca
+   por nombre ni por patrón. Una regla preguntar explícita solo la abre un permiso
+   del objetivo exacto.
+5. Si ninguna regla habla, el efecto por defecto de su nivel y su contexto.
+6. Sin nadie presente (attended=False), lo que preguntaría se prohíbe.
+
+Cada decisión final va a logs/permisos.jsonl. Uso:
+
+    engine = PermissionEngine(folders=[Path.cwd()])
+    decision = engine.check(Request("archivo", "escribir", "core/brain.py"))
+    if decision.efecto == PREGUNTAR:
+        print(decision.pregunta)                 # "¿Escribo en brain.py?"
+        result = engine.answer("sí", via="voz")  # Result(permitido=True, …)
+
+o, de una vez, engine.authorize(request, ask=funcion_que_pregunta).
+"""
+import json
+import os
+import shlex
+import sys
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
+
+from core import paths
+from core.atomic_write import write_json_atomic
+from core.permissions import audit
+from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, parse_answer
+from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
+                                    Request, Rule, glob, strongest)
+from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA
+
+BS = chr(92)
+MAX_READ_BYTES = 1_000_000
+WINDOWS = os.name == "nt"
+
+SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
+                "id_ed25519*", "id_ecdsa*", "credentials", "credentials.json", ".netrc", "_netrc", ".npmrc",
+                ".pypirc", ".git-credentials")
+PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/permisos.json", "logs/permisos.jsonl",
+                   "logs/external_audit.jsonl")
+PROTECTED_READ = ("config/settings.json",)
+# Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
+AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth",
+                  "sitecustomize.py", "usercustomize.py", "*.bat", "*.cmd", "*.ps1", "*.exe")
+AUTOEXEC_DIRS = (".venv", "venv", ".claude", ".vscode", ".github")
+MEMORY_ACTIONS = {"remember", "forget", "recall", "update_project_memory", "summarize_and_save_project"}
+LIBRE_ASIA_WRITES = {"remember", "add_task", "close_task"}
+CONTENT_ACTIONS = {"remember", "forget", "recall", "add_task", "close_task"}   # el objetivo sería contenido
+PATH_TOOLS = {"archivo"}
+NON_PATH_TOOLS = {"comando", "proveedor", "web", "red", "app", "servicio"}
+LONG_PREFIXES = (BS * 2 + "?" + BS, "//?/", BS * 2 + "." + BS, "//./")
+
+# Comandos que se corren sin preguntar dentro de las carpetas de trabajo (sección 3.4), con opciones contadas.
+PYTEST_FLAGS = {"-q", "-x", "-v", "-s", "-qq", "-vv", "--tb=short", "--tb=line", "--tb=no", "--no-header"}
+PYTEST_PAIRS = {"-p": {"no:cacheprovider"}, "-k": None}   # None: cualquier valor (expresión de pytest)
+RUFF_FLAGS = {"-q", "--quiet", "--no-cache"}
+FORBIDDEN_CHARS = set(";&|<>`$%^()\"'\r\n!*?")
+INTERPRETERS = {"python", "python.exe", "python3", "python3.exe"}
+
+MODES = ("normal", "local", "abierto")
+
+ASIA_VERBS = {
+    "create_file": "crear", "append_file": "anexar", "apply_change": "escribir", "forget": "borrar",
+    "run_sandbox": "sandbox", "open_app": "abrir", "index_project_rag": "indexar", "add_source": "indexar",
+}
+
+DEFAULT_RULES = ()
+
+
+@dataclass(frozen=True)
+class Grant:
+    herramienta: str
+    accion: str
+    objetivo: str          # clave exacta (ruta absoluta normalizada o texto); la carpeta absoluta si carpeta
+    alcance: str           # sesion | carpeta | siempre
+    carpeta: bool = False
+    todo: bool = False     # "sí a todo": cualquier ruta dentro de las carpetas de trabajo
+
+    def matches(self, request: Request, key: str, inside: bool) -> bool:
+        if (self.herramienta, self.accion) != (request.herramienta, request.accion):
+            return False
+        if self.todo:
+            return inside
+        if self.carpeta:
+            return key == self.objetivo or key.startswith(self.objetivo.rstrip("/") + "/")
+        return key == self.objetivo
+
+    def to_dict(self) -> dict:
+        data = {"herramienta": self.herramienta, "accion": self.accion, "objetivo": self.objetivo}
+        if self.carpeta:
+            data["carpeta"] = True
+        return data
+
+
+@dataclass
+class Decision:
+    efecto: str
+    nivel: str
+    regla: str                 # id de la regla, política o "nivel:<nivel>"
+    motivo: str
+    request: Request
+    objetivo: str              # para las reglas: relativo a la carpeta de trabajo si está dentro
+    clave: str = ""            # para los permisos: ruta absoluta normalizada o el objetivo exacto
+    dentro: bool = False
+    pregunta: str = ""         # solo si efecto == PREGUNTAR
+    reversible: bool = False
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+
+    @property
+    def permitido(self) -> bool:
+        return self.efecto == LIBRE
+
+
+@dataclass
+class Result:
+    """Cómo terminó una pregunta: permitido True/False, o None si sigue pendiente."""
+    permitido: bool | None
+    mensaje: str = ""
+    alcance: str | None = None
+    decision: Decision | None = None
+
+
+def looks_like_path(text: str) -> bool:
+    """Tiene forma de ruta: separadores, ~, un punto al principio, una unidad o una extensión."""
+    text = (text or "").strip()
+    if not text or URL.match(text):
+        return False
+    if "/" in text or BS in text or text.startswith(("~", ".")) or (len(text) > 1 and text[1] == ":"):
+        return True
+    suffix = PurePosixPath(text).suffix
+    return " " not in text and 1 < len(suffix) <= 9
+
+
+def clean_component(part: str) -> str:
+    """Windows ignora los puntos y espacios del final de un nombre: "x.pem." abre "x.pem"."""
+    stripped = part.rstrip(". ")
+    return stripped or part
+
+
+@dataclass
+class PermissionEngine:
+    folders: list = field(default_factory=list)       # carpetas de trabajo: cwd, proyecto activo, fuentes
+    mode: str = "normal"                             # normal | local | abierto (modo confidencial)
+    attended: bool = True                            # False: nadie presente, lo que preguntaría se niega
+    origin: str = "asia"
+    rules: list = field(default_factory=list)        # reglas extra (además de DEFAULT_RULES y el archivo)
+    config_path: Path | None = None                  # por defecto paths.PERMISSIONS_FILE
+    audit_path: Path | None = None                   # por defecto paths.PERMISSIONS_AUDIT_FILE
+    project_root: Path | None = None                 # por defecto paths.PROJECT_ROOT (archivos protegidos)
+    known_apps: set = field(default_factory=set)     # nombres exactos de config/apps.json (abrir_exacta)
+    allow_memory: bool = False                       # external_allow_memory
+    session: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+
+    def __post_init__(self):
+        if self.mode not in MODES:
+            raise ValueError(f"modo desconocido: {self.mode}")
+
+        self.folders = [Path(f).resolve() for f in self.folders]
+        self.project_root = Path(self.project_root or paths.PROJECT_ROOT).resolve()
+        self.config_path = Path(self.config_path or paths.PERMISSIONS_FILE)
+        self.known_apps = {a.lower() for a in self.known_apps}
+        self.grants: list[Grant] = []
+        self.pending: Decision | None = None
+        self.voice_rejected = False
+        self.file_rules, self.always = self._load_config()
+
+    # ------------------------------------------------------------ configuración
+
+    def _load_config(self):
+        """Reglas y permisos "siempre" de config/permisos.json. Un archivo roto es un error: ignorarlo
+        podría abrir lo que una regla prohíbe."""
+        if not self.config_path.exists():
+            return [], []
+
+        data = json.loads(self.config_path.read_text(encoding="utf-8"))
+        unknown = set(data) - {"reglas", "siempre"}
+
+        if unknown:
+            raise ValueError(f"{self.config_path.name}: claves desconocidas {sorted(unknown)}")
+
+        rules = [Rule.from_dict(r) for r in data.get("reglas", [])]
+        always = [Grant(g["herramienta"], g["accion"], g["objetivo"], SIEMPRE, carpeta=bool(g.get("carpeta")))
+                  for g in data.get("siempre", [])]
+        return rules, always
+
+    def _save_always(self):
+        data = json.loads(self.config_path.read_text(encoding="utf-8")) if self.config_path.exists() else {}
+        data["siempre"] = [g.to_dict() for g in self.always]
+        self.config_path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(self.config_path, data)
+
+    def revoke_always(self, number: int) -> Grant | None:
+        """Quita el permiso "siempre" número number (1 = el primero de permanent_grants())."""
+        if not 1 <= number <= len(self.always):
+            return None
+
+        grant = self.always.pop(number - 1)
+        self._save_always()
+        return grant
+
+    def permanent_grants(self) -> list[Grant]:
+        return list(self.always)
+
+    # ------------------------------------------------------------ rutas
+
+    def _is_path(self, request: Request) -> bool:
+        """El objetivo es una ruta: cualquier herramienta que lee o escribe algo con forma de ruta."""
+        if request.base_level not in (LEER, ESCRIBIR) or request.herramienta in NON_PATH_TOOLS:
+            return False
+        if request.herramienta == "asia" and request.accion in CONTENT_ACTIONS:
+            return looks_like_path(request.objetivo)
+        return request.herramienta in PATH_TOOLS or looks_like_path(request.objetivo)
+
+    @staticmethod
+    def _raw(target: str) -> str:
+        text = (target or "").strip()
+        for prefix in LONG_PREFIXES:
+            if text.startswith(prefix):
+                text = text[len(prefix):]
+        return text
+
+    def _absolute(self, target: str) -> Path:
+        path = Path(self._raw(target)).expanduser()
+        base = self.folders[0] if self.folders else Path.cwd()
+        path = path if path.is_absolute() else base / path
+        return Path(*[clean_component(p) for p in path.parts]) if path.parts else path
+
+    def _inside(self, path: Path) -> Path | None:
+        """La carpeta de trabajo que contiene path (ya resuelto), o None."""
+        for folder in self.folders:
+            if self._same(path, folder) or any(self._same(parent, folder) for parent in path.parents):
+                return folder
+        return None
+
+    @staticmethod
+    def _same(a: Path, b: Path) -> bool:
+        return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+    @staticmethod
+    def _key(path: Path) -> str:
+        text = path.as_posix()
+        return text.lower() if WINDOWS else text
+
+    def _targets(self, request: Request):
+        """(objetivo para las reglas, clave para los permisos, dentro de una carpeta de trabajo)."""
+        if not self._is_path(request) or not self._raw(request.objetivo):
+            text = " ".join((request.objetivo or "").split())
+            return text, text, False
+
+        path = self._absolute(request.objetivo).resolve()
+        folder = self._inside(path)
+        if folder is None:
+            return path.as_posix(), self._key(path), False
+
+        relative = path.relative_to(folder).as_posix()
+        return (relative.lower() if WINDOWS else relative), self._key(path), True
+
+    # ------------------------------------------------------------ decisión
+
+    def check(self, request: Request) -> Decision:
+        """La decisión, sin preguntar. Si es PREGUNTAR, queda pendiente para answer(); una pregunta
+        anterior sin responder se cuenta como no (el sí solo vale justo después de su pregunta)."""
+        self.expire_pending()
+        decision = self._decide(request)
+
+        if decision.efecto == PREGUNTAR and not self.attended:
+            decision.efecto, decision.regla = PROHIBIDO, "desatendido"
+            decision.motivo = "sin nadie presente, lo que preguntaría se niega"
+            self._log(decision, "negar", "sin-respuesta")
+        elif decision.efecto == PREGUNTAR:
+            decision.pregunta = self.question(decision)
+            self.pending, self.voice_rejected = decision, False
+        else:
+            self._log(decision, "permitir" if decision.efecto == LIBRE else "negar", f"regla:{decision.regla}")
+
+        return decision
+
+    def expire_pending(self):
+        """La pregunta pendiente se olvida como un no (llamarlo en cada turno nuevo)."""
+        if self.pending is not None:
+            decision, self.pending, self.voice_rejected = self.pending, None, False
+            self._log(decision, "preguntar→no", "sin-respuesta")
+
+    def _decide(self, request: Request) -> Decision:
+        level = request.level
+        target, key, inside = self._targets(request)
+
+        def make(effect, rule, reason):
+            return Decision(effect, level, rule, reason, request, target, key, inside, reversible=request.reversible)
+
+        policy = self._policy(request, level)
+        if policy:
+            return make(PROHIBIDO, *policy)
+
+        if level == RED and self.mode == "local":
+            return make(PROHIBIDO, "modo-local", "en modo local no sale nada")
+
+        rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules) if r.matches(request, target, inside)]
+        effect = strongest(r.efecto for r in rules)
+
+        if effect == LIBRE and (level == DINERO or self._carries_local(request, level)):
+            effect = PREGUNTAR
+            rules = [Rule("contenido-local", PREGUNTAR, motivo="una regla libre no saca contenido local ni paga")]
+
+        if effect in (PROHIBIDO, LIBRE):
+            rule = next(r for r in rules if r.efecto == effect)
+            return make(effect, rule.id, rule.motivo)
+
+        if effect == PREGUNTAR:
+            rule = next(r for r in rules if r.efecto == PREGUNTAR)
+            return self._granted(request, key, inside, level, exact_only=True) or make(PREGUNTAR, rule.id, rule.motivo)
+
+        default = make(*self._default(request, inside, level))
+
+        if default.efecto == PREGUNTAR:
+            return self._granted(request, key, inside, level) or default
+
+        return default
+
+    def _granted(self, request, key, inside, level, exact_only=False) -> Decision | None:
+        if self._once_only(request, level):
+            return None
+
+        for grant in (*self.grants, *self.always):
+            if (exact_only and (grant.todo or grant.carpeta)) or not grant.matches(request, key, inside):
+                continue
+            return Decision(LIBRE, level, f"permiso:{grant.alcance}", "ya respondiste que sí", request, key, key,
+                            inside, reversible=request.reversible)
+        return None
+
+    def _policy(self, request: Request, level: str):
+        """(id, motivo) de la política que lo prohíbe, o None."""
+        if (level == EJECUTAR or request.herramienta == "comando" or request.base_level == EJECUTAR) \
+                and self._is_git_push(request.objetivo):
+            return "git-push", "el push lo hace el usuario"
+
+        if EMOCIONAL in request.etiquetas and (level in (RED, DINERO) or request.herramienta.startswith("mcp:")
+                                               or request.accion == "delegar"):
+            return "emocional", "lo emocional nunca sale"
+
+        if level == DINERO and request.importe is None:
+            return "sin-importe", "un pago sin importe no se aprueba"
+
+        if not self._is_path(request):
+            return None
+
+        raw = self._raw(request.objetivo)
+        if not raw:
+            return "sin-objetivo", "falta la ruta"
+        if raw.startswith((BS * 2, "//")):
+            return "unc", "rutas de red (UNC) no"
+        parts = Path(raw).parts
+        if any(":" in part for part in parts[1 if Path(raw).drive else 0:]):
+            return "flujo", "nombres con «:» (flujos de NTFS) no"
+
+        absolute = self._absolute(request.objetivo)
+        path = absolute.resolve()
+        name = path.name.lower()
+        lowered = [p.lower() for p in path.parts]
+
+        if any(glob(pattern, name) for pattern in SECRET_NAMES) or ".ssh" in lowered:
+            return "secretos", f"{path.name} puede tener claves"
+
+        try:
+            relative = path.relative_to(self.project_root).as_posix()
+        except ValueError:
+            relative = None
+        if relative is not None and WINDOWS:
+            relative = relative.lower()
+
+        if relative in PROTECTED_WRITE and level == ESCRIBIR:
+            return "protegido", f"{relative} es un archivo protegido"
+        if relative in PROTECTED_READ:
+            return "protegido", f"{relative} es un archivo protegido"
+
+        if relative and PurePosixPath(relative.lower()).match("memory/*.json") and level == ESCRIBIR \
+                and request.accion not in MEMORY_ACTIONS:
+            return "protegido", "la memoria solo se cambia con sus acciones"
+
+        if ".git" in lowered and level == ESCRIBIR:
+            return "git", "la carpeta .git no se toca"
+
+        if level == ESCRIBIR and self._inside(Path(os.path.abspath(absolute))) and not self._inside(path):
+            return "enlace", "la ruta sale de la carpeta de trabajo por un enlace"
+
+        if level == LEER and path.is_file() and path.stat().st_size > MAX_READ_BYTES:
+            return "tamano", f"{path.name} pasa de 1 MB"
+
+        return None
+
+    @staticmethod
+    def _tokens(command: str) -> list[str]:
+        cleaned = (command or "").replace("^", "")
+        for sep in ";&|()\r\n\"'`":
+            cleaned = cleaned.replace(sep, " ")
+        return cleaned.split()
+
+    def _is_git_push(self, command: str) -> bool:
+        tokens = self._tokens(command)
+        for i, token in enumerate(tokens):
+            name = PurePosixPath(token.replace(BS, "/")).name.lower()
+            if name in ("git", "git.exe") and "push" in (t.lower() for t in tokens[i + 1:]):
+                return True
+        return False
+
+    def _default(self, request: Request, inside: bool, level: str):
+        """(efecto, id, motivo) por nivel cuando ninguna regla habla."""
+        is_path = self._is_path(request)
+
+        if level == LEER:
+            if is_path and not inside:
+                return PREGUNTAR, "leer-fuera", "fuera de las carpetas de trabajo"
+            if is_path or request.herramienta == "asia":
+                return LIBRE, "nivel:leer", "leer es libre dentro de las carpetas de trabajo"
+            return PREGUNTAR, "leer-herramienta", "una herramienta sin regla pregunta antes de leer"
+
+        if level == ESCRIBIR:
+            if request.herramienta == "asia" and request.accion in LIBRE_ASIA_WRITES and not is_path:
+                return LIBRE, "nivel:escribir", "se puede deshacer"
+            if is_path and inside and request.accion in ("crear", "create_file") and self._new_harmless(request):
+                return LIBRE, "crear-nuevo", "archivo nuevo dentro de la carpeta"
+            return PREGUNTAR, "nivel:escribir", "escribir o borrar pregunta"
+
+        if level == EJECUTAR:
+            if request.herramienta == "comando" and self._allowed_command(request.objetivo):
+                return LIBRE, "comando-permitido", "pytest, ruff check o py_compile"
+            if request.herramienta == "app" and request.accion == "abrir_exacta" \
+                    and request.objetivo.lower() in self.known_apps:
+                return LIBRE, "app-exacta", "nombre exacto de config/apps.json, como en 1.0"
+            return PREGUNTAR, "nivel:ejecutar", "ejecutar pregunta"
+
+        if level == RED:
+            if request.accion == "enviar" and not self._carries_local(request, level):
+                return LIBRE, f"red-{self.mode}", "solo sale lo que escribiste o es público"
+            return PREGUNTAR, "nivel:red", "sale contenido de esta máquina, se consulta o se descarga algo"
+
+        return PREGUNTAR, "nivel:dinero", "lo que cuesta dinero pregunta siempre"
+
+    def _new_harmless(self, request: Request) -> bool:
+        """Un archivo que de verdad no existe (lo mira el motor, no quien llama) y no se ejecuta solo."""
+        if not self.attended:
+            return False
+        path = self._absolute(request.objetivo).resolve()
+        if path.exists():
+            return False
+        if any(glob(pattern, path.name.lower()) for pattern in AUTOEXEC_NAMES):
+            return False
+        return not any(part.lower() in AUTOEXEC_DIRS for part in path.parts)
+
+    def _carries_local(self, request: Request, level: str) -> bool:
+        """Saca contenido que no es del usuario ni público (en modo abierto, solo memoria sin permiso).
+        Lo que llega sin etiqueta cuenta como desconocido, que no sale."""
+        if level != RED:
+            return False
+        labels = set(request.etiquetas) or {DESCONOCIDO}
+        if self.mode == "abierto":
+            return MEMORIA in labels and not self.allow_memory
+        return bool(labels & (LOCAL_LABELS | {MEMORIA, EMOCIONAL}))
+
+    def _allowed_command(self, command: str) -> bool:
+        if not command or set(command) & FORBIDDEN_CHARS:
+            return False
+        try:
+            tokens = shlex.split(command.replace(BS, "/"), posix=True)
+        except ValueError:
+            return False
+        if not tokens:
+            return False
+
+        head = tokens[0]
+        if PurePosixPath(head).name.lower() in INTERPRETERS:
+            if not self._trusted_interpreter(head) or len(tokens) < 3 or tokens[1] != "-m":
+                return False
+            module, args = tokens[2], tokens[3:]
+            if module == "pytest":
+                return self._pytest_args(args)
+            if module == "py_compile":
+                return bool(args) and all(self._inside_arg(a) for a in args)
+            return False
+
+        if head == "pytest":
+            return self._pytest_args(tokens[1:])
+        if head == "ruff" and len(tokens) >= 2 and tokens[1] == "check":
+            return all(a in RUFF_FLAGS or (not a.startswith("-") and self._inside_arg(a)) for a in tokens[2:])
+        return False
+
+    def _trusted_interpreter(self, head: str) -> bool:
+        if "/" not in head:
+            return True     # "python" a secas: el de la sesión
+        candidates = [Path(sys.executable), self.project_root / ".venv" / "Scripts" / "python.exe",
+                      self.project_root / ".venv" / "bin" / "python"]
+        path = Path(head) if Path(head).is_absolute() else self.project_root / head
+        return any(self._same(path.resolve(), c.resolve()) for c in candidates if c.exists())
+
+    def _pytest_args(self, args) -> bool:
+        i = 0
+        while i < len(args):
+            arg = args[i]
+            if arg in PYTEST_FLAGS:
+                i += 1
+            elif arg in PYTEST_PAIRS and i + 1 < len(args):
+                allowed = PYTEST_PAIRS[arg]
+                if allowed is not None and args[i + 1] not in allowed:
+                    return False
+                i += 2
+            elif not arg.startswith("-") and self._inside_arg(arg.split("::")[0]):
+                i += 1
+            else:
+                return False
+        return True
+
+    def _inside_arg(self, arg: str) -> bool:
+        return bool(arg) and self._inside(self._absolute(arg).resolve()) is not None
+
+    def _once_only(self, request: Request, level: str) -> bool:
+        """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
+        if level in (DINERO, EJECUTAR):
+            return True
+        return level == RED and (request.accion == "descargar" or self._carries_local(request, level))
+
+    # ------------------------------------------------------------ preguntas
+
+    def question(self, decision: Decision) -> str:
+        """Una frase corta que nombra el objeto y se responde sí o no (principio 4)."""
+        request = decision.request
+        shown = self._log_target(decision)
+        name = (PurePosixPath(shown).name if self._is_path(request) else shown) or request.herramienta
+        verb = ASIA_VERBS.get(request.accion, request.accion) if request.herramienta == "asia" else request.accion
+
+        if verb == "sandbox":
+            text = "¿Ejecuto el código en el sandbox?"
+        elif decision.nivel == DINERO:
+            text = f"¿Pago {request.importe:g} USD en {name}?"
+        elif request.herramienta == "comando":
+            text = f"¿Ejecuto {' '.join(shown.split()[:3])}?"
+        elif verb in ("abrir", "abrir_exacta"):
+            text = f"¿Abro {name}?"
+        elif verb == "delegar":
+            text = f"¿Delego la tarea a {name}?"
+        elif verb == "descargar":
+            text = f"¿Descargo {name}?"
+        elif decision.nivel == RED and verb == "enviar":
+            text = f"¿Lo envío a {name}?"
+        elif decision.nivel == RED:
+            text = f"¿Consulto {name}?"
+        elif decision.nivel == EJECUTAR:
+            text = f"¿Ejecuto {name}?"
+        elif decision.nivel == LEER:
+            text = f"¿Leo {name}, fuera de la carpeta de trabajo?" if decision.regla == "leer-fuera" \
+                else f"¿Dejo que {request.herramienta} lea {name}?"
+        else:
+            text = {
+                "crear": f"¿Creo {name}?", "anexar": f"¿Agrego al final de {name}?", "borrar": f"¿Borro {name}?",
+                "mover": f"¿Muevo {name}?", "indexar": f"¿Indexo {name}?",
+            }.get(verb, f"¿Escribo en {name}?")
+
+        if request.origen != "asia" and decision.nivel != LEER:
+            text = f"{request.origen} pide: {text}"
+
+        if not decision.reversible and decision.nivel != LEER:
+            text = f"Esto no se puede deshacer. {text}"
+
+        return text
+
+    def answer(self, text: str, via: str = "texto", question_id: str | None = None) -> Result | None:
+        """Resuelve la pregunta pendiente con lo que respondió el usuario. None si no había pregunta (o
+        question_id es de otra). Un mensaje que no es sí ni no cuenta como no (la pregunta se olvida)."""
+        decision = self.pending
+
+        if decision is None or (question_id is not None and question_id != decision.id):
+            return None
+
+        parsed = parse_answer(text)
+
+        if parsed and parsed.si and decision.nivel == DINERO and via != "texto":
+            if self.voice_rejected:
+                return self._resolve(decision, False, "sin-respuesta", "No lo pago: hacía falta el sí escrito.")
+            self.voice_rejected = True
+            return Result(None, "Para pagar necesito el sí por escrito.", decision=decision)
+
+        if parsed is None:
+            return self._resolve(decision, False, "sin-respuesta", "")
+        if not parsed.si:
+            return self._resolve(decision, False, f"usuario:{via}", "No lo hago.")
+
+        scope, note, grant = self._scope(decision, parsed, via)
+
+        if grant is not None:
+            if scope == SIEMPRE:
+                self.always.append(grant)
+                self._save_always()
+            else:
+                self.grants.append(grant)
+
+        return self._resolve(decision, True, f"usuario:{via}", note, scope)
+
+    def _scope(self, decision: Decision, parsed: Answer, via: str):
+        """(alcance, aviso, permiso a guardar o None)."""
+        request, scope = decision.request, parsed.alcance
+
+        if scope == UNA_VEZ:
+            return UNA_VEZ, "", None
+
+        if self._once_only(request, decision.nivel):
+            return UNA_VEZ, "Esto solo lo permito una vez: la próxima vuelvo a preguntar.", None
+
+        broad = parsed.todo or parsed.carpeta
+        if broad and (decision.nivel not in (LEER, ESCRIBIR) or not self._is_path(request)):
+            return UNA_VEZ, "«A todo» solo vale para leer o escribir archivos: lo permito esta vez.", None
+
+        note = ""
+        if scope == SIEMPRE and (via != "texto" or decision.nivel not in (LEER, ESCRIBIR)):
+            scope, note = SESION, "«Siempre» solo vale por escrito y para leer o escribir: lo permito en esta sesión."
+
+        tool, action = request.herramienta, request.accion
+
+        if parsed.carpeta:
+            folder = self._grant_folder(parsed.carpeta)
+            if folder is None:
+                return UNA_VEZ, "Esa carpeta no está dentro de la carpeta de trabajo: lo permito esta vez.", None
+            return CARPETA, note, Grant(tool, action, folder, CARPETA, carpeta=True)
+
+        if parsed.todo:
+            if not decision.dentro:
+                return UNA_VEZ, "Fuera de la carpeta de trabajo no doy permiso a todo: lo permito esta vez.", None
+            return SESION, note, Grant(tool, action, "*", SESION, todo=True)
+
+        return scope, note, Grant(tool, action, decision.clave, scope)
+
+    def _grant_folder(self, text: str) -> str | None:
+        """La carpeta dicha, como clave absoluta, si está dentro de una carpeta de trabajo y no es un patrón."""
+        if not text or set(text) & set("*?[]") or text.startswith((BS, "/")) or (len(text) > 1 and text[1] == ":"):
+            return None
+        path = self._absolute(text).resolve()
+        if self._inside(path) is None:
+            return None
+        return self._key(path)
+
+    def _resolve(self, decision, allowed, decided, message, scope=UNA_VEZ) -> Result:
+        self.pending, self.voice_rejected = None, False
+        self._log(decision, "preguntar→si" if allowed else "preguntar→no", decided, scope if allowed else None)
+        return Result(allowed, message, scope if allowed else None, decision)
+
+    def authorize(self, request: Request, ask=None) -> Result:
+        """check + pregunta en una llamada. ask(pregunta, detalle) devuelve (texto, via) o None;
+        sin ask, lo que preguntaría se niega (como si no hubiera nadie)."""
+        decision = self.check(request)
+
+        if decision.efecto != PREGUNTAR:
+            return Result(decision.efecto == LIBRE, decision.motivo, decision=decision)
+
+        while True:
+            reply = ask(decision.pregunta, request.detalle) if ask else None
+
+            if reply is None:
+                self.pending = None
+                self._log(decision, "preguntar→no", "sin-respuesta")
+                return Result(False, "Sin respuesta: no lo hago.", decision=decision)
+
+            result = self.answer(*reply)
+
+            if result.permitido is not None:
+                return result
+
+    # ------------------------------------------------------------ bitácora
+
+    def _log(self, decision: Decision, outcome: str, decided: str, scope=None):
+        request = decision.request
+        params = {"objetivo": audit.clean_target(self._log_target(decision))}
+
+        if request.importe is not None:
+            params["importe"] = request.importe
+
+        audit.log_decision({
+            "sesion": self.session,
+            "origen": request.origen,
+            "herramienta": request.herramienta,
+            "accion": request.accion,
+            "parametros": params,
+            "nivel": decision.nivel,
+            "etiquetas": sorted(request.etiquetas),
+            "decision": outcome,
+            "decidio": decided,
+            "regla": decision.regla,
+            "alcance": scope,
+            "deshacer": None,
+            "sha256": request.sha256,
+        }, self.audit_path)
+
+    def _log_target(self, decision: Decision) -> str:
+        """Sin contenido: ruta relativa dentro de la carpeta de trabajo o solo el nombre; de una URL, el
+        dominio; de las acciones de memoria, nada (su objetivo sería el dato)."""
+        request = decision.request
+        target = (request.objetivo or "").strip()
+
+        if request.herramienta == "asia" and request.accion in CONTENT_ACTIONS and not self._is_path(request):
+            return ""
+        if URL.match(target):
+            parts = urlsplit(target if "://" in target else "http://" + target)
+            return parts.hostname or ""
+        if self._is_path(request):
+            return decision.objetivo if decision.dentro else PurePosixPath(decision.objetivo).name
+        return target

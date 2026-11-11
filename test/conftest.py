@@ -15,6 +15,8 @@ def audit_in_tmp(tmp_path, monkeypatch):
     from core import paths
 
     monkeypatch.setattr(paths, "EXTERNAL_AUDIT_FILE", tmp_path / "logs" / "external_audit.jsonl")
+    monkeypatch.setattr(paths, "PERMISSIONS_AUDIT_FILE", tmp_path / "logs" / "permisos.jsonl")
+    monkeypatch.setattr(paths, "PERMISSIONS_FILE", tmp_path / "config" / "permisos.json")
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +30,7 @@ def reflection_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "GLOSSARY_DIR", tmp_path / "biblioteca")
     monkeypatch.setattr(paths, "WIKIPEDIA_CACHE_FILE", tmp_path / "wikipedia" / "embeddings.sqlite3")
     monkeypatch.setattr(paths, "TOOL_OUTPUT_DIR", tmp_path / "salidas")
+    monkeypatch.setattr(paths, "LESSONS_DIR", tmp_path / "lecciones")
 
 
 @pytest.fixture(autouse=True)

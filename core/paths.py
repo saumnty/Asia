@@ -31,6 +31,8 @@ CHROMA_DIR = DATA_DIR / "chroma"
 REFLECTION_DIR = DATA_DIR / "reflexion"
 # Salidas completas de herramientas que entraron recortadas al prompt (core/tool_output.py).
 TOOL_OUTPUT_DIR = DATA_DIR / "salidas"
+# Resúmenes de ~20 líneas de cada tarea de M (modo maratón).
+LESSONS_DIR = DATA_DIR / "lecciones"
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).
@@ -42,6 +44,10 @@ WIKIPEDIA_CACHE_FILE = DATA_DIR / "wikipedia" / "embeddings.sqlite3"
 LOGS_DIR = PROJECT_ROOT / "logs"
 # Una línea por envío a un proveedor externo, sin el texto (fase G).
 EXTERNAL_AUDIT_FILE = LOGS_DIR / "external_audit.jsonl"
+# Una línea por decisión del motor de permisos (2.0), sin contenido.
+PERMISSIONS_AUDIT_FILE = LOGS_DIR / "permisos.jsonl"
+# Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
+PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
 
 def has_ignored_part(path: Path, root: Path, ignored: set[str]) -> bool:
