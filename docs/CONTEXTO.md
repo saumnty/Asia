@@ -140,6 +140,26 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Programación: check_code, arnés (contexto, ediciones pequeñas,
   ruff, tipos, pytest en el ciclo), ruteo a modelos fuertes.
 - Proveedores: OpenRouter, control de gastos y créditos con avisos.
+- ⬜ Explorador de modelos (automejora supervisada): cada semana
+  busca en Ollama y Hugging Face los mejores modelos generales que
+  quepan en el hardware de cada usuario (p. ej. 4 GB en la laptop,
+  ~8 GB en la Jetson Orin Nano Super). Pide permiso antes de
+  descargar, compara con los check_* (intents, rag, timing, check_m)
+  y propone el cambio solo si gana en calidad sin empeorar el
+  tiempo. El usuario lo aprueba, con opción de volver atrás. Es lo
+  que se usa para las tareas abiertas (charla, código,
+  explicaciones).
+- ⬜ Especialistas destilados para las tareas internas cerradas:
+  intención, ruteo, extracción, verificación de citas y detección de
+  lo confidencial o emocional. Son modelos de 0,5–1,5B entrenados
+  con destilación + LoRA en Colab, con datos sintéticos variados
+  (muchas formas de hablar, no solo las mías), para que sirvan a
+  cualquier usuario. La personalización de cada usuario es un extra
+  opcional y local. Primer experimento: IntentEngine, medido con
+  check_intents.
+- ⬜ check_m: banco de unas 20 tareas en tres modos (M local, M +
+  OpenRouter, proveedor directo); mide éxito, tokens, USD, tiempo y
+  el sobrecosto de Asia.
 - N (MCP), formatos (lectores y escritores; Minecraft → AutoCAD),
   Knowledge Manager, J4 (voz en segundo plano), conversación
   seguida, bots, V (visión), K (avatar bóxer) e identidad visual,
@@ -151,6 +171,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - check_voz.py --timing con "explica el archivo launcher.py" dicho.
 - Grabar la demo (docs/DEMO.md).
+- Decidir el alcance de 2.0 (solo el núcleo o la lista completa).
 - Corregir a mano C:\AsiaVoz\dataset\fa\numeros_a_palabras.csv
   (columna final) y avisarme para regenerar las variantes.
 - Responder las decisiones abiertas de docs/DISENO_PERMISOS.md,

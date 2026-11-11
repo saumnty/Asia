@@ -1299,3 +1299,9 @@ Asia 1.0 se cierra cuando se cumplen todos, medidos en el commit final con la co
 5. Avatar.
 6. Extras (los bots personalizados, después de M y N; la biblioteca de lecciones, con la generación de código): guardián de envíos externos, modo sin rastro, perfiles aislados, Asia multiplataforma, imágenes en la terminal, cambio de modelo seguro, especialistas internos, control y estimación, Asia → ROS 2 → Bolitabot, SQLite como almacenamiento, afecto y cognición social, tareas grandes y MCP.
 7. Jetson, servidor y uso remoto (siempre disponible).
+
+**Núcleo de 2.0 (añadido el 2026-11-11, después de "Proveedores: OpenRouter, control de gastos y créditos con avisos", que está en `docs/CONTEXTO.md`):**
+
+- ⬜ **Explorador de modelos (automejora supervisada):** cada semana busca en Ollama y Hugging Face los mejores modelos generales que quepan en el hardware de cada usuario (p. ej. 4 GB en la laptop, ~8 GB en la Jetson Orin Nano Super). Pide permiso antes de descargar, compara con los `check_*` (intents, rag, timing, `check_m`) y propone el cambio solo si gana en calidad sin empeorar el tiempo. El usuario lo aprueba, con opción de volver atrás. Es lo que se usa para las tareas abiertas (charla, código, explicaciones).
+- ⬜ **Especialistas destilados para las tareas internas cerradas:** intención, ruteo, extracción, verificación de citas y detección de lo confidencial o emocional. Son modelos de 0,5–1,5B entrenados con destilación + LoRA en Colab, con datos sintéticos variados (muchas formas de hablar, no solo las mías), para que sirvan a cualquier usuario. La personalización de cada usuario es un extra opcional y local. Primer experimento: IntentEngine, medido con `check_intents`.
+- ⬜ **`check_m`:** banco de unas 20 tareas en tres modos (M local, M + OpenRouter, proveedor directo); mide éxito, tokens, USD, tiempo y el sobrecosto de Asia.
