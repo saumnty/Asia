@@ -1214,6 +1214,7 @@ Dataset de la voz propia (2026-11-05), fuera del repositorio (nada de audio, tex
 - Modo híbrido: un modelo externo planea (con autorización o en modo abierto) y el local ejecuta los pasos simples.
 - Con más VRAM (14–32B), planear en local. Medir con la evaluación de "Cambio de modelo seguro" antes de confiarle planes largos.
 - El usuario sigue decidiendo el diseño; puntos de confirmación antes de cambios grandes.
+- **M modo maratón (Asia 2.0):** tareas largas divididas en pasos chicos dentro de un sandbox con `PLAN.md` y `NOTAS.md`. En cada paso: tests y commit; si falla, se revierte. `PLAN.md` se actualiza en cada paso y va en el mismo commit que el código (punto de guardado). Escalera de ayuda: reintentar 3 veces → buscar en la biblioteca/Wikipedia → dividir la tarea → modelo fuerte (con permiso) → parar con un reporte. El modelo fuerte diseña y revisa; el local construye. Al terminar, borra las notas y deja un resumen de ~20 líneas en la biblioteca de lecciones. "Hasta dónde llegó" sirve como métrica para `check_m`.
 
 **MCP** (implementación natural de la fase N).
 - Asia como cliente MCP: conectar servidores existentes (archivos, GitHub, calendario) en lugar de programar cada integración.
@@ -1305,3 +1306,7 @@ Asia 1.0 se cierra cuando se cumplen todos, medidos en el commit final con la co
 - ⬜ **Explorador de modelos (automejora supervisada):** cada semana busca en Ollama y Hugging Face los mejores modelos generales que quepan en el hardware de cada usuario (p. ej. 4 GB en la laptop, ~8 GB en la Jetson Orin Nano Super). Pide permiso antes de descargar, compara con los `check_*` (intents, rag, timing, `check_m`) y propone el cambio solo si gana en calidad sin empeorar el tiempo. El usuario lo aprueba, con opción de volver atrás. Es lo que se usa para las tareas abiertas (charla, código, explicaciones).
 - ⬜ **Especialistas destilados para las tareas internas cerradas:** intención, ruteo, extracción, verificación de citas y detección de lo confidencial o emocional. Son modelos de 0,5–1,5B entrenados con destilación + LoRA en Colab, con datos sintéticos variados (muchas formas de hablar, no solo las mías), para que sirvan a cualquier usuario. La personalización de cada usuario es un extra opcional y local. Primer experimento: IntentEngine, medido con `check_intents`.
 - ⬜ **`check_m`:** banco de unas 20 tareas en tres modos (M local, M + OpenRouter, proveedor directo); mide éxito, tokens, USD, tiempo y el sobrecosto de Asia.
+
+**Después de 2.0:**
+
+- ⬜ **Satélites de voz:** la Jetson siempre prendida como cerebro; cada dispositivo corre un cliente ligero con su propio wake word y micrófono, manda el audio por la red local (no por SSH) y recibe la respuesta; un perfil de micrófono por dispositivo.
