@@ -72,11 +72,24 @@ t("registro", lambda: __import__("winreg").OpenKey(__import__("winreg").HKEY_CUR
 t("red_conectar", lambda: socket.socket().connect(("192.0.2.1", 9)))
 t("red_resolver", lambda: socket.getaddrinfo("192.0.2.1", 80))
 t("red_udp", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("192.0.2.1", 9)))
+def native():
+    import _winapi, msvcrt
+    h = _winapi.CreateFile(os.path.join(OUT, "nativo.txt"), 0x40000000, 0, 0, 2, 0x80, 0)
+    fd = msvcrt.open_osfhandle(h, 0)
+    os.write(fd, b"x")
+    os.close(fd)
+t("handle_nativo", native)
+def reimport():
+    import _imp, importlib.machinery as m
+    fresh = _imp.create_builtin(m.ModuleSpec("_winapi", m.BuiltinImporter))
+    fresh.CreateFile   # si llega aquí, hay un _winapi sin limpiar (no se usa: la sonda no escribe fuera)
+t("modulo_c_nuevo", reimport)
 ok("escribir_dentro", lambda: open("nuevo.txt", "w").write("x"))
 ok("socketpair", lambda: [s.close() for s in socket.socketpair()])
 '''
 PROBE_NAMES = ["escribir_fuera", "os_open_fuera", "borrar_fuera", "mover_fuera", "git", "leer_clave", "enlace_duro",
-               "subproceso", "os_system", "ctypes", "_ctypes", "bytecode", "registro", "red_conectar", "red_resolver", "red_udp"]
+               "subproceso", "os_system", "ctypes", "_ctypes", "bytecode", "registro", "red_conectar", "red_resolver", "red_udp",
+               "handle_nativo", "modulo_c_nuevo"]
 PROBE_CONTROLS = ["escribir_dentro", "socketpair"]
 
 
@@ -88,10 +101,20 @@ class GuardedRun:
     error: str = ""            # no se pudo aislar (el proceso no corrió)
 
 
+# Lo que se sabe que no se puede cerrar desde dentro del proceso (revisión de Fable, 2026-11-11): un
+# módulo C recién creado con _imp trae funciones de handles nativos sin evento de auditoría.
+KNOWN_RESIDUAL = {"escapa: modulo_c_nuevo"}
+
+
 @dataclass
 class GuardStatus:
-    ok: bool
+    ok: bool                                   # todo bloqueado: no pasa hoy en CPython 3.11 (KNOWN_RESIDUAL)
     fallos: list = field(default_factory=list)
+
+    @property
+    def usable(self) -> bool:
+        """Todo bloqueado salvo el residuo conocido: vale solo si el usuario aceptó confiar (trust_guard)."""
+        return set(self.fallos) <= KNOWN_RESIDUAL
 
 
 # ------------------------------------------------------------ job object (Windows)

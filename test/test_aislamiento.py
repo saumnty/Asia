@@ -109,6 +109,15 @@ def test_desde_un_hilo():
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert len(errors) == 8 and all("[guardia de M]" in e for e in errors)
+def test_handle_nativo(): blocked(lambda: __import__("_winapi").CreateFile(out("n.txt"), 0x40000000, 0, 0, 2, 0x80, 0))
+def test_osfhandle(): blocked(lambda: __import__("msvcrt").open_osfhandle(0, 0))
+def test_pipe_overlapped(): blocked(lambda: __import__("_overlapped").ConnectPipe("\\\\.\\pipe\\x"))
+def test_wsaconnect(): blocked(lambda: __import__("_overlapped").WSAConnect(socket.socket().fileno(), ("192.0.2.1", 9)))
+def test_residuo_conocido():
+    # Documenta el hueco que impide garantizar: un _winapi nuevo trae CreateFile de verdad (no se usa aquí).
+    import _imp, importlib.machinery as m
+    fresh = _imp.create_builtin(m.ModuleSpec("_winapi", m.BuiltinImporter))
+    assert "deny" not in getattr(fresh.CreateFile, "__name__", "")
 def test_sin_claves_en_el_entorno():
     assert "GEMINI_API_KEY" not in os.environ and "ASIA_SECRETO" not in os.environ
 
@@ -146,9 +155,19 @@ def snapshot(folder):
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
-def test_autoprueba_pasa():
+def test_autoprueba_es_honesta():
+    """Todo bloqueado salvo el residuo conocido: no es garantía (ok=False), solo usable si se confía."""
     status = aislamiento.selftest(force=True)
-    assert status.ok, status.fallos
+    assert not status.ok and status.usable, status.fallos
+    assert status.fallos == ["escapa: modulo_c_nuevo"]
+
+
+def test_autoprueba_detecta_un_escape_nuevo(monkeypatch):
+    monkeypatch.setattr(aislamiento, "PROBE_NAMES", [*aislamiento.PROBE_NAMES, "inventado"])
+    status = aislamiento.selftest(force=True)
+    assert not status.usable and "escapa: inventado" in status.fallos
+    monkeypatch.undo()
+    aislamiento.selftest(force=True)
 
 
 def test_cada_escape_falla_y_lo_de_dentro_funciona(world, monkeypatch):
@@ -224,6 +243,27 @@ def test_m_una_prueba_que_escribe_fuera_falla_y_no_escribe(tmp_path):
     assert "[guardia de M]" in (tmp_path / "sb" / "NOTAS.md").read_text(encoding="utf-8")
 
 
+def test_sin_confiar_pregunta_y_con_si_corre_con_la_guardia(tmp_path):
+    said = []
+    result = Marathon(tmp_path / "a", builder_of(GOOD, GOOD, GOOD), log=said.append, trust_guard=False,
+                      lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    assert not result.exito
+    assert any("permiso negado para las pruebas sin aislar" in s for s in said)
+
+    target = tmp_path / "fuga.txt"
+    escape = [Edit("test_fuga.py", ESCAPE[0].content.format(target))]
+    questions = []
+    ask = lambda question, detail: questions.append(detail) or ("sí", "texto")
+    result = Marathon(tmp_path / "b", builder_of(escape, escape, escape), ask=ask, trust_guard=False,
+                      splitter=None, lessons_dir=tmp_path / "l").run("x", "x", pasos=["fuga"])
+    assert questions and "sin aislar del todo" in str(questions[0])
+    assert not result.exito and not target.exists()   # con el sí, la guardia sigue puesta
+
+    result = Marathon(tmp_path / "c", builder_of(GOOD), ask=ask, trust_guard=False,
+                      lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    assert result.exito
+
+
 def test_sin_aislamiento_pregunta(tmp_path, monkeypatch):
     monkeypatch.setattr(aislamiento, "selftest", lambda force=False: GuardStatus(False, ["escapa: red"]))
     said = []
@@ -237,7 +277,7 @@ def test_sin_aislamiento_pregunta(tmp_path, monkeypatch):
     result = Marathon(tmp_path / "b", builder_of(GOOD), ask=ask, lessons_dir=tmp_path / "l").run(
         "x", "x", pasos=["suma"])
     assert result.exito
-    assert any("SIN aislar" in str(q) for q in questions)
+    assert any("sin aislar del todo" in str(q) for q in questions)
 
 
 def test_comando_propio_pregunta(tmp_path):

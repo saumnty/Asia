@@ -171,6 +171,30 @@ def install(config: dict):
     sys.addaudithook(hook)
 
 
+NATIVE_FUNCTIONS = {
+    "_winapi": ("CreateFile", "CreateNamedPipe", "ConnectNamedPipe", "CreatePipe", "DuplicateHandle", "OpenProcess",
+                "CreateProcess", "CreateJunction", "TerminateProcess", "WriteFile", "ReadFile", "OpenFileMapping",
+                "CreateFileMapping", "MapViewOfFile"),
+    "msvcrt": ("open_osfhandle", "get_osfhandle"),
+    "_overlapped": ("ConnectPipe", "WSAConnect"),   # el bucle de asyncio necesita el resto
+}
+
+
+def sanitize():
+    def blocked(name):
+        def deny(*args, **kwargs):
+            raise Bloqueado(f"[guardia de M] no se permite: {name}")
+        return deny
+
+    for module_name, names in NATIVE_FUNCTIONS.items():
+        module = sys.modules.get(module_name)
+        if module is None:
+            continue
+        for name in names:
+            if hasattr(module, name):
+                setattr(module, name, blocked(f"{module_name}.{name}"))
+
+
 def main():
     with open(sys.argv[1], encoding="utf-8") as handle:
         config = json.load(handle)
@@ -186,6 +210,10 @@ def main():
     # asyncio arma sus corrutinas con code.replace (types.coroutine) al importarse: se carga antes. No da
     # acceso a memoria; el resto del bytecode hecho a mano sigue negado.
     import asyncio  # noqa: F401
+    # Defensa extra (no garantía): asyncio deja cargados _winapi, _overlapped y msvcrt, cuyas funciones de
+    # handles no emiten eventos de auditoría. Se reemplazan por una que niega. Un módulo C nuevo
+    # (_imp.create_builtin) las trae de vuelta: por eso la autoprueba no pasa y M pregunta.
+    sanitize()
     preloaded = sorted(BLOCKED_IMPORTS & set(sys.modules))
     if preloaded:
         sys.exit(f"[guardia de M] ya estaba cargado antes de la guardia: {', '.join(preloaded)}")

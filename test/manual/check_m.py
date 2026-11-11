@@ -430,7 +430,8 @@ def evaluar(tarea, carpeta):
                           motivo_fin="exito" if exito else "error")
 
 
-def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitter=None, log=print):
+def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitter=None, log=print,
+                 trust_guard=None):
     """Corre una tarea con M (core.maraton) en carpeta y la evalúa. builder/planner/splitter son las
     funciones de M (core.maraton.llm las arma sobre un modelo). Sin nadie presente: lo que M
     preguntaría (red, escribir fuera del sandbox) se niega."""
@@ -441,7 +442,7 @@ def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitte
     inicio = time.monotonic()
     pasos = [p["descripcion"] for p in tarea["pasos_esperados"]] if plan_dado else None
     m = Marathon(Path(carpeta), builder, planner=planner, splitter=splitter, planner_local=True,
-                 max_builder_calls=tarea["tope_pasos"], log=log)
+                 max_builder_calls=tarea["tope_pasos"], log=log, trust_guard=trust_guard)
     corrida = m.run(tarea["titulo"], tarea["prompt"], pasos=pasos, files=tarea["archivos_iniciales"])
     resultado = evaluar(tarea, carpeta)
     resultado.pasos_usados = corrida.pasos_usados
@@ -500,7 +501,8 @@ def _correr(tareas, args, chat):
     for t in tareas:
         print(f"== {t['id']}: {t['titulo']}")
         r = correr_tarea(t, trabajo / t["id"], builder, planner=None if args.plan_dado else planner,
-                         plan_dado=args.plan_dado, splitter=splitter, log=lambda m: print("   " + m))
+                         plan_dado=args.plan_dado, splitter=splitter, log=lambda m: print("   " + m),
+                         trust_guard=True if args.confiar_aislamiento else None)
         resultados.append(r)
         marca = "OK " if r.exito else "-- "
         print(f"{marca}{t['id']}: {r.pasos_ok}/{r.pasos_total} pasos ({r.fraccion:.0%}), "
@@ -530,6 +532,9 @@ def main(argv=None, chat=None):
                         help="usar pasos_esperados como plan (mide solo al constructor)")
     parser.add_argument("--trabajo", help="carpeta donde se crean los sandboxes (por defecto, una temporal)")
     parser.add_argument("--out", help="guardar el resultado en este JSON")
+    parser.add_argument("--confiar-aislamiento", action="store_true",
+                        help="correr las pruebas de M sin preguntar con la guardia (no es una garantía: "
+                             "docs/MARATON2_PREGUNTAS.md, pregunta 11); sin esto, no corren desatendidas")
     args = parser.parse_args(argv)
 
     tareas, errores = cargar_tareas(args.carpeta)

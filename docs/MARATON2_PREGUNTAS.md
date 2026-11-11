@@ -11,10 +11,23 @@ Cada una trae la opción que usé (la más conservadora). Si no respondes, se qu
 
 ## Nuevas
 
-11. **¿El aislamiento de las pruebas de M cuenta como "garantizado"?** Hay dos capas:
+11. **Las pruebas de M no se pueden aislar del todo sin otra capa del sistema: ¿confío en la guardia?**
+    La guardia tiene dos capas:
     - **Windows (job object):** un solo proceso, 1 GB de memoria, timeout que mata todo y sin portapapeles.
-    - **Python (audit hook):** niega red, procesos, ctypes, winreg, enlaces, bytecode hecho a mano y escribir fuera del sandbox o en `.git`.
+    - **Python (audit hook):** niega red, procesos, ctypes, winreg, enlaces, bytecode hecho a mano, handles nativos y escribir fuera del sandbox o en `.git`.
 
-    Una autoprueba intenta 16 escapes antes de la primera corrida. Si alguno pasa, M pregunta. El hook vive en el mismo proceso que el código, así que no es un aislamiento del kernel. La red solo se bloquea dentro de Python; para salir por otro programa haría falta otro proceso, y el job no lo deja.
+    Fable demostró que esto no basta: `_winapi.CreateFile` más `msvcrt` escribían fuera del sandbox sin disparar ningún evento.
+    - Las funciones que dejó a la vista ya las cerré.
+    - **Sigue abierto:** `_imp.create_builtin` crea un `_winapi` nuevo con esas funciones intactas, y cerrarlo dentro del mismo proceso siempre deja otra puerta.
 
-    Usé: **sí cuenta**, mientras la autoprueba pase. Alternativa más estricta: un AppContainer de Windows sin red, sin instalar nada pero con mucho más código y riesgo, o pedir un sí por corrida.
+    Por eso la autoprueba da `ok=False` (con 17 de 18 escapes bloqueados) y M aplica tu decisión 6:
+    - **Por defecto pregunta** antes de correr las pruebas, y aun con un sí las corre con la guardia.
+    - **Sin nadie presente, no corren.**
+
+    Usé: **no confiar.** Si aceptas el riesgo que queda, `Marathon(trust_guard=True)` o `check_m.py --confiar-aislamiento` las corre sin preguntar, solo si lo único que escapa es ese residuo conocido. Las pruebas de Asia lo activan en conftest.
+
+    Alternativa para garantizarlo de verdad: correr el hijo en un AppContainer de Windows, sin red y con acceso solo al sandbox. No hace falta instalar nada, pero hay que dar permisos de lectura sobre el Python instalado y el `.venv` (un cambio en lo instalado) y es bastante código con ctypes. Queda para cuando lo decidas.
+
+12. **Flag de 2.0:** `asia_2_0`, apagado. No lo agregué a `config/defaults.json`, porque 21 pruebas leen ese archivo: si falta, cuenta como apagado. Se enciende con `"asia_2_0": true` en `config/settings.json`, que no toqué.
+
+13. **El servidor MCP de archivos** sirve por defecto la carpeta de trabajo. Además de lo que excluye la biblioteca, niega `memory/`, `logs/`, `apps.json`, `permisos.json`, `*.jsonl` y los nombres de dispositivo. Leer es libre dentro de la carpeta de trabajo y pregunta fuera de ella.

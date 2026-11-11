@@ -36,6 +36,15 @@ def reflection_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def m_trusts_guard(monkeypatch):
+    """Las pruebas de M corren desatendidas: confían en la guardia (el usuario lo elige con
+    --confiar-aislamiento). test_aislamiento prueba el camino que pregunta con trust_guard=False."""
+    from core.maraton import runner
+
+    monkeypatch.setattr(runner, "TRUST_GUARD_DEFAULT", True)
+
+
+@pytest.fixture(autouse=True)
 def no_preload(monkeypatch):
     """El modo interactivo precarga el modelo en Ollama: en las pruebas, no."""
     from core.brain import Brain

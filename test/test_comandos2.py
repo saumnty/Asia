@@ -184,6 +184,36 @@ def test_purga_copias_viejas(engine, work):
     assert journal.purge(now=datetime.now() + timedelta(days=31)) == 1
 
 
+@pytest.mark.parametrize("change", [
+    {"id": "../../fuera"}, {"id": "ABC"}, {"tipo": "otro"}, {"ruta": "relativa.txt"},
+])
+def test_diario_manipulado_no_se_obedece(engine, work, tmp_path, change):
+    journal = UndoJournal(session=engine.session)
+    write_file(engine, journal, work / "nuevo.txt", "x\n", ask=yes)
+    line = json.loads(journal.diary.read_text(encoding="utf-8").splitlines()[0])
+    line.update(change)
+    journal.diary.write_text(json.dumps(line) + "\n", encoding="utf-8")
+    out = commands(engine, journal=journal).handle("/deshacer")
+    assert "No deshago esa entrada" in out and (work / "nuevo.txt").exists()
+
+
+def test_diario_con_ruta_fuera_no_borra(engine, work, tmp_path):
+    victim = tmp_path / "victima.txt"
+    victim.write_bytes(b"importante\n")
+    journal = UndoJournal(session=engine.session)
+    write_file(engine, journal, work / "nuevo.txt", "x\n", ask=yes)
+    line = json.loads(journal.diary.read_text(encoding="utf-8").splitlines()[0])
+    line.update(ruta=str(victim), sha_despues=journal_sha(victim))
+    journal.diary.write_text(json.dumps(line) + "\n", encoding="utf-8")
+    assert "fuera de la carpeta" in commands(engine, journal=journal).handle("/deshacer")
+    assert victim.exists()
+
+
+def journal_sha(path):
+    from core.permissions.undo import file_sha
+    return file_sha(path)
+
+
 def test_uso_de_deshacer(engine):
     assert "Uso" in commands(engine).handle("/deshacer 0")
     assert "Uso" in commands(engine).handle("/deshacer muchas")
@@ -201,6 +231,9 @@ def tree(work):
     (work / "grande.txt").write_text("x" * 1_100_000, encoding="utf-8")
     (work / ".git").mkdir()
     (work / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+    for folder, name in (("memory", "memory.json"), ("config", "apps.json"), ("logs", "permisos.jsonl")):
+        (work / folder).mkdir()
+        (work / folder / name).write_text("{}", encoding="utf-8")
     outside = work.parent / "fuera.txt"
     outside.write_text("fuera\n", encoding="utf-8")
     return work
@@ -218,7 +251,9 @@ def test_servidor_directo_niega_todo_lo_de_fuera(tree):
         assert ok("a.txt")["content"][0]["text"] == "uno\n"
         assert "ñ" in ok("sub/b.md")["content"][0]["text"]
         for bad in ["../fuera.txt", str(tree.parent / "fuera.txt"), ".env", "clave.pem", "bin.dat", "grande.txt",
-                    ".git/config", "sub/../../fuera.txt", "\\\\localhost\\c$\\x", "a.txt:flujo", "CLAVE.PEM."]:
+                    ".git/config", "sub/../../fuera.txt", "\\\\localhost\\c$\\x", "a.txt:flujo", "CLAVE.PEM.",
+                    "memory/memory.json", "config/apps.json", "logs/permisos.jsonl", "CON", "sub/nul.txt",
+                    "COM1.log"]:
             result = ok(bad)
             assert result.get("isError"), bad
         listing = client.call_tool("listar", {})["content"][0]["text"]

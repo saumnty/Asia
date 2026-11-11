@@ -11,6 +11,7 @@ igual pasa cada ruta por el motor de permisos antes de llamar.
 import fnmatch
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -19,8 +20,10 @@ MAX_BYTES = 1_000_000
 MAX_ENTRIES = 500
 SECRET_PATTERNS = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
                    "id_ecdsa*", "id_ed25519*", "credentials*", ".netrc", ".pgpass", ".git-credentials", "*.sqlite3",
-                   "settings.json")
-HIDDEN_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".hg", ".svn"}
+                   "settings.json", "apps.json", "apps_learned.json", "permisos.json", "*.jsonl")
+# Carpetas que nunca se sirven; memory/ y logs/ son de Asia (memoria real y bitácoras), por si la raíz las incluye.
+HIDDEN_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".hg", ".svn", "memory", "logs"}
+WINDOWS_DEVICES = re.compile(r"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$", re.IGNORECASE)
 
 TOOLS = [
     {"name": "listar", "description": "Lista una carpeta dentro de la raíz (no recursivo).",
@@ -43,6 +46,8 @@ def resolve(root: Path, relative: str) -> Path:
     text = (relative or ".").strip()
     if text.startswith(("\\\\", "//")) or ":" in text or text.startswith(("/", "\\")):
         raise Denied("solo rutas relativas a la carpeta")
+    if any(WINDOWS_DEVICES.match(part.rstrip(". ")) for part in re.split(r"[\\/]", text) if part):
+        raise Denied("nombre de dispositivo reservado")
     path = (root / text).resolve()
     try:
         parts = path.relative_to(root).parts

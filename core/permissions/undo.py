@@ -17,6 +17,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import shutil
 import uuid
 from dataclasses import asdict, dataclass
@@ -30,6 +31,7 @@ ESCRIBIR, CREAR, MOVER = "escribir", "crear", "mover"
 MAX_COPY_BYTES = 5_000_000
 MAX_DIFF_LINES = 80
 KEEP_DAYS = 30
+ID = re.compile(r"[0-9a-f]{12}")
 
 
 def sha256_of(data: bytes) -> str:
@@ -155,6 +157,11 @@ class UndoJournal:
     def _undo_one(self, engine, entry: UndoEntry, ask) -> UndoOutcome:
         current_path = Path(entry.destino if entry.tipo == MOVER else entry.ruta)
         name = current_path.name
+        # El diario es un archivo de texto: no se le cree a ciegas (id sin separadores, rutas dentro de la
+        # carpeta de trabajo, un tipo conocido).
+        problem = self._invalid(engine, entry)
+        if problem:
+            return UndoOutcome(entry, False, f"No deshago esa entrada del diario: {problem}.")
         if file_sha(current_path) != entry.sha_despues:
             return UndoOutcome(entry, False, f"{name} cambió después de esa acción: no lo revierto a ciegas.",
                                self._diff(entry, current_path))
@@ -191,6 +198,21 @@ class UndoJournal:
         self._append({"deshecho": entry.id, "fecha": datetime.now().isoformat(timespec="seconds"),
                       "sesion": self.session})
         return UndoOutcome(entry, True, f"Deshecho: {name}.")
+
+    @staticmethod
+    def _invalid(engine, entry: UndoEntry) -> str:
+        if not ID.fullmatch(str(entry.id or "")):
+            return "id inválido"
+        if entry.tipo not in (ESCRIBIR, CREAR, MOVER):
+            return "tipo desconocido"
+        targets = [entry.ruta] + ([entry.destino] if entry.tipo == MOVER else [])
+        for target in targets:
+            if not target or not Path(target).is_absolute():
+                return "ruta inválida"
+            resolved = Path(target).resolve()
+            if not any(resolved == f or f in resolved.parents for f in engine.folders):
+                return "ruta fuera de la carpeta de trabajo"
+        return ""
 
     def _diff(self, entry: UndoEntry, current: Path) -> str:
         copy = self.copies / entry.id
