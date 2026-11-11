@@ -137,3 +137,41 @@ def test_sin_grabaciones_lo_dice(tmp_path, monkeypatch, capsys):
         tool.main()
 
     assert "no hay grabaciones" in capsys.readouterr().err
+
+
+def patch_cell():
+    return next(c for c in notebook()["cells"] if c["cell_type"] == "code" and "val_set_hrs" in "".join(c["source"]) and "TRAIN =" in "".join(c["source"]))
+
+
+def test_el_parche_de_val_set_hrs_es_un_re_subn_y_no_un_sed():
+    source = "".join(patch_cell()["source"])
+
+    assert "re.subn(" in source and "flags=re.M" in source and "VAL_HOURS" in source
+    assert not any(line.lstrip().startswith("!sed") and "val_set_hrs" in line for line in source.splitlines())
+    # _best.pt solo se añade si todavía no está: correr la celda dos veces no lo duplica.
+    best = next(line for line in source.splitlines() if "oww.export_model" in line)
+    assert best.startswith('!grep -q "_best.pt" {TRAIN} ||')
+
+
+def test_el_parche_de_val_set_hrs_cambia_la_linea_y_se_puede_repetir(tmp_path, capsys):
+    train = tmp_path / "train.py"
+    train.write_text("def auto_train():\n    val_set_hrs = 11.3\n    x = 1\n", encoding="utf-8")
+    # Solo el Python de la celda (los ! no corren aquí): los pasos de shell se simulan a mano.
+    code = python_of(patch_cell()).replace('"/content/openwakeword/openwakeword/train.py"', repr(str(train)))
+    code = code.replace("import torch_audiomentations, pathlib", "import pathlib").replace(
+        'ta_dir = pathlib.Path(torch_audiomentations.__file__).parent', "")
+    namespace = {"VALIDATION_SHARE": 0.5}
+
+    with pytest.raises(AssertionError):             # sin los demás parches (shell), las comprobaciones ❌ fallan
+        exec(code, namespace)
+
+    first = capsys.readouterr().out
+    assert "val_set_hrs: 1 reemplazo(s)" in first and "✅ f\"val_set_hrs" not in first
+    assert "✅ val_set_hrs = 5.65" in first and "❌ generate_samples = None" in first
+    assert "    val_set_hrs = 5.65\n" in train.read_text(encoding="utf-8")
+
+    with pytest.raises(AssertionError):
+        exec(code, namespace)
+
+    assert "val_set_hrs: 0 reemplazo(s)" in capsys.readouterr().out
+    assert train.read_text(encoding="utf-8").count("val_set_hrs = 5.65") == 1
