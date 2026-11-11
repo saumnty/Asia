@@ -19,9 +19,10 @@ carpetas superiores ni corre hooks. Al terminar con éxito borra PLAN.md y NOTAS
 y deja un resumen de ≤ 20 líneas en la biblioteca de lecciones (data/lecciones/).
 "Hasta dónde llegó" (pasos hechos / pasos) es la métrica de check_m.
 
-Límite conocido: las pruebas corren el código que escribe el constructor con los
-permisos del usuario (como el sandbox de 1.0). El motor impide que M escriba fuera,
-no que ese código lo haga.
+Las pruebas corren aisladas (aislamiento.py, decisión 6 del maratón): job object
+de Windows con un solo proceso y timeout, y un audit hook que niega red, procesos
+y escribir fuera del sandbox. Si ese aislamiento no pasa su autoprueba, o se usa un
+comando de pruebas propio, correrlas pregunta (sin nadie presente, no corren).
 """
 import hashlib
 import os
@@ -36,7 +37,8 @@ from pathlib import Path
 
 from core import paths
 from core.maraton.plan import HECHO, NOTES_NAME, PARADO, PENDIENTE, PLAN_NAME, Plan, Step, add_note, one_line, read_notes
-from core.permissions import LIBRE, PermissionEngine, Request, Rule
+from core.maraton import aislamiento
+from core.permissions import LIBRE, PREGUNTAR, PermissionEngine, Request, Rule
 
 RETRIES = 3
 TEST_TIMEOUT_S = 300
@@ -45,6 +47,7 @@ OUTPUT_TAIL = 1500
 LESSON_LINES = 20
 PYTEST_NO_TESTS = 5
 GIT_TOOL = "git-sandbox"   # herramienta propia: estas reglas no valen para los comandos de nadie más
+GUARDED_TESTS_TOOL = "pruebas-aisladas-m"
 EXCLUDED = (NOTES_NAME, ".pytest_cache/", "__pycache__/", "REPORTE_M.md")
 # Lo que el constructor no escribe: lo maneja M o cambia cómo se comporta git.
 RESERVED_FILES = {PLAN_NAME.lower(), NOTES_NAME.lower(), "reporte_m.md", ".gitignore", ".gitattributes",
@@ -57,6 +60,10 @@ SANDBOX_RULES = (
     Rule("m-sandbox-escribir", LIBRE, "archivo", "escribir", "@dentro", "M escribe libre dentro de su sandbox"),
     Rule("m-sandbox-borrar", LIBRE, "archivo", "borrar", "@dentro", "en el sandbox todo vuelve con git"),
     Rule("m-git", LIBRE, GIT_TOOL, "ejecutar", "*", "git dentro del sandbox, sin push"),
+    Rule("m-pruebas-aisladas", LIBRE, GUARDED_TESTS_TOOL, "ejecutar", "*",
+         "pruebas aisladas: timeout, sin red y sin escribir fuera (decisión 6)"),
+    Rule("m-pruebas-sin-aislar", PREGUNTAR, "comando", "ejecutar", "*",
+         "sin aislamiento, el código de las pruebas corre con tus permisos"),
 )
 
 
@@ -106,6 +113,8 @@ class TopeAlcanzado(Exception):
 
 
 class Marathon:
+    DEFAULT_TESTS = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
     def __init__(self, sandbox, builder, engine: PermissionEngine | None = None, planner=None, library=None,
                  splitter=None, strong=None, strong_name="modelo fuerte", ask=None, test_command=None,
                  max_builder_calls=40, lessons_dir=None, log=print, planner_local=False,
@@ -115,7 +124,7 @@ class Marathon:
         self.splitter, self.strong, self.strong_name = splitter, strong, strong_name
         self.planner_local, self.planner_name = planner_local, planner_name
         self.ask = ask   # ask(pregunta, detalle) → (texto, via) o None; sin ask, nadie presente
-        self.test_command = test_command or [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+        self.test_command = test_command   # None: pruebas aisladas (aislamiento.py)
         self.max_builder_calls = max_builder_calls
         self.lessons_dir = Path(lessons_dir or paths.LESSONS_DIR)
         self.log = log
@@ -277,25 +286,52 @@ class Marathon:
     # ------------------------------------------------------------ pruebas
 
     def run_tests(self) -> tuple[bool, str]:
-        command = " ".join(["python" if i == 0 else part for i, part in enumerate(self.test_command)])
-        result = self.engine.authorize(Request("comando", "ejecutar", command, origen="M"), self.ask)
+        """Pruebas aisladas (decisión 6): timeout, sin red y sin escribir fuera; libres dentro del sandbox.
+        Si el aislamiento no pasa su autoprueba, o hay un comando propio, corren sin aislar y eso pregunta."""
+        reason = "comando de pruebas propio"
+        if self.test_command is None:
+            status = aislamiento.selftest()
+            if status.ok:
+                return self._run_guarded_tests()
+            reason = "el aislamiento no pasó su autoprueba (" + "; ".join(status.fallos)[:200] + ")"
+
+        command_line = self.test_command or self.DEFAULT_TESTS
+        command = " ".join(["python" if i == 0 else part for i, part in enumerate(command_line)])
+        request = Request("comando", "ejecutar", command, origen="M",
+                          detalle=f"pruebas SIN aislar: {reason}; el código corre con tus permisos")
+        result = self.engine.authorize(request, self.ask)
 
         if not result.permitido:
-            return False, f"permiso negado para las pruebas: {command}"
+            return False, f"permiso negado para las pruebas sin aislar ({reason}): {command}"
 
         try:
             # Sin .pyc: un archivo revertido y reescrito en el mismo segundo con el mismo tamaño no debe
             # cargarse de un bytecode viejo.
             env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-            done = subprocess.run(self.test_command, cwd=self.sandbox, capture_output=True, text=True,
+            done = subprocess.run(command_line, cwd=self.sandbox, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S, env=env)
         except subprocess.TimeoutExpired:
             return False, f"las pruebas pasaron de {TEST_TIMEOUT_S} s"
 
-        output = (done.stdout + done.stderr).strip()
-        if done.returncode == PYTEST_NO_TESTS:
+        return self._judge(done.returncode, (done.stdout + done.stderr).strip())
+
+    def _run_guarded_tests(self) -> tuple[bool, str]:
+        request = Request(GUARDED_TESTS_TOOL, "ejecutar", "pytest", origen="M",
+                          detalle="pruebas aisladas: timeout, sin red, sin escribir fuera del sandbox")
+        if not self.engine.authorize(request, self.ask).permitido:
+            return False, "permiso negado para las pruebas aisladas"
+        run = aislamiento.run_guarded(self.sandbox, ["-q"], timeout=TEST_TIMEOUT_S)
+        if run.error:
+            return False, f"no pude aislar las pruebas: {run.error}"
+        if run.timed_out:
+            return False, run.output.strip()[-OUTPUT_TAIL:] + f"\nlas pruebas pasaron de {TEST_TIMEOUT_S} s"
+        return self._judge(run.returncode, run.output.strip())
+
+    @staticmethod
+    def _judge(returncode, output) -> tuple[bool, str]:
+        if returncode == PYTEST_NO_TESTS:
             return False, output[-OUTPUT_TAIL:] + "\nNo hay pruebas: cada paso necesita al menos una prueba que pase."
-        return done.returncode == 0, output[-OUTPUT_TAIL:]
+        return returncode == 0, output[-OUTPUT_TAIL:]
 
     # ------------------------------------------------------------ un paso
 

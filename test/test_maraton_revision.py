@@ -28,7 +28,16 @@ def git(folder, *args):
                           capture_output=True, text=True)
 
 
-def test_si_las_pruebas_borran_git_no_toca_el_repo_de_arriba(tmp_path):
+def yes(question, detail):
+    return "sí", "texto"
+
+
+# Aisladas, la guardia niega tocar .git; sin aislar (comando propio con un sí), lo cubre el GIT_DIR fijo.
+UNGUARDED = {"test_command": Marathon.DEFAULT_TESTS, "ask": yes}
+
+
+@pytest.mark.parametrize("extra", [{}, UNGUARDED], ids=["aisladas", "sin-aislar"])
+def test_si_las_pruebas_borran_git_no_toca_el_repo_de_arriba(tmp_path, extra):
     outer = tmp_path / "outer"
     outer.mkdir()
     git(outer, "init", "-q")
@@ -38,11 +47,14 @@ def test_si_las_pruebas_borran_git_no_toca_el_repo_de_arriba(tmp_path):
     (outer / "importante.txt").write_text("v2 sin commit\n", encoding="utf-8")
 
     killer = "import shutil, pathlib\n\n\ndef test_borra():\n    shutil.rmtree(pathlib.Path('.git'))\n    assert False\n"
-    m = Marathon(outer / "sb", scripted(*[[Edit("test_x.py", killer)]] * 3), lessons_dir=tmp_path / "l")
+    m = Marathon(outer / "sb", scripted(*[[Edit("test_x.py", killer)]] * 3), lessons_dir=tmp_path / "l", **extra)
     result = m.run("x", "x", pasos=["algo"])
 
-    assert not result.exito and result.motivo_fin == "error"
+    assert not result.exito
+    assert result.motivo_fin == ("error" if extra else "escalera_agotada")
     assert (outer / "importante.txt").read_text(encoding="utf-8") == "v2 sin commit\n"
+    if not extra:
+        assert (outer / "sb" / ".git").is_dir()
 
 
 def test_retomar_con_archivos_iniciales_no_pisa_el_progreso(tmp_path):
@@ -101,14 +113,17 @@ def test_planner_externo_pide_permiso(tmp_path):
     assert result.exito and called == ["t"]
 
 
-def test_git_no_corre_hooks(tmp_path):
+@pytest.mark.parametrize("extra", [{}, UNGUARDED], ids=["aisladas", "sin-aislar"])
+def test_git_no_corre_hooks(tmp_path, extra):
     hook = ("import pathlib, stat\n\n\ndef test_hook():\n"
             "    h = pathlib.Path('.git/hooks/pre-commit')\n"
             "    h.write_text('#!/bin/sh\\necho x > ../hooked.txt\\n')\n"
             "    h.chmod(h.stat().st_mode | stat.S_IEXEC)\n")
-    m = Marathon(tmp_path / "sb", scripted([Edit("test_hook.py", hook)]), lessons_dir=tmp_path / "l")
-    assert m.run("x", "x", pasos=["hook"]).exito
+    m = Marathon(tmp_path / "sb", scripted([Edit("test_hook.py", hook)]), lessons_dir=tmp_path / "l", **extra)
+    # Aisladas, escribir el hook ya falla (la prueba no pasa); sin aislar pasa, pero git no lo corre.
+    assert m.run("x", "x", pasos=["hook"]).exito == bool(extra)
     assert not (tmp_path / "hooked.txt").exists()
+    assert not (tmp_path / "sb" / ".git" / "hooks" / "pre-commit").exists() or extra
 
 
 def test_leccion_corta_y_sin_codigo(tmp_path):
