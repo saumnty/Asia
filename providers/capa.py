@@ -33,7 +33,7 @@ CONFIG_BASE = {
                         "codigo": ["openrouter", "gemini", "ollama"],
                         "matematicas": ["openrouter", "gemini", "ollama"]},
     "tarifas": {},                       # {"gemini": {"entrada": 0.30, "salida": 2.50}} USD por 1M tokens
-    "presupuesto": {"dia": None, "mes": None},   # USD; None = sin tope
+    "presupuesto": {"dia": None, "mes": 5.0},    # USD; None = sin tope. Por defecto, 5 USD al mes (aviso al 80 %)
     "timeout": 120.0,                    # segundos por proveedor
 }
 
@@ -215,6 +215,8 @@ class Capa:
     def __init__(self, proveedores, config=None, engine=None, registro=None, reloj=None):
         self.proveedores = {p.nombre: p for p in proveedores}
         self.config = {**CONFIG_BASE, **(config or {})}
+        # el presupuesto se mezcla por clave: poner solo "dia" no quita el tope mensual por defecto
+        self.config["presupuesto"] = {**CONFIG_BASE["presupuesto"], **((config or {}).get("presupuesto") or {})}
         self.engine = engine
         self.registro = registro or RegistroGastos()
         self.reloj = reloj or datetime.now

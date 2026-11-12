@@ -228,3 +228,41 @@ def test_ruta_por_defecto_va_a_tmp(tmp_path, engine):
     c = Capa([Falso("ollama", True)], {"cadenas": {"general": ["ollama"]}}, engine)
     c.completar(MENSAJES)
     assert paths.SPEND_FILE.exists() and str(tmp_path) in str(paths.SPEND_FILE)
+
+
+def test_tope_mensual_por_defecto_5_usd_con_aviso_al_80(tmp_path, engine):
+    c, registro = hacer(tmp_path, [Falso("ollama", True)], engine, cadenas={"general": ["ollama"]})
+    assert capa.CONFIG_BASE["presupuesto"]["mes"] == 5.0 and c._limites() == {"mes": 5.0}
+    registro.registrar("gemini", 0, 0, 3.9, "h", AHORA)               # 78 %: sin aviso
+    assert c.completar(MENSAJES).avisos == []
+    registro.registrar("gemini", 0, 0, 0.2, "h", AHORA)               # 4.1 de 5 = 82 %: avisa
+    r = c.completar(MENSAJES)
+    assert len(r.avisos) == 1 and "mes" in r.avisos[0] and "82%" in r.avisos[0]
+
+
+def test_tope_mensual_por_defecto_corta_a_los_5_usd(tmp_path, engine):
+    ext, loc = Falso("gemini", False), Falso("ollama", True)
+    c, registro = hacer(tmp_path, [ext, loc], engine, cadenas={"general": ["gemini", "ollama"]}, tarifas=TARIFA)
+    registro.registrar("gemini", 0, 0, 5.0, "h", AHORA)
+    r = c.completar(MENSAJES, etiquetas={"usuario"}, ask=si)
+    assert r.proveedor == "ollama" and ext.llamadas == 0 and r.intentos[0]["motivo"] == "presupuesto agotado"
+
+
+def test_poner_solo_el_tope_diario_no_quita_el_mensual(tmp_path, engine):
+    c, _ = hacer(tmp_path, [Falso("ollama", True)], engine, presupuesto={"dia": 1.0})
+    assert c._limites() == {"dia": 1.0, "mes": 5.0}
+    c2, _ = hacer(tmp_path, [Falso("ollama", True)], engine, presupuesto={"mes": None})
+    assert c2._limites() == {}                       # quitarlo es explícito
+
+
+def test_tarifas_en_cero_por_defecto_no_cuestan(tmp_path, engine):
+    ext = Falso("gemini", False)
+    c, registro = hacer(tmp_path, [ext], engine, cadenas={"general": ["gemini"]})
+    r = c.completar(MENSAJES, etiquetas={"usuario"}, ask=si)
+    assert r.usd == 0.0 and registro.gastado(AHORA)["mes"] == 0.0
+
+
+def test_la_configuracion_se_lee_de_settings_proveedores_2_0(tmp_path, engine):
+    ajustes = {"asia_2_0": True, "proveedores_2_0": {"presupuesto": {"mes": 2.0}, "timeout": 7}}
+    c = capa.crear_capa(ajustes, engine, registro=RegistroGastos(tmp_path / "g.jsonl"))
+    assert c.config["timeout"] == 7 and c._limites() == {"mes": 2.0}
