@@ -122,7 +122,7 @@ def test_vuelve_a_armar_el_zip_con_todo(tmp_path):
 
     counts = tool.repack(recordings(tmp_path / "grabaciones", positives=5), destination)
 
-    assert counts == {"positivos": 5, "negativos": 2}
+    assert counts == {"positivos": 5, "negativos": 2, "prueba_vigilada": 0}
     with zipfile.ZipFile(destination / "mi_voz.zip") as archive:
         assert len(archive.namelist()) == 7 and "negativos/hoy_hacia/001.wav" in archive.namelist()
 
