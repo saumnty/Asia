@@ -1,3 +1,4 @@
+import re
 import sys
 
 from config.settings_manager import SettingsManager
@@ -80,6 +81,24 @@ def cut_notice(response, max_tokens) -> str:
     return f"\n\n{CUT_NOTICE.format(max_tokens)}"
 
 
+# Fin de frase: como en core/voice/reading.py, y también al final del texto.
+SENTENCE_END = re.compile(r"(?<=[^\d\s])[.!?…]+[\"')\]»]*(?=\s|$)|\n")
+
+
+def sentence_split(text: str) -> tuple:
+    """(frases completas, resto sin terminar): el resto es lo que va después del último fin de frase."""
+    ends = [match.end() for match in SENTENCE_END.finditer(text)]
+
+    return (text[:ends[-1]], text[ends[-1]:]) if ends else ("", text)
+
+
+def until_last_sentence(text: str) -> str:
+    """text hasta la última frase completa; igual si no tiene ninguna."""
+    done, _ = sentence_split(text)
+
+    return done.rstrip() if done else text
+
+
 CUT_NOTICE = "[Respuesta recortada en {} tokens (answer_limits en config).]"
 CUT_PREFIX, _, CUT_SUFFIX = CUT_NOTICE.partition("{}")
 
@@ -150,7 +169,11 @@ class OllamaProvider:
             )
             ollama_metrics(response)
 
-            return strip_think(response["message"]["content"]) + cut_notice(response, max_tokens)
+            answer = strip_think(response["message"]["content"])
+            notice = cut_notice(response, max_tokens)
+
+            # Si el tope la cortó, termina en la última frase completa, no a la mitad.
+            return (until_last_sentence(answer) if notice else answer) + notice
 
         stream = self.client.chat(
             model=model,
@@ -162,24 +185,48 @@ class OllamaProvider:
 
         visible = ThinkFilter()
         full_response = ""
+        # Con tope, la frase a medias no se muestra hasta que termina: si el tope corta la
+        # respuesta, esa frase se descarta y lo que se vio ya acaba en una frase completa.
+        held = ""
         last = None
+
+        def show(text):
+            nonlocal full_response
+
+            if text:
+                on_chunk(text)
+                full_response += text
+
+        def release():
+            nonlocal held
+
+            done, held = sentence_split(held)
+            show(done)
 
         for chunk in stream:
             last = chunk
             content = visible.feed(chunk["message"]["content"] or "")
 
-            if content:
-                on_chunk(content)
-                full_response += content
+            if not content:
+                continue
+
+            if max_tokens:
+                held += content
+                release()
+            else:
+                show(content)
 
         # El último fragmento (done) trae las métricas de la respuesta.
         ollama_metrics(last)
-        rest = visible.flush()
+        held += visible.flush()
+        notice = cut_notice(last, max_tokens)
 
-        rest += cut_notice(last, max_tokens)
+        if held:
+            release()
 
-        if rest:
-            on_chunk(rest)
-            full_response += rest
+        # Cortada por el tope y con una frase completa ya mostrada: lo que queda a medias sobra.
+        if held and not (notice and full_response):
+            show(held)
 
+        show(notice)
         return full_response

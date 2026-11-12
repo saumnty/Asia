@@ -1,4 +1,4 @@
-# Contexto de Asia · 11-nov-2026
+# Contexto de Asia · 12-nov-2026
 
 Respóndeme en español.
 
@@ -96,6 +96,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     piso de 26–27 s queda como deuda 1.1 (docs/CIERRE_1.0.md, sec. 4).
   - Por voz, "busca en la biblioteca…" va a /buscar y "explica
     timing.py" busca el archivo (pregunta cuál si hay varios).
+  - check_voz con el micrófono (12-nov): el primer turno de cada
+    sesión tardaba 5,3–6,2 s en voz a texto (Whisper en frío; límite
+    4 s). Ahora Whisper se calienta en segundo plano al arrancar con
+    voz (5,8 s → 2,8 s en la medición); "explica ROADMAP" sin
+    extensión prueba .md, .txt y .py (una coincidencia se usa, varias
+    se preguntan); y una respuesta que llega a answer_limits termina
+    en la última frase completa (en pantalla se muestra frase por
+    frase). Falta repetir la medición final con el micrófono.
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
@@ -169,7 +177,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
-- check_voz.py --timing con "explica el archivo launcher.py" dicho.
+- Medición final: check_voz.py (el timing ya va activado, no hay flag
+  --timing) con las frases de abajo en el reporte; incluye una prueba
+  de silencio ("no te oí").
 - Grabar la demo (docs/DEMO.md).
 - Decidir el alcance de 2.0 (solo el núcleo o la lista completa).
 - Responder las decisiones abiertas de docs/DISENO_PERMISOS.md,
