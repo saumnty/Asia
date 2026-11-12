@@ -871,7 +871,24 @@ def other_model_in_use(brain) -> bool:
     """True si la sesión usa otro modelo (matemáticas): resumir lo descargaría."""
     last = getattr(getattr(brain, "provider_router", None), "last_request", None)
     model = last[1].get("model") if last else None
-    return bool(model) and model != brain.settings.get("ollama_model")
+    summary_model = brain.settings.get("ollama_model")
+
+    if bool(model) and model != summary_model:
+        return True
+
+    # Tras "a fondo", qwen3 vuelve a cargarse (core/actions/explore.py): resumir con el 7B lo
+    # descargaría de nuevo y la intención del mensaje siguiente pagaría ~7 s de recarga.
+    restoring = getattr(brain, "restoring", None)
+
+    if restoring is not None and restoring.is_alive():
+        return True
+
+    try:
+        loaded = [m.model for m in brain.intent_engine.client.ps().models]
+    except Exception:
+        return False
+
+    return any(name != summary_model for name in loaded)
 
 
 def stop_speaking(voice) -> bool:

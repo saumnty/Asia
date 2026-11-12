@@ -247,3 +247,35 @@ def test_no_bloquea_la_entrada():
 
     assert time.perf_counter() - start < 0.5
     summarizer.interrupt()
+
+
+def test_tras_a_fondo_no_resume_con_el_7b_si_qwen3_esta_cargado():
+    """El resumen usa ollama_model (el 7B): con qwen3 cargado lo descargaría y la intención pagaría la recarga."""
+    from types import SimpleNamespace
+
+    class Last(Router):
+        last_request = (None, {"model": "qwen2.5-coder:7b"})
+
+    class Engine:
+        def __init__(self, loaded):
+            self.client = SimpleNamespace(ps=lambda: SimpleNamespace(models=[SimpleNamespace(model=m) for m in loaded]))
+
+    brain = FakeBrain("hecho", ollama_model="qwen2.5-coder:7b")
+    brain.provider_router = Last(Model())
+
+    brain.intent_engine = Engine(["qwen3:4b"])
+    assert launcher.other_model_in_use(brain) is True
+
+    brain.intent_engine = Engine(["qwen2.5-coder:7b"])
+    assert launcher.other_model_in_use(brain) is False
+
+    brain.intent_engine = Engine([])
+    assert launcher.other_model_in_use(brain) is False
+
+    release = threading.Event()
+    brain.restoring = threading.Thread(target=release.wait)
+    brain.restoring.start()
+    assert launcher.other_model_in_use(brain) is True
+    release.set()
+    brain.restoring.join()
+    assert launcher.other_model_in_use(brain) is False

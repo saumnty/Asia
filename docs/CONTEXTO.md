@@ -125,6 +125,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     Quinta medición (micrófono): el log de Ollama mostró el 7B y qwen3 cargados a la vez y la
     descarga (keep_alive=0) responde en 27 ms sin confirmar; unload_others ahora espera hasta
     10 s a que ps confirme que se fue y repite la orden (test_descarga_confirmada.py).
+    Sexta medición: `ollama ps` ya nunca mostró dos modelos; la intención seguía pagando 7,4 s porque
+    el resumen de sesión (ollama_model = 7B) cargaba el 7B al quedar libre y lo cancelaba el siguiente
+    mensaje; other_model_in_use ahora lo frena si hay otro modelo cargado o la recarga sigue.
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
@@ -199,7 +202,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
-- Con el micrófono, tras "a fondo": `ollama ps` debe mostrar solo el 7B y luego solo qwen3; la intención del turno siguiente sin carga (en la quinta medición pagó 7,5 s: causa aún sin confirmar).
+- Con el micrófono, repetir "a fondo" y luego "Resume el archivo contexto": la intención ya no debe pagar ~7 s de carga (el resumen de sesión usaba el 7B en segundo plano y descargaba qwen3; ahora espera si hay otro modelo cargado o la recarga sigue).
 - Medición final: check_voz.py (el timing ya va activado, no hay flag
   --timing) con las frases de abajo en el reporte; incluye una prueba
   de silencio ("no te oí").
