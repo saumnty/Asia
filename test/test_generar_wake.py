@@ -269,3 +269,65 @@ def test_main_avisa_las_voces_que_faltan(tmp_path, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "faltan voces" in err and "es_AR-daniela-high" in err and "es_ES-davefx" not in err.split("Se bajan")[0]
     assert tool.voice_url("es_AR-daniela-high") in err
+
+
+# --- Fichas de voz con "PhonemeType.ESPEAK" ----------------------------------------------
+
+def write_voice_json(path, phoneme_type):
+    data = {"num_symbols": 3, "num_speakers": 1, "audio": {"sample_rate": 22050}, "espeak": {"voice": "es"},
+            "phoneme_id_map": {"a": [1]}}
+
+    if phoneme_type is not None:
+        data["phoneme_type"] = phoneme_type
+
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("value", ["PhonemeType.ESPEAK", "phonemetype.espeak", "piper.config.PhonemeType.ESPEAK"])
+def test_voice_config_corrige_el_nombre_del_enum(tmp_path, value):
+    original = write_voice_json(tmp_path / "v.onnx.json", value)
+    before = original.read_text(encoding="utf-8")
+
+    fixed = tool.voice_config(original)
+
+    assert fixed == tmp_path / "v.piper.json" and json.loads(fixed.read_text(encoding="utf-8"))["phoneme_type"] == "espeak"
+    assert json.loads(fixed.read_text(encoding="utf-8"))["phoneme_id_map"] == {"a": [1]}
+    assert original.read_text(encoding="utf-8") == before            # la ficha original no se toca
+
+
+@pytest.mark.parametrize("value", ["espeak", "text", None])
+def test_voice_config_deja_igual_las_fichas_buenas(tmp_path, value):
+    original = write_voice_json(tmp_path / "v.onnx.json", value)
+
+    assert tool.voice_config(original) == original and not (tmp_path / "v.piper.json").exists()
+
+
+def test_voice_config_con_el_piper_real_si_esta(tmp_path):
+    config = pytest.importorskip("piper.config")
+    bad = write_voice_json(tmp_path / "v.onnx.json", "PhonemeType.ESPEAK")
+
+    with pytest.raises(ValueError):                                  # el error de Colab, reproducido
+        config.PiperConfig.from_dict(json.loads(bad.read_text(encoding="utf-8")))
+
+    parsed = config.PiperConfig.from_dict(json.loads(tool.voice_config(bad).read_text(encoding="utf-8")))
+    assert parsed.phoneme_type == config.PhonemeType.ESPEAK
+
+
+def test_load_piper_le_la_ficha_corregida(tmp_path, monkeypatch):
+    import types
+
+    seen = {}
+
+    class FakeVoice:
+        @staticmethod
+        def load(model, config_path=None, use_cuda=False):
+            seen.update(model=model, config=config_path, cuda=use_cuda)
+            return "voz"
+
+    monkeypatch.setitem(sys.modules, "piper", types.SimpleNamespace(PiperVoice=FakeVoice))
+    write_voice_json(tmp_path / "es_AR-daniela-high.onnx.json", "PhonemeType.ESPEAK")
+
+    assert tool.load_piper("es_AR-daniela-high", tmp_path, cuda=True) == "voz"
+    assert seen["model"] == tmp_path / "es_AR-daniela-high.onnx" and seen["cuda"] is True
+    assert seen["config"] == tmp_path / "es_AR-daniela-high.piper.json"

@@ -138,7 +138,8 @@ def test_generacion_gpu_y_si_falla_cpu_por_bloques():
     text = "".join("".join(cell["source"]) for cell in json.loads(raw)["cells"])
 
     for needed in ("onnxruntime-gpu", "CUDAExecutionProvider", '["--cuda"] if cuda', "USE_CUDA = False", "sigue en CPU",
-                   "--hasta", "(0, 3)", "bloque_", "lineas.txt", "voice_url", "drive.mount", "--general"):
+                   "--hasta", "(0, 3)", "bloque_", "lineas.txt", "voice_url", "drive.mount", "--general",
+                   "generar_wake.load_piper(name, VOICES_DIR)"):
         assert needed in text, needed
 
     assert "C:\\\\" not in text and "AsiaVoz" not in text and "santy" not in text.lower()

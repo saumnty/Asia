@@ -65,7 +65,8 @@ for name in sorted({voice for voice, _ in generar_wake.VOICES}):
         target = Path(VOICES_DIR) / f"{name}{extension}"
         if not target.exists():
             subprocess.run(["wget", "-q", "-O", str(target), generar_wake.voice_url(name, extension)], check=True)
-    print(name, f"{(Path(VOICES_DIR) / f'{name}.onnx').stat().st_size / 1e6:.0f} MB")
+    generar_wake.load_piper(name, VOICES_DIR)   # que cargue bien antes de la tanda larga (corrige fichas con PhonemeType.ESPEAK)
+    print(name, f"{(Path(VOICES_DIR) / f'{name}.onnx').stat().st_size / 1e6:.0f} MB, carga bien")
 ```
 
 > ## 2. Recuperar lo ya hecho (si hubo un corte)

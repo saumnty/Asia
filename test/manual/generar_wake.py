@@ -216,11 +216,29 @@ def voice_url(name, extension=".onnx") -> str:
     return f"{VOICES_URL}/{locale.split('_')[0]}/{locale}/{speaker}/{quality}/{name}{extension}"
 
 
+def voice_config(config_path) -> Path:
+    """La ficha .onnx.json lista para Piper. Algunas fichas guardan "phoneme_type" como "PhonemeType.ESPEAK"
+    (el nombre del enum, no su valor "espeak") y Piper falla con «'PhonemeType.ESPEAK' is not a valid
+    PhonemeType». Si hace falta, se escribe una copia corregida (.piper.json) y se devuelve su ruta; la original
+    no se toca. Vale igual para las versiones de Piper que ya aceptan el valor."""
+    config_path = Path(config_path)
+    data = json.loads(config_path.read_text(encoding="utf-8"))
+    value = data.get("phoneme_type")
+
+    if not isinstance(value, str) or "." not in value:
+        return config_path
+
+    data["phoneme_type"] = value.rsplit(".", 1)[1].lower()
+    fixed = config_path.with_name(config_path.name.removesuffix(".onnx.json") + ".piper.json")
+    fixed.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return fixed
+
+
 def load_piper(name, voices_dir=None, cuda=False):
     from piper import PiperVoice
 
     folder = Path(voices_dir) if voices_dir else ROOT / "data" / "voices"
-    return PiperVoice.load(folder / f"{name}.onnx", use_cuda=cuda)
+    return PiperVoice.load(folder / f"{name}.onnx", config_path=voice_config(folder / f"{name}.onnx.json"), use_cuda=cuda)
 
 
 def synthesize(voice, clip) -> tuple:
