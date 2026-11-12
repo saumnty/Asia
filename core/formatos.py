@@ -1,11 +1,11 @@
 """Lectores de documentos de Asia 2.x: una función, `leer_documento(ruta)`, que nunca lanza.
 
 Formatos: txt/md/rst, csv/tsv, json, html, docx, xlsx, pptx, odt/ods/odp, epub y pdf.
-Todo con la biblioteca estándar, salvo el PDF, que solo se lee si ya hay pypdf o PyMuPDF
-instalados (si no, el aviso dice "no disponible"). Nada se instala ni se llama a la red.
+Todo con la biblioteca estándar, salvo el PDF, que se lee con pypdf (o PyMuPDF) si está instalado
+(si no, el aviso dice "no disponible"). Nada se llama a la red.
 
 Defensas:
-- Límite de tamaño del archivo y del texto extraído.
+- Límite de tamaño del archivo (1 MB; 10 MB solo para docx, xlsx, pptx y pdf) y del texto extraído.
 - Zip bombs: tope de entradas, de tamaño descomprimido total y por entrada.
 - XML: se rechaza cualquier DOCTYPE/ENTITY (no se resuelven entidades) y, si defusedxml
   está instalado, se usa además para parsear.
@@ -27,6 +27,8 @@ from xml.etree import ElementTree
 
 FLAG = "asia_2_0"
 MAX_BYTES = 1024 * 1024               # tamaño máximo del archivo (igual que la biblioteca)
+MAX_BYTES_DOCUMENTO = 10 * 1024 * 1024   # solo docx, xlsx, pptx y pdf (suelen pesar más)
+TIPOS_DOCUMENTO = {"docx", "xlsx", "pptx", "pdf"}
 MAX_CHARS = 1_000_000                 # texto extraído máximo
 MAX_ZIP_ENTRADAS = 2000
 MAX_ZIP_TOTAL = 64 * 1024 * 1024      # descomprimido, suma
@@ -618,8 +620,16 @@ def _leer_pdf(ruta, doc):
 
 # ---------------------------------------------------------------- entrada
 
-def leer_documento(ruta, max_bytes: int = MAX_BYTES, max_chars: int = MAX_CHARS) -> Documento:
-    """Lee un documento. Nunca lanza: lo que falle queda en `avisos`."""
+def limite_bytes(ruta) -> int:
+    """El tamaño máximo según la extensión: 10 MB para docx/xlsx/pptx/pdf, 1 MB para el resto."""
+    tipo = EXTENSIONES.get(Path(ruta).suffix.lower(), "")
+    return MAX_BYTES_DOCUMENTO if tipo in TIPOS_DOCUMENTO else MAX_BYTES
+
+
+def leer_documento(ruta, max_bytes: int | None = None, max_chars: int = MAX_CHARS) -> Documento:
+    """Lee un documento. Nunca lanza: lo que falle queda en `avisos`.
+
+    `max_bytes` None = el límite por tipo (ver `limite_bytes`)."""
     ruta = Path(ruta)
     doc = Documento()
 
@@ -630,6 +640,9 @@ def leer_documento(ruta, max_bytes: int = MAX_BYTES, max_chars: int = MAX_CHARS)
             doc.avisos.append("no es un archivo")
             return doc
 
+        if max_bytes is None:
+            max_bytes = limite_bytes(ruta)
+
         if ruta.stat().st_size > max_bytes:
             doc.avisos.append(f"archivo de más de {max_bytes // 1024} KB: no se lee")
             return doc
@@ -638,6 +651,13 @@ def leer_documento(ruta, max_bytes: int = MAX_BYTES, max_chars: int = MAX_CHARS)
             cabeza = f.read(8192)
 
         doc.tipo = detectar_tipo(ruta, cabeza)
+
+        # un .docx/.pdf que en realidad es otro tipo se mide con el límite de ese tipo
+        if doc.tipo and ruta.stat().st_size > (MAX_BYTES_DOCUMENTO if doc.tipo in TIPOS_DOCUMENTO else MAX_BYTES) \
+                and max_bytes == limite_bytes(ruta):
+            doc.avisos.append("archivo demasiado grande para su tipo: no se lee")
+            doc.tipo = ""
+            return doc
 
         if not doc.tipo:
             doc.avisos.append("formato desconocido o binario")

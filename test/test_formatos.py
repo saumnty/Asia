@@ -222,3 +222,74 @@ def test_flag_apagado_por_defecto():
     assert formatos.habilitada(None) is False
     assert formatos.habilitada({}) is False
     assert formatos.habilitada({"asia_2_0": True}) is True
+
+
+# ---------------------------------------------------------------- PDF real (pypdf) y límites de tamaño
+
+def hacer_pdf(ruta, texto="La turbina Pelton gira rapido"):
+    """Un PDF mínimo de una página con texto, hecho a mano (sin bibliotecas)."""
+    flujo = f"BT /F1 12 Tf 72 720 Td ({texto}) Tj ET".encode("latin-1")
+    objetos = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(flujo) + flujo + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    salida, offsets = bytearray(b"%PDF-1.4\n"), []
+
+    for i, cuerpo in enumerate(objetos, 1):
+        offsets.append(len(salida))
+        salida += b"%d 0 obj\n" % i + cuerpo + b"\nendobj\n"
+
+    xref = len(salida)
+    salida += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objetos) + 1)
+    salida += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    salida += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objetos) + 1, xref)
+    ruta.write_bytes(bytes(salida))
+    return ruta
+
+
+def test_pdf_real_se_lee_con_pypdf(tmp_path):
+    pytest.importorskip("pypdf")
+    d = leer_documento(hacer_pdf(tmp_path / "a.pdf"))
+    assert d.tipo == "pdf" and d.paginas == 1
+    assert "Pelton" in d.texto and d.secciones[0][0] == "página 1"
+
+
+def test_limite_por_tipo():
+    assert formatos.limite_bytes("a.docx") == formatos.limite_bytes("a.PDF") == 10 * 1024 * 1024
+    assert formatos.limite_bytes("a.xlsx") == formatos.limite_bytes("a.pptx") == 10 * 1024 * 1024
+    for nombre in ("a.txt", "a.md", "a.csv", "a.json", "a.html", "a.odt", "a.epub"):
+        assert formatos.limite_bytes(nombre) == 1024 * 1024
+
+
+def test_docx_de_2_mb_se_lee_pero_un_txt_de_2_mb_no(tmp_path):
+    hacer_docx(tmp_path / "g.docx", extra="<!-- " + "x" * 10 + " -->")
+    # relleno incompresible: sube el tamaño del zip sin tocar el texto
+    with zipfile.ZipFile(tmp_path / "g.docx", "a") as z:
+        z.writestr("word/relleno.bin", __import__("os").urandom(2 * 1024 * 1024), zipfile.ZIP_STORED)
+
+    assert (tmp_path / "g.docx").stat().st_size > 2 * 1024 * 1024
+    d = leer_documento(tmp_path / "g.docx")
+    assert d.tipo == "docx" and "turbina" in d.texto
+
+    (tmp_path / "g.txt").write_text("a" * (2 * 1024 * 1024), encoding="utf-8")
+    t = leer_documento(tmp_path / "g.txt")
+    assert t.texto == "" and any("no se lee" in a for a in t.avisos)
+
+
+def test_documento_de_mas_de_10_mb_no_se_lee(tmp_path):
+    grande = hacer_pdf(tmp_path / "g.pdf")
+    with open(grande, "ab") as f:
+        f.write(b"\0" * (10 * 1024 * 1024 + 1))
+
+    d = leer_documento(grande)
+    assert d.texto == "" and any("10240 KB" in a for a in d.avisos)
+
+
+def test_txt_disfrazado_de_docx_usa_el_limite_de_txt(tmp_path):
+    (tmp_path / "falso.docx").write_text("a" * (2 * 1024 * 1024), encoding="utf-8")
+    d = leer_documento(tmp_path / "falso.docx")
+    assert d.texto == "" and d.avisos

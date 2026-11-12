@@ -216,3 +216,24 @@ def test_flag_apagado_no_hace_nada(mundo):
 def test_la_ruta_por_defecto_va_a_tmp_en_las_pruebas(tmp_path):
     from core import paths
     assert tmp_path in conocimiento.BaseConocimiento().ruta.parents or str(paths.KNOWLEDGE_FILE).startswith(str(tmp_path))
+
+
+def test_indexa_pdf_y_docx_grande_pero_no_un_txt_grande(mundo):
+    pytest.importorskip("pypdf")
+    from test_formatos import hacer_pdf
+
+    trabajo, base = mundo
+    hacer_pdf(trabajo / "manual.pdf", "La valvula Kaplan regula el caudal")
+    hacer_docx(trabajo / "informe.docx")
+
+    with __import__("zipfile").ZipFile(trabajo / "informe.docx", "a") as z:
+        z.writestr("word/relleno.bin", os.urandom(2 * 1024 * 1024))
+
+    (trabajo / "enorme.txt").write_text("a" * (2 * 1024 * 1024), encoding="utf-8")
+
+    r = base.agregar(trabajo)
+    assert r.nuevos == 2
+    assert any(p.name == "enorme.txt" and "1 MB" in motivo for p, motivo in r.omitidos)
+
+    citas = base.buscar("Kaplan")
+    assert citas and citas[0].archivo.endswith("manual.pdf")

@@ -5,7 +5,7 @@ carpeta o un archivo; los documentos se leen con core/formatos.py y se trocean e
 guardan su ubicación (página, hoja, diapositiva, sección o líneas) para citarlos.
 
 - Exclusiones de la biblioteca (core/rag/exclusions.py): data/, memory/, logs/, settings.json, .env,
-  claves, el .gitignore de la fuente, binarios desconocidos y archivos de más de 1 MB.
+  claves, el .gitignore de la fuente, binarios desconocidos y archivos de más de 1 MB (10 MB para docx, xlsx, pptx y pdf).
 - Leer la ruta pasa por el motor de permisos (libre dentro de las carpetas de trabajo, pregunta fuera).
 - Reindexar solo toca lo que cambió: mtime + tamaño, y confirma con sha256.
 - Detrás del flag `asia_2_0` (apagado por defecto); nada lo conecta a Brain todavía.
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from core import formatos, paths
 from core.permissions import Request
-from core.rag.exclusions import SourceFilter, is_asia_data, is_secret, too_large
+from core.rag.exclusions import SourceFilter, is_asia_data, is_secret
 
 FLAG = "asia_2_0"
 MAX_FRAGMENTO = 1200                  # caracteres por fragmento
@@ -170,13 +170,16 @@ class BaseConocimiento:
                 return ".gitignore"
             if ruta.suffix.lower() not in formatos.EXTENSIONES:
                 return "formato no soportado"
-            if too_large(ruta):
-                return "más de 1 MB"
+            if ruta.stat().st_size > formatos.limite_bytes(ruta):
+                return f"más de {formatos.limite_bytes(ruta) // (1024 * 1024)} MB"
 
             tipo = formatos.detectar_tipo(ruta)
 
             if not tipo:
                 return "binario"
+
+            if tipo not in formatos.TIPOS_DOCUMENTO and ruta.stat().st_size > formatos.MAX_BYTES:
+                return "más de 1 MB"
         except OSError:
             return "no se pudo leer"
 
