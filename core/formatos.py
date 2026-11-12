@@ -33,6 +33,9 @@ MAX_CHARS = 1_000_000                 # texto extraído máximo
 MAX_ZIP_ENTRADAS = 2000
 MAX_ZIP_TOTAL = 64 * 1024 * 1024      # descomprimido, suma
 MAX_ZIP_ENTRADA = 16 * 1024 * 1024    # descomprimido, una parte
+MAX_PDF_PAGINAS = 500                 # páginas de PDF que se extraen
+MAX_SOMBRA_ESPACIOS = 1000            # espacios que puede pedir un text:c de ODF
+MAX_CELDA = 32767                     # caracteres por celda (el límite de Excel)
 MAX_FILAS = 20000                     # filas de tabla leídas por hoja/archivo
 
 EXTENSIONES = {
@@ -102,7 +105,8 @@ def _tipo_zip(ruta: Path) -> str:
             nombres = set(z.namelist())
 
             if "mimetype" in nombres and len(nombres) < MAX_ZIP_ENTRADAS:
-                mime = z.read("mimetype")[:100].decode("ascii", "ignore").strip()
+                with z.open("mimetype") as f:                  # solo los primeros bytes: sin descomprimir la entrada entera
+                    mime = f.read(100).decode("ascii", "ignore").strip()
                 tipos = {"application/vnd.oasis.opendocument.text": "odt",
                          "application/vnd.oasis.opendocument.spreadsheet": "ods",
                          "application/vnd.oasis.opendocument.presentation": "odp",
@@ -367,11 +371,12 @@ def _leer_xlsx(z, doc):
 
     try:
         for si in _xml(_parte(z, "xl/sharedStrings.xml")):
-            compartidas.append(_textos(si, {"t"}))
+            compartidas.append(_textos(si, {"t"})[:MAX_CELDA])
     except KeyError:
         pass
 
     filas_total = 0
+    chars_total = 0
 
     for nombre, parte in _hojas_xlsx(z):
         try:
@@ -390,6 +395,10 @@ def _leer_xlsx(z, doc):
                 doc.avisos.append(f"tabla recortada a {MAX_FILAS} filas")
                 break
 
+            if chars_total >= MAX_CHARS:
+                doc.avisos.append(f"tabla recortada a {MAX_CHARS} caracteres")
+                break
+
             celdas = []
 
             for c in fila:
@@ -404,10 +413,11 @@ def _leer_xlsx(z, doc):
                 elif tipo == "inlineStr":
                     valor = _textos(c, {"t"})
 
-                celdas.append(valor)
+                celdas.append(valor[:MAX_CELDA])
 
             if any(celdas):
                 filas.append(" | ".join(celdas))
+                chars_total += len(filas[-1]) + 1
                 filas_total += 1
 
         doc.secciones.append((f"hoja {nombre}", "\n".join(filas)))
@@ -448,7 +458,12 @@ def _texto_odf(elemento) -> str:
         nombre = _local(hijo.tag)
 
         if nombre == "s":
-            partes.append(" " * int(hijo.get("{urn:oasis:names:tc:opendocument:xmlns:text:1.0}c", "1") or 1))
+            try:
+                n = int(hijo.get("{urn:oasis:names:tc:opendocument:xmlns:text:1.0}c", "1") or 1)
+            except ValueError:
+                n = 1
+
+            partes.append(" " * max(0, min(n, MAX_SOMBRA_ESPACIOS)))
         elif nombre == "tab":
             partes.append("\t")
         elif nombre == "line-break":
@@ -599,7 +614,19 @@ def _leer_pdf(ruta, doc):
             doc.avisos.append("PDF cifrado: no se lee")
             return
 
-        paginas = [(pagina.extract_text() or "") for pagina in pdf.pages]
+        total, n = 0, len(pdf.pages)
+
+        for i in range(min(n, MAX_PDF_PAGINAS)):
+            texto = pdf.pages[i].extract_text() or ""
+            paginas.append(texto)
+            total += len(texto)
+
+            if total >= MAX_CHARS:
+                break
+
+        if len(paginas) < n:
+            doc.avisos.append(f"PDF recortado a {len(paginas)} de {n} páginas")
+
         doc.titulo = ((pdf.metadata.title if pdf.metadata else "") or "").strip()
     else:
         import fitz
@@ -608,7 +635,19 @@ def _leer_pdf(ruta, doc):
                 doc.avisos.append("PDF cifrado: no se lee")
                 return
 
-            paginas = [p.get_text() for p in pdf]
+            total, n = 0, len(pdf)
+
+            for i in range(min(n, MAX_PDF_PAGINAS)):
+                texto = pdf[i].get_text()
+                paginas.append(texto)
+                total += len(texto)
+
+                if total >= MAX_CHARS:
+                    break
+
+            if len(paginas) < n:
+                doc.avisos.append(f"PDF recortado a {len(paginas)} de {n} páginas")
+
             doc.titulo = (pdf.metadata or {}).get("title", "") or ""
 
     doc.paginas = len(paginas)

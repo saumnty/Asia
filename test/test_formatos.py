@@ -293,3 +293,71 @@ def test_txt_disfrazado_de_docx_usa_el_limite_de_txt(tmp_path):
     (tmp_path / "falso.docx").write_text("a" * (2 * 1024 * 1024), encoding="utf-8")
     d = leer_documento(tmp_path / "falso.docx")
     assert d.texto == "" and d.avisos
+
+
+# ---------------------------------------------------------------- revisión de seguridad: bombas de memoria y PDF
+
+def test_mimetype_se_lee_con_tope_sin_descomprimir_entero(tmp_path, monkeypatch):
+    ruta = hacer_odf(tmp_path / "a.odt", "application/vnd.oasis.opendocument.text", "<text:p>hola</text:p>")
+
+    def no_leer_entero(self, *a, **k):
+        raise AssertionError("ZipFile.read descomprime la entrada entera")
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", no_leer_entero)
+    assert detectar_tipo(ruta) == "odt"
+
+    grande = zip_de(tmp_path / "b.docx", {"mimetype": b"\0" * (3 * 1024 * 1024), "word/document.xml": "<x/>"})
+    assert detectar_tipo(grande) == "docx"
+
+
+def test_odf_text_c_enorme_se_acota(tmp_path):
+    ruta = hacer_odf(tmp_path / "a.odt", "application/vnd.oasis.opendocument.text",
+                     '<text:p>a<text:s text:c="150000000"/>b</text:p><text:p>x<text:s text:c="no"/>y</text:p>')
+    d = leer_documento(ruta)
+    assert d.tipo == "odt" and len(d.texto) < 5000 and "a" in d.texto and "b" in d.texto
+
+
+def test_xlsx_cadenas_compartidas_repetidas_se_cortan(tmp_path, monkeypatch):
+    ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    celdas = "".join(f'<c r="A{i}" t="s"><v>0</v></c>' for i in range(1, 201))
+    filas = "".join(f'<row r="{i}"><c r="A{i}" t="s"><v>0</v></c></row>' for i in range(1, 201))
+    ruta = zip_de(tmp_path / "b.xlsx", {
+        "[Content_Types].xml": CT,
+        "xl/workbook.xml": f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="H" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                                      '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/sharedStrings.xml": f'<sst xmlns="{ns}"><si><t>{"z" * 500_000}</t></si></sst>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{ns}"><sheetData>{filas}</sheetData></worksheet>',
+    })
+    monkeypatch.setattr(formatos, "MAX_CHARS", 100_000)
+    d = leer_documento(ruta, max_chars=100_000)
+    total = sum(len(t) for _, t in d.secciones)
+    assert total <= 100_000 + formatos.MAX_CELDA + 10 and any("recortada" in a for a in d.avisos)
+
+
+def test_pdf_con_tope_de_paginas(tmp_path, monkeypatch):
+    pypdf = pytest.importorskip("pypdf")
+    llamadas = []
+
+    class Pagina:
+        def __init__(self, i):
+            self.i = i
+
+        def extract_text(self):
+            llamadas.append(self.i)
+            return f"texto {self.i}"
+
+    class Lector:
+        is_encrypted = False
+        metadata = None
+        pages = [Pagina(i) for i in range(10)]
+
+        def __init__(self, ruta):
+            pass
+
+    monkeypatch.setattr(pypdf, "PdfReader", Lector)
+    monkeypatch.setattr(formatos, "MAX_PDF_PAGINAS", 3)
+    ruta = hacer_pdf(tmp_path / "a.pdf")
+    d = leer_documento(ruta)
+    assert llamadas == [0, 1, 2] and d.paginas == 3 and any("recortado" in a for a in d.avisos)

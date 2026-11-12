@@ -112,6 +112,18 @@ def trocear(secciones, maximo: int = MAX_FRAGMENTO):
     return fragmentos
 
 
+def _sanear_linea(texto: str) -> str:
+    """Una referencia (ruta, hoja, título) en una sola línea y sin marcas << >>: sale de archivos ajenos."""
+    return " ".join(str(texto).split()).replace("<<", "< <").replace(">>", "> >")
+
+
+def _dentro(ruta: Path, base: Path) -> bool:
+    try:
+        return ruta.resolve().is_relative_to(base)
+    except OSError:
+        return False
+
+
 def _consulta_fts(consulta: str) -> str:
     """Las palabras de la consulta como OR de términos entre comillas (sin sintaxis de FTS5)."""
     palabras = re.findall(r"\w+", consulta or "", re.UNICODE)
@@ -196,10 +208,13 @@ class BaseConocimiento:
         else:
             lista = []
 
+            base = fuente.resolve()
+
             for carpeta, carpetas, nombres in os.walk(fuente):
                 actual = Path(carpeta)
-                carpetas[:] = [n for n in carpetas if not filtro.skip_folder(actual / n)]
-                lista.extend(actual / n for n in nombres)
+                carpetas[:] = [n for n in carpetas if not filtro.skip_folder(actual / n)
+                               and _dentro(actual / n, base)]            # uniones y enlaces que salen: no se siguen
+                lista.extend(actual / n for n in nombres if _dentro(actual / n, base))
 
         for ruta in lista:
             motivo = self._motivo_omision(ruta, filtro)
@@ -388,7 +403,7 @@ class BaseConocimiento:
 
             texto = texto[:max_chars - usado] if not bloques else texto
             usado += len(texto)
-            bloques.append(f"[{numero}] {cita.referencia()}\n{texto}")
+            bloques.append(f"[{numero}] {_sanear_linea(cita.referencia())}\n{texto}")
 
         if not bloques:
             return ""

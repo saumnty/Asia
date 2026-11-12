@@ -28,13 +28,14 @@ SECRET_PATTERNS = (
 
 
 def is_asia_data(path: Path) -> bool:
-    """data/, memory/, logs/ y config/settings.json de esta instalación de Asia."""
+    """data/, memory/, logs/ y config/ de esta instalación de Asia."""
     resolved = path.resolve()
 
     return (
         paths.is_private_data(resolved)
         or resolved.is_relative_to(paths.LOGS_DIR)
         or resolved == paths.SETTINGS_FILE
+        or resolved.is_relative_to(paths.CONFIG_DIR)      # apps.json, permisos.json, defaults.json...
     )
 
 
