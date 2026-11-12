@@ -53,6 +53,8 @@ MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
 # Una línea por respuesta de proveedor (2.0): fecha, proveedor, tokens, USD y hash; sin texto.
 SPEND_FILE = LOGS_DIR / "gastos.jsonl"
 SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
+# Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
+DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 

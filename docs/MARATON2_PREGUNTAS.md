@@ -45,3 +45,10 @@ Cada una trae la opción que usé (la más conservadora). Si no respondes, se qu
     - Una acción se autoriza dos veces: al crearla (con quien esté presente, así dinero y red se preguntan ahí) y al correr (sin nadie presente, lo que pregunta se niega y queda "necesita tu sí").
     - `/programar` solo crea recordatorios; las acciones se crean desde código con `Programador.crear(..., accion=...)`.
     - Las frases son pocas y exactas; "hoy a las 8" ya pasada no se entiende (no adivina). Sin am/pm.
+
+16. **Delegar (`core/delegar.py`): lo que dejé sin decidir.** Usé lo más conservador:
+    - Nada lo conecta a Brain ni a `/comandos`, y el ejecutor real (`ejecutor_real`) no se ha probado con OpenCode ni Claude Code de verdad; las banderas (`opencode run --model`, `OPENCODE_CONFIG`, `claude -p --permission-mode dontAsk --settings`) son lo que dice la documentación que leí, sin ejecutarlas. Verifícalas antes de la primera delegación real.
+    - El delegado corre con entorno mínimo y `HOME` falso, así que Claude Code no verá tus credenciales. Cómo darle acceso a su sesión sin pasarle claves queda por decidir.
+    - Un proyecto "confidencial" lo marca quien llama con la etiqueta `confidencial`; aún no existe el origen de esa etiqueta en la configuración de proyectos.
+    - Delegar a un local también pregunta (es ejecutar), no es libre. Pytest completo del delegado y la fusión siguen siendo manuales: solo se propone `git merge --no-ff`.
+    - El worktree se borra al terminar; la rama `asia/delegado-<fecha>` se queda (aunque se rechace) para revisarla. Escribir fuera se detecta por el proyecto original sucio o archivos nuevos junto al worktree, no con un guardia del sistema.

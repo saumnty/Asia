@@ -1,0 +1,477 @@
+"""Delegar a OpenCode o Claude Code (2.0, docs/DISENO_PERMISOS.md sección 7).
+
+Diseño e interfaz, sin conectar a Brain y detrás del flag `asia_2_0`. Asia fija las reglas antes
+(permiso del motor, repo limpio, rama propia en un worktree, configuración del delegado con la red
+y lo protegido negados, entorno mínimo) y audita después (diff contra la base). La fusión nunca es
+automática: solo se propone. El ejecutor es inyectable; en las pruebas es uno falso.
+"""
+import fnmatch
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from core import paths
+from core.permissions import Request
+from core.permissions.engine import PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
+from core.provenance import PROYECTO
+from tools.sandbox import kill_tree, minimal_env
+
+FLAG = "asia_2_0"
+DELEGADOS = ("opencode", "claude-code")
+CONFIDENCIAL = "confidencial"
+RAMAS_PROHIBIDAS = ("main", "master")
+TOPE_SALIDA = 20000
+COMANDOS_PERMITIDOS = (
+    ".venv/Scripts/python.exe -m pytest",
+    ".venv/Scripts/python.exe -m ruff check",
+    ".venv/Scripts/python.exe -m py_compile",
+)
+# Lo que el delegado no debe tocar ni leer (además de SECRET_NAMES y PROTECTED_WRITE del motor).
+PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
+
+
+def habilitada(settings) -> bool:
+    getter = getattr(settings, "get", None)
+    return bool(getter(FLAG, False)) if getter else False
+
+
+class TiempoAgotado(Exception):
+    """El delegado pasó del tope de tiempo (la lanza el ejecutor)."""
+
+
+class DelegacionError(Exception):
+    """No se puede preparar o lanzar la delegación (el mensaje es para el usuario)."""
+
+
+@dataclass(frozen=True)
+class Encargo:
+    proyecto: Path
+    tarea: str
+    delegado: str = "opencode"            # "opencode" | "claude-code"
+    modelo: str = ""                      # p. ej. "qwen2.5-coder:7b" (local) o "claude-sonnet-5-5"
+    modelo_local: bool = True             # solo cuenta para OpenCode; Claude Code siempre es externo
+    tope_s: int = 1800
+    etiquetas: frozenset = field(default_factory=frozenset)   # "confidencial" si el proyecto lo es
+
+    def __post_init__(self):
+        if self.delegado not in DELEGADOS:
+            raise ValueError(f"delegado desconocido: {self.delegado}")
+        object.__setattr__(self, "proyecto", Path(self.proyecto))
+        object.__setattr__(self, "etiquetas", frozenset(e.strip().lower() for e in self.etiquetas))
+
+    @property
+    def externo(self) -> bool:
+        return self.delegado == "claude-code" or not self.modelo_local
+
+    @property
+    def nombre(self) -> str:
+        return self.proyecto.name
+
+    def objetivo(self) -> str:
+        """Lo que ve el motor: los dos locales conocidos, o el nombre del externo (eso es red)."""
+        if not self.externo:
+            return "opencode:ollama"
+        return "claude-code" if self.delegado == "claude-code" else f"opencode:{self.modelo or 'nube'}"
+
+
+# ---------------------------------------------------------------- permiso previo
+
+def autorizar(encargo: Encargo, engine, ask=None):
+    """(permitido, motivo). Un externo es nivel red: el motor pregunta, niega en modo local y,
+    con la etiqueta confidencial, ni se le pregunta. Un local es ejecutar dentro del proyecto."""
+    if encargo.externo and CONFIDENCIAL in encargo.etiquetas:
+        return False, "el proyecto es confidencial: no se delega a un externo"
+
+    etiquetas = {PROYECTO} | set(encargo.etiquetas)
+    resultado = engine.authorize(
+        Request("delegado", "delegar", encargo.objetivo(), origen="asia", etiquetas=frozenset(etiquetas),
+                detalle=f"Delegar a {encargo.delegado} en «{encargo.nombre}»: {encargo.tarea[:200]}"), ask)
+    return bool(resultado.permitido), resultado.mensaje or ""
+
+
+# ---------------------------------------------------------------- git
+
+def _git_env(carpeta: Path) -> dict:
+    """Entorno mínimo (sin claves) con git en el PATH; sin variables GIT_* heredadas."""
+    env = minimal_env(carpeta)
+    git = shutil.which("git")
+    if git:
+        env["PATH"] = os.pathsep.join([env.get("PATH", ""), str(Path(git).parent)])
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def git(repo: Path, *args, check=True) -> str:
+    """git sin shell, sin hooks y sin terminal interactiva."""
+    carpeta = Path(tempfile.gettempdir())
+    comando = ["git", "-c", f"core.hooksPath={os.devnull}", "-C", str(repo), *args]
+    proceso = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             env=_git_env(carpeta), timeout=120)
+    if check and proceso.returncode != 0:
+        raise DelegacionError(f"git {args[0]} falló: {(proceso.stderr or proceso.stdout).strip()[:300]}")
+    return proceso.stdout
+
+
+def _refs(repo: Path, patron: str) -> dict:
+    salida = git(repo, "for-each-ref", "--format=%(refname) %(objectname)", patron)
+    return dict(linea.split(" ", 1) for linea in salida.splitlines() if linea)
+
+
+def _remotos(repo: Path) -> dict:
+    salida = git(repo, "config", "--get-regexp", r"^remote\..*\.url$", check=False)
+    return dict(linea.split(" ", 1) for linea in salida.splitlines() if linea)
+
+
+def estado_limpio(repo: Path):
+    """(limpio, mensaje). Cambios sin commit (incluidos archivos nuevos) no se delegan."""
+    if not (Path(repo) / ".git").exists():
+        return False, f"«{Path(repo).name}» no es un repositorio git"
+    cambios = git(repo, "status", "--porcelain", "--untracked-files=all").splitlines()
+    if cambios:
+        return False, f"hay {len(cambios)} cambios sin commit en «{Path(repo).name}»: haz commit o guárdalos antes de delegar"
+    return True, ""
+
+
+@dataclass
+class Preparacion:
+    repo: Path
+    worktree: Path
+    contenedor: Path
+    rama: str
+    base_sha: str
+    base_rama: str | None
+    ramas: dict
+    remotos: dict
+    remotas: dict
+    hermanos: frozenset
+
+
+def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
+    """Repo limpio → rama asia/delegado-<fecha> en un worktree aparte; el usuario sigue en su rama."""
+    repo = encargo.proyecto.resolve()
+    limpio, mensaje = estado_limpio(repo)
+    if not limpio:
+        raise DelegacionError(mensaje)
+
+    base_sha = git(repo, "rev-parse", "HEAD").strip()
+    actual = git(repo, "symbolic-ref", "--short", "-q", "HEAD", check=False).strip() or None
+    ramas = _refs(repo, "refs/heads")
+    fecha = (ahora or datetime.now()).strftime("%Y%m%d-%H%M%S")
+    rama, n = f"asia/delegado-{fecha}", 1
+    while f"refs/heads/{rama}" in ramas:
+        n += 1
+        rama = f"asia/delegado-{fecha}-{n}"
+    if rama in RAMAS_PROHIBIDAS:   # nunca ocurre por el prefijo, pero queda explícito
+        raise DelegacionError("la rama del delegado no puede ser main/master")
+
+    contenedor = Path(contenedor) if contenedor else Path(tempfile.mkdtemp(prefix="asia-delegado-"))
+    contenedor.mkdir(parents=True, exist_ok=True)
+    worktree = contenedor / "proyecto"
+    git(repo, "worktree", "add", "-b", rama, str(worktree), base_sha)
+    (contenedor / "config").mkdir(exist_ok=True)
+
+    return Preparacion(
+        repo=repo, worktree=worktree, contenedor=contenedor, rama=rama, base_sha=base_sha, base_rama=actual,
+        ramas={**ramas, f"refs/heads/{rama}": base_sha}, remotos=_remotos(repo),
+        remotas=_refs(repo, "refs/remotes"), hermanos=frozenset(p.name for p in contenedor.iterdir()))
+
+
+def limpiar(prep: Preparacion, borrar_rama=False):
+    """Quita el worktree (la rama se queda para revisarla, salvo que se pida borrarla)."""
+    git(prep.repo, "worktree", "remove", "--force", str(prep.worktree), check=False)
+    if borrar_rama:
+        git(prep.repo, "branch", "-D", prep.rama, check=False)
+    shutil.rmtree(prep.contenedor, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- configuración del delegado
+
+def _protegidos_glob() -> list:
+    return [*PROTECTED_WRITE, *PROTECTED_READ, "memory/*.json", "memory/**", "config/defaults.json",
+            "logs/**", "data/**", *SECRET_NAMES, *(f"**/{n}" for n in SECRET_NAMES)]
+
+
+def config_opencode(modelo="") -> dict:
+    """opencode.json de permisos: nada fuera, sin red, bash solo la lista, editar dentro."""
+    bash = {"*": "deny", **{f"{c}*": "allow" for c in COMANDOS_PERMITIDOS}}
+    edit = {"*": "allow", **{p: "deny" for p in _protegidos_glob()}}
+    config = {
+        "$schema": "https://opencode.ai/config.json",
+        "permission": {
+            "edit": edit,
+            "bash": bash,
+            "webfetch": "deny",
+            "websearch": "deny",
+            "external_directory": "deny",
+            "doom_loop": "deny",
+        },
+    }
+    if modelo:
+        config["model"] = modelo
+    return config
+
+
+def config_claude_code() -> dict:
+    """Ajustes de Claude Code: modo dontAsk (lo que preguntaría se niega), herramientas permitidas
+    y denegadas, sin red. Los argumentos van aparte y nunca llevan --add-dir."""
+    permitidas = ["Read", "Glob", "Grep", "Edit", "Write", *(f"Bash({c}:*)" for c in COMANDOS_PERMITIDOS)]
+    negadas = ["WebFetch", "WebSearch", "Bash(curl:*)", "Bash(wget:*)", "Bash(pip:*)", "Bash(pip3:*)",
+               "Bash(npm:*)", "Bash(git push:*)", "Bash(git remote:*)", "Bash(git fetch:*)",
+               "Bash(git pull:*)", "Bash(git clone:*)", "Bash(ssh:*)", "Bash(scp:*)"]
+    for patron in _protegidos_glob():
+        negadas += [f"Read(./{patron})", f"Edit(./{patron})"]
+    return {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "deny": negadas}}
+
+
+def _instrucciones(encargo: Encargo, rama: str) -> str:
+    return (f"{encargo.tarea}\n\nReglas: trabajas solo en esta carpeta y en la rama {rama}; haz commits locales; "
+            "no uses red, no hagas push, no toques .env, claves, config/ ni memory/.")
+
+
+def preparar_comando(encargo: Encargo, prep: Preparacion) -> tuple:
+    """(comando, archivos): la lista de argumentos (sin shell) y los archivos de configuración que
+    Asia escribe FUERA del worktree, en el contenedor, para no ensuciar el diff."""
+    config_dir = prep.contenedor / "config"
+    texto = _instrucciones(encargo, prep.rama)
+
+    if encargo.delegado == "opencode":
+        archivo = config_dir / "opencode.json"
+        archivos = {archivo: json.dumps(config_opencode(encargo.modelo), indent=2, ensure_ascii=False)}
+        comando = ["opencode", "run"]
+        if encargo.modelo:
+            comando += ["--model", encargo.modelo]
+        comando.append(texto)
+        env_extra = {"OPENCODE_CONFIG": str(archivo)}
+    else:
+        archivo = config_dir / "claude-settings.json"
+        archivos = {archivo: json.dumps(config_claude_code(), indent=2, ensure_ascii=False)}
+        comando = ["claude", "-p", texto, "--permission-mode", "dontAsk", "--settings", str(archivo)]
+        if encargo.modelo:
+            comando += ["--model", encargo.modelo]
+        env_extra = {}
+
+    return comando, archivos, env_extra
+
+
+# ---------------------------------------------------------------- ejecutor
+
+def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
+    """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida).
+    No se usa en las pruebas."""
+    proceso = subprocess.Popen(comando, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    try:
+        salida, _ = proceso.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(proceso)
+        proceso.communicate()
+        raise TiempoAgotado(f"pasó de {timeout:.0f} s")
+    return proceso.returncode, (salida or "")[-TOPE_SALIDA:]
+
+
+# ---------------------------------------------------------------- auditoría
+
+@dataclass
+class Auditoria:
+    aceptable: bool = True
+    motivos: list = field(default_factory=list)
+    archivos: list = field(default_factory=list)       # (ruta, +, -)
+    commits: list = field(default_factory=list)        # shas
+    anadidas: int = 0
+    quitadas: int = 0
+
+    def resumen(self) -> str:
+        cuerpo = (f"Cambió {len(self.archivos)} archivo(s), +{self.anadidas} −{self.quitadas} líneas, "
+                  f"{len(self.commits)} commit(s).")
+        if self.aceptable:
+            return cuerpo + " Nada protegido ni fuera del proyecto."
+        return cuerpo + " RECHAZADO: " + "; ".join(self.motivos)
+
+
+def _protegido(ruta: str) -> bool:
+    rel = ruta.replace("\\", "/").strip("/").lower()
+    nombre = rel.rsplit("/", 1)[-1]
+    if any(fnmatch.fnmatch(nombre, p) for p in SECRET_NAMES):
+        return True
+    patrones = [*PROTECTED_WRITE, *PROTECTED_READ, *PROTEGIDOS_EXTRA]
+    return any(fnmatch.fnmatch(rel, p.lower()) for p in patrones) or rel.startswith((".git/", "memory/"))
+
+
+def auditar(prep: Preparacion) -> Auditoria:
+    """Diff de la rama del delegado contra la base. Rechaza protegidos, fuera del proyecto,
+    remotos nuevos / push, commits en otras ramas y cambios en el proyecto original."""
+    aud = Auditoria()
+    repo = prep.repo
+
+    def rechazar(motivo):
+        aud.aceptable = False
+        aud.motivos.append(motivo)
+
+    tip = _refs(repo, f"refs/heads/{prep.rama}").get(f"refs/heads/{prep.rama}")
+    if not tip:
+        rechazar("la rama del delegado ya no existe")
+        return aud
+
+    # Nada más que la rama del delegado debe haberse movido (commit en main, ramas nuevas o borradas).
+    despues = _refs(repo, "refs/heads")
+    for ref in sorted(set(despues) | set(prep.ramas)):
+        if ref == f"refs/heads/{prep.rama}":
+            continue
+        if despues.get(ref) != prep.ramas.get(ref):
+            rechazar(f"tocó otra rama: {ref.removeprefix('refs/heads/')}")
+
+    if _remotos(repo) != prep.remotos:
+        rechazar("agregó o cambió remotos")
+    if _refs(repo, "refs/remotes") != prep.remotas:
+        rechazar("hizo push o fetch (cambiaron las ramas remotas)")
+
+    # El proyecto original debe seguir limpio y en su sitio: si no, escribió fuera de su worktree.
+    limpio, _ = estado_limpio(repo)
+    if not limpio:
+        rechazar("escribió en el proyecto original, fuera de su rama")
+    nuevos = set(p.name for p in prep.contenedor.iterdir()) - prep.hermanos
+    if nuevos:
+        rechazar("escribió fuera del proyecto: " + ", ".join(sorted(nuevos)))
+
+    aud.commits = git(repo, "rev-list", "--reverse", f"{prep.base_sha}..{tip}").split()
+    crudo = git(repo, "diff", "--raw", "--numstat", "--no-renames", "-z", f"{prep.base_sha}..{tip}")
+    _leer_diff(crudo, aud, rechazar, prep)
+    return aud
+
+
+def _leer_diff(crudo: str, aud: Auditoria, rechazar, prep: Preparacion):
+    """Con -z: primero los registros ':modo modo sha sha E\\0ruta\\0' y luego los 'a\\tb\\truta\\0' de numstat."""
+    campos = crudo.split("\0")
+    modos, numstat, i = {}, [], 0
+    while i < len(campos):
+        campo = campos[i]
+        if campo.startswith(":"):
+            modos[campos[i + 1]] = campo.split()
+            i += 2
+        else:
+            if campo.strip():
+                numstat.append(campo.strip("\n"))
+            i += 1
+
+    for linea in numstat:
+        partes = linea.split("\t", 2)
+        if len(partes) < 3:
+            continue
+        mas, menos, ruta = partes
+        a, b = (int(mas) if mas.isdigit() else 0), (int(menos) if menos.isdigit() else 0)
+        aud.archivos.append((ruta, a, b))
+        aud.anadidas += a
+        aud.quitadas += b
+
+    for ruta, info in modos.items():
+        if _protegido(ruta):
+            rechazar(f"toca un archivo protegido: {ruta}")
+        partes = Path(ruta.replace("\\", "/")).parts
+        if Path(ruta).is_absolute() or ".." in partes or (ruta and ruta[1:2] == ":"):
+            rechazar(f"ruta fuera del proyecto: {ruta}")
+        if info[1] == "160000":
+            rechazar(f"submódulo agregado o cambiado: {ruta}")
+        if info[1] == "120000" or info[0] == ":120000":
+            destino = git(prep.repo, "cat-file", "-p", info[3], check=False).strip()
+            objetivo = (Path(prep.worktree) / Path(ruta).parent / destino)
+            try:
+                objetivo.resolve().relative_to(Path(prep.worktree).resolve())
+            except ValueError:
+                rechazar(f"enlace simbólico que sale del proyecto: {ruta}")
+
+    for ruta, _, _ in aud.archivos:
+        if ruta not in modos and _protegido(ruta):
+            rechazar(f"toca un archivo protegido: {ruta}")
+
+
+# ---------------------------------------------------------------- propuesta, registro y orquestación
+
+def proponer_fusion(prep: Preparacion, aud: Auditoria) -> dict:
+    """Lo que Asia HARÍA; no ejecuta nada. El usuario decide."""
+    if not aud.aceptable or not aud.commits:
+        return {"propuesta": None, "ejecutada": False,
+                "motivo": "rechazada por la auditoría" if not aud.aceptable else "no hay commits que fusionar"}
+    destino = prep.base_rama or prep.base_sha
+    return {"propuesta": f"git merge --no-ff {prep.rama}", "en": destino, "rama": prep.rama,
+            "descartar": f"git branch -D {prep.rama}", "ejecutada": False}
+
+
+def registrar(encargo: Encargo, rama: str, resultado: str, commits: list, ruta=None) -> dict:
+    """Una línea JSONL por delegación, sin contenido: proyecto por nombre, delegado, rama, resultado, shas."""
+    ruta = Path(ruta or paths.DELEGATE_LOG_FILE)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    entrada = {"fecha": datetime.now().isoformat(timespec="seconds"), "proyecto": encargo.nombre,
+               "delegado": encargo.delegado, "externo": encargo.externo, "rama": rama,
+               "resultado": resultado, "commits": list(commits)}
+    with open(ruta, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entrada, ensure_ascii=False) + "\n")
+    return entrada
+
+
+@dataclass
+class Informe:
+    resultado: str                 # apagado | negado | no_listo | tiempo | error | rechazado | aceptable
+    mensaje: str = ""
+    rama: str = ""
+    codigo: int | None = None
+    auditoria: Auditoria | None = None
+    fusion: dict | None = None
+
+
+def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings=None, contenedor=None,
+            registro=None, conservar_worktree=False) -> Informe:
+    """Flujo completo: flag → permiso → preparar → configurar → ejecutar → auditar → registrar → proponer."""
+    if not habilitada(settings):
+        return Informe("apagado", "La delegación es de Asia 2.0 y está apagada.")
+
+    permitido, motivo = autorizar(encargo, engine, ask)
+    if not permitido:
+        registrar(encargo, "", "negado", [], registro)
+        return Informe("negado", motivo or "no se autorizó la delegación")
+
+    try:
+        prep = preparar(encargo, contenedor)
+    except DelegacionError as exc:
+        registrar(encargo, "", "no_listo", [], registro)
+        return Informe("no_listo", str(exc))
+
+    try:
+        comando, archivos, env_extra = preparar_comando(encargo, prep)
+        for ruta, texto in archivos.items():
+            ruta.write_text(texto, encoding="utf-8")
+        prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
+
+        env = _git_env(prep.contenedor)
+        env.update(env_extra)
+        codigo, resultado = None, "ok"
+        try:
+            codigo, _salida = ejecutor(comando, prep.worktree, env, encargo.tope_s)
+        except (TiempoAgotado, subprocess.TimeoutExpired):
+            resultado = "tiempo"
+        except OSError as exc:
+            registrar(encargo, prep.rama, "error", [], registro)
+            return Informe("error", f"no se pudo lanzar {encargo.delegado}: {exc}", prep.rama)
+
+        aud = auditar(prep)
+        if resultado == "tiempo":
+            final, mensaje = "tiempo", f"{encargo.delegado} pasó del tope de {encargo.tope_s} s; no se propone fusionar."
+            fusion = {"propuesta": None, "ejecutada": False, "motivo": "tiempo agotado"}
+        elif codigo != 0:
+            final, mensaje = "error", f"{encargo.delegado} terminó con código {codigo}."
+            fusion = {"propuesta": None, "ejecutada": False, "motivo": "el delegado falló"}
+        elif not aud.aceptable:
+            final, mensaje, fusion = "rechazado", aud.resumen(), proponer_fusion(prep, aud)
+        else:
+            final, mensaje, fusion = "aceptable", aud.resumen() + " ¿Lo fusiono en tu rama?", proponer_fusion(prep, aud)
+
+        registrar(encargo, prep.rama, final, aud.commits, registro)
+        return Informe(final, mensaje, prep.rama, codigo, aud, fusion)
+    finally:
+        if not conservar_worktree:
+            limpiar(prep)
