@@ -77,7 +77,7 @@ MARGIN_S = 0.3
 SATURATED = 0.99
 LOW_PEAK_DBFS = -30.0
 # Parecidas a "Oye Asia" que no deben activarla (--negativos).
-NEGATIVE_PHRASES = ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey"]
+NEGATIVE_PHRASES = ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey", "oye así", "hoy así"]
 NEGATIVES_PER_PHRASE = 3
 
 

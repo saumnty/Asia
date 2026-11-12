@@ -302,9 +302,10 @@ def test_negativos_una_frase_tras_otra_en_su_carpeta(tmp_path, monkeypatch, caps
 
     saved = check_wake.record(plan, tmp_path / "negativos", LevelVAD(), 0.5, Microphone([]), ask=answers())
 
-    assert [phrase for phrase, _ in plan] == ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey"]
+    assert [phrase for phrase, _ in plan] == ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey",
+                                              "oye así", "hoy así"]
     assert sorted(path.name for path in (tmp_path / "negativos").iterdir()) == sorted(
-        ["oye", "asia", "hoy_hacia", "oye_alicia", "asia_menor", "o_ya_si_a", "hey"])
+        ["oye", "asia", "hoy_hacia", "oye_alicia", "asia_menor", "o_ya_si_a", "hey", "oye_asi", "hoy_asi"])
     assert all(len(rows) == 1 for rows in saved.values())
     assert (tmp_path / "negativos" / "oye_alicia" / "001.wav").is_file()
     out = capsys.readouterr().out

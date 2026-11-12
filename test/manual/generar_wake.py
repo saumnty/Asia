@@ -503,6 +503,7 @@ def main():
     parser.add_argument("--general", type=int, default=GENERAL, help="negativos de habla general, aparte")
     parser.add_argument("--cuda", action="store_true", help="Piper en la GPU (onnxruntime-gpu)")
     parser.add_argument("--zip", action="store_true", help="al terminar, también sintetico.zip")
+    parser.add_argument("--hasta", type=int, metavar="N", help="para tras N clips nuevos (código 3 si faltan más)")
     args = parser.parse_args()
     missing = sorted({voice for voice, _ in VOICES if not (args.voces / f"{voice}.onnx").exists()
                       or not (args.voces / f"{voice}.onnx.json").exists()})
@@ -514,7 +515,7 @@ def main():
     started = time.perf_counter()
 
     try:
-        clips = generate(args.destino, args.positivos, args.negativos, general=args.general,
+        clips = generate(args.destino, args.positivos, args.negativos, general=args.general, stop_after=args.hasta,
                          load_voice=lambda name: load_piper(name, args.voces, args.cuda))
     except ValueError as error:
         parser.error(str(error))
@@ -526,7 +527,7 @@ def main():
 
     if not complete(args.destino, clips):
         print("Faltan clips: relanza el mismo comando.")
-        return 1
+        return 3
 
     write_table(args.destino, clips)
     text = readme(clips)

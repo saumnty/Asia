@@ -248,6 +248,17 @@ def test_main_completo_con_tabla_leeme_y_zip(tmp_path, monkeypatch):
     assert sum(n.endswith(".wav") for n in names) == 38 and "clips.csv" in names and "positivos/p00001.wav" in names
 
 
+def test_main_por_bloques_con_hasta(tmp_path, monkeypatch):
+    fake_cli(monkeypatch, tmp_path, "--hasta", "15")
+    out = tmp_path / "out"
+
+    assert tool.main() == 3
+    assert len(list((out / "sintetico").rglob("*.wav"))) == 15 and not (out / "LEEME.txt").exists()
+    assert tool.main() == 3
+    assert tool.main() == 0
+    assert len(list((out / "sintetico").rglob("*.wav"))) == 38 and (out / "LEEME.txt").exists()
+
+
 def test_main_avisa_las_voces_que_faltan(tmp_path, monkeypatch, capsys):
     fake_cli(monkeypatch, tmp_path)
     (tmp_path / "voces" / "es_AR-daniela-high.onnx").unlink()
