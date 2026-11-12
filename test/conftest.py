@@ -36,3 +36,11 @@ def no_preload(monkeypatch):
     from core.brain import Brain
 
     monkeypatch.setattr(Brain, "preload_in_background", lambda self: None)
+
+
+@pytest.fixture(autouse=True)
+def no_unload_wait(monkeypatch):
+    """Los clientes de prueba listan siempre lo mismo en ps: sin espera a la descarga."""
+    from providers import ollama_models
+
+    monkeypatch.setattr(ollama_models, "UNLOAD_WAIT", 0)

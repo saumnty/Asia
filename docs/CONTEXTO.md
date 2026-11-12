@@ -122,6 +122,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     las mismas opciones que la charla (la carga de ~6 s es el arranque en frío: 7,4 s solo,
     10,2 s con Whisper y Piper); tras "a fondo" el 7B se descarga y qwen3 se recarga en
     segundo plano mientras Piper lee (7,1 s medidos, nunca dos modelos cargados).
+    Quinta medición (micrófono): el log de Ollama mostró el 7B y qwen3 cargados a la vez y la
+    descarga (keep_alive=0) responde en 27 ms sin confirmar; unload_others ahora espera hasta
+    10 s a que ps confirme que se fue y repite la orden (test_descarga_confirmada.py).
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
@@ -196,6 +199,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
+- Con el micrófono, tras "a fondo": `ollama ps` debe mostrar solo el 7B y luego solo qwen3; la intención del turno siguiente sin carga (en la quinta medición pagó 7,5 s: causa aún sin confirmar).
 - Medición final: check_voz.py (el timing ya va activado, no hay flag
   --timing) con las frases de abajo en el reporte; incluye una prueba
   de silencio ("no te oí").

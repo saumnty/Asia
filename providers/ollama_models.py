@@ -10,11 +10,18 @@ demás modelos cargados (keep_alive=0). Cambiar de modelo cuesta una recarga
 
 import re
 import threading
+import time
 
 
 def full_name(model: str) -> str:
     """"nomic-embed-text" y "nomic-embed-text:latest" son el mismo modelo."""
     return model if ":" in model else f"{model}:latest"
+
+
+# Segundos que se espera a que Ollama confirme (ps) que descargó los demás: keep_alive=0 responde
+# al instante, pero la descarga no; medido en una sesión con voz, el 7B y qwen3 siguieron cargados juntos.
+UNLOAD_WAIT = 10
+UNLOAD_POLL = 0.25
 
 
 def unload_others(client, model: str, settings, keep=()) -> list[str]:
@@ -45,7 +52,34 @@ def unload_others(client, model: str, settings, keep=()) -> list[str]:
         except Exception:
             pass
 
+    if unloaded:
+        wait_unloaded(client, model, keep, unloaded)
+
     return unloaded
+
+
+def wait_unloaded(client, model, keep, names):
+    """Espera hasta UNLOAD_WAIT s a que ps ya no liste los modelos descargados; si siguen, repite la orden."""
+    deadline = time.monotonic() + UNLOAD_WAIT
+    keep_names = {full_name(model), *(full_name(k) for k in keep)}
+    asked = {full_name(n) for n in names}
+
+    while time.monotonic() < deadline:
+        try:
+            left = [m.model for m in client.ps().models if full_name(m.model) in asked - keep_names]
+        except Exception:
+            return
+
+        if not left:
+            return
+
+        time.sleep(UNLOAD_POLL)
+
+        for name in left:
+            try:
+                client.generate(model=name, keep_alive=0)
+            except Exception:
+                pass
 
 
 # --- Modo de razonamiento (qwen3 y otros con la capacidad "thinking") -------
