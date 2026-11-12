@@ -473,9 +473,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         # "explica timing.py" sin estar en la carpeta abierta: se busca (core/file_lookup.py).
         name = params.get("file_path")
+        bare = file_lookup.is_bare_name(name)
 
-        if action in LOOKUP_ACTIONS and file_lookup.is_bare_name(name) and not (Session.get_user_cwd() / name).exists():
-            matches = file_lookup.find_named(Session.get_user_cwd(), name)
+        # Sin extensión ("explica ROADMAP"): se prueba con .md, .txt y .py.
+        if action in LOOKUP_ACTIONS and (bare or file_lookup.is_stem(name)) and not (Session.get_user_cwd() / name).exists():
+            find = file_lookup.find_named if bare else file_lookup.find_with_extensions
+            matches = find(Session.get_user_cwd(), name)
 
             if len(matches) == 1:
                 params = {**params, "file_path": matches[0]}

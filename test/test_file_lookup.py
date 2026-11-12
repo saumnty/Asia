@@ -94,3 +94,68 @@ def test_sin_coincidencias_sigue_como_antes(project, monkeypatch):
 
     brain.process("explica nada.py")
     assert seen == [("explica nada.py", {"file_path": "nada.py"})]
+
+
+@pytest.mark.parametrize("value, stem", [("ROADMAP", True), ("mi archivo", True), ("ROADMAP.md", False),
+                                         ("core/brain", False), (r"C:\x", False), (None, False), ("", False)])
+def test_nombre_sin_extension(value, stem):
+    assert file_lookup.is_stem(value) is stem
+
+
+def test_sin_extension_prueba_md_txt_y_py(project):
+    (project / "ROADMAP.md").write_text("# plan\n", encoding="utf-8")
+    (project / "core" / "viejo.txt").write_text("notas\n", encoding="utf-8")
+
+    assert file_lookup.find_with_extensions(project, "ROADMAP") == ["ROADMAP.md"]
+    assert file_lookup.find_with_extensions(project, "roadmap") == ["roadmap.md"]
+    assert file_lookup.find_with_extensions(project, "viejo") == ["core/viejo.txt"]
+    assert file_lookup.find_with_extensions(project, "unico") == ["core/unico.py"]
+    assert file_lookup.find_with_extensions(project, "nada") == []
+
+
+def test_en_la_carpeta_abierta_gana_sobre_las_subcarpetas(project):
+    (project / "notas.md").write_text("a\n", encoding="utf-8")
+    (project / "core" / "notas.txt").write_text("b\n", encoding="utf-8")
+
+    assert file_lookup.find_with_extensions(project, "notas") == ["notas.md"]
+
+
+def test_una_palabra_sin_extension_con_una_coincidencia_usa_su_ruta(project, monkeypatch):
+    (project / "ROADMAP.md").write_text("# plan\n", encoding="utf-8")
+    brain, seen = brain_in(project, monkeypatch, "explain_file")
+
+    assert brain.process("explica el archivo ROADMAP") == "explicado"
+    assert seen == [("explica el archivo ROADMAP", {"file_path": "ROADMAP.md"})]
+
+
+def test_sin_extension_y_varias_coincidencias_pregunta_cual(project, monkeypatch):
+    (project / "lista.md").write_text("a\n", encoding="utf-8")
+    (project / "lista.txt").write_text("b\n", encoding="utf-8")
+    (project / "lista.py").write_text("c = 1\n", encoding="utf-8")
+    brain, seen = brain_in(project, monkeypatch, "summarize_file")
+    monkeypatch.setattr(type(brain), "handle_summarize_file",
+                        lambda self, text, params: seen.append((text, params)) or "resumido")
+
+    question = brain.process("resume lista")
+    assert "lista.md" in question and "lista.txt" in question and "lista.py" in question and "¿Cuál?" in question
+    assert seen == []
+
+    assert brain.process("2") == "resumido"
+    assert seen == [("resume lista", {"file_path": "lista.txt"})]
+
+
+def test_sin_extension_y_sin_coincidencias_sigue_como_antes(project, monkeypatch):
+    brain, seen = brain_in(project, monkeypatch, "explain_file")
+
+    brain.process("explica el archivo fantasma")
+    assert seen == [("explica el archivo fantasma", {"file_path": "fantasma"})]
+
+
+def test_un_nombre_sin_extension_que_existe_no_se_busca(project, monkeypatch):
+    (project / "core" / "Makefile").write_text("all:\n", encoding="utf-8")
+    (project / "Makefile.md").write_text("x\n", encoding="utf-8")
+    (project / "Makefile").write_text("all:\n", encoding="utf-8")
+    brain, seen = brain_in(project, monkeypatch, "explain_file")
+
+    brain.process("explica Makefile")
+    assert seen == [("explica Makefile", {"file_path": "Makefile"})]

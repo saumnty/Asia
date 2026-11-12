@@ -4,6 +4,9 @@ Por voz no se dicen las carpetas ("core barra timing punto py" se transcribe mal
 un archivo que no está en la carpeta abierta daba "no existe". Con una sola
 coincidencia se usa esa ruta; con varias, se pregunta cuál, como "¿Abro X? s/N" en
 open_app: la pregunta vale solo para el mensaje siguiente.
+
+Un nombre sin extensión ("explica ROADMAP"), porque por voz no se dice el punto md, se prueba
+con .md, .txt y .py: igual, una coincidencia se usa y varias se preguntan.
 """
 import os
 import re
@@ -18,6 +21,9 @@ MAX_MATCHES = 6
 # Para que un nombre en la raíz de un disco no recorra miles de carpetas.
 MAX_DIRS = 5000
 BARE_NAME = re.compile(r"[^\\/:]+\.[A-Za-z0-9]{1,8}")
+STEM_NAME = re.compile(r"[^\\/:.]+")
+# Las extensiones que se prueban, en este orden, con un nombre sin extensión.
+EXTENSION_GUESSES = (".md", ".txt", ".py")
 ORDINALS = {
     "1": 1, "uno": 1, "el uno": 1, "primero": 1, "el primero": 1, "la primera": 1, "primera": 1,
     "2": 2, "dos": 2, "el dos": 2, "segundo": 2, "el segundo": 2, "la segunda": 2, "segunda": 2,
@@ -32,6 +38,31 @@ CANCEL = {"n", "no", "no gracias", "nada", "ninguno", "ninguna", "cancela", "can
 def is_bare_name(value) -> bool:
     """"timing.py" sí; "core/timing.py", "C:\\x.py" o "timing" no."""
     return isinstance(value, str) and bool(BARE_NAME.fullmatch(value.strip()))
+
+
+def is_stem(value) -> bool:
+    """"ROADMAP" sí; "ROADMAP.md", "core/brain" o "C:\\x" no."""
+    return isinstance(value, str) and bool(STEM_NAME.fullmatch(value.strip()))
+
+
+def find_with_extensions(root, stem: str, limit: int = MAX_MATCHES + 1) -> list:
+    """Los archivos que se llaman stem con .md, .txt o .py.
+
+    Si alguno está en la propia carpeta, solo cuentan esos; si no, se busca en las subcarpetas.
+    """
+    root = Path(root)
+    stem = stem.strip()
+    direct = [f"{stem}{ext}" for ext in EXTENSION_GUESSES if (root / f"{stem}{ext}").is_file()]
+
+    if direct:
+        return direct[:limit]
+
+    found = []
+
+    for ext in EXTENSION_GUESSES:
+        found += find_named(root, f"{stem}{ext}", limit)
+
+    return found[:limit]
 
 
 def find_named(root, name: str, limit: int = MAX_MATCHES + 1) -> list:
