@@ -138,3 +138,19 @@ Lo que cambió:
 
 - "busca en la biblioteca…", "busca … en mis fuentes", "busca en Wikipedia…" y "busca en la documentación de ROS 2…" van a `/buscar` sin el IntentEngine (`fixed_intents.library_search`), y el IntentEngine tiene la regla para las variantes. `check_intents`: 49/49, con 5 casos nuevos.
 - "explica timing.py": el nombre se busca en la carpeta de Asia (`core/file_lookup.py`; sin entornos, `data/`, `memory/` ni `logs/`). Una coincidencia: esa ruta. Varias: "¿Cuál?" con la lista, para el mensaje siguiente, como "¿Abro X? s/N" de open_app. `append_file` no busca.
+
+### Intención de 2,8 s con el micrófono: la causa (2026-11-12)
+
+Con `test/manual/medir_tramos_intencion.py` (Whisper y Piper cargados, Ollama real, 5 corridas por escenario; 3 en pausa_8s):
+
+| Escenario | `detect` (mediana) | Fuera de la llamada HTTP |
+|---|---|---|
+| reposo | 0,44 s | 12 ms |
+| justo después de Whisper | 0,63 s | 14 ms |
+| justo después de Piper | 0,44 s | 13 ms |
+| durante Piper | 0,54 s | 14 ms |
+| conexión inactiva más de 5 s (pausa de 8 s) | 2,83 s | 2 063 ms |
+
+- No es contención de CPU: Whisper y Piper añaden 0,1–0,2 s, y serialización, parseo y opciones suman ~14 ms.
+- Es la conexión: entre dos turnos de voz pasan más de 5 s, el cliente cierra la conexión inactiva y la siguiente llamada (`client.ps()` de `unload_others`, antes del chat) tarda 2,05 s en conectar. Con "localhost", Windows prueba primero ::1 y espera 2 s antes de usar 127.0.0.1 (lo mismo que se arregló en los embeddings).
+- Afecta a todas las llamadas a Ollama tras una pausa, también a la charla. Arreglo propuesto, sin aplicar: usar 127.0.0.1 en vez de localhost en los clientes de Ollama (`IntentEngine.client` y `OllamaProvider.client`), con `ollama_host` sin cambiar en la configuración.
