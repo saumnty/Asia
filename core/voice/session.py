@@ -11,6 +11,7 @@ import numpy as np
 
 from core import timing
 from core.voice import build_stt, build_tts, voice_settings
+from core.voice.corrections import fix_commands
 from core.voice.notices import Notices
 from core.voice.reading import Reading
 from core.voice.stt import is_hallucination
@@ -303,6 +304,7 @@ class VoiceSession:
         if is_hallucination(text, self.config.get("stt_hallucinations") or []):
             return Heard("", HALLUCINATION, len(audio) / SAMPLE_RATE, seconds, recorded)
 
+        text = fix_commands(text, self.config.get("stt_vocabulary") or [])
         return Heard(text, reason, len(audio) / SAMPLE_RATE, seconds, recorded)
 
     def calibrate(self, seconds=3.0) -> Calibration:

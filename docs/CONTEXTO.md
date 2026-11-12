@@ -128,6 +128,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     Sexta medición: `ollama ps` ya nunca mostró dos modelos; la intención seguía pagando 7,4 s porque
     el resumen de sesión (ollama_model = 7B) cargaba el 7B al quedar libre y lo cancelaba el siguiente
     mensaje; other_model_in_use ahora lo frena si hay otro modelo cargado o la recarga sigue.
+    Con 9be9fca "Resume el archivo contexto" salió con intención 1,8 s, carga 0,0 s y primer audio 8,6 s.
+    Whisper oyó "en Fondant"/"el actual ROADMAP": core/voice/corrections.py los corrige al final de la
+    frase ("en fondo"/"en fondant" -> "a fondo") y al principio ("explica el actual X" -> "el archivo X").
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
