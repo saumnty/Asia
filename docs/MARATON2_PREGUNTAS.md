@@ -38,3 +38,10 @@ Cada una trae la opción que usé (la más conservadora). Si no respondes, se qu
     - El corte del 100 % salta a local o falla; el aviso sale desde el 80 %. Los tokens son una estimación (~4 caracteres por token), no los de la factura.
     - Orden por defecto: normal, local primero y luego Gemini; calidad alta, nube primero. Cámbialo en la configuración (`cadenas`, `cadenas_calidad`).
     - Falta decidir dónde vive esa configuración (hoy `settings["proveedores_2_0"]`, que no existe) y el cliente real de OpenRouter, que es solo un esqueleto.
+
+15. **Programación (`core/programacion.py`): quién llama a `tick` y qué acciones se pueden programar.**
+    Usé lo más conservador:
+    - Nada llama a `tick` todavía (no hay hilo, servicio ni tarea de Windows). Quien lo conecte decide cada cuánto; hasta entonces los programados solo se guardan.
+    - Una acción se autoriza dos veces: al crearla (con quien esté presente, así dinero y red se preguntan ahí) y al correr (sin nadie presente, lo que pregunta se niega y queda "necesita tu sí").
+    - `/programar` solo crea recordatorios; las acciones se crean desde código con `Programador.crear(..., accion=...)`.
+    - Las frases son pocas y exactas; "hoy a las 8" ya pasada no se entiende (no adivina). Sin am/pm.

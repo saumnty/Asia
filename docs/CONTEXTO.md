@@ -125,6 +125,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   revisó el motor y M (27 hallazgos, todos arreglados). Nada
   conectado a Brain todavía.
 
+- Maratón 2 (rama 2.0-maraton2, 2026-11-11; sin fusionar ni push;
+  docs/MARATON2_ESTADO.md y docs/MARATON2_PREGUNTAS.md): /permisos,
+  /deshacer y /mcp, capa de proveedores (providers/capa.py) y
+  programación/recordatorios (core/programacion.py), todo detrás del
+  flag asia_2_0 (apagado) y sin conectar a Brain. Siguiente: bloque 5.
+
 ## Hoja de ruta
 
 ### Hecho
@@ -186,6 +192,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - L: servidor (decidir hardware con check_code; Jetson para el robot).
 
 ## Pendientes míos
+- Revisar docs/MARATON2_PREGUNTAS.md (preguntas 11 a 15) y la rama
+  2.0-maraton2.
 - Revisar docs/MARATON_PREGUNTAS.md (10 preguntas) y fusionar la rama
   2.0-permisos (incluye noche-2026-11-11); borrar PLAN.md al fusionar.
 - git push.

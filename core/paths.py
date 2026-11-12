@@ -34,6 +34,7 @@ TOOL_OUTPUT_DIR = DATA_DIR / "salidas"
 # Resúmenes de ~20 líneas de cada tarea de M (modo maratón).
 LESSONS_DIR = DATA_DIR / "lecciones"
 UNDO_DIR = DATA_DIR / "deshacer"           # copias previas y diario de /deshacer (2.0)
+SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).
@@ -51,6 +52,7 @@ PERMISSIONS_AUDIT_FILE = LOGS_DIR / "permisos.jsonl"
 MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
 # Una línea por respuesta de proveedor (2.0): fecha, proveedor, tokens, USD y hash; sin texto.
 SPEND_FILE = LOGS_DIR / "gastos.jsonl"
+SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
