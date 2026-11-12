@@ -29,9 +29,16 @@ CONFIDENCIAL = "confidencial"
 RAMAS_PROHIBIDAS = ("main", "master")
 TOPE_SALIDA = 20000
 COMANDOS_PERMITIDOS = (
-    ".venv/Scripts/python.exe -m pytest",
     ".venv/Scripts/python.exe -m ruff check",
     ".venv/Scripts/python.exe -m py_compile",
+)
+# pytest ejecuta el código que el delegado acaba de escribir: no es libre. En su configuración queda
+# en "preguntar" (sin nadie presente, el delegado no lo corre); las pruebas las corre Asia después,
+# pasando por el motor de permisos.
+COMANDOS_PREGUNTAR = (
+    ".venv/Scripts/python.exe -m pytest",
+    "python -m pytest",
+    "pytest",
 )
 # Lo que el delegado no debe tocar ni leer (además de SECRET_NAMES y PROTECTED_WRITE del motor).
 PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
@@ -290,7 +297,8 @@ def _protegidos_glob() -> list:
 
 def config_opencode(modelo="") -> dict:
     """opencode.json de permisos: nada fuera, sin red, bash solo la lista, editar dentro."""
-    bash = {"*": "deny", **{f"{c}*": "allow" for c in COMANDOS_PERMITIDOS}}
+    bash = {"*": "deny", **{f"{c}*": "allow" for c in COMANDOS_PERMITIDOS},
+            **{f"{c}*": "ask" for c in COMANDOS_PREGUNTAR}}
     edit = {"*": "allow", **{p: "deny" for p in _protegidos_glob()}}
     config = {
         "$schema": "https://opencode.ai/config.json",
@@ -324,7 +332,8 @@ def config_claude_code(proyecto_original=None) -> dict:
     if proyecto_original:   # el proyecto original (ruta absoluta, prefijo "//") queda fuera de alcance
         raiz = "//" + Path(proyecto_original).resolve().as_posix().lstrip("/")
         negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
-    return {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "deny": negadas}}
+    preguntar = [f"Bash({c}:*)" for c in COMANDOS_PREGUNTAR]
+    return {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": preguntar, "deny": negadas}}
 
 
 def _instrucciones(encargo: Encargo, rama: str) -> str:

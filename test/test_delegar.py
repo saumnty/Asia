@@ -175,7 +175,7 @@ def test_config_opencode():
     c = delegar.config_opencode("ollama/qwen")
     p = c["permission"]
     assert p["external_directory"] == "deny" and p["webfetch"] == "deny" and p["websearch"] == "deny"
-    assert p["bash"]["*"] == "deny" and p["bash"][".venv/Scripts/python.exe -m pytest*"] == "allow"
+    assert p["bash"]["*"] == "deny" and p["bash"][".venv/Scripts/python.exe -m py_compile*"] == "allow"
     assert p["edit"]["*"] == "allow" and p["edit"]["config/settings.json"] == "deny" and p["edit"][".env"] == "deny"
     assert c["model"] == "ollama/qwen"
     assert "curl*" not in p["bash"]
@@ -186,6 +186,23 @@ def test_config_claude_code():
     assert c["defaultMode"] == "dontAsk"
     assert "WebFetch" in c["deny"] and "Bash(git push:*)" in c["deny"] and "Edit(./memory/*.json)" in c["deny"]
     assert not any("bypass" in str(v).lower() for v in c.values())
+
+
+def test_pytest_del_delegado_no_es_libre():
+    """Ejecutar pytest corre código del delegado: en ninguna configuración queda permitido sin preguntar."""
+    bash = delegar.config_opencode("ollama/qwen")["permission"]["bash"]
+    assert not [k for k, v in bash.items() if "pytest" in k and v == "allow"]
+    assert bash[".venv/Scripts/python.exe -m pytest*"] == "ask" and bash["pytest*"] == "ask"
+    assert bash["*"] == "deny" and bash[".venv/Scripts/python.exe -m ruff check*"] == "allow"
+
+    for proyecto in (None, "C:/proyecto"):
+        c = delegar.config_claude_code(proyecto)["permissions"]
+        assert not [p for p in c["allow"] if "pytest" in p]
+        assert "Bash(.venv/Scripts/python.exe -m pytest:*)" in c["ask"] and "Bash(pytest:*)" in c["ask"]
+        assert c["defaultMode"] == "dontAsk"                    # lo que preguntaría se niega
+        assert "Bash(.venv/Scripts/python.exe -m py_compile:*)" in c["allow"]
+
+    assert not [c for c in delegar.COMANDOS_PERMITIDOS if "pytest" in c]
 
 
 def test_comando_de_cada_delegado(repo, engine, activo, tmp_path):

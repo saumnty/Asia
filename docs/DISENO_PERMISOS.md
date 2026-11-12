@@ -301,7 +301,7 @@ llamada, así que fija las reglas antes y audita después.
 | Carpeta | `cwd` = raíz del proyecto activo; nada fuera (`external_directory: deny` en OpenCode; sin `--add-dir` en Claude Code) |
 | Leer | permitido dentro del proyecto, salvo `.env`, claves, `config/settings.json`, `memory/`, `logs/`, `data/` |
 | Escribir | permitido dentro del proyecto, en una rama de git propia (`asia/delegado-<fecha>`), nunca en `main` directamente |
-| Ejecutar | solo la lista permitida (pytest, ruff, py_compile con el `.venv`); el resto, negado |
+| Ejecutar | solo la lista permitida (ruff, py_compile con el `.venv`); pytest queda en "preguntar" (ejecuta código del delegado: sin nadie presente no lo corre, las pruebas las corre Asia por el motor); el resto, negado |
 | Red | negada: `webfetch`, `websearch`, `curl`, `pip install`, `git push` |
 | Dinero | negado |
 | Secretos | entorno mínimo como el del sandbox: sin la clave de Gemini ni otras variables |
