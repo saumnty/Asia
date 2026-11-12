@@ -30,3 +30,10 @@ def test_host_remoto_no_cambia(make):
     owner = make()
     owner.settings = Settings("http://192.168.1.50:11434")
     assert "192.168.1.50:11434" in host_of(owner.client)
+
+
+def test_fuentes_en_utf8():
+    from pathlib import Path
+
+    for name in ("core/intent_engine.py", "providers/ollama_provider.py"):
+        Path(name).read_bytes().decode("utf-8")
