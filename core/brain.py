@@ -231,8 +231,8 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         return self.settings.get("context_limits")[name]
 
     def preload_in_background(self):
-        """Carga el modelo del IntentEngine en un hilo, sin bloquear la entrada."""
-        preload = getattr(self.intent_engine, "preload", None)
+        """Calienta el modelo del IntentEngine (carga y prompt) en un hilo, sin bloquear la entrada."""
+        preload = getattr(self.intent_engine, "warm", None) or getattr(self.intent_engine, "preload", None)
 
         if preload is None:
             return None

@@ -234,6 +234,11 @@ Usuario: muestra el cambio pendiente
 """
 
 
+# La intención de prueba de warm(): una orden cualquiera y una respuesta corta.
+WARM_TEXT = "muestra el proyecto activo"
+WARM_TOKENS = 8
+
+
 class IntentEngine:
     def __init__(self):
         self.settings = SettingsManager()
@@ -281,6 +286,32 @@ class IntentEngine:
             return
         except Exception as e:
             print(f"[Aviso] No pude precargar {model} en Ollama: {e}", file=sys.stderr)
+
+    def warm(self):
+        """preload() y, además, una intención de prueba: el primer mensaje no paga el prompt frío.
+
+        Cargar el modelo no evalúa el prompt del sistema (~2100 tokens); la primera intención
+        lo evaluaba entera (1,8 s contra 0,3 s las siguientes). Con esta, Ollama ya tiene ese
+        prompt en su caché. Va en un hilo (Brain.preload_in_background); si el primer mensaje
+        llega antes, espera a que termine. No sale nada del equipo ni lleva datos del usuario.
+        """
+        self.preload()
+
+        if ollama_is_external(self.settings):
+            return
+
+        model = self.settings.get("intent_model")
+        messages = [{"role": "system", "content": INTENT_PROMPT}, {"role": "user", "content": WARM_TEXT}]
+
+        try:
+            self.client.chat(
+                model=model,
+                messages=messages,
+                options=ollama_options(self.settings, messages, model, temperature=0, num_predict=WARM_TOKENS),
+                **think_kwargs(self.client, model, False)
+            )
+        except Exception:
+            return
 
     def detect(self, text: str, model=None) -> dict:
         """model: otro que intent_model para este mensaje (el precargado, core/early_load.py)."""

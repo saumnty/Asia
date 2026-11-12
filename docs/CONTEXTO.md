@@ -103,7 +103,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     extensión prueba .md, .txt y .py (una coincidencia se usa, varias
     se preguntan); y una respuesta que llega a answer_limits termina
     en la última frase completa (en pantalla se muestra frase por
-    frase). Falta repetir la medición final con el micrófono.
+    frase). Segunda medición: "explica ROADMAP a fondo" iba a
+    review_file_deep y mandaba ~56 000 tokens al 7B (228 s, reporte
+    vacío); ahora "explica/resume X a fondo" va directo a
+    explain_file/summarize_file, y review_file_deep parte en trozos
+    (máx. 5) el archivo que no cabe. Además el modelo de intención se
+    calienta al arrancar, con una intención de prueba (primera intención
+    1,8 s → 0,5 s). Falta repetir la medición final con el micrófono.
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se

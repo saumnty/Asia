@@ -48,7 +48,7 @@ def test_la_precarga_del_interactivo_lo_importa_en_su_hilo():
         "brain = Brain()\n"
         "main = threading.current_thread()\n"
         "seen = []\n"
-        "brain.intent_engine.preload = lambda: (seen.append(threading.current_thread()), brain.intent_engine.client)\n"
+        "brain.intent_engine.warm = lambda: (seen.append(threading.current_thread()), brain.intent_engine.client)\n"
         "brain.preload_in_background().join()\n"
         "assert seen[0] is not main\n"
     )
