@@ -6,8 +6,10 @@ y lo protegido negados, entorno mínimo) y audita después (diff contra la base)
 automática: solo se propone. El ejecutor es inyectable; en las pruebas es uno falso.
 """
 import fnmatch
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -33,6 +35,17 @@ COMANDOS_PERMITIDOS = (
 )
 # Lo que el delegado no debe tocar ni leer (además de SECRET_NAMES y PROTECTED_WRITE del motor).
 PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
+# Lista cerrada de lo que cuenta como modelo local: proveedor Ollama (en localhost) y nunca sus modelos de nube.
+PROVEEDORES_LOCALES = ("ollama",)
+SUFIJOS_NUBE = (":cloud", "-cloud")
+MODELO_VALIDO = re.compile(r"^[A-Za-z0-9][\w.:/-]*$")
+OLLAMA_URL = "http://localhost:11434/v1"
+
+
+def modelo_es_local(modelo: str) -> bool:
+    """True solo con «proveedor/modelo» de la lista cerrada. Vacío o desconocido = no es local."""
+    proveedor, _, nombre = (modelo or "").strip().lower().partition("/")
+    return proveedor in PROVEEDORES_LOCALES and bool(nombre) and not nombre.endswith(SUFIJOS_NUBE)
 
 
 def habilitada(settings) -> bool:
@@ -54,19 +67,21 @@ class Encargo:
     tarea: str
     delegado: str = "opencode"            # "opencode" | "claude-code"
     modelo: str = ""                      # p. ej. "qwen2.5-coder:7b" (local) o "claude-sonnet-5-5"
-    modelo_local: bool = True             # solo cuenta para OpenCode; Claude Code siempre es externo
+    modelo_local: bool = True             # solo puede volver el encargo MAS externo; la localidad se deriva de `modelo`
     tope_s: int = 1800
     etiquetas: frozenset = field(default_factory=frozenset)   # "confidencial" si el proyecto lo es
 
     def __post_init__(self):
         if self.delegado not in DELEGADOS:
             raise ValueError(f"delegado desconocido: {self.delegado}")
+        if self.modelo and not MODELO_VALIDO.match(self.modelo):
+            raise ValueError(f"modelo no válido: {self.modelo!r}")
         object.__setattr__(self, "proyecto", Path(self.proyecto))
         object.__setattr__(self, "etiquetas", frozenset(e.strip().lower() for e in self.etiquetas))
 
     @property
     def externo(self) -> bool:
-        return self.delegado == "claude-code" or not self.modelo_local
+        return self.delegado == "claude-code" or not self.modelo_local or not modelo_es_local(self.modelo)
 
     @property
     def nombre(self) -> str:
@@ -102,15 +117,15 @@ def _git_env(carpeta: Path) -> dict:
     git = shutil.which("git")
     if git:
         env["PATH"] = os.pathsep.join([env.get("PATH", ""), str(Path(git).parent)])
-    env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
 
 
 def git(repo: Path, *args, check=True) -> str:
-    """git sin shell, sin hooks y sin terminal interactiva."""
+    """git sin shell, sin hooks ni fsmonitor y sin terminal interactiva (no ejecuta lo que plante el repo)."""
     carpeta = Path(tempfile.gettempdir())
-    comando = ["git", "-c", f"core.hooksPath={os.devnull}", "-C", str(repo), *args]
+    comando = ["git", "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false",
+               "-c", "diff.external=", "-C", str(repo), *args]
     proceso = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
                              env=_git_env(carpeta), timeout=120)
     if check and proceso.returncode != 0:
@@ -119,7 +134,7 @@ def git(repo: Path, *args, check=True) -> str:
 
 
 def _refs(repo: Path, patron: str) -> dict:
-    salida = git(repo, "for-each-ref", "--format=%(refname) %(objectname)", patron)
+    salida = git(repo, "for-each-ref", "--format=%(refname) %(objectname)", *([patron] if patron else []))
     return dict(linea.split(" ", 1) for linea in salida.splitlines() if linea)
 
 
@@ -138,6 +153,80 @@ def estado_limpio(repo: Path):
     return True, ""
 
 
+def _sha_archivo(ruta: Path):
+    try:
+        return hashlib.sha256(ruta.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _sha_carpeta(carpeta: Path) -> dict:
+    if not carpeta.is_dir():
+        return {}
+    return {p.relative_to(carpeta).as_posix(): _sha_archivo(p) for p in sorted(carpeta.rglob("*")) if p.is_file()}
+
+
+def _stat(ruta: Path):
+    try:
+        info = ruta.stat()
+        return (info.st_size, info.st_mtime_ns)
+    except OSError:
+        return None
+
+
+def _instantanea(repo: Path) -> dict:
+    """Lo que el delegado podría tocar sin que salga en el diff: configuración y hooks de git, HEAD,
+    todas las refs (etiquetas, notas, stash...), y los archivos ignorados o protegidos del original."""
+    repo = Path(repo)
+    gitdir = repo / ".git"
+    ignorados = git(repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory",
+                    check=False).splitlines()
+    protegidos = {}
+    for carpeta in ("config", "memory"):
+        protegidos.update({f"{carpeta}/{k}": v for k, v in _sha_carpeta(repo / carpeta).items()})
+    for archivo in repo.iterdir():
+        if archivo.is_file() and (archivo.name.lower().startswith(".env")
+                                  or any(fnmatch.fnmatch(archivo.name.lower(), p) for p in SECRET_NAMES)):
+            protegidos[archivo.name] = _sha_archivo(archivo)
+    return {
+        "config": _sha_archivo(gitdir / "config"),
+        "hooks": _sha_carpeta(gitdir / "hooks"),
+        "info": _sha_carpeta(gitdir / "info"),
+        "head": (gitdir / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+        if (gitdir / "HEAD").is_file() else None,
+        "refs": _refs(repo, ""),
+        "ignorados": {r: _stat(repo / r.rstrip("/")) for r in ignorados},
+        "protegidos": protegidos,
+    }
+
+
+def _comparar_instantanea(antes: dict, despues: dict, rama: str) -> list:
+    """Motivos de rechazo por lo que cambió fuera del diff (la rama del delegado puede moverse)."""
+    if not antes:
+        return []
+    motivos = []
+    if antes["config"] != despues["config"]:
+        motivos.append("modificó .git/config del proyecto original")
+    if antes["info"] != despues["info"]:
+        motivos.append("modificó .git/info del proyecto original")
+    if antes["hooks"] != despues["hooks"]:
+        motivos.append("modificó los hooks de git del proyecto original")
+    if antes["head"] != despues["head"]:
+        motivos.append("cambió HEAD del proyecto original")
+    propia = f"refs/heads/{rama}"
+    a = {k: v for k, v in antes["refs"].items() if k != propia}
+    d = {k: v for k, v in despues["refs"].items() if k != propia}
+    if a != d:
+        cambiadas = sorted(k for k in set(a) | set(d) if a.get(k) != d.get(k))
+        motivos.append("cambió referencias de git (etiquetas, notas, stash...): " + ", ".join(cambiadas[:5]))
+    for clave, texto in (("ignorados", "archivos ignorados"), ("protegidos", "archivos protegidos")):
+        if antes[clave] != despues[clave]:
+            nombres = sorted(k for k in set(antes[clave]) | set(despues[clave])
+                             if antes[clave].get(k) != despues[clave].get(k))
+            motivos.append(f"modificó {texto} del proyecto original: " + ", ".join(nombres[:5]))
+    return motivos
+
+
 @dataclass
 class Preparacion:
     repo: Path
@@ -150,6 +239,7 @@ class Preparacion:
     remotos: dict
     remotas: dict
     hermanos: frozenset
+    instantanea: dict = field(default_factory=dict)
 
 
 def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
@@ -179,7 +269,8 @@ def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
     return Preparacion(
         repo=repo, worktree=worktree, contenedor=contenedor, rama=rama, base_sha=base_sha, base_rama=actual,
         ramas={**ramas, f"refs/heads/{rama}": base_sha}, remotos=_remotos(repo),
-        remotas=_refs(repo, "refs/remotes"), hermanos=frozenset(p.name for p in contenedor.iterdir()))
+        remotas=_refs(repo, "refs/remotes"), hermanos=frozenset(p.name for p in contenedor.iterdir()),
+        instantanea=_instantanea(repo))
 
 
 def limpiar(prep: Preparacion, borrar_rama=False):
@@ -214,18 +305,25 @@ def config_opencode(modelo="") -> dict:
     }
     if modelo:
         config["model"] = modelo
+        if modelo_es_local(modelo):   # el proveedor local queda fijo a Ollama en localhost
+            config["provider"] = {"ollama": {"npm": "@ai-sdk/openai-compatible", "name": "Ollama",
+                                             "options": {"baseURL": OLLAMA_URL}}}
     return config
 
 
-def config_claude_code() -> dict:
+def config_claude_code(proyecto_original=None) -> dict:
     """Ajustes de Claude Code: modo dontAsk (lo que preguntaría se niega), herramientas permitidas
     y denegadas, sin red. Los argumentos van aparte y nunca llevan --add-dir."""
-    permitidas = ["Read", "Glob", "Grep", "Edit", "Write", *(f"Bash({c}:*)" for c in COMANDOS_PERMITIDOS)]
+    # Con ámbito: solo dentro de la carpeta del worktree (cwd), nunca "Read" a secas.
+    permitidas = ["Read(./**)", "Edit(./**)", "Write(./**)", *(f"Bash({c}:*)" for c in COMANDOS_PERMITIDOS)]
     negadas = ["WebFetch", "WebSearch", "Bash(curl:*)", "Bash(wget:*)", "Bash(pip:*)", "Bash(pip3:*)",
                "Bash(npm:*)", "Bash(git push:*)", "Bash(git remote:*)", "Bash(git fetch:*)",
                "Bash(git pull:*)", "Bash(git clone:*)", "Bash(ssh:*)", "Bash(scp:*)"]
     for patron in _protegidos_glob():
         negadas += [f"Read(./{patron})", f"Edit(./{patron})"]
+    if proyecto_original:   # el proyecto original (ruta absoluta, prefijo "//") queda fuera de alcance
+        raiz = "//" + Path(proyecto_original).resolve().as_posix().lstrip("/")
+        negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
     return {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "deny": negadas}}
 
 
@@ -246,14 +344,17 @@ def preparar_comando(encargo: Encargo, prep: Preparacion) -> tuple:
         comando = ["opencode", "run"]
         if encargo.modelo:
             comando += ["--model", encargo.modelo]
-        comando.append(texto)
-        env_extra = {"OPENCODE_CONFIG": str(archivo)}
+        comando += ["--", texto]
+        # OPENCODE_CONFIG_CONTENT tiene la máxima precedencia: un opencode.json del proyecto no lo pisa.
+        env_extra = {"OPENCODE_CONFIG": str(archivo), "OPENCODE_CONFIG_CONTENT": archivos[archivo]}
     else:
         archivo = config_dir / "claude-settings.json"
-        archivos = {archivo: json.dumps(config_claude_code(), indent=2, ensure_ascii=False)}
-        comando = ["claude", "-p", texto, "--permission-mode", "dontAsk", "--settings", str(archivo)]
+        archivos = {archivo: json.dumps(config_claude_code(prep.repo), indent=2, ensure_ascii=False)}
+        comando = ["claude", "-p", "--permission-mode", "dontAsk", "--settings", str(archivo),
+                   "--setting-sources", "local"]
         if encargo.modelo:
             comando += ["--model", encargo.modelo]
+        comando += ["--", texto]
         env_extra = {}
 
     return comando, archivos, env_extra
@@ -318,6 +419,15 @@ def auditar(prep: Preparacion) -> Auditoria:
         rechazar("la rama del delegado ya no existe")
         return aud
 
+    # Primero lo que se compara sin ejecutar git: si el delegado tocó la configuración, no se sigue.
+    motivos = _comparar_instantanea(prep.instantanea, _instantanea(repo), prep.rama)
+    for motivo in motivos:
+        rechazar(motivo)
+    if any(m.startswith(("modificó .git/config", "modificó .git/info")) for m in motivos):
+        if _remotos(repo) != prep.remotos:   # solo lee la configuración, no ejecuta nada
+            rechazar("agregó o cambió remotos")
+        return aud
+
     # Nada más que la rama del delegado debe haberse movido (commit en main, ramas nuevas o borradas).
     despues = _refs(repo, "refs/heads")
     for ref in sorted(set(despues) | set(prep.ramas)):
@@ -340,7 +450,7 @@ def auditar(prep: Preparacion) -> Auditoria:
         rechazar("escribió fuera del proyecto: " + ", ".join(sorted(nuevos)))
 
     aud.commits = git(repo, "rev-list", "--reverse", f"{prep.base_sha}..{tip}").split()
-    crudo = git(repo, "diff", "--raw", "--numstat", "--no-renames", "-z", f"{prep.base_sha}..{tip}")
+    crudo = git(repo, "diff", "--raw", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", f"{prep.base_sha}..{tip}")
     _leer_diff(crudo, aud, rechazar, prep)
     return aud
 

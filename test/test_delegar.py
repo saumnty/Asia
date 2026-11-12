@@ -106,7 +106,7 @@ def test_opencode_con_modelo_de_nube_es_externo(repo, engine):
 
 
 def test_opencode_local_es_ejecutar_dentro(repo, engine):
-    enc = Encargo(repo, "x", "opencode", "qwen", modelo_local=True)
+    enc = Encargo(repo, "x", "opencode", "ollama/qwen")
     assert not enc.externo
     assert Request("delegado", "delegar", enc.objetivo()).level == "ejecutar"
 
@@ -115,7 +115,7 @@ def test_modo_local_niega_externo_pero_no_local(repo, activo, tmp_path):
     motor = PermissionEngine(folders=[repo], mode="local")
     ext = correr(Encargo(repo, "x", "claude-code"), motor, activo, Falso(bueno), tmp_path)
     assert ext.resultado == "negado"
-    loc = correr(Encargo(repo, "x", "opencode"), motor, activo, Falso(bueno), tmp_path)
+    loc = correr(Encargo(repo, "x", "opencode", "ollama/qwen"), motor, activo, Falso(bueno), tmp_path)
     assert loc.resultado == "aceptable"
 
 
@@ -126,7 +126,7 @@ def test_confidencial_no_se_delega_a_externo(repo, engine, activo, tmp_path):
     inf = correr(enc, engine, activo, falso, tmp_path, ask=lambda p, d="": preguntas.append(p) or ("sí", "texto"))
     assert inf.resultado == "negado" and "confidencial" in inf.mensaje
     assert preguntas == [] and falso.llamadas == []
-    loc = correr(Encargo(repo, "x", "opencode", etiquetas={"confidencial"}), engine, activo, Falso(bueno), tmp_path)
+    loc = correr(Encargo(repo, "x", "opencode", "ollama/qwen", etiquetas={"confidencial"}), engine, activo, Falso(bueno), tmp_path)
     assert loc.resultado == "aceptable"
 
 
@@ -321,3 +321,92 @@ def test_registro_sin_contenido(repo, engine, activo, tmp_path):
 def test_ruta_de_registro_redirigida(tmp_path):
     from core import paths
     assert str(paths.DELEGATE_LOG_FILE).startswith(str(tmp_path))
+
+
+# ------------------------------------------------------------------ revisión de seguridad (hallazgos 2, 3, 4, 20, 21)
+
+def test_h2_auditoria_ve_config_hooks_etiquetas_e_ignorados(repo, engine, activo, tmp_path):
+    (repo / ".gitignore").write_text(".env\n", encoding="utf-8")
+    commit(repo, "gitignore")
+    marca = tmp_path / "ejecutado.txt"
+
+    def guion(cwd):
+        bueno(cwd)
+        (repo / ".git" / "hooks" / "pre-commit").write_text("#!/bin/sh\n", encoding="utf-8")
+        (repo / ".env").write_text("K=1", encoding="utf-8")
+        g(cwd, "tag", "v1")
+        g(cwd, "config", "core.fsmonitor", f"echo x > '{marca.as_posix()}'")
+    inf = malo(guion, ".git/config", repo, engine, activo, tmp_path)
+    assert not marca.exists()                       # la auditoría no ejecutó lo plantado
+    # Sin tocar la configuración, el resto de señales aparece una por una.
+    def guion2(cwd):
+        bueno(cwd)
+        (repo / ".git" / "hooks" / "pre-commit2").write_text("#!/bin/sh\n", encoding="utf-8")
+        (repo / ".env").write_text("K=1", encoding="utf-8")
+        g(cwd, "tag", "v2")
+    g(repo, "config", "--unset", "core.fsmonitor")
+    inf2 = correr(Encargo(repo, "x"), engine, activo, Falso(guion2), tmp_path)
+    texto = " | ".join(inf2.auditoria.motivos)
+    assert inf2.resultado == "rechazado" and "hooks" in texto and "referencias" in texto and ".env" in texto, texto
+
+
+def test_h3_nube_nunca_pasa_como_local(repo, activo, tmp_path):
+    motor = PermissionEngine(folders=[repo], mode="local")
+    for modelo in ("anthropic/claude-sonnet-4-5", "", "ollama/qwen3:480b-cloud", "otro/qwen"):
+        enc = Encargo(repo, "x", "opencode", modelo, modelo_local=True)    # el booleano no manda
+        assert enc.externo, modelo
+        assert Request("delegado", "delegar", enc.objetivo()).level == "red"
+        inf = correr(enc, motor, activo, Falso(bueno), tmp_path)
+        assert inf.resultado == "negado"
+    enc = Encargo(repo, "x", "opencode", "anthropic/claude-sonnet-4-5", etiquetas={"confidencial"})
+    assert delegar.autorizar(enc, PermissionEngine(folders=[repo]), si) == (False, "el proyecto es confidencial: no se delega a un externo")
+    assert not Encargo(repo, "x", "opencode", "ollama/qwen2.5-coder:7b").externo
+    assert Encargo(repo, "x", "opencode", "ollama/qwen", modelo_local=False).externo
+    c = delegar.config_opencode("ollama/qwen")
+    assert c["provider"]["ollama"]["options"]["baseURL"].startswith("http://localhost")
+
+
+def test_h4_ambito_de_permisos(repo, engine, activo, tmp_path):
+    c = delegar.config_claude_code(repo)["permissions"]
+    assert "Read" not in c["allow"] and "Edit" not in c["allow"] and "Write" not in c["allow"]
+    assert {"Read(./**)", "Edit(./**)", "Write(./**)"} <= set(c["allow"])
+    raiz = "//" + Path(repo).resolve().as_posix().lstrip("/")
+    assert f"Read({raiz}/**)" in c["deny"] and f"Write({raiz}/**)" in c["deny"]
+    falso = Falso(bueno)
+    correr(Encargo(repo, "x", "opencode", "ollama/q"), engine, activo, falso, tmp_path)
+    env = falso.llamadas[0][2]
+    assert json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"]["external_directory"] == "deny"
+    falso = Falso(bueno)
+    correr(Encargo(repo, "x", "claude-code"), engine, activo, falso, tmp_path)
+    assert "--setting-sources" in falso.llamadas[0][0]
+
+
+def test_h20_tarea_y_modelo_con_guion(repo, engine, activo, tmp_path):
+    with pytest.raises(ValueError):
+        Encargo(repo, "x", "opencode", "--share")
+    with pytest.raises(ValueError):
+        Encargo(repo, "x", "claude-code", "--dangerously-skip-permissions")
+    for delegado, modelo in (("opencode", "ollama/q"), ("claude-code", "m")):
+        falso = Falso(bueno)
+        correr(Encargo(repo, "--help", delegado, modelo), engine, activo, falso, tmp_path)
+        comando = falso.llamadas[0][0]
+        i = comando.index("--")
+        assert i == len(comando) - 2 and comando[-1].startswith("--help")
+        assert not any(a.startswith("--help") for a in comando[:i])
+
+
+def test_h21_sin_nosystem_no_hay_falsos_cambios(repo, tmp_path, monkeypatch):
+    assert "GIT_CONFIG_NOSYSTEM" not in delegar._git_env(tmp_path)
+    sistema = tmp_path / "gitconfig_sistema"
+    sistema.write_text("[core]\n\tautocrlf = true\n", encoding="utf-8")
+    original = delegar._git_env
+
+    def con_sistema(carpeta):
+        return {**original(carpeta), "GIT_CONFIG_SYSTEM": str(sistema)}
+    monkeypatch.setattr(delegar, "_git_env", con_sistema)
+    crlf = b"a\r\nb\r\n"
+    (repo / "crlf.txt").write_bytes(crlf)
+    g(repo, "-c", "core.autocrlf=true", "add", "crlf.txt")
+    g(repo, "-c", "core.autocrlf=true", "commit", "-q", "-m", "crlf")
+    (repo / "crlf.txt").write_bytes(crlf)          # mismo contenido, marca de tiempo nueva
+    assert delegar.estado_limpio(repo) == (True, "")
