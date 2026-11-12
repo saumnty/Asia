@@ -31,3 +31,10 @@ Cada una trae la opción que usé (la más conservadora). Si no respondes, se qu
 12. **Flag de 2.0:** `asia_2_0`, apagado. No lo agregué a `config/defaults.json`, porque 21 pruebas leen ese archivo: si falta, cuenta como apagado. Se enciende con `"asia_2_0": true` en `config/settings.json`, que no toqué.
 
 13. **El servidor MCP de archivos** sirve por defecto la carpeta de trabajo. Además de lo que excluye la biblioteca, niega `memory/`, `logs/`, `apps.json`, `permisos.json`, `*.jsonl` y los nombres de dispositivo. Leer es libre dentro de la carpeta de trabajo y pregunta fuera de ella.
+
+14. **Capa de proveedores (`providers/capa.py`): tarifas, presupuesto y orden de las cadenas.** Usé lo más conservador:
+    - Sin tarifa configurada el costo es 0 y sin presupuesto no hay tope: hasta que pongas tarifas reales (USD por 1M tokens) en la configuración, el control de gastos no corta nada.
+    - Sin motor de permisos, ningún externo se usa. Un externo con costo > 0 pregunta siempre; si nadie responde, se salta al siguiente.
+    - El corte del 100 % salta a local o falla; el aviso sale desde el 80 %. Los tokens son una estimación (~4 caracteres por token), no los de la factura.
+    - Orden por defecto: normal, local primero y luego Gemini; calidad alta, nube primero. Cámbialo en la configuración (`cadenas`, `cadenas_calidad`).
+    - Falta decidir dónde vive esa configuración (hoy `settings["proveedores_2_0"]`, que no existe) y el cliente real de OpenRouter, que es solo un esqueleto.

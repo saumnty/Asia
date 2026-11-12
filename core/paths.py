@@ -49,6 +49,8 @@ EXTERNAL_AUDIT_FILE = LOGS_DIR / "external_audit.jsonl"
 PERMISSIONS_AUDIT_FILE = LOGS_DIR / "permisos.jsonl"
 # Una línea por llamada a una herramienta MCP (fase N), sin argumentos ni resultado.
 MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
+# Una línea por respuesta de proveedor (2.0): fecha, proveedor, tokens, USD y hash; sin texto.
+SPEND_FILE = LOGS_DIR / "gastos.jsonl"
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
