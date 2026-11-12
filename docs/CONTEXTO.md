@@ -117,7 +117,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     vocabulario. Causa de la intención de 2,8 s: no es CPU; es la conexión nueva a
     "localhost" tras >5 s (2,05 s en client.ps()); aplicado el arreglo (127.0.0.1 en
     IntentEngine y OllamaProvider, test_host_directo.py). Falta repetir la
-    medición final con el micrófono (el aviso de "a fondo" ya se oyó bien).
+    medición final con el micrófono (el aviso de "a fondo" ya se oyó bien: primer audio
+    15,7 s). Cuarta medición: la intención bajó a 0,7 s; el calentamiento de qwen3 ya usaba
+    las mismas opciones que la charla (la carga de ~6 s es el arranque en frío: 7,4 s solo,
+    10,2 s con Whisper y Piper); tras "a fondo" el 7B se descarga y qwen3 se recarga en
+    segundo plano mientras Piper lee (7,1 s medidos, nunca dos modelos cargados).
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se

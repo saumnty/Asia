@@ -107,7 +107,7 @@ class ExploreActions:
         else:
             prompt = prompts.summarize_file(file_path, content)
 
-        return self.ask_streaming(prompt, max_tokens=limits["tokens"])
+        return self.restoring_chat_model(self.ask_streaming(prompt, max_tokens=limits["tokens"]))
 
     def handle_summarize_folder(self, text, params):
         folder_path = params.get("folder_path", ".")
@@ -129,7 +129,7 @@ class ExploreActions:
             )
 
         self.announce_detail()
-        return self.provider_router.ask(prompts.summarize_folder(folder_path, content))
+        return self.restoring_chat_model(self.provider_router.ask(prompts.summarize_folder(folder_path, content)))
 
     def handle_index_project_rag(self, text, params):
         project_path = params.get("project_path", ".")
@@ -330,12 +330,36 @@ class ExploreActions:
 
         # El ASIA.md de su fuente, si tiene (core/rag/instructions.py).
         prompt = with_project_notes(prompt, file_path, Library().all())
-        return self.ask_streaming(prompt, max_tokens=limits["tokens"])
+        return self.restoring_chat_model(self.ask_streaming(prompt, max_tokens=limits["tokens"]))
 
     def voice_brief(self, text):
         """Con la voz activa, salvo "a fondo": 1 a 3 frases (sin voz, nada cambia).
         La plantilla larga con 415 tokens tardaba 65 s en empezar a sonar."""
         return bool(self.settings.get(VOICE_SETTING)) and not wants_detail(text)
+
+    def restoring_chat_model(self, answer):
+        """Con voz, cuando el 7B terminó de escribir: lo descarga y carga qwen3 en un hilo mientras Piper
+        sigue leyendo. Devuelve answer. Nunca hay dos modelos cargados: preload() descarga lo demás
+        (unload_others, que espera) y solo después carga el de la intención. Brain.process espera a este
+        hilo (wait_for_restore) si el siguiente mensaje llega antes de que termine."""
+        engine = getattr(self, "intent_engine", None)
+        chat_model = self.settings.get("intent_model")
+
+        if (getattr(self, "action_notice", None) is None or not hasattr(engine, "preload")
+                or not chat_model or model_for(self.settings, "code") == chat_model):
+            return answer
+
+        thread = threading.Thread(target=engine.preload, name="asia-recarga-charla", daemon=True)
+        self.restoring = thread
+        thread.start()
+        return answer
+
+    def wait_for_restore(self, timeout=120):
+        """Espera la recarga de qwen3 que dejó restoring_chat_model, si sigue en marcha."""
+        thread = getattr(self, "restoring", None)
+
+        if thread is not None and thread.is_alive():
+            thread.join(timeout)
 
     def announce_detail(self):
         """Con voz, antes de cargar el 7B: "Va, lo reviso a fondo…" (sin voz no hace nada)."""

@@ -35,7 +35,7 @@ flowchart TD
 
 - **Escuchar.** Con `/voz`, un Enter en una línea vacía abre el micrófono. Silero VAD decide, tramo a tramo, cuándo empieza y termina la frase. Whisper `small`, en la CPU, la pasa a texto con el vocabulario de Asia como pista ("bloc de notas", "ROADMAP"…). Si no hubo voz, o si Whisper "oye" sus frases típicas del silencio, responde "no te oí".
 - **Palabra de activación.** Con `/escucha`, openWakeWord escucha en segundo plano. Al oír la palabra suelta el micrófono para Whisper. Por ahora usa "Hey Jarvis" y está en pruebas "Oye Asia", entrenada en Colab.
-- **Hablar.** Piper lee la respuesta frase por frase mientras se escribe: la primera frase suena en unos segundos. No lee código, tablas ni rutas. Enter o Ctrl+C cortan la lectura. Con voz, las respuestas son cortas, y "a fondo" pide la versión larga: la hace el 7B, que tarda en cargar (~10 s) y genera a ~9 t/s, así que Asia dice primero "Va, lo reviso a fondo, dame unos segundos." y la primera frase real llega en ≤ 30 s. Es el costo de usar el modelo más grande, no un error.
+- **Hablar.** Piper lee la respuesta frase por frase mientras se escribe: la primera frase suena en unos segundos. No lee código, tablas ni rutas. Enter o Ctrl+C cortan la lectura. Con voz, las respuestas son cortas, y "a fondo" pide la versión larga: la hace el 7B, que tarda en cargar (~10 s) y genera a ~9 t/s, así que Asia dice primero "Va, lo reviso a fondo, dame unos segundos." y la primera frase real llega en ≤ 30 s. Es el costo de usar el modelo más grande, no un error. Al terminar de escribir, el 7B se descarga y qwen3 se recarga en segundo plano mientras Piper sigue leyendo (nunca hay dos cargados); si el siguiente mensaje llega antes, espera lo que falte.
 
 ## Biblioteca (RAG)
 
