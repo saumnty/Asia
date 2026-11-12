@@ -17,7 +17,9 @@ el flag `asia_2_0` esté apagado (por defecto).
 """
 import json
 import os
+import copy
 import re
+import threading
 import unicodedata
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -26,6 +28,9 @@ from pathlib import Path
 from core import paths
 from core.atomic_write import write_json_atomic
 from core.permissions import Request
+
+# Un solo candado para cargar-modificar-guardar (RLock: el ejecutor puede crear o borrar desde dentro de un tick).
+_CANDADO = threading.RLock()
 
 FLAG = "asia_2_0"
 FORMATO = "%Y-%m-%dT%H:%M:%S"
@@ -36,6 +41,10 @@ UNIDADES = {"minuto": "minutos", "minutos": "minutos", "hora": "horas", "horas":
 def habilitada(settings) -> bool:
     getter = getattr(settings, "get", None)
     return bool(getter(FLAG, False)) if getter else False
+
+
+class EntradaApartada(ValueError):
+    """Una entrada mal formada: se aparta (se conserva sin procesar) sin perder las demás."""
 
 
 @dataclass
@@ -65,8 +74,15 @@ class Programado:
         accion = tuple(str(x) for x in d["accion"]) if d.get("accion") else None
         if d["tipo"] not in ("recordatorio", "accion") or (accion is not None and len(accion) != 3):
             raise ValueError("programado inválido")
-        return cls(str(d["id"]), d["tipo"], str(d["texto"]), fecha(d["cuando"]), d.get("repetir"), accion,
-                   fecha(d.get("creado")), fecha(d.get("ultima_vez")), bool(d.get("activo", True)))
+        repetir = d.get("repetir")
+        try:
+            cuando, creado, ultima = fecha(d["cuando"]), fecha(d.get("creado")), fecha(d.get("ultima_vez"))
+        except (ValueError, TypeError):
+            raise EntradaApartada("fecha inválida") from None
+        if cuando is None or (repetir is not None and (not isinstance(repetir, str) or _paso(repetir) is None)):
+            raise EntradaApartada("hora o repetición inválida")
+        return cls(str(d["id"]), d["tipo"], str(d["texto"]), cuando, repetir, accion,
+                   creado, ultima, bool(d.get("activo", True)))
 
 
 # ---------------------------------------------------------------- frases en español
@@ -91,13 +107,16 @@ def interpretar(frase: str, ahora: datetime):
     f = _norm(frase or "")
     hora = r"a las (\d{1,2})(?::(\d{2}))?"
 
-    if m := re.fullmatch(r"en (\d+) (minutos?|horas?)", f):
-        n = int(m[1])
-        return (ahora + _intervalo(n, UNIDADES[m[2]]), None) if n > 0 else None
+    try:
+        if m := re.fullmatch(r"en (\d+) (minutos?|horas?)", f):
+            n = int(m[1])
+            return (ahora + _intervalo(n, UNIDADES[m[2]]), None) if n > 0 else None
 
-    if m := re.fullmatch(r"cada (\d+) (minutos?|horas?)", f):
-        n, u = int(m[1]), UNIDADES[m[2]]
-        return (ahora + _intervalo(n, u), f"cada {n} {u}") if n > 0 else None
+        if m := re.fullmatch(r"cada (\d+) (minutos?|horas?)", f):
+            n, u = int(m[1]), UNIDADES[m[2]]
+            return (ahora + _intervalo(n, u), f"cada {n} {u}") if n > 0 and _paso(f"cada {n} {u}") else None
+    except (OverflowError, ValueError):
+        return None
 
     if m := re.fullmatch(rf"(hoy|manana) {hora}", f):
         h = _hora(m[2], m[3])
@@ -134,7 +153,10 @@ def _paso(repetir: str):
     if repetir == "semanal":
         return timedelta(days=7)
     m = re.fullmatch(r"cada (\d+) (minutos|horas)", repetir or "")
-    return _intervalo(int(m[1]), m[2]) if m and int(m[1]) > 0 else None
+    try:
+        return _intervalo(int(m[1]), m[2]) if m and int(m[1]) > 0 else None
+    except (OverflowError, ValueError):
+        return None
 
 
 def siguiente(cuando: datetime, repetir: str, ahora: datetime):
@@ -142,8 +164,11 @@ def siguiente(cuando: datetime, repetir: str, ahora: datetime):
     paso = _paso(repetir)
     if paso is None:
         return None, 0
-    saltos = (ahora - cuando) // paso + 1
-    return cuando + paso * saltos, max(0, saltos - 1)
+    try:
+        saltos = (ahora - cuando) // paso + 1
+        return cuando + paso * saltos, max(0, saltos - 1)
+    except OverflowError:
+        return None, 0
 
 
 # ---------------------------------------------------------------- almacén
@@ -154,13 +179,21 @@ class Almacen:
     def __init__(self, ruta=None):
         self.ruta = Path(ruta or paths.SCHEDULE_FILE)
         self.error: str | None = None
+        self.apartados: list = []          # entradas mal formadas: se conservan sin procesar
 
     def cargar(self) -> list[Programado]:
         if not self.ruta.exists():
             return []
         try:
             datos = json.loads(self.ruta.read_text(encoding="utf-8"))
-            return [Programado.de_dict(d) for d in datos["programados"]]
+            lista, apartados = [], []
+            for d in datos["programados"]:
+                try:
+                    lista.append(Programado.de_dict(d))
+                except EntradaApartada:
+                    apartados.append(d)
+            self.apartados = apartados
+            return lista
         except (OSError, ValueError, KeyError, TypeError) as exc:
             destino = self.ruta.with_name(self.ruta.name + ".roto")
             n = 1
@@ -168,12 +201,13 @@ class Almacen:
                 n += 1
                 destino = self.ruta.with_name(f"{self.ruta.name}.roto{n}")
             os.replace(self.ruta, destino)
+            self.apartados = []
             self.error = f"{self.ruta.name} estaba roto ({type(exc).__name__}); copia en {destino.name}"
             return []
 
     def guardar(self, lista: list[Programado]):
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
-        write_json_atomic(self.ruta, {"programados": [p.a_dict() for p in lista]})
+        write_json_atomic(self.ruta, {"programados": [p.a_dict() for p in lista] + list(self.apartados)})
 
 
 # ---------------------------------------------------------------- programador
@@ -187,6 +221,7 @@ class Programador:
         self.almacen = Almacen(ruta)
         self.registro = Path(registro or paths.SCHEDULE_LOG_FILE)
         self.reloj = reloj or datetime.now
+        self._avisados: set = set()
 
     def listar(self) -> list[Programado]:
         return [p for p in self.almacen.cargar() if p.activo]
@@ -203,27 +238,35 @@ class Programador:
         if accion is not None and (len(accion) != 3 or not all(isinstance(x, str) and x for x in accion[:2])):
             return None, "La acción debe ser (herramienta, accion, objetivo)."
 
-        if not self.engine.authorize(Request("programacion", "crear", texto[:60], nivel="escribir"), ask).permitido:
+        # El objetivo es fijo: el texto del usuario no es una ruta ni una URL para el motor ni va a la bitácora
+        # (solo se muestra en `detalle`, que ve quien responde la pregunta).
+        objetivo = "accion" if accion else "recordatorio"
+        if not self.engine.authorize(Request("programacion", "crear", objetivo, nivel="escribir",
+                                             detalle=texto[:60]), ask).permitido:
             return None, "No tengo permiso para programar eso."
         if accion is not None and not self.engine.authorize(Request(*accion), ask).permitido:
             return None, "No tengo permiso para esa acción: no la programo."
+        if not self.almacen.ruta.exists() and not self.engine.authorize(
+                Request("programacion", "crear_almacen", "almacen", nivel="escribir"), ask).permitido:
+            return None, "No tengo permiso para crear el archivo de programados."
 
-        lista = self.almacen.cargar()
-        nuevo_id = str(1 + max([int(p.id) for p in lista if p.id.isdigit()] or [0]))
-        p = Programado(nuevo_id, "accion" if accion else "recordatorio", texto, cuando[0], cuando[1],
-                       tuple(accion) if accion else None, ahora)
-        lista.append(p)
-        self.almacen.guardar(lista)
+        with _CANDADO:
+            lista = self.almacen.cargar()
+            nuevo_id = str(1 + max([int(p.id) for p in lista if p.id.isdigit()] or [0]))
+            p = Programado(nuevo_id, "accion" if accion else "recordatorio", texto, cuando[0], cuando[1],
+                           tuple(accion) if accion else None, ahora)
+            lista.append(p)
+            self.almacen.guardar(lista)
         return p, f"Programado #{p.id} para {p.cuando:%d/%m %H:%M}" + (f" ({p.repetir})." if p.repetir else ".")
 
     def borrar(self, id_: str, ask=None) -> str:
-        lista = self.almacen.cargar()
-        p = next((x for x in lista if x.id == id_ and x.activo), None)
-        if p is None:
+        if not any(x.id == id_ and x.activo for x in self.almacen.cargar()):
             return f"No hay un programado #{id_}."
         if not self.engine.authorize(Request("programacion", "borrar", f"#{id_}", nivel="escribir"), ask).permitido:
             return "No tengo permiso para quitarlo."
-        self.almacen.guardar([x for x in lista if x.id != id_])
+        with _CANDADO:
+            lista = self.almacen.cargar()               # se relee: pudo cambiar mientras se preguntaba
+            self.almacen.guardar([x for x in lista if x.id != id_])
         return f"Quité el programado #{id_}."
 
     def vencidos(self, ahora: datetime) -> list[Programado]:
@@ -233,36 +276,55 @@ class Programador:
         """Procesa lo que toca. Devuelve avisos {id, tipo, texto, estado, mensaje, perdidas}; estado:
         aviso | ejecutada | necesita_si | error. `ask` se ignora a propósito: nadie está presente."""
         engine = engine or self.engine
-        lista = self.almacen.cargar()
         avisos = []
-        for p in lista:
-            if not (p.activo and p.cuando <= ahora):
-                continue
-            perdidas = 0
-            if p.repetir:
-                p.cuando, perdidas = siguiente(p.cuando, p.repetir, ahora)
-            else:
-                p.activo = False
-            p.ultima_vez = ahora
+        with _CANDADO:
+            ids = [p.id for p in self.almacen.cargar() if p.activo and p.cuando <= ahora]
+            for d in self.almacen.apartados:
+                clave = json.dumps(d, sort_keys=True, default=str)
+                if clave not in self._avisados:
+                    self._avisados.add(clave)
+                    avisos.append({"id": str(d.get("id", "?")) if isinstance(d, dict) else "?",
+                                   "tipo": "programado", "texto": "", "estado": "error", "perdidas": 0,
+                                   "mensaje": "Un programado tiene la hora o la repetición inválida: lo aparté "
+                                              "sin tocarlo (revisa data/programacion/programados.json)."})
+        for id_ in ids:
+            # Se relee y se guarda el avance de ESTE programado antes de ejecutarlo: lo creado o borrado
+            # mientras corre el tick no se pierde, y si el proceso muere la acción no se repite.
+            with _CANDADO:
+                lista = self.almacen.cargar()
+                p = next((x for x in lista if x.id == id_ and x.activo and x.cuando <= ahora), None)
+                if p is None:
+                    continue
+                perdidas, nota = 0, ""
+                if p.repetir:
+                    sig, perdidas = siguiente(p.cuando, p.repetir, ahora)
+                    if sig is None:
+                        p.activo, nota = False, " (su repetición no es válida: lo desactivé)"
+                    else:
+                        p.cuando = sig
+                else:
+                    p.activo = False
+                p.ultima_vez = ahora
+                self.almacen.guardar([x for x in lista if x.activo])
             estado, mensaje = self._correr(p, engine)
+            mensaje += nota
             if perdidas:
                 mensaje += f" (se perdieron {perdidas} más mientras estuvo apagado; cuento una sola vez)"
             avisos.append({"id": p.id, "tipo": p.tipo, "texto": p.texto, "estado": estado,
                            "mensaje": mensaje, "perdidas": perdidas})
             self._registrar(p, ahora, estado)
-        if avisos:
-            self.almacen.guardar([p for p in lista if p.activo])
         return avisos
 
     def _correr(self, p: Programado, engine):
         if p.tipo == "recordatorio":
             return "aviso", f"Recordatorio: {p.texto}"
-        previo = engine.attended
-        engine.attended = False                 # corrida programada: lo que preguntaría se niega
-        try:
-            permitido = engine.authorize(Request(*p.accion), None).permitido
-        finally:
-            engine.attended = previo
+        # Corrida programada: lo que preguntaría se niega. Se decide con una copia del motor (sin pregunta
+        # pendiente) para no tocar `attended` del motor compartido ni cancelar lo que el usuario tenía pendiente.
+        desatendido = copy.copy(engine)
+        desatendido.attended = False
+        if hasattr(desatendido, "pending"):
+            desatendido.pending = None
+        permitido = desatendido.authorize(Request(*p.accion), None).permitido
         if not permitido:
             return "necesita_si", f"Necesito tu sí para: {p.texto}"
         if self.ejecutor is None:
@@ -303,7 +365,8 @@ def manejar(texto: str, programador: Programador, settings=None, ask=None) -> st
         if programador.almacen.error:
             return f"Aviso: {programador.almacen.error}."
         if not activos:
-            return "No hay nada programado."
+            return "No hay nada programado." + (f" (Aparté {len(programador.almacen.apartados)} programado(s) "
+                                                "inválido(s).)" if programador.almacen.apartados else "")
         return "\n".join(f"#{p.id} {p.cuando:%d/%m %H:%M}" + (f" ({p.repetir})" if p.repetir else "")
                          + f" [{p.tipo}] {p.texto}" for p in sorted(activos, key=lambda x: x.cuando))
 

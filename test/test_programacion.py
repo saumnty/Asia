@@ -156,7 +156,7 @@ def test_crear_y_borrar_pasan_por_el_motor(prog, engine, monkeypatch):
 
     monkeypatch.setattr(engine, "authorize", espia)
     prog.crear("en 10 minutos", "uno", ask=si)
-    assert pedidos == [("programacion", "crear")]
+    assert pedidos == [("programacion", "crear"), ("programacion", "crear_almacen")]
     prog.borrar("1", ask=si)
     assert pedidos[-1] == ("programacion", "borrar") and prog.listar() == []
 
@@ -264,3 +264,140 @@ def test_comandos(prog, reloj):
     assert manejar("/desprogramar #1", prog, s, ask=si) == "Quité el programado #1."
     assert "No hay un programado" in manejar("/desprogramar 9", prog, s, ask=si)
     assert manejar("/desprogramar", prog, s).startswith("Uso:")
+
+
+# ---------------------------------------------------------------- revisión de seguridad (13, 14, 16, 17, 18)
+
+def test_tick_no_pierde_lo_creado_ni_borrado_mientras_corre(engine, reloj, tmp_path):
+    caja = {}
+
+    def ejecutor(herramienta, accion, objetivo):
+        # hace de otro hilo: crea uno nuevo y borra el #1 en pleno tick
+        caja["p"].crear("en 5 minutos", "creado durante el tick", ask=si)
+        caja["p"].borrar("1", ask=si)
+        return "ok"
+
+    p = Programador(engine, ejecutor=ejecutor, reloj=reloj, ruta=tmp_path / "t13" / "p.json")
+    caja["p"] = p
+    p.crear("en 1 minutos", "uno", ask=si)
+    p.crear("cada 1 horas", "dos", accion=("archivo", "leer", str(tmp_path / "x.txt")), ask=si)
+    (tmp_path / "x.txt").write_text("x", encoding="utf-8")
+    reloj.t = datetime(2026, 11, 11, 13, 30)
+    p.tick(reloj.t)
+    textos = {x.texto for x in p.listar()}
+    assert "creado durante el tick" in textos and "dos" in textos
+
+
+def test_texto_del_recordatorio_no_es_el_objetivo_ni_va_a_la_bitacora(engine, reloj, tmp_path):
+    vistos = []
+    original = engine.authorize
+
+    def espia(request, ask=None):
+        vistos.append(request)
+        return original(request, ask)
+
+    engine.authorize = espia
+    p = Programador(engine, reloj=reloj, ruta=tmp_path / "t14" / "p.json")
+    textos = ["llamar a la psicologa por la ansiedad", "comprar pan/leche", "ver www.banco.com", "revisar .env"]
+    for t in textos:
+        assert p.crear("en 5 minutos", t, ask=si)[0] is not None   # misma decisión sea cual sea el texto
+    assert {r.objetivo for r in vistos if r.accion == "crear"} == {"recordatorio"}
+    assert all(r.nivel == "escribir" or r.accion != "crear" for r in vistos)
+    bitacora = (tmp_path / "logs" / "permisos.jsonl").read_text(encoding="utf-8")
+    assert all(t not in bitacora for t in ("psicologa", "pan/leche", "banco", ".env"))
+    # sin respuesta, un texto con forma de ruta ya no se programa solo
+    assert p.crear("en 5 minutos", "comprar pan/leche")[0] is None
+
+
+def test_almacen_nuevo_se_crea_pasando_por_el_motor(engine, reloj, tmp_path):
+    pedidos = []
+    original = engine.authorize
+
+    def espia(request, ask=None):
+        pedidos.append((request.accion, request.objetivo))
+        return original(request, ask)
+
+    engine.authorize = espia
+    ruta = tmp_path / "t16" / "programados.json"
+    p = Programador(engine, reloj=reloj, ruta=ruta)
+    # el motor niega la creación del archivo: no se crea
+    engine.authorize = lambda request, ask=None: type("R", (), {"permitido": request.accion != "crear_almacen"})()
+    assert p.crear("en 5 minutos", "x", ask=si)[0] is None and not ruta.exists()
+    engine.authorize = espia
+    assert p.crear("en 5 minutos", "x", ask=si)[0] is not None and ruta.exists()
+    assert ("crear_almacen", "almacen") in pedidos
+    n = len(pedidos)
+    p.crear("en 6 minutos", "y", ask=si)            # ya existe: no vuelve a pedirlo
+    assert [a for a, _ in pedidos[n:]] == ["crear"]
+
+
+@pytest.mark.parametrize("repetir", ["cada 0 minutos", "nunca", 5])
+def test_repetir_invalido_se_aparta_y_los_demas_siguen(engine, reloj, tmp_path, repetir):
+    ruta = tmp_path / "t17.json"
+    p = Programador(engine, reloj=reloj, ruta=ruta)
+    p.crear("en 1 minutos", "bueno", ask=si)
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    malo = dict(datos["programados"][0], id="9", texto="malo", repetir=repetir)
+    datos["programados"].append(malo)
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    reloj.t = datetime(2026, 11, 11, 12, 30)
+    for _ in range(2):                                     # tick repetido: no revienta
+        avisos = p.tick(reloj.t)
+    primero = p.tick(reloj.t)
+    assert primero == [] and not ruta.with_name("t17.json.roto").exists()
+    assert [x.texto for x in p.listar()] == []             # "bueno" ya se avisó
+    assert json.loads(ruta.read_text(encoding="utf-8"))["programados"][0]["texto"] == "malo"  # conservado
+
+
+def test_numeros_enormes_no_revientan(engine, reloj, tmp_path):
+    assert interpretar("en 99999999999999 minutos", AHORA) is None
+    assert interpretar("cada 99999999999999999 horas", AHORA) is None
+    p = Programador(engine, reloj=reloj, ruta=tmp_path / "t17b.json")
+    assert p.crear("en 99999999999999 minutos", "x", ask=si)[0] is None
+    assert siguiente(datetime(2026, 1, 1), "cada 99999999999999999 horas", AHORA) == (None, 0)
+
+
+def test_tick_desactiva_repeticion_invalida_con_aviso(engine, reloj, tmp_path):
+    ruta = tmp_path / "t17c.json"
+    p = Programador(engine, reloj=reloj, ruta=ruta)
+    p.crear("cada 1 horas", "r", ask=si)
+    p.crear("en 1 minutos", "otro", ask=si)
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    datos["programados"][0]["repetir"] = "cada 99999999999999999 horas"
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    reloj.t = datetime(2026, 11, 11, 14, 0)
+    avisos = p.tick(reloj.t)
+    assert any(a["tipo"] == "programado" and a["estado"] == "error" for a in avisos)
+    assert any(a["texto"] == "otro" and a["estado"] == "aviso" for a in avisos)
+    assert p.listar() == []
+
+
+def test_tick_no_toca_attended_ni_la_pregunta_pendiente_del_motor(engine, reloj, tmp_path):
+    visto = []
+
+    class Espia:
+        def __init__(self, e):
+            self.e = e
+
+    f = tmp_path / "w.txt"
+    p = Programador(engine, ejecutor=lambda *a: "ok", reloj=reloj, ruta=tmp_path / "t18.json")
+    p.crear("en 1 minutos", "escribir", accion=("archivo", "crear", str(f)), ask=si)
+    engine.check(__import__("core.permissions", fromlist=["Request"]).Request("archivo", "borrar", str(tmp_path / "z.txt")))
+    pendiente = engine.pending
+    assert pendiente is not None
+
+    original = type(engine).authorize
+
+    def mira(self, request, ask=None):
+        visto.append(engine.attended)          # el motor compartido sigue atendido durante la corrida
+        return original(self, request, ask)
+
+    type(engine).authorize = mira
+    try:
+        reloj.t = datetime(2026, 11, 11, 12, 5)
+        avisos = p.tick(reloj.t)
+    finally:
+        type(engine).authorize = original
+    assert engine.attended is True and engine.pending is pendiente
+    assert visto and all(visto)
+    assert avisos[0]["estado"] == "necesita_si" and not f.exists()
