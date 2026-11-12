@@ -737,7 +737,7 @@ def interactive_mode(brain=None, read=None, voice=None):
             # Mientras se lee la respuesta, se pone al día el resumen de la sesión.
             summarizer.schedule()
 
-            # Con /voz o --voz, la voz de Piper carga mientras se escribe.
+            # Con /voz o --voz, la voz de Piper y Whisper cargan mientras se escribe.
             if voice_enabled(brain.settings):
                 if voice is None:
                     from core.voice.session import VoiceSession
@@ -746,6 +746,9 @@ def interactive_mode(brain=None, read=None, voice=None):
 
                 if hasattr(voice, "preload_voice"):
                     voice.preload_voice()
+
+                if hasattr(voice, "preload_stt"):
+                    voice.preload_stt()
 
             # Con "/escucha", la palabra de activación se espera mientras se escribe
             # (no mientras suena la respuesta: el listener se pausa solo).

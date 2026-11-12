@@ -89,6 +89,7 @@ class VoiceSession:
         self._speaker = speaker
         self.reading = None
         self.voice_preload = None
+        self.stt_preload = None
         self._wake_model = None
 
     @property
@@ -133,6 +134,37 @@ class VoiceSession:
         self.voice_preload = threading.Thread(target=load, name="asia-voz", daemon=True)
         self.voice_preload.start()
         return self.voice_preload
+
+    def preload_stt(self):
+        """Calienta Whisper en un hilo: la primera frase hablada no paga la carga del modelo.
+
+        Si falla, no se avisa aquí: lo dirá la primera transcripción.
+        """
+        if self.stt_preload is not None:
+            return self.stt_preload
+
+        try:
+            stt = self.stt
+        except Exception:
+            return None
+
+        if not hasattr(stt, "warm"):
+            return None
+
+        def warm():
+            try:
+                try:
+                    prompt = self.vocabulary()
+                except Exception:
+                    prompt = ""
+
+                stt.warm(prompt)
+            except Exception:
+                pass
+
+        self.stt_preload = threading.Thread(target=warm, name="asia-whisper", daemon=True)
+        self.stt_preload.start()
+        return self.stt_preload
 
     @property
     def notices(self) -> Notices:
@@ -188,6 +220,7 @@ class VoiceSession:
 
         self._stt = self._tts = None
         self.voice_preload = None
+        self.stt_preload = None
         self._wake_model = None
 
     def wake_listener(self, on_wake):

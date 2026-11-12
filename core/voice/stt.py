@@ -7,6 +7,7 @@ debe desalojarse. El modelo se lee de models_dir; Asia no lo descarga.
 """
 import os
 import re
+import threading
 import unicodedata
 
 import numpy as np
@@ -45,11 +46,18 @@ class FasterWhisperSTT:
     def __init__(self, config):
         self.config = config
         self.model = None
+        # Un solo hilo carga y transcribe a la vez: si el calentamiento sigue, la primera
+        # frase espera a que termine en vez de cargar el modelo por segunda vez.
+        self.busy = threading.RLock()
 
     def model_path(self):
         return project_path(self.config["models_dir"]) / f"faster-whisper-{self.config['stt_model']}"
 
     def load(self):
+        with self.busy:
+            return self._load()
+
+    def _load(self):
         if self.model is not None:
             return self.model
 
@@ -72,11 +80,18 @@ class FasterWhisperSTT:
         return self.model
 
     def transcribe(self, audio: np.ndarray, prompt: str = "") -> str:
-        segments, _ = self.load().transcribe(
-            audio, language=self.config["language"], beam_size=self.config["stt_beam_size"],
-            condition_on_previous_text=False, vad_filter=False, initial_prompt=prompt or None,
-        )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+        with self.busy:
+            segments, _ = self.load().transcribe(
+                audio, language=self.config["language"], beam_size=self.config["stt_beam_size"],
+                condition_on_previous_text=False, vad_filter=False, initial_prompt=prompt or None,
+            )
+            return " ".join(segment.text.strip() for segment in segments).strip()
+
+    def warm(self, prompt: str = ""):
+        """Carga el modelo y transcribe un segundo de silencio: la primera frase real ya no paga
+        la carga ni el arranque en frío de CPU. El texto que salga se descarta."""
+        self.transcribe(np.zeros(16000, dtype=np.float32), prompt)
 
     def unload(self):
-        self.model = None
+        with self.busy:
+            self.model = None
