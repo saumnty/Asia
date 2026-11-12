@@ -1,6 +1,6 @@
-"""generar_wake: con Piper de mentira y grabaciones inventadas en carpetas temporales."""
+"""generar_wake v0.3: con Piper de mentira y carpetas temporales."""
 import csv
-import io
+import json
 import sys
 import wave
 import zipfile
@@ -20,63 +20,81 @@ def fake_synth(voice, clip):
     return np.full(int(seconds * 22050), 0.3, dtype=np.float32), 22050
 
 
-def run(tmp_path, positives=40, negatives=20):
+def run(tmp_path, positives=40, negatives=20, **kwargs):
     loaded = []
     clips = tool.generate(tmp_path, positives, negatives, load_voice=lambda name: loaded.append(name) or name,
-                          synth=fake_synth, log=lambda *a, **k: None)
+                          synth=fake_synth, log=lambda *a, **k: None, **kwargs)
     return clips, loaded
 
 
-def read(archive, name):
-    with wave.open(io.BytesIO(archive.read(name)), "rb") as clip:
+def wav_info(path):
+    with wave.open(str(path), "rb") as clip:
         return clip.getframerate(), clip.getnchannels(), clip.getsampwidth(), clip.getnframes()
 
 
-def test_positivos_y_negativos_en_el_zip(tmp_path):
+def test_positivos_y_negativos_en_carpetas(tmp_path):
     clips, loaded = run(tmp_path)
 
-    with zipfile.ZipFile(tmp_path / "sintetico.zip") as archive:
-        names = archive.namelist()
-        assert sum(name.startswith("positivos/") for name in names) == 40
-        assert sum(name.startswith("negativos/") for name in names) == 20
-        assert "clips.csv" in names
-        rate, channels, width, frames = read(archive, "positivos/p00001.wav")
-        assert (rate, channels, width) == (16000, 1, 2) and 16000 <= frames <= 48000
-        rows = list(csv.DictReader(io.StringIO(archive.read("clips.csv").decode("utf-8"))))
-
-    # Cada voz se carga una vez; sharvard da dos hablantes.
-    assert sorted(loaded) == ["es_ES-sharvard-medium", "es_MX-ald-medium", "es_MX-claude-high"]
-    assert {(c.voice, c.speaker) for c in clips} == set(tool.VOICES)
-    assert len(rows) == 60 and rows[0]["texto"] == "oye Asia"
+    assert len(list((tmp_path / "sintetico" / "positivos").glob("*.wav"))) == 40
+    assert len(list((tmp_path / "sintetico" / "negativos").glob("*.wav"))) == 20
+    rate, channels, width, frames = wav_info(tmp_path / "sintetico" / "positivos" / "p00001.wav")
+    assert (rate, channels, width) == (16000, 1, 2) and 16000 <= frames <= 48000
+    # Cada voz se carga una vez; sharvard da dos hablantes. Seis hablantes, con es_AR.
+    assert sorted(loaded) == sorted({voice for voice, _ in tool.VOICES})
+    assert {(c.voice, c.speaker) for c in clips} == set(tool.VOICES) and len(tool.VOICES) == 6
+    assert any(voice.startswith("es_AR") for voice, _ in tool.VOICES)
+    assert not list(tmp_path.rglob("*.tmp"))
 
 
 def test_de_1_a_3_s(tmp_path):
-    # 200 positivos: todos los textos de cada grupo con las 4 voces.
-    clips, _ = run(tmp_path, positives=200)
+    clips, _ = run(tmp_path, positives=300)
 
     assert all(tool.MIN_S <= clip.seconds <= tool.MAX_S for clip in clips)
-    # "oye Asia, explica este archivo" pasa de 3 s: se corta.
     assert any(clip.trimmed for clip in clips) and not all(clip.trimmed for clip in clips)
 
 
 def test_reparto_de_positivos_y_negativos():
-    clips = tool.all_clips(5000, 3000)
+    clips = tool.all_clips(30000, 15000)
     positives = [c for c in clips if c.kind == "positivos"]
     negatives = [c for c in clips if c.kind == "negativos"]
     groups = {group: sum(c.group == group for c in positives) for group in tool.POSITIVE_SHARES}
 
-    assert len(positives) == 5000 and groups == {"sola": 2500, "detrás": 1750, "delante": 750}
+    assert len(positives) == 30000 and groups == {"sola": 15000, "detrás": 10500, "delante": 4500}
     assert {c.text for c in positives if c.group == "sola"} == set(tool.WAKE)
+    assert {c.text for c in positives} == set(tool.positive_texts())
     assert all(c.text.startswith("oye Asia, ") for c in positives if c.group == "detrás")
     assert all(c.text.endswith(", oye Asia") for c in positives if c.group == "delante")
-    # Los difíciles, 250 cada uno, con y sin frase detrás; el resto para las demás parecidas.
-    assert len(negatives) == 3000
+    assert len(negatives) == 15000
     assert {family: sum(c.group == family for c in negatives) for family in tool.HARD_NEGATIVES} == dict.fromkeys(
-        tool.HARD_NEGATIVES, 250)
-    assert {c.text for c in negatives if c.group == "hoy hacia"} == {"hoy hacia", "hoy hacia el centro, ¿vienes?"}
-    assert sum(c.group == "parecidas" for c in negatives) == 1500
-    # Nombres únicos, numerados dentro de cada tipo (como en v0.1).
-    assert len({c.name for c in clips}) == 8000 and positives[-1].name == "p05000.wav" and negatives[0].name == "n00001.wav"
+        tool.HARD_NEGATIVES, 1250)
+    assert sum(c.group == "parecidas" for c in negatives) == 7500
+    assert len({c.name for c in clips}) == 45000 and positives[-1].name == "p30000.wav" and negatives[0].name == "n00001.wav"
+
+
+def test_tono_y_distancia_en_su_proporcion():
+    clips = tool.all_clips(3000, 1000)
+    pitched = [c.pitch for c in clips if c.pitch]
+    distant = [c for c in clips if c.cutoff]
+
+    assert 0.55 < len(pitched) / len(clips) < 0.65 and all(abs(p) <= tool.PITCH_ST for p in pitched)
+    assert min(pitched) < -1 and max(pitched) > 1
+    assert 0.25 < len(distant) / len(clips) < 0.35
+    assert all(2500 <= c.cutoff <= 6000 and -18 <= c.gain_db <= -6 for c in distant)
+    assert all(c.gain_db == 0 for c in clips if not c.cutoff)
+
+
+def test_tono_cambia_la_duracion_y_distancia_quita_agudos():
+    audio = np.sin(2 * np.pi * 440 * np.arange(16000) / 16000).astype(np.float32)
+    assert len(tool.shift_pitch(audio, 2)) == round(16000 / 2 ** (2 / 12))
+    assert len(tool.shift_pitch(audio, -2)) > 16000
+    assert tool.shift_pitch(audio, 0) is audio
+
+    noise = np.random.default_rng(0).standard_normal(16000).astype(np.float32)
+    far = tool.far_away(noise, 3000, -12)
+    spectrum = np.abs(np.fft.rfft(far))
+    freqs = np.fft.rfftfreq(16000, 1 / 16000)
+    assert spectrum[freqs > 6000].mean() < 0.05 * spectrum[freqs < 2000].mean()
+    assert np.sqrt(np.mean(far ** 2)) < 0.3 * np.sqrt(np.mean(noise ** 2))
 
 
 def test_sola_lleva_silencio_despues_y_delante_conserva_el_final(tmp_path):
@@ -87,11 +105,6 @@ def test_sola_lleva_silencio_despues_y_delante_conserva_el_final(tmp_path):
     assert all(c.silence_after == 0 for c in clips if c.group != "sola")
     assert all(c.keep_end for c in clips if c.group == "delante") and not any(c.keep_end for c in clips if c.group != "delante")
 
-    with zipfile.ZipFile(tmp_path / "sintetico.zip") as archive:
-        rows = list(csv.DictReader(io.StringIO(archive.read("clips.csv").decode("utf-8"))))
-
-    assert {row["grupo"] for row in rows} >= {"sola", "detrás", "delante", "hoy hacia", "parecidas"}
-
 
 def test_variaciones_en_su_rango_y_repetibles(tmp_path):
     clips, _ = run(tmp_path)
@@ -99,15 +112,53 @@ def test_variaciones_en_su_rango_y_repetibles(tmp_path):
 
     assert all(0.8 <= c.length_scale <= 1.3 and 0.4 <= c.noise_scale <= 0.9 and 0.5 <= c.noise_w <= 1.1 for c in clips)
     assert len({c.length_scale for c in clips}) > 10
-    assert [(c.text, c.length_scale) for c in clips] == [(c.text, c.length_scale) for c in again]
+    assert [(c.text, c.length_scale, c.pitch, c.cutoff) for c in clips] == [
+        (c.text, c.length_scale, c.pitch, c.cutoff) for c in again]
+    assert (tmp_path / "sintetico/positivos/p00007.wav").read_bytes() == (tmp_path / "otra/sintetico/positivos/p00007.wav").read_bytes()
+
+
+def test_reanuda_donde_quedo_sin_rehacer(tmp_path):
+    first, _ = run(tmp_path, stop_after=25)
+    assert not tool.complete(tmp_path, first)
+    made = {p.name: p.stat().st_mtime_ns for p in (tmp_path / "sintetico").rglob("*.wav")}
+    assert len(made) == 25
+    # Un renglón a medias (corte en plena escritura) y un .tmp huérfano no estorban.
+    with open(tmp_path / "clips.jsonl", "a", encoding="utf-8") as journal:
+        journal.write('{"archivo": "p0')
+    (tmp_path / "sintetico" / "positivos" / "p00030.tmp").write_bytes(b"medio")
+
+    synthesized = []
+    clips = tool.generate(tmp_path, 40, 20, load_voice=lambda name: name, log=lambda *a, **k: None,
+                          synth=lambda voice, clip: synthesized.append(clip.name) or fake_synth(voice, clip))
+
+    assert len(synthesized) == 35 and not set(synthesized) & set(made)
+    assert tool.complete(tmp_path, clips)
+    assert all(p.stat().st_mtime_ns == made[p.name] for p in (tmp_path / "sintetico").rglob("*.wav") if p.name in made)
+    # Los hechos antes conservan su duración en la tabla.
+    whole, _ = run(tmp_path / "entero")
+    assert [(c.name, c.seconds, c.trimmed) for c in clips] == [(c.name, c.seconds, c.trimmed) for c in whole]
+
+
+def test_no_mezcla_planes(tmp_path):
+    run(tmp_path, stop_after=5)
+
+    with pytest.raises(ValueError, match="otro plan"):
+        run(tmp_path, positives=41)
 
 
 def test_textos():
     assert {"oye Asia", "oye, Asia", "¡oye Asia!", "¿oye Asia?", "oye... Asia"} <= set(tool.positive_texts())
     assert {"oye Asia, abre el bloc de notas", "bueno, oye Asia"} <= set(tool.positive_texts())
+    assert len(tool.FOLLOW_UPS) >= 25 and len(tool.LEAD_INS) >= 15
     assert {"oye", "Asia", "hoy hacia", "hoy hacía frío", "oye Alicia", "o ya sí a", "oye, así", "Malasia", "fantasía",
             "Anastasia", "hacia allá"} <= set(tool.negative_texts())
     assert not set(tool.negative_texts()) & set(tool.positive_texts())
+
+
+def test_url_de_las_voces():
+    assert tool.voice_url("es_AR-daniela-high") == (
+        "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/es/es_AR/daniela/high/es_AR-daniela-high.onnx")
+    assert tool.voice_url("es_ES-davefx-medium", ".onnx.json").endswith("es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json")
 
 
 def test_split_count_no_pierde_clips():
@@ -121,14 +172,13 @@ def test_corte_con_desvanecido_y_relleno():
 
     assert trimmed and len(long) == 3 * 16000 and long[-1] == 0.0 and long[0] == 1.0
     assert not padded and len(short) == 16000 and short[-1] == 0.0
-    # "bueno, oye Asia" largo: se corta por delante, la palabra queda entera.
     ramp = np.linspace(0, 1, 5 * 16000, dtype=np.float32)
     end, trimmed = tool.fit(ramp, keep_end=True)
     assert trimmed and len(end) == 3 * 16000 and end[0] == 0.0 and end[-1] == ramp[-1]
     assert len(tool.to_16k(np.zeros(22050, dtype=np.float32), 22050)) == 16000
 
 
-def test_mi_voz_y_leeme(tmp_path):
+def test_mi_voz_solo_lo_grabado_para_entrenar(tmp_path):
     wake = tmp_path / "wake"
     (wake / "positivos" / "oye_asia").mkdir(parents=True)
     (wake / "negativos" / "hoy_hacia").mkdir(parents=True)
@@ -136,50 +186,51 @@ def test_mi_voz_y_leeme(tmp_path):
     (wake / "negativos" / "hoy_hacia" / "001.wav").write_bytes(tool.wav_bytes(np.zeros(16000)))
     (wake / "intento_01.wav").write_bytes(b"no va")
     out = tmp_path / "salida"
-    clips, _ = run(out)
+    out.mkdir()
 
     recorded = tool.pack_recordings(wake, out)
-    text = tool.readme(clips, recorded)
 
     with zipfile.ZipFile(out / "mi_voz.zip") as archive:
         assert sorted(archive.namelist()) == ["negativos/hoy_hacia/001.wav", "positivos/001.wav"]
-
     assert recorded == {"positivos": 1, "negativos": 1} == tool.count_recordings(out / "mi_voz.zip")
-    assert "positivos/: 40 clips" in text and "negativos/: 20 clips" in text
-    assert "Apache-2.0" in text and "Unlicense" in text and "CC BY 3.0" in text and "atribución" in text
-    assert "no comercial" in text and "ACAV100M" in text
 
 
-def test_no_pisa_un_paquete_anterior(tmp_path, monkeypatch, capsys):
-    (tmp_path / "sintetico.zip").write_bytes(b"")
-    monkeypatch.setattr(sys, "argv", ["generar_wake.py", "--destino", str(tmp_path)])
-
-    with pytest.raises(SystemExit):
-        tool.main()
-
-    assert "ya hay un sintetico.zip" in capsys.readouterr().err
-
-
-def test_respalda_el_anterior_y_no_rehace_mi_voz(tmp_path, monkeypatch, capsys):
-    (tmp_path / "sintetico.zip").write_bytes(b"v0.1")
-    tool.pack_recordings(tmp_path / "sin_grabaciones", tmp_path)
-    before = (tmp_path / "mi_voz.zip").read_bytes()
-    monkeypatch.setattr(tool, "load_piper", lambda name: name)
+def fake_cli(monkeypatch, tmp_path, *extra):
+    voices = tmp_path / "voces"
+    voices.mkdir(exist_ok=True)
+    for voice, _ in tool.VOICES:
+        (voices / f"{voice}.onnx").write_bytes(b"")
+        (voices / f"{voice}.onnx.json").write_bytes(b"")
+    monkeypatch.setattr(tool, "load_piper", lambda name, folder=None, cuda=False: name)
     monkeypatch.setattr(tool, "synthesize", fake_synth)
-    monkeypatch.setattr(tool, "POSITIVES", 20)
-    monkeypatch.setattr(sys, "argv", ["generar_wake.py", "--destino", str(tmp_path), "--respaldo", "sintetico_v01.zip",
-                                      "--positivos", "20", "--negativos", "12"])
+    monkeypatch.setattr(sys, "argv", ["generar_wake.py", "--destino", str(tmp_path / "out"), "--voces", str(voices),
+                                      "--positivos", "20", "--negativos", "12", *extra])
+
+
+def test_main_completo_con_tabla_leeme_y_zip(tmp_path, monkeypatch):
+    fake_cli(monkeypatch, tmp_path, "--zip")
 
     assert tool.main() == 0
 
-    assert (tmp_path / "sintetico_v01.zip").read_bytes() == b"v0.1"
-    assert (tmp_path / "mi_voz.zip").read_bytes() == before
-    with zipfile.ZipFile(tmp_path / "sintetico.zip") as archive:
-        assert sum(name.endswith(".wav") for name in archive.namelist()) == 32
-    assert "reparto v0.2" in (tmp_path / "LEEME.txt").read_text(encoding="utf-8")
+    out = tmp_path / "out"
+    rows = list(csv.DictReader(open(out / "sintetico" / "clips.csv", encoding="utf-8")))
+    assert len(rows) == 32 and rows[0]["texto"] == "oye Asia" and "tono_st" in rows[0]
+    assert json.loads((out / "plan.json").read_text(encoding="utf-8"))["version"] == "v0.3"
+    text = (out / "LEEME.txt").read_text(encoding="utf-8")
+    assert "reparto v0.3" in text and "positivos/: 20 clips" in text and "negativos/: 12 clips" in text
+    assert "es_AR-daniela-high" in text and "CC BY 3.0" in text and "no comercial" in text and "ACAV100M" in text
+    with zipfile.ZipFile(out / "sintetico.zip") as archive:
+        names = archive.namelist()
+    assert sum(n.endswith(".wav") for n in names) == 32 and "clips.csv" in names and "positivos/p00001.wav" in names
 
-    # Una segunda vez con el mismo respaldo: no lo pisa.
-    monkeypatch.setattr(sys, "argv", ["generar_wake.py", "--destino", str(tmp_path), "--respaldo", "sintetico_v01.zip"])
+
+def test_main_avisa_las_voces_que_faltan(tmp_path, monkeypatch, capsys):
+    fake_cli(monkeypatch, tmp_path)
+    (tmp_path / "voces" / "es_AR-daniela-high.onnx").unlink()
+
     with pytest.raises(SystemExit):
         tool.main()
-    assert "ya existe sintetico_v01.zip" in capsys.readouterr().err
+
+    err = capsys.readouterr().err
+    assert "faltan voces" in err and "es_AR-daniela-high" in err and "es_ES-davefx" not in err.split("Se bajan")[0]
+    assert tool.voice_url("es_AR-daniela-high") in err

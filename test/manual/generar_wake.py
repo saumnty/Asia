@@ -1,35 +1,37 @@
-"""Clips para entrenar "Oye Asia" en Colab (J3, paso 2 del ROADMAP).
+"""Clips para entrenar "Oye Asia" (J3). v0.3: pensado para correr en Colab, reanudable.
 
-    .venv\\Scripts\\python.exe test\\manual\\generar_wake.py --destino C:\\AsiaVoz\\wake [--respaldo sintetico_v01.zip]
+    python generar_wake.py --destino /content/drive/MyDrive/asia_wake_v03 --voces /content/voces [--cuda]
+    .venv\\Scripts\\python.exe test\\manual\\generar_wake.py --destino C:\\AsiaVoz\\wake_v03
 
-1. Positivos con Piper y las voces de data/voices, repartidos (v0.2) para que el
-   modelo no aprenda "voz que sigue tras Asia" (el v0.1 daba 0,01 a "oye Asia"
-   sola y 0,8 con una frase detrás):
+1. Positivos con Piper (VOICES: es_MX, es_ES y es_AR), repartidos para que el modelo no
+   aprenda "voz que sigue tras Asia" (el v0.1 daba 0,01 a "oye Asia" sola):
    - 50 % "oye Asia" sola y sus variantes, con silencio después;
    - 35 % "oye Asia, <frase corta>";
    - 15 % con algo antes ("bueno, oye Asia"), para que no dependa de empezar en silencio.
-   Variando length_scale (0,8–1,3), noise_scale y noise_w. WAV de 16 kHz mono, de
-   1 a 3 s: lo que pasa de 3 s se corta con un desvanecido (por delante si la
-   palabra va al final), lo corto se rellena con silencio.
+   Variando length_scale (velocidad, 0,8–1,3), noise_scale y noise_w; después, sobre el audio,
+   tono (±PITCH_ST semitonos en PITCH_SHARE de los clips) y distancia simulada (paso bajo y
+   atenuación en DISTANCE_SHARE). El ruido de fondo y la reverberación los pone el cuaderno
+   (openWakeWord --augment_clips, con AudioSet y las RIR del MIT). WAV de 16 kHz mono, de 1 a
+   3 s: lo que pasa de 3 s se corta con un desvanecido (por delante si la palabra va al final).
 2. Negativos con las mismas voces y variaciones: la mitad, las frases que engañaban
-   al v0.1 ("hoy hacia", "oye Alicia"...), varias también con una frase detrás;
-   la otra mitad, el resto de las parecidas.
-3. En --destino: sintetico.zip (positivos/, negativos/ y clips.csv con el grupo,
-   la voz, el texto y los parámetros de cada clip) y LEEME.txt. mi_voz.zip (lo
-   grabado con check_wake) se arma si falta; si ya está, solo se cuenta (para
-   rehacerlo, empaquetar_mi_voz.py). Con --respaldo, el sintetico.zip anterior se
-   guarda con ese nombre.
+   ("hoy hacia", "oye Alicia"...); la otra mitad, el resto de las parecidas.
+3. En --destino: sintetico/positivos/, sintetico/negativos/, plan.json (lo que se pidió),
+   clips.jsonl (un renglón por clip terminado) y, al final, sintetico/clips.csv y LEEME.txt.
+   Cada WAV se escribe a un temporal y se renombra: si se corta (Colab, Ctrl+C), relanzarlo
+   con los mismos argumentos sigue donde quedó. Con --zip, además sintetico.zip.
 
-Solo voz sintética y lo que el usuario grabó; subirlo a Drive lo decide él.
+Solo voz sintética; las grabaciones del usuario se empaquetan aparte (empaquetar_mi_voz.py).
 """
 import argparse
 import csv
 import io
+import json
+import os
 import sys
 import time
 import wave
 import zipfile
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -37,29 +39,40 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+VERSION = "v0.3"
 RATE = 16000
 MIN_S, MAX_S = 1.0, 3.0
 FADE_S = 0.05
-POSITIVES = 5000
-NEGATIVES = 3000
+POSITIVES = 30000
+NEGATIVES = 15000
 SEED = 2026
 # Silencio tras "oye Asia" sola: que el modelo la vea terminar.
 SILENCE_AFTER_S = (0.3, 1.0)
+# Tono: remuestreo (cambia tono y, un poco, la duración, como otra garganta).
+PITCH_SHARE, PITCH_ST = 0.6, 2.0
+# Distancia: paso bajo de DISTANCE_CUTOFF Hz y atenuación de DISTANCE_DB dB.
+DISTANCE_SHARE, DISTANCE_CUTOFF, DISTANCE_DB = 0.3, (2500.0, 6000.0), (-18.0, -6.0)
 
 # (voz, hablante): sharvard trae dos (M y F).
 VOICES = [("es_MX-claude-high", None), ("es_MX-ald-medium", None), ("es_ES-sharvard-medium", 0),
-          ("es_ES-sharvard-medium", 1)]
+          ("es_ES-sharvard-medium", 1), ("es_AR-daniela-high", None), ("es_ES-davefx-medium", None)]
 LICENSES = {
     "es_MX-claude-high": "datos Apache-2.0",
     "es_MX-ald-medium": "Unlicense",
     "es_ES-sharvard-medium": "CC BY 3.0 (exige atribución: voz sharvard de Piper, rhasspy/piper-voices)",
+    "es_AR-daniela-high": "la de su MODEL_CARD en rhasspy/piper-voices (revisar antes de usar el modelo fuera de casa)",
+    "es_ES-davefx-medium": "la de su MODEL_CARD en rhasspy/piper-voices (revisar antes de usar el modelo fuera de casa)",
 }
+VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0"
 
-WAKE = ["oye Asia", "oye, Asia", "¡oye Asia!", "¿oye Asia?", "oye... Asia", "oye Asia."]
+WAKE = ["oye Asia", "oye, Asia", "¡oye Asia!", "¿oye Asia?", "oye... Asia", "oye Asia.", "¡oye, Asia!", "oye Asia..."]
 FOLLOW_UPS = ["abre el bloc de notas", "qué hora es", "cómo estás", "pon música", "qué tiempo hace",
               "abre Chrome", "¿me ayudas?", "explica este archivo", "busca en Wikipedia", "recuérdame algo",
-              "¿qué es un grafo?", "apaga la voz", "cuéntame un chiste", "resume esto"]
-LEAD_INS = ["bueno", "a ver", "mira", "perdón", "hola", "entonces", "una cosa", "ya está", "oye, espera"]
+              "¿qué es un grafo?", "apaga la voz", "cuéntame un chiste", "resume esto", "¿estás ahí?",
+              "una pregunta", "lee esto", "para", "sube el volumen", "¿qué día es hoy?", "abre la carpeta",
+              "escucha", "ayúdame con esto", "¿qué opinas?", "busca un archivo", "otra vez"]
+LEAD_INS = ["bueno", "a ver", "mira", "perdón", "hola", "entonces", "una cosa", "ya está", "oye, espera",
+            "oye", "ahora", "listo", "y", "eh", "vale", "disculpa", "por favor", "ya"]
 # Los que engañaban al v0.1, con más peso, algunos con una frase detrás.
 HARD_NEGATIVES = {
     "hoy hacia": ["hoy hacia", "hoy hacia el centro, ¿vienes?"],
@@ -89,6 +102,9 @@ class Clip:
     group: str = ""
     silence_after: float = 0.0
     keep_end: bool = False
+    pitch: float = 0.0
+    cutoff: float = 0.0
+    gain_db: float = 0.0
     seconds: float = 0.0
     trimmed: bool = False
 
@@ -148,10 +164,15 @@ def plan(groups, kind, rng, start=0) -> list:
                 length_scale=round(float(rng.uniform(0.8, 1.3)), 3), noise_scale=round(float(rng.uniform(0.4, 0.9)), 3),
                 noise_w=round(float(rng.uniform(0.5, 1.1)), 3),
             )
+            # Se sortean siempre, se usen o no: así cada clip sale igual aunque cambien las proporciones.
+            pitch, use_pitch = round(float(rng.uniform(-PITCH_ST, PITCH_ST)), 2), rng.random() < PITCH_SHARE
+            cutoff, gain = round(float(rng.uniform(*DISTANCE_CUTOFF))), round(float(rng.uniform(*DISTANCE_DB)), 1)
+            use_distance = rng.random() < DISTANCE_SHARE
+            silence = round(float(rng.uniform(*SILENCE_AFTER_S)), 2)
 
-            if kind == "positivos" and group == "sola":
-                clip.silence_after = round(float(rng.uniform(*SILENCE_AFTER_S)), 2)
-
+            clip.pitch = pitch if use_pitch else 0.0
+            clip.cutoff, clip.gain_db = (cutoff, gain) if use_distance else (0.0, 0.0)
+            clip.silence_after = silence if kind == "positivos" and group == "sola" else 0.0
             clip.keep_end = kind == "positivos" and group == "delante"
             clips.append(clip)
             number += 1
@@ -159,10 +180,17 @@ def plan(groups, kind, rng, start=0) -> list:
     return clips
 
 
-def load_piper(name):
+def voice_url(name, extension=".onnx") -> str:
+    """De dónde bajar una voz de Piper: es_AR-daniela-high -> es/es_AR/daniela/high/es_AR-daniela-high.onnx."""
+    locale, speaker, quality = name.split("-")
+    return f"{VOICES_URL}/{locale.split('_')[0]}/{locale}/{speaker}/{quality}/{name}{extension}"
+
+
+def load_piper(name, voices_dir=None, cuda=False):
     from piper import PiperVoice
 
-    return PiperVoice.load(ROOT / "data" / "voices" / f"{name}.onnx")
+    folder = Path(voices_dir) if voices_dir else ROOT / "data" / "voices"
+    return PiperVoice.load(folder / f"{name}.onnx", use_cuda=cuda)
 
 
 def synthesize(voice, clip) -> tuple:
@@ -191,6 +219,28 @@ def to_16k(audio, rate) -> np.ndarray:
     return resample_poly(audio, RATE // common, rate // common).astype(np.float32)
 
 
+def shift_pitch(audio, semitones) -> np.ndarray:
+    """Sube o baja el tono remuestreando: +2 semitonos sale un 11 % más corto."""
+    if not semitones or not len(audio):
+        return audio
+
+    from scipy.signal import resample
+
+    length = max(1, round(len(audio) / 2 ** (semitones / 12)))
+    return resample(audio, length).astype(np.float32)
+
+
+def far_away(audio, cutoff, gain_db) -> np.ndarray:
+    """Distancia simulada: se pierden los agudos (paso bajo) y baja el volumen."""
+    if not cutoff or not len(audio):
+        return audio
+
+    from scipy.signal import butter, sosfilt
+
+    sos = butter(4, cutoff, btype="low", fs=RATE, output="sos")
+    return (sosfilt(sos, audio) * 10 ** (gain_db / 20)).astype(np.float32)
+
+
 def fit(audio, keep_end=False) -> tuple:
     """(audio de MIN_S a MAX_S, si se cortó). Se corta con un desvanecido: por el final, o por
     el principio si keep_end (la palabra va al final). Lo corto se rellena con silencio."""
@@ -213,6 +263,18 @@ def fit(audio, keep_end=False) -> tuple:
     return audio, False
 
 
+def render(voice, clip, synth=synthesize) -> np.ndarray:
+    """El audio final de clip: Piper, 16 kHz, tono, silencio después, distancia y 1–3 s."""
+    audio = shift_pitch(to_16k(*synth(voice, clip)), clip.pitch)
+
+    if clip.silence_after:
+        audio = np.concatenate([audio, np.zeros(int(clip.silence_after * RATE), dtype=np.float32)])
+
+    audio, clip.trimmed = fit(far_away(audio, clip.cutoff, clip.gain_db), clip.keep_end)
+    clip.seconds = round(len(audio) / RATE, 3)
+    return audio
+
+
 def wav_bytes(audio, rate=RATE) -> bytes:
     buffer = io.BytesIO()
 
@@ -230,39 +292,106 @@ def all_clips(positives, negatives) -> list:
     return plan(positive_plan(positives), "positivos", rng) + plan(negative_plan(negatives), "negativos", rng)
 
 
-def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=load_piper, synth=synthesize,
-             log=print) -> list:
-    """Escribe sintetico.zip en destination; devuelve los clips con su duración."""
-    clips = all_clips(positives, negatives)
-    voices = {}
+def plan_signature(positives, negatives) -> dict:
+    return {"version": VERSION, "positivos": positives, "negativos": negatives, "semilla": SEED,
+            "voces": [f"{voice}:{'' if speaker is None else speaker}" for voice, speaker in VOICES]}
+
+
+def finished(destination) -> dict:
+    """{nombre: (segundos, cortado)} de los clips ya escritos (clips.jsonl); ignora un renglón a medias."""
+    done = {}
+    log = destination / "clips.jsonl"
+
+    if log.exists():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+            if (destination / "sintetico" / row["tipo"] / row["archivo"]).exists():
+                done[row["archivo"]] = (row["segundos"], row["cortado"])
+
+    return done
+
+
+def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=None, synth=None,
+             log=print, stop_after=None) -> list:
+    """Escribe los clips en destination/sintetico/, saltando los que ya están; devuelve todos con su duración.
+    Si el plan guardado (plan.json) no coincide, se niega a mezclar. stop_after: para tras N clips nuevos (pruebas)."""
+    destination = Path(destination)
+    load_voice, synth = load_voice or load_piper, synth or synthesize
+    signature = plan_signature(positives, negatives)
+    saved = destination / "plan.json"
     destination.mkdir(parents=True, exist_ok=True)
 
-    with zipfile.ZipFile(destination / "sintetico.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-        for number, clip in enumerate(clips, 1):
+    if saved.exists() and json.loads(saved.read_text(encoding="utf-8")) != signature:
+        raise ValueError(f"{destination} tiene clips de otro plan (plan.json); usa otra carpeta")
+
+    saved.write_text(json.dumps(signature, ensure_ascii=False, indent=1), encoding="utf-8")
+    clips = all_clips(positives, negatives)
+    done = finished(destination)
+    pending = [clip for clip in clips if clip.name not in done]
+
+    for clip in clips:
+        if clip.name in done:
+            clip.seconds, clip.trimmed = done[clip.name]
+
+    if done:
+        log(f"Reanudando: {len(done)} clips hechos, faltan {len(pending)}.", flush=True)
+
+    for kind in ("positivos", "negativos"):
+        (destination / "sintetico" / kind).mkdir(parents=True, exist_ok=True)
+
+    voices, started = {}, time.perf_counter()
+
+    with open(destination / "clips.jsonl", "a", encoding="utf-8") as journal:
+        for number, clip in enumerate(pending, 1):
+            if stop_after is not None and number > stop_after:
+                break
+
             if clip.voice not in voices:
                 voices[clip.voice] = load_voice(clip.voice)
 
-            audio = to_16k(*synth(voices[clip.voice], clip))
-
-            if clip.silence_after:
-                audio = np.concatenate([audio, np.zeros(int(clip.silence_after * RATE), dtype=np.float32)])
-
-            audio, clip.trimmed = fit(audio, clip.keep_end)
-            clip.seconds = round(len(audio) / RATE, 3)
-            archive.writestr(f"{clip.kind}/{clip.name}", wav_bytes(audio))
+            audio = render(voices[clip.voice], clip, synth)
+            target = destination / "sintetico" / clip.kind / clip.name
+            temporary = target.with_suffix(".tmp")
+            temporary.write_bytes(wav_bytes(audio))
+            os.replace(temporary, target)
+            journal.write(json.dumps({"archivo": clip.name, "tipo": clip.kind, "segundos": clip.seconds,
+                                      "cortado": clip.trimmed}) + "\n")
+            journal.flush()
 
             if number % 500 == 0:
-                log(f"{number}/{len(clips)} clips", flush=True)
-
-        table = io.StringIO()
-        writer = csv.writer(table)
-        writer.writerow(["archivo", "tipo", "grupo", "voz", "hablante", "texto", "length_scale", "noise_scale", "noise_w",
-                         "silencio_despues", "segundos", "cortado"])
-        writer.writerows([f"{c.kind}/{c.name}", c.kind, c.group, c.voice, "" if c.speaker is None else c.speaker, c.text,
-                          c.length_scale, c.noise_scale, c.noise_w, c.silence_after, c.seconds, c.trimmed] for c in clips)
-        archive.writestr("clips.csv", table.getvalue())
+                rate = number / (time.perf_counter() - started)
+                log(f"{len(done) + number}/{len(clips)} clips, {rate:.1f}/s, faltan "
+                    f"{(len(pending) - number) / rate / 60:.0f} min", flush=True)
 
     return clips
+
+
+def complete(destination, clips) -> bool:
+    return all((Path(destination) / "sintetico" / c.kind / c.name).exists() for c in clips)
+
+
+def write_table(destination, clips):
+    with open(Path(destination) / "sintetico" / "clips.csv", "w", encoding="utf-8", newline="") as table:
+        writer = csv.writer(table)
+        writer.writerow(["archivo", "tipo", "grupo", "voz", "hablante", "texto", "length_scale", "noise_scale", "noise_w",
+                         "tono_st", "paso_bajo_hz", "ganancia_db", "silencio_despues", "segundos", "cortado"])
+        writer.writerows([f"{c.kind}/{c.name}", c.kind, c.group, c.voice, "" if c.speaker is None else c.speaker, c.text,
+                          c.length_scale, c.noise_scale, c.noise_w, c.pitch, c.cutoff, c.gain_db, c.silence_after,
+                          c.seconds, c.trimmed] for c in clips)
+
+
+def make_zip(destination):
+    """sintetico.zip con la carpeta sintetico/ (sin comprimir los WAV, que apenas ganan)."""
+    destination = Path(destination)
+
+    with zipfile.ZipFile(destination / "sintetico.zip", "w", zipfile.ZIP_STORED) as archive:
+        for path in sorted((destination / "sintetico").rglob("*")):
+            if path.is_file() and path.suffix in (".wav", ".csv"):
+                archive.write(path, path.relative_to(destination / "sintetico").as_posix())
 
 
 def pack_recordings(wake_dir, destination) -> dict:
@@ -290,7 +419,7 @@ def count_recordings(archive_path) -> dict:
     return {kind: sum(name.startswith(f"{kind}/") for name in names) for kind in ("positivos", "negativos")}
 
 
-def readme(clips, recorded) -> str:
+def readme(clips) -> str:
     def groups(kind):
         totals = {}
 
@@ -303,26 +432,31 @@ def readme(clips, recorded) -> str:
 
     count = {kind: sum(c.kind == kind for c in clips) for kind in ("positivos", "negativos")}
     trimmed = sum(c.trimmed for c in clips)
-    voices = "\n".join(f"- {name}: {license}" for name, license in LICENSES.items())
-    return f"""Clips para entrenar "Oye Asia" (openWakeWord), reparto v0.2
+    pitched = sum(bool(c.pitch) for c in clips)
+    distant = sum(bool(c.cutoff) for c in clips)
+    speakers = "\n".join(f"- {voice}{'' if speaker is None else f' (hablante {speaker})'}" for voice, speaker in VOICES)
+    licenses = "\n".join(f"- {name}: {license}" for name, license in LICENSES.items())
+    return f"""Clips para entrenar "Oye Asia" (openWakeWord), reparto {VERSION}
 
-sintetico.zip (Piper, voz sintética):
+sintetico/ (Piper, voz sintética):
 - positivos/: {count['positivos']} clips. Grupos:
 {groups('positivos')}
   ("sola": {", ".join(WAKE)}, con {SILENCE_AFTER_S[0]:g}–{SILENCE_AFTER_S[1]:g} s de silencio después;
   "detrás": "oye Asia, <frase corta>"; "delante": "<frase corta>, oye Asia").
-- negativos/: {count['negativos']} clips. Grupos (los que engañaban al v0.1, con una frase detrás en algunos clips, y el resto):
+- negativos/: {count['negativos']} clips. Grupos:
 {groups('negativos')}
 - WAV de 16 kHz, mono, 16 bits, de {MIN_S:g} a {MAX_S:g} s ({trimmed} cortados a {MAX_S:g} s con un desvanecido).
-- length_scale de 0,8 a 1,3, noise_scale de 0,4 a 0,9 y noise_w de 0,5 a 1,1, al azar (semilla {SEED}).
-- clips.csv: el grupo, la voz, el hablante, el texto y los parámetros de cada clip.
+- Velocidad (length_scale) de 0,8 a 1,3, noise_scale de 0,4 a 0,9 y noise_w de 0,5 a 1,1, al azar (semilla {SEED}).
+- Tono: {pitched} clips con ±{PITCH_ST:g} semitonos. Distancia simulada: {distant} clips con paso bajo de
+  {DISTANCE_CUTOFF[0]:g}–{DISTANCE_CUTOFF[1]:g} Hz y {DISTANCE_DB[0]:g} a {DISTANCE_DB[1]:g} dB.
+- Ruido de fondo y reverberación: en el cuaderno (openWakeWord --augment_clips).
+- clips.csv: el grupo, la voz, el texto y los parámetros de cada clip.
 
-mi_voz.zip (grabaciones del usuario con el micrófono de la laptop; uso privado):
-- positivos/: {recorded['positivos']} clips de "oye Asia".
-- negativos/<frase>/: {recorded['negativos']} clips.
+Hablantes:
+{speakers}
 
 Voces de Piper y sus licencias:
-{voices}
+{licenses}
 
 El modelo que se entrene con las características de ACAV100M (CC BY-NC-SA 4.0)
 hereda el uso no comercial: personal, no distribuible.
@@ -331,37 +465,46 @@ hereda el uso no comercial: personal, no distribuible.
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--destino", type=Path, required=True, help="carpeta de los zip (fuera del repositorio)")
+    parser.add_argument("--destino", type=Path, required=True, help="carpeta de salida (fuera del repositorio; en Colab, en Drive)")
+    parser.add_argument("--voces", type=Path, default=ROOT / "data" / "voices", help="carpeta con los .onnx de Piper")
     parser.add_argument("--positivos", type=int, default=POSITIVES)
     parser.add_argument("--negativos", type=int, default=NEGATIVES)
-    parser.add_argument("--grabaciones", type=Path, default=ROOT / "data" / "wake", help="lo grabado con check_wake")
-    parser.add_argument("--respaldo", help="nombre con que se guarda el sintetico.zip anterior (sintetico_v01.zip)")
+    parser.add_argument("--cuda", action="store_true", help="Piper en la GPU (onnxruntime-gpu)")
+    parser.add_argument("--zip", action="store_true", help="al terminar, también sintetico.zip")
     args = parser.parse_args()
-    previous = args.destino / "sintetico.zip"
+    missing = sorted({voice for voice, _ in VOICES if not (args.voces / f"{voice}.onnx").exists()
+                      or not (args.voces / f"{voice}.onnx.json").exists()})
 
-    if previous.exists():
-        if not args.respaldo:
-            parser.error(f"ya hay un sintetico.zip en {args.destino}; usa --respaldo o otra carpeta")
-
-        if (args.destino / args.respaldo).exists():
-            parser.error(f"ya existe {args.respaldo} en {args.destino}")
-
-        previous.rename(args.destino / args.respaldo)
-        print(f"El anterior queda como {args.respaldo}.")
+    if missing:
+        parser.error("faltan voces en {}: {}. Se bajan de:\n{}".format(
+            args.voces, ", ".join(missing), "\n".join(voice_url(v, e) for v in missing for e in (".onnx", ".onnx.json"))))
 
     started = time.perf_counter()
-    clips = generate(args.destino, args.positivos, args.negativos)
-    seconds = time.perf_counter() - started
-    own = args.destino / "mi_voz.zip"
-    recorded = count_recordings(own) if own.exists() else pack_recordings(args.grabaciones, args.destino)
-    (args.destino / "LEEME.txt").write_text(readme(clips, recorded), encoding="utf-8")
 
-    print(f"\nGenerados {len(clips)} clips en {seconds / 60:.1f} min.")
+    try:
+        clips = generate(args.destino, args.positivos, args.negativos,
+                         load_voice=lambda name: load_piper(name, args.voces, args.cuda))
+    except ValueError as error:
+        parser.error(str(error))
+    except KeyboardInterrupt:
+        print("\nPausado. Para seguir, el mismo comando.")
+        return 130
 
-    for name in ("sintetico.zip", "mi_voz.zip"):
-        print(f"{name}: {(args.destino / name).stat().st_size / 1e6:.1f} MB")
+    print(f"\n{len(clips)} clips; esta vez, {(time.perf_counter() - started) / 60:.1f} min.")
 
-    print(readme(clips, recorded))
+    if not complete(args.destino, clips):
+        print("Faltan clips: relanza el mismo comando.")
+        return 1
+
+    write_table(args.destino, clips)
+    text = readme(clips)
+    (args.destino / "LEEME.txt").write_text(text, encoding="utf-8")
+
+    if args.zip:
+        make_zip(args.destino)
+        print(f"sintetico.zip: {(args.destino / 'sintetico.zip').stat().st_size / 1e6:.0f} MB")
+
+    print(text)
     return 0
 
 
