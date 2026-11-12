@@ -1,7 +1,9 @@
 from pathlib import Path
 
 from config.settings_manager import SettingsManager
+from core.model_selection import model_for
 from core.provenance import ARCHIVO, Fragment, record
+from providers.ollama_provider import CHARS_PER_TOKEN, RESPONSE_RESERVE_TOKENS, model_options
 from providers.provider_router import SYSTEM_PROMPT
 from tools.debug_context import (
     SPECULATIVE_WARNING,
@@ -22,6 +24,86 @@ UNVERIFIED_DIAGNOSIS = (
     "Diagnóstico NO verificado: es el análisis del modelo. Solo las citas de "
     "EVIDENCIA se comprobaron contra los archivos."
 )
+
+
+# Un archivo que no cabe en el contexto se revisa por trozos; más de esto tardaría minutos.
+MAX_CHUNKS = 5
+# La estimación de tokens se queda corta con código denso (como BRIEF_ESTIMATE_MARGIN).
+ESTIMATE_MARGIN = 1.2
+
+
+def deep_prompt(file_path: str, numbered_text: str, where: str = "") -> str:
+    """El prompt de review_file_deep; where ("líneas 1 a 90 de 400") si es un trozo del archivo."""
+    portion = f"\nSolo ves {where}; revisa solo esas líneas.\n" if where else ""
+
+    return f"""
+Actúa como Senior Debugger.
+
+Analiza profundamente este archivo buscando errores reales y casos límite.
+
+Archivo:
+{file_path}
+{portion}
+Contenido (cada línea empieza con su número):
+{numbered_text}
+
+Busca especialmente:
+- datos que se pierden o quedan corruptos si algo falla a la mitad
+- colecciones vacías y valores None
+- errores lógicos y retornos inconsistentes
+- excepciones capturadas que ocultan un fallo
+
+{HONESTY_RULES}
+
+{FINDING_FORMAT}
+"""
+
+
+def chunk_where(first: int, text: str, total: int) -> str:
+    return f"las líneas {first} a {first + len(text.splitlines()) - 1} de {total}"
+
+
+def split_for_context(file_path: str, content: str, settings) -> list:
+    """[(primera línea, texto)]: el archivo entero si cabe en el contexto del modelo; si no, trozos que sí caben.
+
+    Mandarlo entero hacía que Ollama descartara el principio del prompt sin avisar (un ROADMAP
+    de ~56 000 tokens en un contexto de 16 384) y la respuesta no valía. Los trozos conservan
+    los números de línea del archivo. Se revisan como mucho MAX_CHUNKS.
+    """
+    lines = content.splitlines()
+    num_ctx = model_options(settings, model_for(settings, "code")).get("num_ctx") or 0
+    overhead = len(deep_prompt(file_path, "", chunk_where(1, "x", len(lines))))
+    room = int((num_ctx - RESPONSE_RESERVE_TOKENS) * CHARS_PER_TOKEN / ESTIMATE_MARGIN) - overhead
+    # Cada línea lleva "123 | " delante.
+    width = len(str(len(lines))) + 3
+    cost = [len(line) + width + 1 for line in lines]
+
+    if not num_ctx or room <= 0 or sum(cost) <= room:
+        return [(1, content)]
+
+    chunks, start, used = [], 0, 0
+
+    for index, size in enumerate(cost):
+        if used and used + size > room:
+            chunks.append((start + 1, "\n".join(lines[start:index])))
+            start, used = index, 0
+
+        used += min(size, room)
+
+    chunks.append((start + 1, "\n".join(lines[start:])))
+    # Una sola línea más larga que el contexto se recorta.
+    return [(first, "\n".join(line[:max(room - width, 1)] for line in text.splitlines())) for first, text in chunks[:MAX_CHUNKS]]
+
+
+def chunk_note(chunks: list, total: int) -> str:
+    """Aviso del reporte cuando el archivo se revisó por trozos; vacío si cabía entero."""
+    if len(chunks) <= 1:
+        return ""
+
+    first, last = chunks[0][0], chunks[-1][0] + len(chunks[-1][1].splitlines()) - 1
+    note = f"El archivo no cabe en el contexto del modelo: lo revisé en {len(chunks)} trozos (líneas {first} a {last} de {total})."
+
+    return f"{note} Las {total - last} líneas siguientes no se revisaron." if last < total else note
 
 
 def debug_prompt(issue: str, evidence: str, context: str) -> str:
@@ -123,33 +205,20 @@ class DebugAgentTool:
         if not content or content.startswith("No encontré"):
             return f"No pude leer el archivo: {file_path}"
 
-        prompt = f"""
-Actúa como Senior Debugger.
-
-Analiza profundamente este archivo buscando errores reales y casos límite.
-
-Archivo:
-{file_path}
-
-Contenido (cada línea empieza con su número):
-{numbered(content)}
-
-Busca especialmente:
-- datos que se pierden o quedan corruptos si algo falla a la mitad
-- colecciones vacías y valores None
-- errores lógicos y retornos inconsistentes
-- excepciones capturadas que ocultan un fallo
-
-{HONESTY_RULES}
-
-{FINDING_FORMAT}
-"""
-
-        response = self.provider_router.ask(prompt, review=True)
+        chunks = split_for_context(file_path, content, SettingsManager())
+        total = len(content.splitlines())
+        responses = [
+            self.provider_router.ask(
+                deep_prompt(file_path, numbered(text, first, total), chunk_where(first, text, total) if len(chunks) > 1 else ""),
+                review=True,
+            )
+            for first, text in chunks
+        ]
 
         return render_report(
-            file_path, response, content, show_unverified,
-            auto_findings=self.automatic_findings(file_path, content)
+            file_path, responses, content, show_unverified,
+            auto_findings=self.automatic_findings(file_path, content),
+            note=chunk_note(chunks, total)
         )
 
     def automatic_findings(self, file_path: str, content: str) -> list[dict]:

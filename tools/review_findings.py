@@ -48,13 +48,17 @@ Ejemplos de hallazgos FALSOS que no debes reportar:
 - "df[col]" dentro de "for col in df.columns:" no lanza KeyError por la misma razón."""
 
 
-def numbered(content: str) -> str:
-    """Contenido con número de línea, para que el LLM cite la línea correcta."""
+def numbered(content: str, first: int = 1, last: int = None) -> str:
+    """Contenido con número de línea, para que el LLM cite la línea correcta.
+
+    first es el número de la primera línea (un trozo de un archivo largo conserva los
+    suyos) y last, el de la última del archivo entero, para el ancho de la columna.
+    """
     lines = content.splitlines()
-    width = len(str(len(lines)))
+    width = len(str(last or first + len(lines) - 1))
     return "\n".join(
         f"{number:>{width}} | {line}"
-        for number, line in enumerate(lines, start=1)
+        for number, line in enumerate(lines, start=first)
     )
 
 
@@ -254,17 +258,20 @@ MODEL_HEADER = "Citas encontradas en el archivo (análisis del modelo, no verifi
 AUTO_HEADER = "Detección automática (regla determinista con ast, sin LLM):"
 
 
-def render_report(file_path: str, response: str, content: str, show_unverified=False, auto_findings=None) -> str:
+def render_report(file_path: str, response, content: str, show_unverified=False, auto_findings=None, note="") -> str:
     """Reporte de un archivo a partir de la respuesta del LLM.
 
+    response puede ser una lista (una respuesta por trozo de un archivo largo): los
+    hallazgos de todas se verifican contra el archivo entero. note va bajo "FILE:".
     auto_findings son avisos de reglas deterministas (p. ej.
     write_safety.find_truncating_rewrites) y van en su propia sección.
     """
-    result = verify_findings(parse_findings(response), content)
+    responses = [response] if isinstance(response, str) else response
+    result = verify_findings([f for each in responses for f in parse_findings(each)], content)
     verified = result["verified"]
     unverified = result["unverified"]
 
-    parts = [f"FILE: {file_path}"]
+    parts = [f"FILE: {file_path}"] + ([note] if note else [])
 
     if auto_findings:
         parts += ["", AUTO_HEADER]

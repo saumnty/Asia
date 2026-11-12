@@ -10,6 +10,8 @@
   extensión) y nada más: review_file. Por voz es una tarea larga, con su aviso
   fijo: sin el IntentEngine suena antes de 1 s. "a fondo", "la carpeta" o
   "y luego…" siguen al IntentEngine.
+- "explica/resume X a fondo" (X con extensión o "el archivo X") y "resume la carpeta X a
+  fondo": explain_file, summarize_file y summarize_folder; la frase del aviso de recorte.
 - "busca en la biblioteca X", "busca X en mis fuentes", "consulta en
   Wikipedia X": search_project_rag con X, como /buscar. Por voz, el
   IntentEngine las mandaba a search_text (grep en el proyecto).
@@ -78,6 +80,44 @@ def review_file(text: str):
     return {"action": "review_file", "params": {"file_path": original[match.start("path"):match.end("path")]}}
 
 
+DETAIL_VERBS = {"explica": "explain_file", "explicame": "explain_file", "explicar": "explain_file",
+                "resume": "summarize_file", "resumeme": "summarize_file", "resumir": "summarize_file"}
+# "explica ROADMAP.md a fondo" (la frase que sugiere el aviso de recorte): el archivo lleva extensión,
+# o "el archivo" delante. "la carpeta docs a fondo" también.
+DETAIL_FILE = re.compile(
+    r"(?:oye\s+asia\s+)?(?P<verb>explica|explicame|explicar|resume|resumeme|resumir)\s+"
+    r"(?:(?P<word>el\s+archivo\s+|el\s+fichero\s+)(?P<stem>[\w.:/\\-]+)|(?P<path>[\w.:/\\-]+\.[a-z0-9]{1,5}))\s+a\s+fondo",
+)
+DETAIL_FOLDER = re.compile(
+    r"(?:oye\s+asia\s+)?(?:resume|resumeme|resumir)\s+(?:la\s+carpeta|el\s+directorio)\s+(?P<path>[\w.:/\\-]+)\s+a\s+fondo"
+)
+
+
+def detail_request(text: str):
+    """{"action", "params"} de "explica/resume X a fondo" o None.
+
+    El IntentEngine lo mandaba a review_file_deep (por "a fondo") y mandaba el archivo entero al 7B.
+    """
+    if not text or "\n" in text.strip():
+        return None
+
+    original = text.strip().strip(" .!¡?¿,")
+    plain = same_length_plain(original.replace(",", " "))
+    match = DETAIL_FILE.fullmatch(plain)
+
+    if match:
+        group = "stem" if match.group("stem") else "path"
+        path = original[match.start(group):match.end(group)]
+        return {"action": DETAIL_VERBS[match.group("verb")], "params": {"file_path": path}}
+
+    match = DETAIL_FOLDER.fullmatch(plain)
+
+    if match:
+        return {"action": "summarize_folder", "params": {"folder_path": original[match.start("path"):match.end("path")]}}
+
+    return None
+
+
 def same_length_plain(text: str) -> str:
     """Minúsculas y sin acentos, letra por letra: cada posición es la misma que en text."""
     plain = []
@@ -133,6 +173,11 @@ def fixed_intent(text: str):
 
     if review:
         return review
+
+    detail = detail_request(text)
+
+    if detail:
+        return detail
 
     # Una ruta o un nombre de archivo ("abre a.py", "abre C:\\x") va al IntentEngine.
     if re.search(r"[@/\\]|\.[a-z0-9]{1,5}\b", text.lower()):
