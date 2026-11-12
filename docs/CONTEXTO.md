@@ -182,6 +182,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   - Un aislamiento del sistema para M (AppContainer): después de 1.0.
   - Conectar `tick` de la programación (nadie lo llama aún).
   - Probar la delegación con las herramientas reales.
+  - Tiempo límite del PDF y proteger programados.json contra escritura.
   - Correr check_m con un modelo.
 - Programación: check_code y ruteo a modelos fuertes (el arnés ya
   existe, sin ruff instalado).

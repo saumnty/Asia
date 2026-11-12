@@ -121,13 +121,31 @@ Nota: CLAUDE.md sigue diciendo "archivos de más de 1 MB" para la biblioteca; el
 | `core/programacion.py` | `3e3af2c` | 13, 14, 16 (parte), 17, 18 | Candado y guardado por programado; el texto del recordatorio ya no es el objetivo del motor ni llega al log; la primera creación del almacén pasa por el motor; entradas inválidas se apartan sin romper `tick`; `tick` decide con una copia desatendida del motor |
 
 **No arreglado (queda abierto):**
-- 19: el límite de 1 MB del motor (`MAX_READ_BYTES` en `core/permissions/engine.py`) no coincide con los 10 MB: un docx de 3 MB entra por su carpeta pero se niega como archivo suelto. E indexar se autoriza como "leer"; cambiarlo a otro nivel preguntaría también dentro de la carpeta de trabajo. Ambas son reglas del motor.
+- 19: indexar se autoriza como "leer"; cambiarlo a otro nivel preguntaría también dentro de la carpeta de trabajo (regla del motor). ~~El límite de 1 MB del motor no coincidía con los 10 MB~~: arreglado en `87416eb`.
 - 23: el PDF no tiene tiempo límite, solo tope de páginas y de texto.
 - 16: `programados.json` y `gastos.jsonl` no quedan protegidos contra escritura por otras herramientas (es del motor).
-- 4: el `Bash(pytest)` permitido al delegado sigue permitiendo ejecutar su código; y `--setting-sources local` y `OPENCODE_CONFIG_CONTENT` no se han probado con las herramientas reales (solo ejecutor falso).
+- 4: ~~el `Bash(pytest)` permitido al delegado~~: arreglado en `664e5c1` (ahora pregunta; en Claude Code, que va en `dontAsk`, equivale a negado). `--setting-sources local` y `OPENCODE_CONFIG_CONTENT` siguen sin probarse con las herramientas reales (solo ejecutor falso).
 - 18: la copia del motor hereda un `authorize` parcheado solo en la instancia.
 
 **Cambia el comportamiento por defecto:** un proveedor externo siempre pregunta (sin `ask`, se niega); un encargo a delegar sin modelo `ollama/...` cuenta como externo.
+
+## Después de la revisión (2026-11-12)
+
+| Commit | Qué | Pytest |
+|---|---|---|
+| `664e5c1` | Delegar: pytest sale de lo permitido sin preguntar (también `python -m pytest` y `pytest` a secas quedan en "preguntar"); fila "Ejecutar" de docs/DISENO_PERMISOS.md al día | 2741 pasan, 1 saltada, rc=0 |
+| `87416eb` | Motor: límite de lectura de 10 MB solo para docx, xlsx, pptx y pdf (por extensión, también en mayúsculas); el resto sigue en 1 MB; un docx suelto de 3 MB entra igual que por carpeta | 2758 pasan, 1 saltada, rc=0 |
+
+Cambios de comportamiento:
+- El delegado ya no puede correr pytest por su cuenta. En OpenCode no probé con el binario real qué hace `opencode run` ante un "preguntar"; si se quedara esperando, lo corta el timeout del encargo.
+- Un .docx o .pdf disfrazado de hasta 10 MB ahora pasa el motor y lo frena `core/formatos.py` por el tipo real.
+- El límite general del motor sigue en 1 000 000 bytes (no 1 MiB como en `core/formatos.py`).
+- CLAUDE.md dice ahora "10 MB para docx, xlsx, pptx y pdf" en la regla de la biblioteca.
+
+## Pendientes de 2.0
+- Tiempo límite del PDF (hoy solo hay tope de 500 páginas y de texto).
+- Proteger `programados.json` contra escritura por otras herramientas (hoy la primera creación pasa por el motor, pero después cualquiera con permiso de escribir lo puede cambiar).
+- Probar delegar con OpenCode y Claude Code reales (banderas, `--setting-sources local`, `OPENCODE_CONFIG_CONTENT`, el "preguntar" de OpenCode y las credenciales de Claude Code con `HOME` falso).
 
 ## Commits
 

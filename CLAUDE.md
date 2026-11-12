@@ -29,7 +29,7 @@
 - La clave de Gemini nunca debe aparecer en logs ni en prompts.
 
 ## Biblioteca (RAG)
-- Además de `data/`, `memory/`, `logs/` y `config/settings.json`, respeta el `.gitignore` de cada fuente y excluye siempre `.env`, archivos de claves (`*.key`, `*.pem`, `id_rsa`…), binarios y archivos de más de 1 MB.
+- Además de `data/`, `memory/`, `logs/` y `config/settings.json`, respeta el `.gitignore` de cada fuente y excluye siempre `.env`, archivos de claves (`*.key`, `*.pem`, `id_rsa`…), binarios y archivos de más de 1 MB (10 MB para docx, xlsx, pptx y pdf).
 
 ## Uso eficiente
 
