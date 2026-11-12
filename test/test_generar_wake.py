@@ -65,10 +65,32 @@ def test_reparto_de_positivos_y_negativos():
     assert all(c.text.startswith("oye Asia, ") for c in positives if c.group == "detrás")
     assert all(c.text.endswith(", oye Asia") for c in positives if c.group == "delante")
     assert len(negatives) == 15000
-    assert {family: sum(c.group == family for c in negatives) for family in tool.HARD_NEGATIVES} == dict.fromkeys(
-        tool.HARD_NEGATIVES, 1250)
+    hard = {family: sum(c.group == family for c in negatives) for family in tool.HARD_NEGATIVES}
+    assert sum(hard.values()) == 7500 and set(hard.values()) <= {1071, 1072}
     assert sum(c.group == "parecidas" for c in negatives) == 7500
     assert len({c.name for c in clips}) == 45000 and positives[-1].name == "p30000.wav" and negatives[0].name == "n00001.wav"
+
+
+def test_habla_general_aparte_y_sin_la_palabra():
+    clips = tool.all_clips(300, 150, general=120)
+    general = [c for c in clips if c.group == "general"]
+
+    assert len(general) == 120 and all(c.kind == "negativos" for c in general)
+    assert sum(c.kind == "negativos" and c.group != "general" for c in clips) == 150
+    assert general[0].name == "n00151.wav" and general[-1].name == "n00270.wav"
+    assert {c.text for c in general} <= set(tool.GENERAL_PHRASES) and len({c.text for c in general}) >= 15
+    assert len(tool.GENERAL_PHRASES) >= 70 and tool.GENERAL == 3000
+    lowered = [phrase.lower() for phrase in tool.GENERAL_PHRASES]
+    assert not [p for p in lowered if "asia" in p or "oye" in p]
+    # Los mismos positivos y parecidos con o sin habla general: se puede añadir sin rehacer lo demás.
+    without = tool.all_clips(300, 150)
+    assert [(c.name, c.text, c.length_scale) for c in without] == [(c.name, c.text, c.length_scale) for c in clips[:450]]
+
+
+def test_negativos_que_pidio_el_usuario():
+    texts = set(tool.negative_texts())
+    assert {"oye así", "hoy así", "oye Alicia", "Asia"} <= texts
+    assert {"oye, así", "hoy así"} <= set(tool.HARD_NEGATIVES)
 
 
 def test_tono_y_distancia_en_su_proporcion():
@@ -204,7 +226,7 @@ def fake_cli(monkeypatch, tmp_path, *extra):
     monkeypatch.setattr(tool, "load_piper", lambda name, folder=None, cuda=False: name)
     monkeypatch.setattr(tool, "synthesize", fake_synth)
     monkeypatch.setattr(sys, "argv", ["generar_wake.py", "--destino", str(tmp_path / "out"), "--voces", str(voices),
-                                      "--positivos", "20", "--negativos", "12", *extra])
+                                      "--positivos", "20", "--negativos", "12", "--general", "6", *extra])
 
 
 def test_main_completo_con_tabla_leeme_y_zip(tmp_path, monkeypatch):
@@ -214,14 +236,16 @@ def test_main_completo_con_tabla_leeme_y_zip(tmp_path, monkeypatch):
 
     out = tmp_path / "out"
     rows = list(csv.DictReader(open(out / "sintetico" / "clips.csv", encoding="utf-8")))
-    assert len(rows) == 32 and rows[0]["texto"] == "oye Asia" and "tono_st" in rows[0]
+    assert len(rows) == 38 and rows[0]["texto"] == "oye Asia" and "tono_st" in rows[0]
     assert json.loads((out / "plan.json").read_text(encoding="utf-8"))["version"] == "v0.3"
     text = (out / "LEEME.txt").read_text(encoding="utf-8")
-    assert "reparto v0.3" in text and "positivos/: 20 clips" in text and "negativos/: 12 clips" in text
+    assert "reparto v0.3" in text and "positivos/: 20 clips" in text and "negativos/: 18 clips" in text
     assert "es_AR-daniela-high" in text and "CC BY 3.0" in text and "no comercial" in text and "ACAV100M" in text
+    assert "CC BY-SA 4.0" in text and "CC0" in text and "general" in text
+    assert json.loads((out / "plan.json").read_text(encoding="utf-8"))["general"] == 6
     with zipfile.ZipFile(out / "sintetico.zip") as archive:
         names = archive.namelist()
-    assert sum(n.endswith(".wav") for n in names) == 32 and "clips.csv" in names and "positivos/p00001.wav" in names
+    assert sum(n.endswith(".wav") for n in names) == 38 and "clips.csv" in names and "positivos/p00001.wav" in names
 
 
 def test_main_avisa_las_voces_que_faltan(tmp_path, monkeypatch, capsys):

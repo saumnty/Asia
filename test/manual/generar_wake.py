@@ -14,7 +14,9 @@
    (openWakeWord --augment_clips, con AudioSet y las RIR del MIT). WAV de 16 kHz mono, de 1 a
    3 s: lo que pasa de 3 s se corta con un desvanecido (por delante si la palabra va al final).
 2. Negativos con las mismas voces y variaciones: la mitad, las frases que engañaban
-   ("hoy hacia", "oye Alicia"...); la otra mitad, el resto de las parecidas.
+   ("hoy hacia", "oye Alicia", "oye así", "hoy así", "Asia" suelto...); la otra mitad, el resto de
+   las parecidas. Aparte, GENERAL clips de habla cotidiana (~2 h) para bajar las falsas por hora;
+   el habla y el ruido de horas los ponen ACAV100M y AudioSet en el cuaderno.
 3. En --destino: sintetico/positivos/, sintetico/negativos/, plan.json (lo que se pidió),
    clips.jsonl (un renglón por clip terminado) y, al final, sintetico/clips.csv y LEEME.txt.
    Cada WAV se escribe a un temporal y se renombra: si se corta (Colab, Ctrl+C), relanzarlo
@@ -60,8 +62,9 @@ LICENSES = {
     "es_MX-claude-high": "datos Apache-2.0",
     "es_MX-ald-medium": "Unlicense",
     "es_ES-sharvard-medium": "CC BY 3.0 (exige atribución: voz sharvard de Piper, rhasspy/piper-voices)",
-    "es_AR-daniela-high": "la de su MODEL_CARD en rhasspy/piper-voices (revisar antes de usar el modelo fuera de casa)",
-    "es_ES-davefx-medium": "la de su MODEL_CARD en rhasspy/piper-voices (revisar antes de usar el modelo fuera de casa)",
+    # Según su MODEL_CARD en rhasspy/piper-voices v1.0.0 (revisado el 2026-11-12).
+    "es_AR-daniela-high": "CC BY-SA 4.0 (exige atribución y compartir igual; datos OpenSLR 61, voz daniela de Piper)",
+    "es_ES-davefx-medium": "CC0 (dominio público; datos NabuCasa voice-datasets)",
 }
 VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0"
 
@@ -79,12 +82,38 @@ HARD_NEGATIVES = {
     "hoy hacía frío": ["hoy hacía frío", "hoy hacía frío en la mañana"],
     "oye Alicia": ["oye Alicia", "oye Alicia, qué hora es"],
     "o ya sí a": ["o ya sí a", "o ya sí a la escuela"],
-    "Asia": ["Asia", "Asia es muy grande"],
-    "oye, así": ["oye, así", "oye, así no se hace"],
+    "Asia": ["Asia", "Asia es muy grande", "¿Asia?", "en Asia"],
+    "oye, así": ["oye, así", "oye así", "oye, así no se hace", "oye así no"],
+    "hoy así": ["hoy así", "hoy así no", "hoy así está bien"],
 }
 NEGATIVE_PHRASES = ["oye", "Asia Menor", "hey", "Malasia", "fantasía", "Anastasia", "oye tía", "hacia allá", "oye Lucía",
                     "eutanasia", "gimnasia", "oye, amiga", "hoy hay sol", "ya casi", "oiga", "así sí", "Asia y Europa",
-                    "oye, ¿y ya?", "hacía calor", "hay sí", "o sea, sí"]
+                    "oye, ¿y ya?", "hacía calor", "hay sí", "o sea, sí", "oye Anastasia", "oye, ¿así?", "oye, hacía",
+                    "oye Asunción", "oye Aída", "o yo sí", "asiático", "oye, Alicia", "hoy hacía sol", "oye, ¿ya?",
+                    "a ver así", "ya sí", "oye, Andrea", "oye, Lidia", "Indonesia", "oye, mira"]
+# Habla general (sin "oye" ni "Asia"), para bajar las falsas por hora: unas 2 h con GENERAL clips.
+GENERAL = 3000
+GENERAL_PHRASES = [
+    "hoy voy a llegar un poco tarde", "¿dónde dejaste las llaves?", "pásame la sal, por favor", "mañana hay que madrugar",
+    "no encuentro el cargador", "la reunión se movió al jueves", "¿ya comiste?", "qué calor hace hoy",
+    "voy a la tienda, ¿quieres algo?", "el tráfico estaba terrible", "apaga la luz de la cocina", "tengo que lavar la ropa",
+    "ese programa me encanta", "¿a qué hora sale el camión?", "se me olvidó el paraguas", "la comida ya está lista",
+    "hay que pagar la luz", "no sé qué ver en la tele", "llámame cuando llegues", "el perro quiere salir",
+    "¿me prestas tu lápiz?", "estoy muy cansado", "vamos al parque el domingo", "la película estuvo buenísima",
+    "cierra la ventana, que hace frío", "mi hermana viene a cenar", "¿cuánto cuesta esto?", "ya terminé la tarea",
+    "pon el agua a hervir", "el café está muy caliente", "no hay internet otra vez", "¿viste el partido?",
+    "tengo cita con el doctor", "los niños están dormidos", "la próxima semana me voy de viaje", "hace mucho que no llueve",
+    "compra pan de regreso", "el vecino está haciendo ruido", "¿quién se acabó la leche?", "me duele un poco la cabeza",
+    "vamos a pedir pizza", "esta canción es nueva", "ya casi es fin de mes", "el examen fue difícil",
+    "¿te acuerdas de aquel día?", "mi computadora está muy lenta", "hay que regar las plantas", "salgo en cinco minutos",
+    "la tienda cierra a las nueve", "qué bonito día", "no me gusta el frío", "el tren viene retrasado",
+    "¿dónde queda la farmacia?", "estoy viendo una serie", "el gato se subió a la mesa", "baja el volumen, por favor",
+    "el lunes empiezo la dieta", "¿cómo te fue en el trabajo?", "la sopa está deliciosa", "se acabó el papel",
+    "mira esa foto", "ahorita vengo", "dime la verdad", "hoy no tengo ganas de cocinar",
+    "¿ya pagaste la renta?", "el cumpleaños es el sábado", "tengo mucho trabajo pendiente", "la casa está muy limpia",
+    "vamos tarde otra vez", "pon la mesa, ya vamos a comer", "qué rico huele", "el autobús ya pasó",
+    "luego te cuento", "no te preocupes", "ya lo arreglé", "eso no tiene sentido",
+]
 POSITIVE_SHARES = {"sola": 0.50, "detrás": 0.35, "delante": 0.15}
 HARD_SHARE = 0.5
 
@@ -122,7 +151,7 @@ def positive_texts() -> list:
 
 
 def negative_texts() -> list:
-    return [text for texts in HARD_NEGATIVES.values() for text in texts] + NEGATIVE_PHRASES
+    return [text for texts in HARD_NEGATIVES.values() for text in texts] + NEGATIVE_PHRASES + GENERAL_PHRASES
 
 
 def split_count(total, shares) -> list:
@@ -142,12 +171,13 @@ def positive_plan(count) -> list:
     return [(name, groups[name], n) for name, n in zip(POSITIVE_SHARES, counts)]
 
 
-def negative_plan(count) -> list:
-    """[(grupo, textos, cuántos)]: HARD_SHARE para los difíciles, a partes iguales; el resto, para los demás."""
+def negative_plan(count, general=0) -> list:
+    """[(grupo, textos, cuántos)]: de count, HARD_SHARE para los difíciles, a partes iguales, y el resto para
+    las demás parecidas; aparte, general clips de habla general."""
     hard, rest = split_count(count, [HARD_SHARE, 1 - HARD_SHARE])
     per_family = split_count(hard, [1 / len(HARD_NEGATIVES)] * len(HARD_NEGATIVES))
     plan = [(family, texts, n) for (family, texts), n in zip(HARD_NEGATIVES.items(), per_family)]
-    return plan + [("parecidas", NEGATIVE_PHRASES, rest)]
+    return plan + [("parecidas", NEGATIVE_PHRASES, rest)] + ([("general", GENERAL_PHRASES, general)] if general else [])
 
 
 def plan(groups, kind, rng, start=0) -> list:
@@ -287,13 +317,13 @@ def wav_bytes(audio, rate=RATE) -> bytes:
     return buffer.getvalue()
 
 
-def all_clips(positives, negatives) -> list:
+def all_clips(positives, negatives, general=0) -> list:
     rng = np.random.default_rng(SEED)
-    return plan(positive_plan(positives), "positivos", rng) + plan(negative_plan(negatives), "negativos", rng)
+    return plan(positive_plan(positives), "positivos", rng) + plan(negative_plan(negatives, general), "negativos", rng)
 
 
-def plan_signature(positives, negatives) -> dict:
-    return {"version": VERSION, "positivos": positives, "negativos": negatives, "semilla": SEED,
+def plan_signature(positives, negatives, general=0) -> dict:
+    return {"version": VERSION, "positivos": positives, "negativos": negatives, "general": general, "semilla": SEED,
             "voces": [f"{voice}:{'' if speaker is None else speaker}" for voice, speaker in VOICES]}
 
 
@@ -316,12 +346,12 @@ def finished(destination) -> dict:
 
 
 def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=None, synth=None,
-             log=print, stop_after=None) -> list:
+             log=print, stop_after=None, general=0) -> list:
     """Escribe los clips en destination/sintetico/, saltando los que ya están; devuelve todos con su duración.
     Si el plan guardado (plan.json) no coincide, se niega a mezclar. stop_after: para tras N clips nuevos (pruebas)."""
     destination = Path(destination)
     load_voice, synth = load_voice or load_piper, synth or synthesize
-    signature = plan_signature(positives, negatives)
+    signature = plan_signature(positives, negatives, general)
     saved = destination / "plan.json"
     destination.mkdir(parents=True, exist_ok=True)
 
@@ -329,7 +359,7 @@ def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=N
         raise ValueError(f"{destination} tiene clips de otro plan (plan.json); usa otra carpeta")
 
     saved.write_text(json.dumps(signature, ensure_ascii=False, indent=1), encoding="utf-8")
-    clips = all_clips(positives, negatives)
+    clips = all_clips(positives, negatives, general)
     done = finished(destination)
     pending = [clip for clip in clips if clip.name not in done]
 
@@ -443,7 +473,8 @@ sintetico/ (Piper, voz sintética):
 {groups('positivos')}
   ("sola": {", ".join(WAKE)}, con {SILENCE_AFTER_S[0]:g}–{SILENCE_AFTER_S[1]:g} s de silencio después;
   "detrás": "oye Asia, <frase corta>"; "delante": "<frase corta>, oye Asia").
-- negativos/: {count['negativos']} clips. Grupos:
+- negativos/: {count['negativos']} clips. Grupos (los que engañaban, las demás parecidas y, en
+  "general", habla cotidiana sin "oye" ni "Asia"):
 {groups('negativos')}
 - WAV de 16 kHz, mono, 16 bits, de {MIN_S:g} a {MAX_S:g} s ({trimmed} cortados a {MAX_S:g} s con un desvanecido).
 - Velocidad (length_scale) de 0,8 a 1,3, noise_scale de 0,4 a 0,9 y noise_w de 0,5 a 1,1, al azar (semilla {SEED}).
@@ -468,7 +499,8 @@ def main():
     parser.add_argument("--destino", type=Path, required=True, help="carpeta de salida (fuera del repositorio; en Colab, en Drive)")
     parser.add_argument("--voces", type=Path, default=ROOT / "data" / "voices", help="carpeta con los .onnx de Piper")
     parser.add_argument("--positivos", type=int, default=POSITIVES)
-    parser.add_argument("--negativos", type=int, default=NEGATIVES)
+    parser.add_argument("--negativos", type=int, default=NEGATIVES, help="parecidos")
+    parser.add_argument("--general", type=int, default=GENERAL, help="negativos de habla general, aparte")
     parser.add_argument("--cuda", action="store_true", help="Piper en la GPU (onnxruntime-gpu)")
     parser.add_argument("--zip", action="store_true", help="al terminar, también sintetico.zip")
     args = parser.parse_args()
@@ -482,7 +514,7 @@ def main():
     started = time.perf_counter()
 
     try:
-        clips = generate(args.destino, args.positivos, args.negativos,
+        clips = generate(args.destino, args.positivos, args.negativos, general=args.general,
                          load_voice=lambda name: load_piper(name, args.voces, args.cuda))
     except ValueError as error:
         parser.error(str(error))
