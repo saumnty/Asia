@@ -115,9 +115,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     primera frase ≤ 30 s). "Qué hora es" da la hora local sin modelo. "Con texto"
     (Whisper) se resuelve a CONTEXTO.md por parecido, y "contexto" está en el
     vocabulario. Causa de la intención de 2,8 s: no es CPU; es la conexión nueva a
-    "localhost" tras >5 s (2,05 s en client.ps()); arreglo propuesto (127.0.0.1 en los
-    clientes de Ollama), sin aplicar hasta que lo apruebes. Falta repetir la
-    medición final con el micrófono.
+    "localhost" tras >5 s (2,05 s en client.ps()); aplicado el arreglo (127.0.0.1 en
+    IntentEngine y OllamaProvider, test_host_directo.py). Falta repetir la
+    medición final con el micrófono (el aviso de "a fondo" ya se oyó bien).
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
@@ -191,8 +191,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
-- Aprobar (o no) cambiar "localhost" por 127.0.0.1 en los clientes de Ollama (IntentEngine y
-  OllamaProvider): quita ~2 s a la primera llamada tras una pausa, charla incluida.
+- Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
 - Medición final: check_voz.py (el timing ya va activado, no hay flag
   --timing) con las frases de abajo en el reporte; incluye una prueba
   de silencio ("no te oí").

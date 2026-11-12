@@ -123,8 +123,10 @@ class OllamaProvider:
         """Cliente de Ollama. Se importa al primer uso: la librerÃ­a tarda ~2 s en cargar."""
         if self._client is None:
             import ollama
+            from core.rag.embedder import direct_host
 
-            self._client = ollama.Client(host=self.settings.get("ollama_host"))
+            # 127.0.0.1: con "localhost" Windows espera ~2 s en cada conexión nueva (tras >5 s inactiva).
+            self._client = ollama.Client(host=direct_host(self.settings.get("ollama_host") or "http://localhost:11434"))
 
         return self._client
 
