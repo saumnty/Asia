@@ -53,6 +53,12 @@ para poder revisar o revertir los cambios.
 - La salida no tolera erratas: "salior" va al IntentEngine en lugar de cerrar. Aplicar a "/salir" y sus alias (`core/commands.py`) la misma tolerancia que a los nombres de apps.
 - ~~Flag `--timing`~~ (hecho, ver la tabla). La aceleración se decide con los números de `--timing` en uso real: primera tanda hecha (ver "Velocidad").
 
+### Pendientes de 2.x (decisiones del 2026-11-11, maratón 2)
+- **AppContainer para las pruebas de M: después de 1.0.** Hoy M pregunta antes de correr las pruebas y, sin nadie presente, no las corre; `--confiar-aislamiento` no se usa. El AppContainer de Windows (hijo sin red y con acceso solo al sandbox) daría la garantía que la guardia en el mismo proceso no puede dar (residuo `_imp.create_builtin`); pide permisos de lectura sobre el Python instalado y el `.venv`, así que es un cambio en lo instalado.
+- **Quién llama a `tick` de la programación:** nadie todavía. Se conecta en 2.0, junto con Brain.
+- Capa de proveedores: la configuración vive en `settings["proveedores_2_0"]` (ejemplo en docs/PROVEEDORES_2_0.md); tope por defecto de 5 USD al mes con aviso al 80 %; las tarifas siguen en 0 hasta poner las reales.
+- Documentos: pypdf instalado en el `.venv`; límite de 10 MB solo para docx/xlsx/pptx/pdf (1 MB para el resto). Sin embeddings por ahora.
+
 ### Velocidad
 
 Medido con `test/manual/check_speed.py` (una sesión, `qwen2.5-coder:7b`, `num_ctx` 16384), total por mensaje:
