@@ -142,6 +142,19 @@ class ExploreActions:
         )
 
     def handle_search_project_rag(self, text, params):
+        """/buscar. Con voz el 7B se precarga mientras se busca; si al final no se usó (nada que
+        responder), qwen3 vuelve a cargarse en segundo plano para el mensaje siguiente."""
+        self.answer_preload = None
+        before = getattr(getattr(self, "provider_router", None), "last_request", None)
+        answer = self.search_project_rag_answer(text, params)
+        used = getattr(getattr(self, "provider_router", None), "last_request", None) is not before
+
+        if self.answer_preload is not None and not used:
+            return self.restoring_chat_model(answer, after=self.answer_preload)
+
+        return answer
+
+    def search_project_rag_answer(self, text, params):
         question = params.get("question", text)
         project_name = self.active_project()
 
@@ -243,6 +256,7 @@ class ExploreActions:
         thread = threading.Thread(target=engine.preload, kwargs={"model": model_for(self.settings, "code"), "keep": keep},
                                   name="asia-precarga-citas", daemon=True)
         thread.start()
+        self.answer_preload = thread
         return thread
 
     def source_names(self):
@@ -337,11 +351,12 @@ class ExploreActions:
         La plantilla larga con 415 tokens tardaba 65 s en empezar a sonar."""
         return bool(self.settings.get(VOICE_SETTING)) and not wants_detail(text)
 
-    def restoring_chat_model(self, answer):
+    def restoring_chat_model(self, answer, after=None):
         """Con voz, cuando el 7B terminó de escribir: lo descarga y carga qwen3 en un hilo mientras Piper
         sigue leyendo. Devuelve answer. Nunca hay dos modelos cargados: preload() descarga lo demás
         (unload_others, que espera) y solo después carga el de la intención. Brain.process espera a este
-        hilo (wait_for_restore) si el siguiente mensaje llega antes de que termine."""
+        hilo (wait_for_restore) si el siguiente mensaje llega antes de que termine. after: otro hilo de
+        carga (la precarga del 7B de /buscar) que termina antes: se espera para no descargar a medias."""
         engine = getattr(self, "intent_engine", None)
         chat_model = self.settings.get("intent_model")
 
@@ -349,7 +364,13 @@ class ExploreActions:
                 or not chat_model or model_for(self.settings, "code") == chat_model):
             return answer
 
-        thread = threading.Thread(target=engine.preload, name="asia-recarga-charla", daemon=True)
+        def swap_back():
+            if after is not None:
+                after.join(60)
+
+            engine.preload()
+
+        thread = threading.Thread(target=swap_back, name="asia-recarga-charla", daemon=True)
         self.restoring = thread
         thread.start()
         return answer

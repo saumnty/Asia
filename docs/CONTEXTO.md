@@ -131,6 +131,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     Con 9be9fca "Resume el archivo contexto" salió con intención 1,8 s, carga 0,0 s y primer audio 8,6 s.
     Whisper oyó "en Fondant"/"el actual ROADMAP": core/voice/corrections.py los corrige al final de la
     frase ("en fondo"/"en fondant" -> "a fondo") y al principio ("explica el actual X" -> "el archivo X").
+    /buscar con voz: si el 7B se precargó y no se usó (nada que responder), qwen3 vuelve en segundo
+    plano (descargar 7B, cargar qwen3; test_recarga_tras_buscar.py). El "total" nunca incluyó la lectura
+    (answered se marca antes de leer): los 78,2 s de la primera búsqueda por voz eran tiempo real.
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
@@ -205,6 +208,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
+- Deuda 1.1: la primera /buscar por voz tardó 78,2 s (7B cargando a la vez que la búsqueda en frío); medir con micrófono y, si se repite, ver qué espera.
 - Con el micrófono, repetir "a fondo" y luego "Resume el archivo contexto": la intención ya no debe pagar ~7 s de carga (el resumen de sesión usaba el 7B en segundo plano y descargaba qwen3; ahora espera si hay otro modelo cargado o la recarga sigue).
 - Medición final: check_voz.py (el timing ya va activado, no hay flag
   --timing) con las frases de abajo en el reporte; incluye una prueba
