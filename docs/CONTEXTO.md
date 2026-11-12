@@ -109,7 +109,15 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     explain_file/summarize_file, y review_file_deep parte en trozos
     (máx. 5) el archivo que no cabe. Además el modelo de intención se
     calienta al arrancar, con una intención de prueba (primera intención
-    1,8 s → 0,5 s). Falta repetir la medición final con el micrófono.
+    1,8 s → 0,5 s). Tercera medición (12-nov): "a fondo" respondió completo
+    (36 s; primer audio 22,1 s por la carga del 7B); ahora avisa antes con
+    "Va, lo reviso a fondo, dame unos segundos." (criterio propio: aviso ≤ 2 s,
+    primera frase ≤ 30 s). "Qué hora es" da la hora local sin modelo. "Con texto"
+    (Whisper) se resuelve a CONTEXTO.md por parecido, y "contexto" está en el
+    vocabulario. Causa de la intención de 2,8 s: no es CPU; es la conexión nueva a
+    "localhost" tras >5 s (2,05 s en client.ps()); arreglo propuesto (127.0.0.1 en los
+    clientes de Ollama), sin aplicar hasta que lo apruebes. Falta repetir la
+    medición final con el micrófono.
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
@@ -183,6 +191,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
+- Aprobar (o no) cambiar "localhost" por 127.0.0.1 en los clientes de Ollama (IntentEngine y
+  OllamaProvider): quita ~2 s a la primera llamada tras una pausa, charla incluida.
 - Medición final: check_voz.py (el timing ya va activado, no hay flag
   --timing) con las frases de abajo en el reporte; incluye una prueba
   de silencio ("no te oí").

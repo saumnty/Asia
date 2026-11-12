@@ -8,8 +8,10 @@ open_app: la pregunta vale solo para el mensaje siguiente.
 Un nombre sin extensión ("explica ROADMAP"), porque por voz no se dice el punto md, se prueba
 con .md, .txt y .py: igual, una coincidencia se usa y varias se preguntan.
 """
+import difflib
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 # Lo que nunca es "el archivo" del que se habla: entornos, cachés y datos privados.
@@ -24,6 +26,9 @@ BARE_NAME = re.compile(r"[^\\/:]+\.[A-Za-z0-9]{1,8}")
 STEM_NAME = re.compile(r"[^\\/:.]+")
 # Las extensiones que se prueban, en este orden, con un nombre sin extensión.
 EXTENSION_GUESSES = (".md", ".txt", ".py")
+# Parecido mínimo (difflib) entre lo dicho y el nombre real, sin espacios ni mayúsculas.
+FUZZY_RATIO = 0.85
+SPOKEN_NAME = re.compile(r"\b(?:archivo|fichero|documento)\s+(?:llamado\s+|de\s+)?(?P<name>[\w ]{2,40})$")
 ORDINALS = {
     "1": 1, "uno": 1, "el uno": 1, "primero": 1, "el primero": 1, "la primera": 1, "primera": 1,
     "2": 2, "dos": 2, "el dos": 2, "segundo": 2, "el segundo": 2, "la segunda": 2, "segunda": 2,
@@ -63,6 +68,55 @@ def find_with_extensions(root, stem: str, limit: int = MAX_MATCHES + 1) -> list:
         found += find_named(root, f"{stem}{ext}", limit)
 
     return found[:limit]
+
+
+def squashed(name: str) -> str:
+    """Minúsculas, sin acentos, espacios, guiones ni puntos: "con texto" y "CONTEXTO" quedan igual."""
+    plain = "".join(c for c in unicodedata.normalize("NFD", name.lower()) if unicodedata.category(c) != "Mn")
+    return re.sub(r"[\s_.\-]+", "", plain)
+
+
+def spoken_name(text: str) -> str:
+    """Lo que se dijo después de "el archivo" ("resume el archivo con texto" → "con texto"), o ""."""
+    from core.actions.models import command_text
+
+    found = SPOKEN_NAME.search(command_text(text))
+    return found.group("name").strip() if found else ""
+
+
+def find_similar(root, names, limit: int = MAX_MATCHES + 1) -> list:
+    """Archivos .md, .txt o .py cuyo nombre se parece a alguno de names (Whisper: "con texto" por "contexto").
+
+    Solo para cuando el nombre exacto no existe: compara sin espacios ni mayúsculas y por parecido
+    (difflib, FUZZY_RATIO) contra los nombres reales. Los más parecidos primero.
+    """
+    root = Path(root)
+    wanted = {squashed(name) for name in names if name and name.strip()} - {""}
+    scored = {}
+    visited = 0
+
+    for folder, dirs, files in os.walk(root):
+        visited += 1
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+
+        for file in files:
+            stem, ext = os.path.splitext(file)
+
+            if ext.lower() not in EXTENSION_GUESSES:
+                continue
+
+            key = squashed(stem)
+            ratio = max((difflib.SequenceMatcher(None, key, w).ratio() for w in wanted), default=0)
+
+            if ratio >= FUZZY_RATIO:
+                scored[Path(folder, file).relative_to(root).as_posix()] = ratio
+
+        if visited >= MAX_DIRS:
+            break
+
+    # Primero el más parecido; a igual parecido, el de menos carpetas.
+    ordered = sorted(scored, key=lambda path: (-scored[path], path.count("/"), path.lower()))
+    return ordered[:limit]
 
 
 def find_named(root, name: str, limit: int = MAX_MATCHES + 1) -> list:

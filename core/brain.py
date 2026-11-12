@@ -486,6 +486,11 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
             find = file_lookup.find_named if bare else file_lookup.find_with_extensions
             matches = find(Session.get_user_cwd(), name)
 
+            # Whisper oyó "con texto" por "contexto": sin coincidencia exacta, se compara con los
+            # nombres reales (lo extraído y lo dicho después de "el archivo").
+            if not matches:
+                matches = file_lookup.find_similar(Session.get_user_cwd(), [name, file_lookup.spoken_name(text)])
+
             if len(matches) == 1:
                 params = {**params, "file_path": matches[0]}
             elif matches:
