@@ -125,13 +125,21 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   revisó el motor y M (27 hallazgos, todos arreglados). Nada
   conectado a Brain todavía.
 
-- Maratón 2 (rama 2.0-maraton2, 2026-11-11; sin fusionar ni push;
-  docs/MARATON2_ESTADO.md y docs/MARATON2_PREGUNTAS.md): /permisos,
-  /deshacer y /mcp, capa de proveedores (providers/capa.py) y
-  programación/recordatorios (core/programacion.py) y delegar a
-  OpenCode/Claude Code (core/delegar.py, solo con ejecutor falso), todo
-  detrás del flag asia_2_0 (apagado) y sin conectar a Brain.
-  Siguiente: bloque 6 (formatos y Knowledge Manager).
+- Maratón 2 (rama 2.0-maraton2, sale de 2.0-permisos; sin fusionar
+  ni push; docs/MARATON2_REPORTE.md y docs/MARATON2_PREGUNTAS.md).
+  Todo detrás del flag asia_2_0 (apagado) y sin conectar a Brain:
+  - Pruebas de M con guardia (job object y audit hook). No es una
+    garantía: hay un residuo conocido, así que por defecto pregunta.
+  - /permisos, /deshacer (con copias) y /mcp con un servidor de solo
+    lectura.
+  - Capa de proveedores (providers/capa.py).
+  - Programación y recordatorios (core/programacion.py).
+  - Delegar a OpenCode o Claude Code, solo con un ejecutor falso
+    (core/delegar.py).
+  - Formatos y Knowledge Manager con FTS5 (core/formatos.py,
+    core/conocimiento.py).
+  - Arnés de ediciones verificadas (core/arnes.py).
+  Fable revisó los bloques 1 y 2 (5 hallazgos, todos arreglados).
 
 ## Hoja de ruta
 
@@ -162,11 +170,17 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Motor de permisos y M (agente de varios pasos), delegando la
   programación grande a OpenCode o Claude Code. Diseño en
   docs/DISENO_PERMISOS.md. Primera versión en la rama 2.0-permisos
-  (motor, M, check_m --modo local, cliente MCP); falta conectarlo a
-  Brain, deshacer, la delegación y correr check_m con un modelo.
-- Programación: check_code, arnés (contexto, ediciones pequeñas,
-  ruff, tipos, pytest en el ciclo), ruteo a modelos fuertes.
-- Proveedores: OpenRouter, control de gastos y créditos con avisos.
+  (motor, M, check_m --modo local, cliente MCP) y, en 2.0-maraton2,
+  deshacer, comandos, delegación con ejecutor falso, proveedores,
+  programación, formatos, Knowledge Manager y arnés. Falta:
+  - Conectarlo todo a Brain.
+  - Un aislamiento del sistema para M (AppContainer, pregunta 11).
+  - Probar la delegación con las herramientas reales.
+  - Correr check_m con un modelo.
+- Programación: check_code y ruteo a modelos fuertes (el arnés ya
+  existe, sin ruff instalado).
+- Proveedores: cliente real de OpenRouter y créditos (la capa y el
+  control de gastos ya existen).
 - ⬜ Explorador de modelos (automejora supervisada): cada semana
   busca en Ollama y Hugging Face los mejores modelos generales que
   quepan en el hardware de cada usuario (p. ej. 4 GB en la laptop,
@@ -194,10 +208,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - L: servidor (decidir hardware con check_code; Jetson para el robot).
 
 ## Pendientes míos
-- Revisar docs/MARATON2_PREGUNTAS.md (preguntas 11 a 16) y la rama
-  2.0-maraton2.
-- Revisar docs/MARATON_PREGUNTAS.md (10 preguntas) y fusionar la rama
-  2.0-permisos (incluye noche-2026-11-11); borrar PLAN.md al fusionar.
+- Revisar docs/MARATON2_PREGUNTAS.md (preguntas 11 a 17; la 11 es
+  la importante) y fusionar la rama 2.0-maraton2 (incluye
+  2.0-permisos y noche-2026-11-11); borrar PLAN.md al fusionar.
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - check_voz.py --timing con "explica el archivo launcher.py" dicho.

@@ -1,15 +1,22 @@
-# PLAN · maratón del 2026-11-11 (rama 2.0-permisos)
+# PLAN · maratones del 2026-11-11 (ramas 2.0-permisos y 2.0-maraton2)
 
-Rama creada desde noche-2026-11-11. Sin push, sin tocar main, lo instalado ni el wake. Commits chicos, pytest completo en cada uno. Las dudas van a docs/MARATON_PREGUNTAS.md con la opción más conservadora. Diseño de base: docs/DISENO_PERMISOS.md (decisiones abiertas: la recomendada de la sección 9).
+Sin push, sin tocar main, lo instalado ni el wake. Commits chicos, pytest completo en cada uno. Las dudas van a docs/MARATON_PREGUNTAS.md y docs/MARATON2_PREGUNTAS.md con la opción más conservadora.
 
-## Hecho
-- [x] Rama 2.0-permisos.
-- [x] 1) Motor de permisos: core/permissions/ (libre / preguntar / prohibido; reglas por herramienta y acción; bitácora logs/permisos.jsonl; respuesta por voz o texto). Revisión crítica de Fable: 15 hallazgos, todos arreglados con su prueba.
-- [x] 2) M modo maratón (core/maraton/): PLAN.md y NOTAS.md, prueba y commit por paso, revertir al fallar, escalera de ayuda, lección de ~20 líneas.
-- [x] 3a) check_m: verificador de criterios sin modelo, "hasta dónde llegó", --modo local con M y Ollama local (core/maraton/llm.py), --out; las 10 tareas fallan con sus archivos iniciales.
-- [x] 3b) N sin hardware: cliente MCP por stdio (core/mcp), lista de servidores permitidos, motor de permisos por herramienta y por ruta, resultados como dato, bitácora logs/mcp.jsonl.
-- [x] Arreglos de la revisión de M (12 hallazgos).
-- [x] docs/MARATON_REPORTE.md, docs/MARATON_PREGUNTAS.md y CONTEXTO al día.
+## Maratón 1 (2.0-permisos): hecho
+- [x] Motor de permisos (core/permissions/), revisado por Fable (15 hallazgos).
+- [x] M modo maratón (core/maraton/), check_m y N sin hardware (core/mcp/), revisados por Fable (12 hallazgos).
+
+## Maratón 2 (2.0-maraton2): hecho, todo detrás del flag asia_2_0 (apagado)
+- [x] 1) Pruebas de M con guardia: core/maraton/aislamiento.py y _guardia.py. Por defecto pregunta (pregunta 11).
+- [x] 2) /permisos, /deshacer y /mcp: core/comandos2.py, core/permissions/undo.py y core/mcp/servidor_archivos.py.
+- [x] Revisión de Fable de los bloques 1 y 2: 5 hallazgos, arreglados.
+- [x] 3) Proveedores: providers/capa.py.
+- [x] 4) Programación y recordatorios: core/programacion.py.
+- [x] 5) Delegar a OpenCode o Claude Code (ejecutor falso): core/delegar.py.
+- [x] 6) Formatos y Knowledge Manager: core/formatos.py y core/conocimiento.py.
+- [x] 7) Arnés de ediciones verificadas: core/arnes.py.
+- [x] docs/MARATON2_REPORTE.md, docs/MARATON2_ESTADO.md y CONTEXTO al día.
 
 ## Pendiente
-- Revisar docs/MARATON_PREGUNTAS.md y fusionar la rama (borrar este PLAN.md al fusionar).
+- Responder docs/MARATON2_PREGUNTAS.md y fusionar 2.0-maraton2; borrar este PLAN.md al fusionar.
+- Conectar a Brain, módulo por módulo.
