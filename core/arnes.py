@@ -97,7 +97,7 @@ class Resultado:
     escrito: bool = False          # hay cambios en disco
     revertido: bool = False
     mensaje: str = ""
-    _ctx: tuple | None = field(default=None, repr=False)       # (engine, journal, ask, cuántas escrituras)
+    _ctx: tuple | None = field(default=None, repr=False)       # (engine, journal, ask, ids de deshacer de las escrituras)
 
 
 def _limpiar_ruta(linea: str) -> str:
@@ -334,7 +334,8 @@ def _correr(nombre: str, argumentos: list[str], proyecto: Path, engine, ask, tim
     `real` sustituye a `argumentos` al ejecutar (p. ej. la ruta completa de ruff)."""
     texto = " ".join(a.replace("\\", "/") for a in argumentos)
     if any(re.search(r"\s", a) for a in argumentos):
-        return Paso(nombre, True, "omitido: hay una ruta con espacios y el motor no admite comillas", omitido=True)
+        # Lo que no se pudo verificar no es correcto: falla (conservador), aunque el paso fuera solo un aviso.
+        return Paso(nombre, False, "no verificado: hay una ruta con espacios y el motor no admite comillas")
     if engine is None:
         return Paso(nombre, False, "sin motor de permisos no se ejecuta nada", aviso=aviso)
     permiso = engine.authorize(Request("comando", "ejecutar", texto), ask)
@@ -386,8 +387,20 @@ def _pruebas_relacionadas(archivos: list[Path], proyecto: Path) -> list[Path]:
     return unicos
 
 
-def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout: float = TIMEOUT) -> list[Paso]:
-    """py_compile, ruff, mypy (aviso) y pytest sobre esos archivos."""
+def _autorizar_codigo(archivos: list[Path], proyecto: Path, engine, ask, detalle: str) -> str:
+    """Ejecutar código recién escrito (pytest lo importa) no es libre: pregunta. Devuelve "" si se permite,
+    o el motivo si no (sin motor, sin respuesta o con un no)."""
+    if engine is None:
+        return "sin motor de permisos no se ejecuta nada"
+    nombres = ", ".join(a.relative_to(proyecto).as_posix() if proyecto in a.parents else a.name for a in archivos)
+    permiso = engine.authorize(Request("comando", "ejecutar", "codigo nuevo de /arnes: " + nombres, detalle=detalle), ask)
+    return "" if permiso.permitido else (permiso.mensaje or "el motor no dejó ejecutarlo")
+
+
+def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout: float = TIMEOUT,
+                       codigo_nuevo: str | None = None) -> list[Paso]:
+    """py_compile, ruff, mypy (aviso) y pytest sobre esos archivos. Con `codigo_nuevo` (el diff del lote)
+    pytest, que ejecuta lo recién escrito, necesita un sí explícito."""
     proyecto = Path(proyecto).resolve()
     python = sys.executable
     pasos: list[Paso] = []
@@ -411,6 +424,11 @@ def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout
         pruebas = _pruebas_relacionadas(py, proyecto)
         objetivo = list(map(str, pruebas)) if pruebas else []
         nombre = "pytest" + (" (relacionadas)" if pruebas else " (suite del proyecto)")
+        if codigo_nuevo is not None:
+            motivo = _autorizar_codigo(py, proyecto, engine, ask, codigo_nuevo)
+            if motivo:
+                pasos.append(Paso(nombre, False, f"no autorizado: ejecutar código nuevo necesita un sí ({motivo})"))
+                return pasos
         paso = _correr("pytest", [python, "-m", "pytest", "-q", "-x", "--tb=short", "--no-header",
                                   "-p", "no:cacheprovider", *objetivo], proyecto, engine, ask, timeout)
         paso.nombre = nombre
@@ -436,7 +454,7 @@ def aplicar(ediciones: list[Edicion], proyecto, engine, journal, ask=None, verif
         return Resultado(False, errores=errores or ["no hay nada que aplicar"],
                          mensaje="No apliqué nada:\n- " + "\n- ".join(errores or ["no hay nada que aplicar"]))
 
-    escritas = 0
+    ids: list[str] = []
     for ruta, (antes, despues) in cambios.items():
         try:
             resultado = write_file(engine, journal, ruta, despues, ask)
@@ -444,19 +462,19 @@ def aplicar(ediciones: list[Edicion], proyecto, engine, journal, ask=None, verif
         except (OSError, ValueError) as e:
             permitido, motivo = False, str(e)
         if not permitido:
-            r = Resultado(False, archivos=[str(p) for p in cambios], escrito=escritas > 0,
+            r = Resultado(False, archivos=[str(p) for p in cambios], escrito=bool(ids),
                           errores=[f"{ruta.name}: {motivo or 'el motor no permitió escribir'}"],
-                          _ctx=(engine, journal, ask, escritas))
+                          _ctx=(engine, journal, ask, list(ids)))
             r.mensaje = f"No pude escribir {ruta.name}: {motivo or 'permiso negado'}."
-            if escritas:
+            if ids:
                 r.mensaje += " " + revertir(r)
             return r
-        escritas += 1
+        ids.append(resultado.decision.request.deshacer)
 
     r = Resultado(True, archivos=[str(p) for p in cambios], diff=_diff(cambios, proyecto), escrito=True,
-                  _ctx=(engine, journal, ask, escritas))
+                  _ctx=(engine, journal, ask, list(ids)))
     if verificar:
-        r.pasos = verificar_archivos(list(cambios), proyecto, engine, ask, timeout)
+        r.pasos = verificar_archivos(list(cambios), proyecto, engine, ask, timeout, codigo_nuevo=r.diff or "(sin diff)")
         r.ok = _veredicto(r.pasos)
     if r.ok:
         r.mensaje = _resumen(r, f"Apliqué {len(cambios)} archivo(s).")
@@ -470,13 +488,15 @@ def aplicar(ediciones: list[Edicion], proyecto, engine, journal, ask=None, verif
 
 
 def revertir(resultado: Resultado) -> str:
-    """Deshace con el diario las escrituras de ese resultado (en orden inverso, con permiso)."""
+    """Deshace con el diario las escrituras de ese resultado, por id y en orden inverso. El permiso con que se
+    escribió cubre su reversión: no vuelve a preguntar (un PROHIBIDO del motor sigue valiendo)."""
     if resultado.revertido:
         return "Ya estaba revertido."
     if resultado._ctx is None or not resultado.escrito:
         return "No hay nada que revertir."
-    engine, journal, ask, cuantas = resultado._ctx
-    resultados = journal.undo(engine, cuantas, ask)
+    engine, journal, ask, ids = resultado._ctx
+    cuantas = len(ids)
+    resultados = journal.undo_ids(engine, ids, ask, covered=True)
     hechos = sum(1 for o in resultados if o.hecho)
     if hechos == cuantas:
         resultado.revertido = True
@@ -533,10 +553,11 @@ def contexto(ruta, pregunta: str, proyecto, engine=None, ask=None, max_lineas: i
         return f"{rel}: archivo protegido, no lo leo."
     if not absoluta.is_file() or absoluta.stat().st_size > MAX_BYTES:
         return f"{rel}: no existe o pasa de 1 MB."
-    if engine is not None:
-        permiso = engine.authorize(Request("archivo", "leer", str(absoluta)), ask)
-        if not permiso.permitido:
-            return permiso.mensaje or f"No leo {rel}."
+    if engine is None:
+        return f"{rel}: sin motor de permisos no leo nada."
+    permiso = engine.authorize(Request("archivo", "leer", str(absoluta)), ask)
+    if not permiso.permitido:
+        return permiso.mensaje or f"No leo {rel}."
     try:
         lineas = absoluta.read_text(encoding="utf-8").splitlines()
     except UnicodeDecodeError:

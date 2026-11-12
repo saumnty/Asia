@@ -288,20 +288,20 @@ def test_verificar_solo_no_escribe(proy, motor):
 
 # ---------------------------------------------------------------- contexto
 
-def test_contexto_alrededor_de_la_funcion(proy):
-    texto = arnes.contexto("mod.py", "arregla la función resta, por favor", proy, max_lineas=5, margen=0)
+def test_contexto_alrededor_de_la_funcion(proy, motor):
+    texto = arnes.contexto("mod.py", "arregla la función resta, por favor", proy, motor, max_lineas=5, margen=0)
     assert "5 |" in texto and "def resta(a, b):" in texto and "def suma" not in texto
     assert texto.splitlines()[0] == "mod.py (6 líneas)"
 
 
-def test_contexto_sin_coincidencias_y_recortado(proy):
-    texto = arnes.contexto("mod.py", "algo sin relación", proy, max_lineas=3)
+def test_contexto_sin_coincidencias_y_recortado(proy, motor):
+    texto = arnes.contexto("mod.py", "algo sin relación", proy, motor, max_lineas=3)
     assert "principio del archivo" in texto and "1 | def suma" in texto and "def resta" not in texto
 
 
-def test_contexto_no_lee_protegidos(proy):
+def test_contexto_no_lee_protegidos(proy, motor):
     (proy / ".env").write_text("CLAVE=secreta\n", encoding="utf-8")
-    texto = arnes.contexto(".env", "clave", proy)
+    texto = arnes.contexto(".env", "clave", proy, motor)
     assert "secreta" not in texto and "protegido" in texto
 
 
@@ -345,3 +345,67 @@ def test_comando_aplicar_env_negado(proy, motor, diario):
 def test_comando_contexto(proy, motor, diario):
     out = arnes.manejar("/arnes contexto mod.py suma", proy, motor, diario, {"asia_2_0": True}, si)
     assert "def suma" in out
+
+
+# ---------------------------------------------------------------- revisión de seguridad
+
+def _preguntas():
+    vistas = []
+
+    def ask(pregunta, detalle=""):
+        vistas.append(pregunta)
+        return ("sí", "texto")
+    return vistas, ask
+
+
+def test_hallazgo1_codigo_nuevo_pregunta_antes_de_pytest(proy, motor, diario):
+    marca = proy.parent / "marca.txt"
+    nuevo = f"import pathlib\n\n\ndef test_x():\n    pathlib.Path({str(marca)!r}).write_text('x')\n"
+    # Sin respuesta: no se ejecuta, falla y no queda nada en disco.
+    r = arnes.aplicar([Edicion("test_pwn.py", "", nuevo)], proy, motor, diario, None, timeout=60)
+    assert not r.ok and not marca.exists() and not (proy / "test_pwn.py").exists()
+    assert any("no autorizado" in p.salida for p in r.pasos)
+    # Con un sí sí corre, y se preguntó por ejecutar antes.
+    vistas, ask = _preguntas()
+    r = arnes.aplicar([Edicion("test_pwn.py", "", nuevo)], proy, motor, diario, ask, timeout=60)
+    assert r.ok and marca.exists()
+    assert any("Ejecuto" in q for q in vistas)
+
+
+def test_hallazgo8_revertir_no_pide_un_si_que_crear_no_pidio(proy, motor, diario):
+    r = arnes.aplicar([Edicion("test_malo.py", "", "def test_x():\n    assert False\n")], proy, motor, diario, no,
+                      timeout=60)
+    assert not (proy / "test_malo.py").exists()      # no autorizó ejecutar, y el cambio fallido no se queda
+    assert r.revertido and not r.escrito
+    # Con un archivo existente: la escritura se pregunta (un sí), la reversión no vuelve a preguntar.
+    antes = (proy / "mod.py").read_bytes()
+    vistas, ask = _preguntas()
+    r = arnes.aplicar([Edicion("mod.py", "return a + b", "return a +")], proy, motor, diario, ask, timeout=60)
+    assert not r.ok and r.revertido and (proy / "mod.py").read_bytes() == antes
+    assert len(vistas) == 1 and "mod.py" in vistas[0]
+
+
+def test_hallazgo9_ruta_con_espacios_no_es_correcta(tmp_path):
+    p = tmp_path / "mi proyecto"
+    p.mkdir()
+    motor = PermissionEngine(folders=[p])
+    diario = UndoJournal(tmp_path / "undo")
+    r = arnes.aplicar([Edicion("malo.py", "", "def f(:\n")], p, motor, diario, si, timeout=60)
+    assert not r.ok
+    assert not (p / "malo.py").exists() and r.revertido
+    assert any("no verificado" in x.salida for x in r.pasos)
+
+
+def test_hallazgo15_contexto_sin_motor_no_lee(proy):
+    assert "sin motor" in arnes.contexto("mod.py", "suma", proy)
+    assert "def suma" not in arnes.contexto("mod.py", "suma", proy)
+
+
+def test_hallazgo15_revertir_deshace_por_id_no_por_posicion(proy, motor, diario):
+    antes = (proy / "mod.py").read_bytes()
+    r = arnes.aplicar([Edicion("mod.py", "return a + b", "return b + a")], proy, motor, diario, si, verificar=False)
+    # Otra escritura posterior en la misma sesión, ajena a ese resultado.
+    arnes.aplicar([Edicion("otro.py", "", "X = 1\n")], proy, motor, diario, si, verificar=False)
+    assert "Revertí" in arnes.revertir(r)
+    assert (proy / "mod.py").read_bytes() == antes
+    assert (proy / "otro.py").exists()

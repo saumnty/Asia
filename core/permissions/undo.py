@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from core import paths
-from core.permissions.rules import Request
+from core.permissions.rules import PROHIBIDO, Request
 
 ESCRIBIR, CREAR, MOVER = "escribir", "crear", "mover"
 MAX_COPY_BYTES = 5_000_000
@@ -154,7 +154,23 @@ class UndoJournal:
                 break
         return outcomes
 
-    def _undo_one(self, engine, entry: UndoEntry, ask) -> UndoOutcome:
+    def undo_ids(self, engine, ids, ask=None, covered: bool = False) -> list[UndoOutcome]:
+        """Revierte justo esas entradas (por id, no por posición), de la última a la primera, y se para en la
+        primera que no se pudo. Con `covered=True` el permiso de la escritura original cubre su reversión: no
+        pregunta de nuevo, pero un PROHIBIDO del motor sigue valiendo."""
+        pendientes = {e.id: e for e in self.pending()}
+        outcomes = []
+        for entry_id in reversed(list(ids)):
+            entry = pendientes.get(entry_id)
+            if entry is None:
+                break
+            outcome = self._undo_one(engine, entry, ask, covered)
+            outcomes.append(outcome)
+            if not outcome.hecho:
+                break
+        return outcomes
+
+    def _undo_one(self, engine, entry: UndoEntry, ask, covered: bool = False) -> UndoOutcome:
         current_path = Path(entry.destino if entry.tipo == MOVER else entry.ruta)
         name = current_path.name
         # El diario es un archivo de texto: no se le cree a ciegas (id sin separadores, rutas dentro de la
@@ -179,9 +195,14 @@ class UndoJournal:
             request = Request("archivo", "escribir", str(current_path), origen=engine.origin, existe=True,
                               deshacer=entry.id, detalle=f"deshacer: volver {name} a como estaba antes")
 
-        result = engine.authorize(request, ask)
-        if not result.permitido:
-            return UndoOutcome(entry, False, result.mensaje or f"No deshago el cambio en {name}.")
+        if covered:
+            decision = engine.check(request)
+            if decision.efecto == PROHIBIDO:
+                return UndoOutcome(entry, False, decision.motivo or f"No deshago el cambio en {name}.")
+        else:
+            result = engine.authorize(request, ask)
+            if not result.permitido:
+                return UndoOutcome(entry, False, result.mensaje or f"No deshago el cambio en {name}.")
 
         if entry.tipo == MOVER:
             os.replace(current_path, entry.ruta)
