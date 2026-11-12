@@ -10,7 +10,7 @@ Para retomar si se corta. Se actualiza después de cada commit.
 | 4 | Programación / recordatorios (`core/programacion.py`) | hecho (Sonnet), sin revisión de Fable (pregunta 15) |
 | 5 | Delegar a OpenCode / Claude Code (`core/delegar.py`) | hecho (Sonnet), solo con ejecutor falso, sin revisión de Fable (pregunta 16) |
 | 6 | Formatos y Knowledge Manager (`core/formatos.py`, `core/conocimiento.py`) | hecho (Sonnet), sin revisión de Fable (pregunta 17) |
-| 7 | Resto de 2.x | pendiente (Sonnet) |
+| 7 | Arnés de programación (`core/arnes.py`) | hecho (Sonnet), sin revisión de Fable |
 
 **Commits:**
 - `f5c014c`: bloque 1.
@@ -22,4 +22,6 @@ Para retomar si se corta. Se actualiza después de cada commit.
 
 - Bloque 6: formatos (19 pruebas) y Knowledge Manager (18 pruebas), dos commits.
 
-**Siguiente paso exacto:** bloque 7, resto de 2.x sin hardware, con un subagente Sonnet: módulos nuevos detrás del flag `asia_2_0`, probados con tmp_path y sin red, todo por el motor de permisos. Después pytest completo, el commit y este archivo.
+- Bloque 7: arnés de ediciones pequeñas verificadas (`core/arnes.py`, 50 pruebas en `test/test_arnes.py`). Por defecto, si la verificación falla se revierte y se explica. ruff y mypy no están en el `.venv`: esos pasos se saltan con aviso.
+
+**Siguiente paso exacto:** la sesión principal escribe el reporte final `docs/MARATON2_REPORTE.md` y actualiza `PLAN.md` y `docs/CONTEXTO.md`.
