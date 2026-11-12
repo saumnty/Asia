@@ -131,8 +131,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     Con 9be9fca "Resume el archivo contexto" salió con intención 1,8 s, carga 0,0 s y primer audio 8,6 s.
     Whisper oyó "en Fondant"/"el actual ROADMAP": core/voice/corrections.py los corrige al final de la
     frase ("en fondo"/"en fondant" -> "a fondo") y al principio ("explica el actual X" -> "el archivo X").
-    /buscar con voz: si el 7B se precargó y no se usó (nada que responder), qwen3 vuelve en segundo
-    plano (descargar 7B, cargar qwen3; test_recarga_tras_buscar.py). El "total" nunca incluyó la lectura
+    /buscar con voz: si el 7B se precargó (lo use o no: en check_voz el 7B respondió y la intención
+    siguiente pagó 6,8 s), qwen3 vuelve en segundo plano al terminar (descargar 7B, cargar qwen3;
+    test_recarga_tras_buscar.py). Segunda /buscar por voz: 19,7 s en total (la primera, 78,2 s). El "total" nunca incluyó la lectura
     (answered se marca antes de leer): los 78,2 s de la primera búsqueda por voz eran tiempo real.
   - docs/DEMO.md es la lista para grabar.
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):

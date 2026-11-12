@@ -142,14 +142,14 @@ class ExploreActions:
         )
 
     def handle_search_project_rag(self, text, params):
-        """/buscar. Con voz el 7B se precarga mientras se busca; si al final no se usó (nada que
-        responder), qwen3 vuelve a cargarse en segundo plano para el mensaje siguiente."""
+        """/buscar. Con voz el 7B se precarga mientras se busca; al terminar (lo use o no),
+        qwen3 vuelve a cargarse en segundo plano para el mensaje siguiente."""
         self.answer_preload = None
-        before = getattr(getattr(self, "provider_router", None), "last_request", None)
         answer = self.search_project_rag_answer(text, params)
-        used = getattr(getattr(self, "provider_router", None), "last_request", None) is not before
 
-        if self.answer_preload is not None and not used:
+        # Respondiera o no el 7B, el mensaje siguiente es de charla: qwen3 vuelve mientras Piper lee
+        # (si no, la intención pagaba ~7 s de carga; se vio en check_voz tras una /buscar con respuesta).
+        if self.answer_preload is not None:
             return self.restoring_chat_model(answer, after=self.answer_preload)
 
         return answer
