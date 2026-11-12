@@ -52,6 +52,7 @@ Revisada contra el código del 2026-11-10: los comandos, los mensajes y la confi
 
 ### 2:15–2:40 · Cierre
 - [ ] Teclear `/tiempos` y repetir una pregunta corta por voz (Enter en una línea vacía y hablar). Sale la línea `[tiempos]` con la voz a texto, la intención, el modelo y el primer audio.
+- [ ] Si pides algo "a fondo" (p. ej. "explica ROADMAP a fondo"), Asia avisa enseguida y tarda ~20–30 s en la primera frase: es el costo de cargar el 7B. Mejor grabarlo con el 7B ya cargado o cortar esa espera en el montaje.
 - [ ] Teclear `/salir`.
 - [ ] Decir: "Todo esto corre en una laptop con 4 GB de GPU. Gracias."
 

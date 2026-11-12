@@ -100,6 +100,8 @@ class ExploreActions:
                 f"Para el resumen completo: resume {file_path} a fondo.",
             )
 
+        self.announce_detail()
+
         if self.is_document(file_path):
             prompt = prompts.summarize_document(file_path, content, limits["words"])
         else:
@@ -126,6 +128,7 @@ class ExploreActions:
                 self.answer_limits("summarize_file"), f"Para el resumen completo: resume la carpeta {folder_path} a fondo.",
             )
 
+        self.announce_detail()
         return self.provider_router.ask(prompts.summarize_folder(folder_path, content))
 
     def handle_index_project_rag(self, text, params):
@@ -317,6 +320,8 @@ class ExploreActions:
             )
             return self.brief_answer(prompt, limits, f"Para la explicación completa: explica {file_path} a fondo.")
 
+        self.announce_detail()
+
         # Un .md o .txt no tiene clases ni métodos: plantilla de documento.
         if self.is_document(file_path):
             prompt = prompts.explain_document(file_path, content, limits["words"])
@@ -331,6 +336,10 @@ class ExploreActions:
         """Con la voz activa, salvo "a fondo": 1 a 3 frases (sin voz, nada cambia).
         La plantilla larga con 415 tokens tardaba 65 s en empezar a sonar."""
         return bool(self.settings.get(VOICE_SETTING)) and not wants_detail(text)
+
+    def announce_detail(self):
+        """Con voz, antes de cargar el 7B: "Va, lo reviso a fondo…" (sin voz no hace nada)."""
+        announce(self, "detail")
 
     def brief_answer(self, prompt, limits, more):
         """La respuesta corta y, solo en pantalla, cómo pedir la larga: entre corchetes,

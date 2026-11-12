@@ -1280,6 +1280,7 @@ Asia 1.0 se cierra cuando se cumplen todos, medidos en el commit final con la co
 | Voz, charla | Primer audio de la charla ≤ 6 s desde que termina la frase dicha (`--timing`, micrófono real) | ✅ 3,4–5,8 s (2026-11-04) |
 | Voz, acciones | Primer audio de `explain_file` y `summarize_file` con voz ≤ 15 s | ✅ sin micrófono (`check_primer_audio`, 2026-11-10): 4,2 s y 5,0 s (antes 21,5 y 21,1 s); falta sumar la voz a texto (≤ 4 s) con el micrófono |
 | Voz, tareas largas | Aviso fijo ≤ 1 s; primer audio de `review_file` ≤ 25 s y de `/buscar` p50 ≤ 32 s en 5 corridas, con la respuesta verificada (las demás acciones, ≤ 15 s) | ✅ aviso 0,0–0,3 s, `review_file` 22,7 s y `/buscar` 26,8 s (25,7–31,8; antes 41,2) (`check_primer_audio`, 2026-11-11) |
+| Voz, "a fondo" | "explica/resume X a fondo" por voz: aviso ("Va, lo reviso a fondo, dame unos segundos.") ≤ 2 s y primera frase real ≤ 30 s. Es el costo de cargar el 7B (~10 s) y generar a ~9 t/s | ⬜ medir con el micrófono (2026-11-12: 22,1 s sin aviso) |
 | Voz, entrada | Voz a texto ≤ 4 s por frase; sin voz detectada, "no te oí" (nunca una alucinación de Whisper) | ✅ 2,6–3,9 s (2026-11-04); "no te oí" con prueba (`c47603b5`) |
 | Voz, interrupción | Enter y Ctrl+C cortan la lectura sin cerrar Asia | ✅ prueba con el micrófono (2026-11-04) |
 | Pruebas | `pytest` completo en verde, con código 0 | ✅ 2091 pasadas, código 0 (2026-11-11) |

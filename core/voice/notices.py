@@ -9,6 +9,8 @@ import threading
 NOTICES = {
     "review": "Reviso el archivo.",
     "search": "Busco en la biblioteca.",
+    # "explica/resume X a fondo": la respuesta completa la hace el 7B, que tarda en cargar.
+    "detail": "Va, lo reviso a fondo, dame unos segundos.",
 }
 
 
