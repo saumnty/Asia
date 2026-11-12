@@ -55,6 +55,46 @@ def digest(path) -> str:
     return sha.hexdigest()
 
 
+def split_recordings(paths, share, rng) -> tuple:
+    """(entrenamiento, prueba): separa por contenido, no por nombre. Los clips idénticos (la misma grabación
+    copiada con otro nombre) van juntos al mismo lado, así que ninguna copia de un clip de prueba entrena."""
+    groups = {}
+
+    for path in sorted(paths):
+        groups.setdefault(digest(path), []).append(path)
+
+    keys = sorted(groups)
+    rng.shuffle(keys)
+    cut = max(1, round(len(keys) * share)) if keys else 0
+    pick = lambda chosen: [path for key in chosen for path in groups[key]]  # noqa: E731
+    return pick(keys[cut:]), pick(keys[:cut])
+
+
+def check_split(train, test, root=None) -> None:
+    """Lanza TestLeak, con los clips que chocan, si un clip está en los dos lados: por la ruta relativa a root
+    (NNN.wav se repite en cada carpeta de frase, así que el nombre solo no sirve) o por el contenido."""
+    def relative(path):
+        path = Path(path)
+        return path.relative_to(root).as_posix() if root else path.as_posix()
+
+    test_paths = {relative(path): path for path in test}
+    test_hashes = {}
+
+    for path in test:
+        test_hashes.setdefault(digest(path), path)
+
+    clashes = []
+
+    for path in train:
+        if relative(path) in test_paths:
+            clashes.append(f"{relative(path)}: está en entrenamiento y en prueba")
+        elif digest(path) in test_hashes:
+            clashes.append(f"{relative(path)}: idéntico a {relative(test_hashes[digest(path)])} (prueba)")
+
+    if clashes:
+        raise TestLeak(f"{len(clashes)} clip(s) chocan entre entrenamiento y prueba:\n  " + "\n  ".join(clashes[:20]))
+
+
 def test_recordings(folders) -> dict:
     """{huella: ruta} de los intento_*.wav y falsas_*.wav bajo folders (con subcarpetas)."""
     found = {}

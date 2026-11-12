@@ -98,11 +98,14 @@ def test_la_configuracion_va_primero_y_es_la_de_v0_3():
 
 def test_la_prueba_se_separa_antes_de_aumentar_y_se_vigila():
     text = "".join("".join(cell["source"]) for cell in notebook()["cells"])
-    split_at = text.index("train, test = split(mine[kind], TEST_SHARE_MINE)")
+    split_at = text.index("train, test = empaquetar_mi_voz.split_recordings(mine[kind], TEST_SHARE_MINE, rng)")
 
     assert "is_test_name" in text and "grabaciones de prueba en mi_voz.zip" in text
     assert text.index("augment_folder(train,") > split_at and "augment_folder(test" not in text
     assert 'place(test, f"{label}_test", "mio")' in text
+    # La comprobación va entre la separación y los aumentos, por ruta relativa y contenido (no por el nombre NNN.wav).
+    assert split_at < text.index("check_split(train, test, root=Path(") < text.index("augment_folder(train,")
+    assert "train_names" not in text
 
 
 def test_la_segunda_vuelta_reutiliza_las_caracteristicas():

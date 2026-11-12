@@ -150,3 +150,73 @@ def test_solo_wav_de_16_khz_mono(tmp_path):
 
     with pytest.raises(ValueError, match="16 kHz"):
         tool.read_wav(path)
+
+
+# --- Separar prueba de mi_voz: nombres NNN.wav repetidos en cada carpeta de frase ----------
+
+def mi_voz_like(tmp_path, per_phrase=6, phrases=("oye", "hoy_hacia", "asia")):
+    """mi_voz/negativos/<frase>/NNN.wav: el mismo NNN.wav en cada frase, con audio distinto."""
+    root = tmp_path / "mi_voz"
+    paths = []
+
+    for number, phrase in enumerate(phrases, start=1):
+        (root / "negativos" / phrase).mkdir(parents=True)
+
+        for clip in range(1, per_phrase + 1):
+            path = root / "negativos" / phrase / f"{clip:03d}.wav"
+            path.write_bytes(wav_bytes(np.full(1600, 0.01 * number * clip)))
+            paths.append(path)
+
+    return root, paths
+
+
+def test_nombres_repetidos_en_carpetas_distintas_no_son_choque(tmp_path):
+    import random
+
+    root, paths = mi_voz_like(tmp_path)
+    train, test = tool.split_recordings(paths, 0.25, random.Random(2026))
+
+    # El caso de Colab: la prueba comparaba solo Path.name y NNN.wav se repite en cada frase.
+    assert {p.name for p in train} & {p.name for p in test}
+    tool.check_split(train, test, root=root)                       # no lanza
+    assert sorted(train + test) == sorted(paths) and test
+
+
+def test_check_split_dice_que_clips_chocan(tmp_path):
+    root, paths = mi_voz_like(tmp_path)
+
+    with pytest.raises(tool.TestLeak) as error:                   # la misma ruta en los dos lados
+        tool.check_split(paths[:4], paths[3:6], root=root)
+
+    assert "negativos/oye/004.wav" in str(error.value) and "entrenamiento y en prueba" in str(error.value)
+
+    copy = root / "negativos" / "asia" / "007.wav"                 # mismo audio con otro nombre
+    copy.write_bytes(paths[0].read_bytes())
+
+    with pytest.raises(tool.TestLeak) as error:
+        tool.check_split([copy], [paths[0]], root=root)
+
+    assert "negativos/asia/007.wav" in str(error.value) and "idéntico a negativos/oye/001.wav" in str(error.value)
+
+
+def test_los_clips_identicos_van_juntos_al_mismo_lado(tmp_path):
+    import random
+
+    root, paths = mi_voz_like(tmp_path)
+    twin = root / "negativos" / "asia" / "007.wav"
+    twin.write_bytes(paths[0].read_bytes())
+
+    for seed in range(20):
+        train, test = tool.split_recordings(paths + [twin], 0.25, random.Random(seed))
+        assert (paths[0] in train) == (twin in train)
+        tool.check_split(train, test, root=root)
+
+
+def test_la_separacion_es_repetible_y_no_deja_la_prueba_vacia(tmp_path):
+    import random
+
+    root, paths = mi_voz_like(tmp_path)
+
+    assert tool.split_recordings(paths, 0.15, random.Random(1)) == tool.split_recordings(paths, 0.15, random.Random(1))
+    assert len(tool.split_recordings(paths[:2], 0.01, random.Random(1))[1]) == 1
+    assert tool.split_recordings([], 0.15, random.Random(1)) == ([], [])

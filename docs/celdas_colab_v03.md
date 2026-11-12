@@ -409,12 +409,11 @@ assert not leaked, f"grabaciones de prueba en mi_voz.zip: {leaked[:5]}"
 for kind, label in [("positivos", "positive"), ("negativos", "negative")]:
     train, test = split(synthetic[kind], TEST_SHARE_SYNTHETIC)
     place(train, f"{label}_train", "piper"); place(test, f"{label}_test", "piper")
-    train, test = split(mine[kind], TEST_SHARE_MINE)
+    train, test = empaquetar_mi_voz.split_recordings(mine[kind], TEST_SHARE_MINE, rng)   # por contenido, no por nombre
+    empaquetar_mi_voz.check_split(train, test, root=Path("mi_voz"))   # ruta relativa en el zip y contenido; si choca, imprime los clips
     # Primero se separa la prueba; solo lo de entrenamiento se aumenta.
     empaquetar_mi_voz.augment_folder(train, OUT / f"{label}_train", copies=MINE_COPIES, seed=SEED, prefix=f"mio_{kind}")
     place(test, f"{label}_test", "mio")
-    train_names = {Path(p).name for p in train}
-    assert not train_names & {Path(p).name for p in test}
 
 print({kind: len(paths) for kind, paths in synthetic.items()}, "de Piper;", {kind: len(paths) for kind, paths in mine.items()}, "del usuario")
 for folder in ["positive_train", "positive_test", "negative_train", "negative_test"]:
