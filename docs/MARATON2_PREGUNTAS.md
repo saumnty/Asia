@@ -52,3 +52,10 @@ Cada una trae la opción que usé (la más conservadora). Si no respondes, se qu
     - Un proyecto "confidencial" lo marca quien llama con la etiqueta `confidencial`; aún no existe el origen de esa etiqueta en la configuración de proyectos.
     - Delegar a un local también pregunta (es ejecutar), no es libre. Pytest completo del delegado y la fusión siguen siendo manuales: solo se propone `git merge --no-ff`.
     - El worktree se borra al terminar; la rama `asia/delegado-<fecha>` se queda (aunque se rechace) para revisarla. Escribir fuera se detecta por el proyecto original sucio o archivos nuevos junto al worktree, no con un guardia del sistema.
+
+17. **Formatos y Knowledge Manager (`core/formatos.py`, `core/conocimiento.py`): lo que dejé sin decidir.** Usé lo más conservador:
+    - **PDF: no disponible.** No hay pypdf, pdfminer ni PyMuPDF en el `.venv`, así que el lector de PDF dice "no disponible" y no indexa. El código para pypdf y PyMuPDF está escrito pero no probado con un PDF real. Si quieres PDF, ¿instalo `pypdf` (pequeño, puro Python)?
+    - **Límite de 1 MB para todo**, también para docx/xlsx/pptx/pdf (los documentos suelen pesar más). Subirlo para documentos soportados queda por decidir.
+    - **Sin embeddings:** la base usa solo BM25 de SQLite FTS5 (acepta sinónimos solo si están escritos igual; sí ignora acentos y mayúsculas). Los embeddings con `nomic-embed-text` se pueden sumar después sin tocar la base.
+    - **Nada lo conecta a Brain ni a `/comandos`:** `manejar("/saber ...", base, settings, ask)` y `BaseConocimiento.contexto()` están listos, pero quien los conecte decide la etiqueta de procedencia (propongo `rag`, constante `ETIQUETA`) y cómo se pasa el motor de permisos.
+    - Las carpetas fuera de las de trabajo preguntan al agregarlas (y al reindexar); sin nadie presente se niegan. Sin motor de permisos no se lee nada.

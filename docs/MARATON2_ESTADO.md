@@ -9,7 +9,7 @@ Para retomar si se corta. Se actualiza después de cada commit.
 | 3 | Proveedores de modelos (`providers/capa.py`) | hecho (Sonnet), sin revisión de Fable |
 | 4 | Programación / recordatorios (`core/programacion.py`) | hecho (Sonnet), sin revisión de Fable (pregunta 15) |
 | 5 | Delegar a OpenCode / Claude Code (`core/delegar.py`) | hecho (Sonnet), solo con ejecutor falso, sin revisión de Fable (pregunta 16) |
-| 6 | Formatos y Knowledge Manager | pendiente (Sonnet) |
+| 6 | Formatos y Knowledge Manager (`core/formatos.py`, `core/conocimiento.py`) | hecho (Sonnet), sin revisión de Fable (pregunta 17) |
 | 7 | Resto de 2.x | pendiente (Sonnet) |
 
 **Commits:**
@@ -20,4 +20,6 @@ Para retomar si se corta. Se actualiza después de cada commit.
 - Bloque 4 (programación, 43 pruebas en `test/test_programacion.py`).
 - El último: bloque 5 (delegar, 34 pruebas en `test/test_delegar.py`).
 
-**Siguiente paso exacto:** bloque 6, formatos y Knowledge Manager, con un subagente Sonnet: módulos nuevos, detrás del flag `asia_2_0`, probados con tmp_path y sin red, todo por el motor de permisos. Después pytest completo, el commit y este archivo.
+- Bloque 6: formatos (19 pruebas) y Knowledge Manager (18 pruebas), dos commits.
+
+**Siguiente paso exacto:** bloque 7, resto de 2.x sin hardware, con un subagente Sonnet: módulos nuevos detrás del flag `asia_2_0`, probados con tmp_path y sin red, todo por el motor de permisos. Después pytest completo, el commit y este archivo.
