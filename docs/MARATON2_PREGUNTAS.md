@@ -9,6 +9,17 @@ Cada una trae la opción que usé (la más conservadora). Si no respondes, se qu
 - **7. MCP:** respondiste que solo un servidor de lectura de archivos limitado a una carpeta. Se hace en el bloque 2.
 - **2, 3, 4, 5, 8, 9 y 10:** se quedan con la opción conservadora del maratón 1. Están copiadas en el reporte.
 
+## Respuestas del usuario (2026-11-11)
+
+- **11:** no confiar. Se queda como está; AppContainer después de 1.0 (en ROADMAP.md).
+- **12, 13 y 16:** aceptadas tal como están.
+- **14:** configuración en `settings["proveedores_2_0"]` (ejemplo en docs/PROVEEDORES_2_0.md), tope de 5 USD al mes con aviso al 80 %, tarifas en 0. Hecho.
+- **15:** nadie llama a `tick` todavía; se conecta en 2.0 con Brain.
+- **17:** `pypdf` instalado, PDF real probado, 10 MB solo para docx/xlsx/pptx/pdf, sin embeddings. Hecho.
+- **2, 3, 4, 5, 8, 9 y 10 (maratón 1):** aceptadas con la opción conservadora.
+
+Abajo, el texto original de cada una.
+
 ## Nuevas
 
 11. **Las pruebas de M no se pueden aislar del todo sin otra capa del sistema: ¿confío en la guardia?**

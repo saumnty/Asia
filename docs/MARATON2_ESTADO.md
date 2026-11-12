@@ -24,4 +24,6 @@ Para retomar si se corta. Se actualiza después de cada commit.
 
 - Bloque 7: arnés de ediciones pequeñas verificadas (`core/arnes.py`, 50 pruebas en `test/test_arnes.py`). Por defecto, si la verificación falla se revierte y se explica. ruff y mypy no están en el `.venv`: esos pasos se saltan con aviso.
 
-**Siguiente paso exacto:** ninguno: el maratón terminó. Falta responder docs/MARATON2_PREGUNTAS.md, revisar y fusionar la rama (y borrar PLAN.md al fusionar). Reporte en docs/MARATON2_REPORTE.md.
+**Después del maratón (2026-11-11):** decisiones 11 a 17 aplicadas; Fable revisó los bloques 3 a 7 (23 hallazgos) y se arreglaron en cinco commits (`0d3b3f0`, `023c5b6`, `176bcc8`, `9a94057`, `3e3af2c`). Último pytest completo: 2740 pasan, 1 saltada, rc=0.
+
+**Siguiente paso exacto:** ninguno de mi parte. Falta que tú revises docs/MARATON2_REPORTE.md (en especial "No arreglado"), fusiones la rama (y borres PLAN.md al fusionar) y hagas el push.

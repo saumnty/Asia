@@ -139,7 +139,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   - Formatos y Knowledge Manager con FTS5 (core/formatos.py,
     core/conocimiento.py).
   - Arnés de ediciones verificadas (core/arnes.py).
-  Fable revisó los bloques 1 y 2 (5 hallazgos, todos arreglados).
+  Fable revisó los bloques 1 y 2 (5 hallazgos, todos arreglados) y,
+  después, los bloques 3 a 7 (23 hallazgos, arreglados con su prueba
+  salvo lo que decide el motor; ver el reporte). Decisiones del
+  usuario aplicadas: M no confía en la guardia (pregunta), tope de
+  5 USD al mes en proveedores (tarifas en 0), pypdf instalado y 10 MB
+  para docx/xlsx/pptx/pdf. 2740 pruebas pasan.
 
 ## Hoja de ruta
 
@@ -174,7 +179,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   deshacer, comandos, delegación con ejecutor falso, proveedores,
   programación, formatos, Knowledge Manager y arnés. Falta:
   - Conectarlo todo a Brain.
-  - Un aislamiento del sistema para M (AppContainer, pregunta 11).
+  - Un aislamiento del sistema para M (AppContainer): después de 1.0.
+  - Conectar `tick` de la programación (nadie lo llama aún).
   - Probar la delegación con las herramientas reales.
   - Correr check_m con un modelo.
 - Programación: check_code y ruteo a modelos fuertes (el arnés ya
@@ -208,9 +214,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - L: servidor (decidir hardware con check_code; Jetson para el robot).
 
 ## Pendientes míos
-- Revisar docs/MARATON2_PREGUNTAS.md (preguntas 11 a 17; la 11 es
-  la importante) y fusionar la rama 2.0-maraton2 (incluye
-  2.0-permisos y noche-2026-11-11); borrar PLAN.md al fusionar.
+- Revisar lo que quedó abierto de la revisión de Fable (sección "No
+  arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
+  indexar como "leer", tiempo del PDF) y fusionar la rama
+  2.0-maraton2 (incluye 2.0-permisos y noche-2026-11-11); borrar
+  PLAN.md al fusionar.
 - git push.
 - Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
 - check_voz.py --timing con "explica el archivo launcher.py" dicho.

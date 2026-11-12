@@ -16,6 +16,8 @@ Sin push, sin tocar main, lo instalado ni el wake. Commits chicos, pytest comple
 - [x] 6) Formatos y Knowledge Manager: core/formatos.py y core/conocimiento.py.
 - [x] 7) Arnés de ediciones verificadas: core/arnes.py.
 - [x] docs/MARATON2_REPORTE.md, docs/MARATON2_ESTADO.md y CONTEXTO al día.
+- [x] Decisiones 11 a 17 aplicadas (pypdf y 10 MB, tope de 5 USD, notas en ROADMAP).
+- [x] Revisión de Fable de los bloques 3 a 7: 23 hallazgos, arreglados por módulo.
 
 ## Pendiente
 - Responder docs/MARATON2_PREGUNTAS.md y fusionar 2.0-maraton2; borrar este PLAN.md al fusionar.

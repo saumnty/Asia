@@ -4,6 +4,19 @@ La rama sale de `2.0-permisos`. No toqué `main` ni hice push. Tampoco instalé 
 
 Nada está conectado a Brain. Todo lo nuevo vive en módulos propios detrás del flag `asia_2_0`, que está apagado; los comandos no están en la tabla de `/opciones`.
 
+## Decisiones del usuario (2026-11-11, después del maratón)
+
+| Pregunta | Decisión | Hecho |
+|---|---|---|
+| 11 | No confiar: M pregunta y, sin nadie, no corre las pruebas; sin `--confiar-aislamiento`. AppContainer después de 1.0 | Nota en ROADMAP.md |
+| 12, 13, 16 | Aceptadas tal como están | - |
+| 14 | Configuración en `settings["proveedores_2_0"]` con ejemplo en docs; tope de 5 USD al mes con aviso al 80 %; tarifas en 0 | `providers/capa.py`, docs/PROVEEDORES_2_0.md |
+| 15 | Nadie llama a `tick` todavía; se conecta en 2.0 con Brain | Pendiente en ROADMAP.md y CONTEXTO.md |
+| 17 | `pypdf` 7.0.1 en el `.venv` (solo ese), PDF real probado y límite de 10 MB solo para docx/xlsx/pptx/pdf; sin embeddings | `core/formatos.py`, `core/conocimiento.py` |
+| 2, 3, 4, 5, 8, 9, 10 | Aceptadas con la opción conservadora | - |
+
+Nota: CLAUDE.md sigue diciendo "archivos de más de 1 MB" para la biblioteca; el límite de 10 MB para esos cuatro tipos es decisión tuya posterior y no toqué CLAUDE.md.
+
 ## Qué hice por bloque
 
 | # | Bloque | Dónde | Modelo | Pruebas nuevas |
@@ -95,6 +108,27 @@ Nada está conectado a Brain. Todo lo nuevo vive en módulos propios detrás del
 - Si la verificación falla, revierte y explica.
 - `/arnes verificar`, `/arnes aplicar` y `/arnes contexto`.
 
+## Revisión de Fable de los bloques 3 a 7
+
+23 hallazgos: 3 altos, 11 medios, 9 bajos (informe completo en el scratchpad de la sesión). Todos se atendieron con una prueba cada uno, salvo lo marcado. Un subagente Sonnet por módulo, cada uno con su pytest completo.
+
+| Módulo | Commit | Hallazgos | Qué cambió |
+|---|---|---|---|
+| `core/arnes.py` | `0d3b3f0` | 1, 8, 9, 15 | Ejecutar código nuevo (pytest sobre lo escrito) pregunta; revertir va por id y sin un sí nuevo (cubierto por la escritura); rutas con espacios ya no cuentan como verificadas; `contexto()` sin motor no lee. Tocó `core/permissions/undo.py` (`undo_ids(covered=True)`, respeta un PROHIBIDO) |
+| `core/delegar.py` | `023c5b6` | 2, 3, 4, 20, 21 | La auditoría compara contra una foto (config de git, hooks, refs, ignorados) y no ejecuta lo plantado (fsmonitor, diff externo); "local" sale de una lista cerrada, no de quien llama; permisos de Claude Code acotados al worktree; `--` y modelo validado; sin `GIT_CONFIG_NOSYSTEM` |
+| `providers/capa.py` | `176bcc8` | 5, 6, 7, 22 y NaN del 16 | Un externo sin tarifa pregunta siempre y se cuenta; `limites_uso` opcional (llamadas y tokens); `max_tokens` inválido se descarta; los fallos se registran; Ollama remoto es externo; NaN/inf/negativos en gastos se ignoran |
+| `core/formatos.py`, `core/conocimiento.py`, `core/rag/exclusions.py` | `9a94057` | 10, 11, 12, 19 (parte), 23 (parte) | Topes de lectura (mimetype, `text:c`, xlsx, PDF a 500 páginas); la cita no lleva saltos ni `<<`/`>>`; todo `config/` es dato de Asia; enlaces no se siguen |
+| `core/programacion.py` | `3e3af2c` | 13, 14, 16 (parte), 17, 18 | Candado y guardado por programado; el texto del recordatorio ya no es el objetivo del motor ni llega al log; la primera creación del almacén pasa por el motor; entradas inválidas se apartan sin romper `tick`; `tick` decide con una copia desatendida del motor |
+
+**No arreglado (queda abierto):**
+- 19: el límite de 1 MB del motor (`MAX_READ_BYTES` en `core/permissions/engine.py`) no coincide con los 10 MB: un docx de 3 MB entra por su carpeta pero se niega como archivo suelto. E indexar se autoriza como "leer"; cambiarlo a otro nivel preguntaría también dentro de la carpeta de trabajo. Ambas son reglas del motor.
+- 23: el PDF no tiene tiempo límite, solo tope de páginas y de texto.
+- 16: `programados.json` y `gastos.jsonl` no quedan protegidos contra escritura por otras herramientas (es del motor).
+- 4: el `Bash(pytest)` permitido al delegado sigue permitiendo ejecutar su código; y `--setting-sources local` y `OPENCODE_CONFIG_CONTENT` no se han probado con las herramientas reales (solo ejecutor falso).
+- 18: la copia del motor hereda un `authorize` parcheado solo en la instancia.
+
+**Cambia el comportamiento por defecto:** un proveedor externo siempre pregunta (sin `ask`, se niega); un encargo a delegar sin modelo `ollama/...` cuenta como externo.
+
 ## Commits
 
 | Commit | Qué |
@@ -107,7 +141,12 @@ Nada está conectado a Brain. Todo lo nuevo vive en módulos propios detrás del
 | `b635bc2` | Bloque 5: delegar |
 | `955c04f`, `43aa06f`, `d27bce4` | Bloque 6: formatos, Knowledge Manager y estado |
 | `f4261ec` | Bloque 7: arnés |
-| (último) | Este reporte, PLAN.md y CONTEXTO.md |
+| `67d8fdb` | Reporte del maratón, PLAN.md y CONTEXTO.md |
+| `7a456ce` | Decisión 17: pypdf, PDF real y 10 MB para docx/xlsx/pptx/pdf |
+| `d4dc412` | Decisión 14: tope de 5 USD al mes y docs/PROVEEDORES_2_0.md |
+| `2d55302` | ROADMAP: AppContainer, `tick` y decisiones |
+| `0d3b3f0`, `023c5b6`, `176bcc8`, `9a94057`, `3e3af2c` | Arreglos de la revisión de Fable: arnés, delegar, proveedores, formatos y conocimiento, programación |
+| (último) | Decisiones y revisión al día en el reporte, preguntas, ESTADO y CONTEXTO |
 
 ## Pruebas
 
@@ -123,6 +162,12 @@ Corrí pytest completo antes de cada commit de código; el código de salida fue
 | `b635bc2` | 2605 pasan, 1 saltada (lo verifiqué yo: el subagente había copiado la línea de una corrida anterior) |
 | bloque 6 | 2642 pasan, 1 saltada |
 | `f4261ec` | 2692 pasan, 1 saltada |
+| `7a456ce`, `d4dc412`, `2d55302` (una corrida) | 2703 pasan, 1 saltada, rc=0 |
+| `0d3b3f0` | 2708 pasan, 1 saltada, rc=0 |
+| `023c5b6` | 2713 pasan, 1 saltada, rc=0 |
+| `176bcc8` | 2723 pasan, 1 saltada, rc=0 |
+| `9a94057` | 2731 pasan, 1 saltada, rc=0 |
+| `3e3af2c` | 2740 pasan, 1 saltada, rc=0 |
 
 La última corrida completa antes de este reporte:
 
@@ -143,17 +188,18 @@ La saltada es la del enlace simbólico (`test_permissions.py`): en Windows, crea
 4. **Medio:** el servidor MCP no negaba `apps.json` ni `memory/`, ni los nombres de dispositivo. Arreglado.
 5. **Medio:** `/deshacer` confiaba en los ids y las rutas del diario. Ahora los valida y solo deja rutas dentro de la carpeta de trabajo.
 
-Los bloques 3 a 7 no tuvieron revisión de Fable, como pediste para ahorrar uso.
+Los bloques 3 a 7 se revisaron después, a pedido tuyo (sección de arriba).
 
 ## Qué falta
 - Conectar todo a Brain, módulo por módulo, y prender `asia_2_0`.
-- Un aislamiento del sistema para M (AppContainer) si quieres que corra desatendido con garantía (pregunta 11).
+- Un aislamiento del sistema para M (AppContainer): después de 1.0, decidido.
 - Probar la delegación con OpenCode y Claude Code reales. Las banderas son de memoria y falta resolver las credenciales de Claude Code con un `HOME` falso (pregunta 16).
 - El cliente real de OpenRouter, las tarifas y el presupuesto (pregunta 14).
 - Quién llama a `tick` de la programación: hoy nadie (pregunta 15).
 - Un lector de PDF y el límite de 1 MB para documentos (pregunta 17).
 - ruff y mypy reales para el arnés (no están instalados).
-- Revisión de Fable de los bloques 3 a 7.
+- Lo que quedó abierto de la revisión de Fable (arriba).
+- Probar el lector de PDF con PDF reales y grandes, no solo el mínimo de la prueba.
 
 ## Preguntas
 
@@ -168,6 +214,6 @@ Están en [MARATON2_PREGUNTAS.md](MARATON2_PREGUNTAS.md), de la 11 a la 17. La m
 
 ## Quién hizo cada parte
 - **Opus (sesión principal):** bloques 1 y 2, arreglos de la revisión, verificación del bloque 5, este reporte, PLAN.md y CONTEXTO.md.
-- **Fable 5.2:** una revisión de solo lectura, con experimentos en temporales, de los bloques 1 y 2.
-- **Sonnet:** bloques 3 a 7, un subagente por bloque, cada uno con su pytest completo y su commit.
+- **Fable 5.2:** dos revisiones de solo lectura, con experimentos en temporales: bloques 1 y 2, y bloques 3 a 7 (23 hallazgos).
+- **Sonnet:** bloques 3 a 7, un subagente por bloque, cada uno con su pytest completo y su commit; después, las decisiones 14 y 17 (sesión) y los cinco arreglos de la revisión (un subagente por módulo).
 - **Haiku:** no lo usé.
