@@ -115,6 +115,33 @@ def test_archivo_grande_no_se_lee(engine, work):
     assert engine.check(file_req("leer", "grande.log")).regla == "tamano"
 
 
+@pytest.mark.parametrize("name", ["a.docx", "a.xlsx", "a.pptx", "a.pdf", "A.PDF", "a.Docx", "a.XLSX"])
+def test_documento_hasta_10_mb_se_lee(engine, work, name):
+    (work / name).write_bytes(b"x" * (3 * 1024 * 1024))
+    decision = engine.check(file_req("leer", name))
+    assert decision.efecto == LIBRE and decision.regla != "tamano"
+
+    (work / name).write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+    decision = engine.check(file_req("leer", name))
+    assert decision.efecto == PROHIBIDO and decision.regla == "tamano" and "10 MB" in decision.motivo
+
+
+@pytest.mark.parametrize("name", ["a.txt", "a.TXT", "a.odt", "a.epub", "a.doc", "a.pdf.txt", "docx", "a.zip"])
+def test_el_resto_sigue_en_1_mb(engine, work, name):
+    (work / name).write_bytes(b"x" * (3 * 1024 * 1024))
+    decision = engine.check(file_req("leer", name))
+    assert decision.efecto == PROHIBIDO and decision.regla == "tamano" and "1 MB" in decision.motivo
+
+
+def test_limite_de_documentos_coincide_con_formatos():
+    from core import formatos
+    from core.permissions import engine as motor
+    assert motor.MAX_READ_BYTES == 1_000_000
+    assert motor.MAX_READ_BYTES_DOCUMENTO == formatos.MAX_BYTES_DOCUMENTO == 10 * 1024 * 1024
+    assert motor.DOCUMENT_SUFFIXES == {".docx", ".xlsx", ".pptx", ".pdf"}
+    assert {s for s in formatos.EXTENSIONES if formatos.limite_bytes("a" + s) == formatos.MAX_BYTES_DOCUMENTO}         == motor.DOCUMENT_SUFFIXES
+
+
 @pytest.mark.skipif(os.name == "nt", reason="crear enlaces en Windows pide permisos de administrador")
 def test_enlace_que_escapa_no_se_escribe(engine, work, tmp_path):
     (tmp_path / "fuera").mkdir()

@@ -7,7 +7,7 @@ Lo decide el código, nunca el modelo (docs/DISENO_PERMISOS.md, principio 3). Or
    protegidos (config/settings.json, config/apps.json, config/permisos.json y las
    bitácoras), memory/*.json (salvo las acciones de memoria), .git, rutas UNC o
    con ":" en un nombre, enlaces que escapan, objetivos vacíos y archivos de más
-   de 1 MB como lectura. Además: git push en cualquier forma, lo emocional hacia
+   de 1 MB como lectura (10 MB solo para .docx, .xlsx, .pptx y .pdf). Además: git push en cualquier forma, lo emocional hacia
    fuera y pagar sin importe.
 2. Modo confidencial: en modo local, todo lo de red se prohíbe.
 3. Reglas (las del código, las de config/permisos.json y las de quien crea el
@@ -41,6 +41,7 @@ from urllib.parse import urlsplit
 
 from core import paths
 from core.atomic_write import write_json_atomic
+from core.formatos import MAX_BYTES_DOCUMENTO, TIPOS_DOCUMENTO
 from core.permissions import audit
 from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, parse_answer
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
@@ -49,6 +50,10 @@ from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA
 
 BS = chr(92)
 MAX_READ_BYTES = 1_000_000
+# Excepción acotada: docx, xlsx, pptx y pdf (por extensión) suelen pesar más. El motor no abre el
+# contenido; un archivo disfrazado lo mide core/formatos.py por su tipo real.
+MAX_READ_BYTES_DOCUMENTO = MAX_BYTES_DOCUMENTO
+DOCUMENT_SUFFIXES = frozenset("." + tipo for tipo in TIPOS_DOCUMENTO)
 WINDOWS = os.name == "nt"
 
 SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
@@ -401,8 +406,10 @@ class PermissionEngine:
         if level == ESCRIBIR and self._inside(Path(os.path.abspath(absolute))) and not self._inside(path):
             return "enlace", "la ruta sale de la carpeta de trabajo por un enlace"
 
-        if level == LEER and path.is_file() and path.stat().st_size > MAX_READ_BYTES:
-            return "tamano", f"{path.name} pasa de 1 MB"
+        if level == LEER and path.is_file():
+            documento = path.suffix.lower() in DOCUMENT_SUFFIXES
+            if path.stat().st_size > (MAX_READ_BYTES_DOCUMENTO if documento else MAX_READ_BYTES):
+                return "tamano", f"{path.name} pasa de {10 if documento else 1} MB"
 
         return None
 

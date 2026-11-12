@@ -291,3 +291,21 @@ def test_limite_de_carpeta_10mb_solo_documentos_1mb_el_resto(mundo):
     (trabajo / "g.txt").write_text("a" * (2 * 1024 * 1024), encoding="utf-8")
     r = base.agregar(trabajo)
     assert r.nuevos == 1 and any(p.name == "g.txt" for p, _ in r.omitidos)
+
+
+def test_docx_de_3_mb_entra_suelto_igual_que_en_carpeta(mundo):
+    trabajo, base = mundo
+    for carpeta in ("suelto", "carpeta"):
+        (trabajo / carpeta).mkdir()
+        hacer_docx(trabajo / carpeta / "g.docx")
+        with __import__("zipfile").ZipFile(trabajo / carpeta / "g.docx", "a") as z:
+            z.writestr("word/relleno.bin", os.urandom(3 * 1024 * 1024))
+        (trabajo / carpeta / "g.txt").write_text("a" * (2 * 1024 * 1024), encoding="utf-8")
+
+    r = base.agregar(trabajo / "suelto" / "g.docx")             # archivo suelto: antes lo negaba el motor
+    assert (r.nuevos, r.denegado, r.omitidos) == (1, "", [])
+    r = base.agregar(trabajo / "carpeta")
+    assert r.nuevos == 1 and [p.name for p, _ in r.omitidos] == ["g.txt"]
+
+    r = base.agregar(trabajo / "suelto" / "g.txt")              # el resto sigue en 1 MB también suelto
+    assert r.nuevos == 0 and (r.denegado or r.omitidos)
