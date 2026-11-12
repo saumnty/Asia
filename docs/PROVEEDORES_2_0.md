@@ -44,4 +44,9 @@ real **no admite comentarios**: quítalos al copiarlo.
 Notas:
 - Los tokens son una estimación (~4 caracteres por token), no los de la factura.
 - Un proveedor externo con costo mayor que 0 pregunta siempre; si nadie responde, se salta al siguiente.
+- Sin tarifa conocida, un proveedor externo pregunta siempre como dinero (se muestra 0,01 USD como importe mínimo; el USD registrado sigue en 0 hasta que pongas tarifas reales), y cada llamada se cuenta con sus tokens. Opcional: `"limites_uso": {"llamadas_mes": 100, "tokens_mes": 500000}` corta los externos al llegar al tope (por defecto sin tope).
+- `max_tokens` negativo, NaN, infinito o no numérico se descarta y se estima con 500 tokens de salida.
+- Una llamada que sale y falla (timeout, excepción, respuesta vacía) se registra con el costo estimado de la entrada.
+- Ollama cuenta como local solo si `ollama_host` es loopback (`localhost`, `127.0.0.1`, `::1`); si no, es externo.
+- Líneas de `gastos.jsonl` con USD NaN, infinito o negativo se ignoran al sumar.
 - `logs/gastos.jsonl` guarda fecha, proveedor, tokens, USD y un hash del prompt; nunca el texto ni claves.

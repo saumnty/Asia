@@ -117,7 +117,7 @@ def test_modo_local_nunca_usa_externos(tmp_path):
 def test_externo_libre_si_el_motor_lo_permite(tmp_path, engine):
     ext = Falso("gemini", False)
     c, _ = hacer(tmp_path, [ext], engine, cadenas={"general": ["gemini"]})
-    r = c.completar(MENSAJES, etiquetas={"usuario"})
+    r = c.completar(MENSAJES, etiquetas={"usuario"}, ask=si)   # sin tarifa pregunta siempre
     assert r.proveedor == "gemini" and ext.llamadas == 1
 
 
@@ -144,7 +144,7 @@ def test_respaldo(tmp_path, engine, caso):
            "no_disponible": Falso("gemini", False, disp=False)}[caso]
     bien = Falso("ollama", True)
     c, _ = hacer(tmp_path, [mal, bien], engine, cadenas={"general": ["gemini", "ollama"]}, timeout=0.05)
-    r = c.completar(MENSAJES, etiquetas={"usuario"})
+    r = c.completar(MENSAJES, etiquetas={"usuario"}, ask=si)
     assert r.proveedor == "ollama"
     esperado = {"excepcion": "excepción ValueError", "vacio": "respuesta vacía",
                 "timeout": "timeout", "no_disponible": "no disponible"}[caso]
@@ -216,7 +216,7 @@ def test_registro_sin_contenido_ni_claves(tmp_path, engine, monkeypatch):
     r = c.completar(MENSAJES)
     contenido = (tmp_path / "gastos.jsonl").read_text(encoding="utf-8")
     dato = json.loads(contenido)
-    assert set(dato) == {"fecha", "proveedor", "tokens_in", "tokens_out", "usd", "hash"}
+    assert set(dato) == {"fecha", "proveedor", "tokens_in", "tokens_out", "usd", "hash", "externo"}
     assert "SECRETO" not in contenido and "AIza" not in contenido and "respuesta" not in contenido
     assert dato["hash"] == capa.hash_prompt(MENSAJES) and dato["usd"] == 0.0
     assert "SECRETO" not in repr(r) and "respuesta" not in repr(r)
@@ -266,3 +266,72 @@ def test_la_configuracion_se_lee_de_settings_proveedores_2_0(tmp_path, engine):
     ajustes = {"asia_2_0": True, "proveedores_2_0": {"presupuesto": {"mes": 2.0}, "timeout": 7}}
     c = capa.crear_capa(ajustes, engine, registro=RegistroGastos(tmp_path / "g.jsonl"))
     assert c.config["timeout"] == 7 and c._limites() == {"mes": 2.0}
+
+
+# ---- revisión de seguridad: hallazgos 5, 6, 7, 16, 22
+
+def test_externo_sin_tarifa_pregunta_siempre_y_cuenta_tokens(tmp_path, engine):
+    ext = Falso("gemini", False)
+    preguntas = []
+
+    def ask(pregunta, detalle):
+        preguntas.append(pregunta)
+        return ("sí", "texto")
+
+    c, reg = hacer(tmp_path, [ext], engine)              # sin tarifas
+    c.completar(MENSAJES, etiquetas={"turno"}, ask=ask)
+    assert preguntas, "un externo sin tarifa debe preguntar como dinero"
+    linea = json.loads((tmp_path / "gastos.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert linea["usd"] == 0 and linea["tokens_in"] > 0 and linea["tokens_out"] > 0
+    assert reg.gastado(AHORA)["llamadas_mes"] == 1
+
+
+def test_tope_opcional_de_llamadas_externas(tmp_path, engine):
+    ext = Falso("gemini", False)
+    c, _ = hacer(tmp_path, [ext], engine, limites_uso={"llamadas_mes": 2})
+    for _ in range(2):
+        c.completar(MENSAJES, etiquetas={"turno"}, ask=si)
+    with pytest.raises(ErrorProveedores):
+        c.completar(MENSAJES, etiquetas={"turno"}, ask=si)
+    assert ext.llamadas == 2
+
+
+@pytest.mark.parametrize("malo", [-10_000_000, float("nan"), float("inf"), "abc", None, -1])
+def test_max_tokens_invalido_no_anula_el_importe(tmp_path, engine, malo):
+    ext = Falso("gemini", False)
+    preguntas = []
+    c, _ = hacer(tmp_path, [ext], engine, tarifas={"gemini": {"entrada": 1000, "salida": 1000}})
+    c.completar(MENSAJES, etiquetas={"turno"}, ask=lambda p, d: preguntas.append(p) or ("sí", "texto"),
+                max_tokens=malo)
+    assert preguntas, "con max_tokens inválido sigue habiendo pregunta de dinero"
+
+
+def test_llamadas_que_fallan_se_registran_como_gasto_estimado(tmp_path, engine):
+    tarifa = {"gemini": {"entrada": 1000, "salida": 1000}}
+    for ext in (Falso("gemini", False, demora=0.5), Falso("gemini", False, falla=RuntimeError("x")),
+                Falso("gemini", False, salida="  ")):
+        destino = tmp_path / ext.__class__.__name__ / str(id(ext))
+        destino.mkdir(parents=True)
+        c, reg = hacer(destino, [ext], engine, tarifas=tarifa, timeout=0.1)
+        with pytest.raises(ErrorProveedores):
+            c.completar(MENSAJES, etiquetas={"turno"}, ask=si)
+        gasto = reg.gastado(AHORA)
+        assert gasto["llamadas_mes"] == 1 and gasto["mes"] > 0
+
+
+def test_ollama_remoto_es_externo_y_nan_no_apaga_el_tope(tmp_path):
+    assert OllamaAdaptador().local is True
+    for host in ("http://localhost:11434", "127.0.0.1:11434", "http://[::1]:11434"):
+        assert OllamaAdaptador(host=host).local is True
+    for host in ("http://192.168.1.50:11434", "http://mi-servidor:11434", "evil.com"):
+        assert OllamaAdaptador(host=host).local is False
+    ruta = tmp_path / "gastos.jsonl"
+    reg = RegistroGastos(ruta)
+    ruta.write_text('{"fecha": "2026-11-11T10:00:00", "usd": NaN}\n'
+                    '{"fecha": "2026-11-11T10:00:00", "usd": Infinity}\n'
+                    '{"fecha": "2026-11-11T10:00:00", "usd": -5}\n', encoding="utf-8")
+    reg.registrar("gemini", 10, 10, 999.0, "h", AHORA, externo=True)
+    total = reg.gastado(AHORA)
+    assert total["mes"] == 999.0
+    c = Capa([Falso("gemini", False)], {}, None, reg, reloj=lambda: AHORA)
+    assert c._excede() is True
