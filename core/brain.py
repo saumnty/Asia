@@ -21,7 +21,7 @@ from core.chat_memory import asks_whole_memory, is_recall
 from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
 from core import file_lookup
-from core.fixed_intents import fixed_intent, library_search
+from core.fixed_intents import fixed_intent, is_time_question, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
 from tools.app_tool import AppTool
@@ -409,6 +409,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # Un hecho concreto posterior a lo que sabe el modelo: no se contesta de memoria.
         settings = getattr(self, "settings", None)
         known_until = (settings.get("knowledge_until_year") if settings else None) or DEFAULT_KNOWN_UNTIL
+
+        # La hora local, sin modelo (core/clock.py): antes que la charla clara, que contestaba
+        # "no tengo acceso a la hora".
+        if is_time_question(text):
+            self.last_action = "show_time"
+            return self.handle_show_time(text, {})
 
         # "busca en la biblioteca X" (core/fixed_intents.py): antes que la charla clara, que se
         # quedaba con "busca en wikipedia qué es…".

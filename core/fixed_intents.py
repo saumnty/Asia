@@ -33,6 +33,21 @@ NOT_AN_APP = re.compile(
 APP_NAME = re.compile(r"[a-z0-9+ ]+")
 MAX_APP_WORDS = 4
 
+# "qué hora es", "dime la hora", "qué horas son": la hora local sin el modelo (que decía no tenerla).
+TIME_QUESTION = re.compile(
+    r"(?:(?:hola|oye)\s+asia\s+)?(?:"
+    r"que\s+hora\s+es(?:\s+ahora|\s+ahorita)?|que\s+horas\s+son|"
+    r"(?:me\s+)?(?:dices|dime|podrias\s+decirme|puedes\s+decirme|sabes)\s+(?:la\s+)?hora(?:\s+actual)?|"
+    r"la\s+hora(?:\s+actual)?|hora\s+actual)"
+)
+
+def is_time_question(text: str) -> bool:
+    """"¿Qué hora es?" y sus formas; el texto entero, no "a qué hora es la reunión"."""
+    # Sin puntuación interior: "Hola, Asia. ¿Qué hora es?" llega así del micrófono.
+    plain = " ".join(re.sub(r"[¿?¡!,.;:]", " ", command_text(text or "")).split())
+    return bool(TIME_QUESTION.fullmatch(plain))
+
+
 SEARCH_VERB = r"(?:(?:puedes|podrias|me\s+puedes)\s+)?(?:busca|buscame|buscar|buscarme|consulta|consultar|mira|investiga)"
 # Dónde: la biblioteca de /fuentes. "en wikipedia" queda en la pregunta: elige la fuente.
 LIBRARY_PLACE = (
@@ -163,6 +178,9 @@ def fixed_intent(text: str):
     """{"action", "params"} como el IntentEngine, o None si hay duda."""
     if not text or "\n" in text.strip():
         return None
+
+    if is_time_question(text):
+        return {"action": "show_time", "params": {}}
 
     library = library_search(text)
 

@@ -3,6 +3,7 @@ from pathlib import Path
 
 from core import prompts
 from core.actions.models import set_session
+from core.clock import spoken_time
 from core.confirm import confirmation
 from core.project_history import read_roadmap, recent_commits
 from core.provenance import PROYECTO, Fragment, record
@@ -35,6 +36,7 @@ class MemoryActions:
         "set_provider": "handle_set_provider",
         "set_active_project": "handle_set_active_project",
         "show_active_project": "handle_show_active_project",
+        "show_time": "handle_show_time",
     }
 
     # remember, recall y forget sin key (o sin value) no hacen nada: el
@@ -207,6 +209,10 @@ class MemoryActions:
         self.settings.set("active_project", project_name)
 
         return f"Proyecto activo cambiado a: {project_name}"
+
+    def handle_show_time(self, text, params):
+        """La hora local del equipo, sin modelo (core/clock.py)."""
+        return spoken_time()
 
     def handle_show_active_project(self, text, params):
         return f"Proyecto activo: {self.active_project()}"
