@@ -30,3 +30,33 @@ Solo cambian tus negativos difíciles y se reentrena en Colab B; el dataset de P
 3. En `entrenar_oye_asia.ipynb`: `DATASET = "v0.4"`, `MINE_COPIES_NEGATIVE = 40` y `LAYER_SIZE = 32` (la etiqueta nueva
    no reutiliza las características de v0.3: vuelve a aumentar, ~30 min). Luego, si quieres, 64 con las mismas.
 4. Se puntúa sobre el mismo `prueba_v03` (más un `falsas_03.wav` nuevo, que nunca se entrena).
+
+## Falsas con habla general (falsas_03, 30 min de Discord con juego) y ventanas seguidas
+
+`falsas_03.wav` es solo prueba: no entra al entrenamiento. Falsas por hora, mismo audio y mismo conteo (refractario de 2 s):
+
+| Umbral | v0.2 f03 | l32 f02 | l32 f03 | l64 f02 | l64 f03 |
+|---|---|---|---|---|---|
+| 0,50 | 292 | 20 | 24 | 20 | 92 |
+| 0,70 | 256 | 12 | 18 | 20 | 74 |
+| 0,90 | 182 | 8 | 16 | 16 | 48 |
+| 0,95 | 136 | 8 | 16 | 16 | 40 |
+
+l32 sigue siendo el mejor; l64 es peor con habla general (92/h contra 24/h a 0,5). Los recortes de 3 s (2 s antes y 1 s después de cada activación de l32 a 0,5) están en `C:\AsiaVoz\wake_v03\revisar\` con un `indice.json`.
+
+### Cuántos tramos seguidos pasan el umbral (l32, tramos de 80 ms)
+
+| | Tramos seguidos ≥ 0,5 por evento |
+|---|---|
+| 20 aciertos | 5, 6, 8, 9, 11, 11, 12, 13, 14, 15 (x7), 16 (x3) |
+| falsas_02 (5 eventos) | 1, 1, 1, 3, **12** |
+| falsas_03 (12 eventos) | 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 4, **6** |
+
+Los aciertos sostienen la puntuación 0,4–1,3 s; casi todas las falsas son picos de 1–4 tramos. Pedir N tramos seguidos (medido solo sobre estas pruebas, así que puede estar ajustado a ellas):
+
+| N | Aciertos | Falsas en 45 min (f02+f03) |
+|---|---|---|
+| 1 (hoy) | 20/20 | 17 |
+| 5 | 20/20 | 2 (la de 12 y la de 6) |
+| 7 | 18/20 | 1 (la de 12) |
+| 8 | 18/20 | 1 (la de 12) |
