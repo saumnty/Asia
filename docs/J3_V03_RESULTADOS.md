@@ -65,3 +65,25 @@ Los aciertos sostienen la puntuación 0,4–1,3 s; casi todas las falsas son pic
 | 5 | 20/20 | 2 (la de 12 y la de 6) |
 | 7 | 18/20 | 1 (la de 12) |
 | 8 | 18/20 | 1 (la de 12) |
+
+## Falsas_04 (30 min de habla normal, nunca vista) con l32 y tramos seguidos
+
+Medida solo con `falsas_04.wav` y los 20 aciertos de siempre (no se entrenó con ella). Resultado completo: `comparacion_f04_t1.json` (N=1) y `comparacion_f04_t5.json` (N=5) en `C:\AsiaVoz\wake_v03\prueba_v03`. Con 30 min, una falsa son 2/h.
+
+| Umbral | N=1 aciertos | N=1 falsas | N=1 /h | N=5 aciertos | N=5 falsas | N=5 /h |
+|---|---|---|---|---|---|---|
+| 0,50 | 20/20 | 5 | 10 | 20/20 | 0 | 0 |
+| 0,60 | 20/20 | 5 | 10 | 20/20 | 0 | 0 |
+| 0,65 | 20/20 | 5 | 10 | 20/20 | 0 | 0 |
+| 0,70 | 20/20 | 4 | 8 | 19/20 | 0 | 0 |
+| 0,75 | 20/20 | 3 | 6 | 19/20 | 0 | 0 |
+| 0,80 | 20/20 | 3 | 6 | 19/20 | 0 | 0 |
+| 0,85 | 20/20 | 3 | 6 | 19/20 | 0 | 0 |
+| 0,90 | 20/20 | 3 | 6 | 18/20 | 0 | 0 |
+| 0,95 | 20/20 | 3 | 6 | 18/20 | 0 | 0 |
+
+Sin tramos seguidos ningún umbral cumple (3 falsas hasta a 0,95). Con N=5, de 0,50 a 0,95 hay 0 falsas.
+
+### Conclusión
+
+**l32 + `wake_min_chunks` 5 + umbral 0,75**: 19/20 aciertos y 0 falsas en `falsas_04`. 0,65 dio 20/20 pero 1 falsa en `falsas_01`–`03` (75 min), y 0,75 deja margen sobre las falsas de pico alto a cambio de un acierto. No está instalado (`config/defaults.json` sin tocar hasta el tag v1.0); los pasos están en `docs/J3_INSTALAR.md`. **v0.4 queda en pausa.** Cautela: son 105 min de falsas en total y 1 evento son 0,6/h, así que "0 falsas" no demuestra ≤ 0,5/h; conviene confirmarlo en vivo (`check_wake --falsas 60`).

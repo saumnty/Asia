@@ -388,7 +388,7 @@ def test_falsas_en_la_carpeta_de_los_intentos_no_es_pisar(tmp_path, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["check_wake.py", "--falsas", "1", "--guardar-audio", str(tmp_path)])
     monkeypatch.setattr(check_wake, "load_model", lambda config: LoudModel())
     monkeypatch.setattr(check_wake, "false_alarms",
-                        lambda model, minutes, threshold, audio_dir=None: called.update(dir=audio_dir) or {})
+                        lambda model, minutes, threshold, audio_dir=None, **kw: called.update(dir=audio_dir) or {})
 
     assert check_wake.main() == 0
     assert called["dir"] == tmp_path
@@ -438,3 +438,21 @@ def test_hablar_sin_audio_no_guarda_nada(tmp_path):
         check_wake.record_speech(1, tmp_path / "crudo", Microphone([]))
 
     assert not (tmp_path / "crudo").exists()
+
+
+def test_tramos_seguidos_en_repuntuar_y_en_la_linea_de_comandos(tmp_path, monkeypatch):
+    quiet = [np.full(CHUNK, 100, dtype=np.int16)]
+    loud = [np.full(CHUNK, 20000, dtype=np.int16)]
+    check_wake.save_wav(tmp_path / "intento_01.wav", quiet * 60 + loud * 5 + quiet * 35)
+
+    assert check_wake.rescore(LoudModel(), tmp_path, 0.5, min_chunks=5)["aciertos"] == 1
+    assert check_wake.rescore(LoudModel(), tmp_path, 0.5, min_chunks=6)["aciertos"] == 0
+
+    called = {}
+    monkeypatch.setattr(sys, "argv", ["check_wake.py", "--repuntuar", str(tmp_path), "--tramos", "6"])
+    monkeypatch.setattr(check_wake, "load_model", lambda config: LoudModel())
+    monkeypatch.setattr(check_wake, "rescore",
+                        lambda model, folder, threshold, min_chunks=1: called.update(n=min_chunks) or {})
+
+    assert check_wake.main() == 0
+    assert called["n"] == 6
