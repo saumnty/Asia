@@ -419,3 +419,22 @@ def test_negativos_con_frase_graba_solo_esa_en_negativos(monkeypatch):
 
     [(plan, root)] = plans
     assert plan == [("oye Alicia, pásame el agua", 25)] and root.name == "negativos"
+
+
+def test_hablar_guarda_el_habla_cruda_con_la_numeracion_siguiente(tmp_path, capsys):
+    (tmp_path / "crudo").mkdir()
+    check_wake.save_wav(tmp_path / "crudo" / "habla_01.wav", [np.zeros(CHUNK, dtype=np.int16)])
+
+    path = check_wake.record_speech(3.0 / 60, tmp_path / "crudo", Microphone(frames(4.0, 0.2)))
+
+    assert path.name == "habla_02.wav" and not path.name.startswith(("falsas_", "intento_"))
+    saved = check_wake.read_wav(path)
+    assert 2.9 * 16000 <= len(saved) <= 3.2 * 16000 and abs(int(saved[0]) - round(0.2 * 32767)) <= 1
+    assert "habla_02.wav" in capsys.readouterr().out
+
+
+def test_hablar_sin_audio_no_guarda_nada(tmp_path):
+    with pytest.raises(SystemExit, match="No se grabó"):
+        check_wake.record_speech(1, tmp_path / "crudo", Microphone([]))
+
+    assert not (tmp_path / "crudo").exists()

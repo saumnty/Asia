@@ -311,6 +311,33 @@ def false_alarms(model, minutes, threshold, audio_dir=None, microphone=None):
     return {"falsas": len(found.times), "segundos": round(seconds), "por_hora": round(rate, 2), "en_s": found.times}
 
 
+def record_speech(minutes, folder, microphone=None) -> Path:
+    """Graba minutes de lo que oye el micrófono (sin puntuar) en folder/habla_NN.wav, el siguiente número libre.
+
+    Es habla para entrenar como negativo (cortar_negativos.py la corta en clips). Ctrl+C termina antes y
+    guarda lo grabado; no se llama habla_* con el nombre de la prueba (intento_*, falsas_*) a propósito."""
+    folder = Path(folder)
+    kept = []
+    print(f"Hablando {minutes:g} min, sin decir «Oye Asia». Ctrl+C para terminar antes.", flush=True)
+
+    try:
+        with (microphone or Microphone()).open() as stream:
+            kept.extend(take_frames(stream, minutes * 60))
+    except KeyboardInterrupt:
+        pass
+
+    if not kept:
+        raise SystemExit("No se grabó nada.")
+
+    folder.mkdir(parents=True, exist_ok=True)
+    numbers = [int(path.stem.split("_")[1]) for path in folder.glob("habla_*.wav") if path.stem.split("_")[1].isdigit()]
+    path = folder / f"habla_{max(numbers, default=0) + 1:02d}.wav"
+    audio = np.concatenate(kept)
+    save_wav(path, [(np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)])
+    print(f"Guardado en {path} ({len(audio) / SAMPLE_RATE / 60:.1f} min).", flush=True)
+    return path
+
+
 def slug(phrase: str) -> str:
     """"oye Asia" -> "oye_asia": el nombre de la carpeta de una frase."""
     text = unicodedata.normalize("NFKD", phrase.lower())
@@ -444,7 +471,13 @@ def main():
     parser.add_argument("--negativos", type=int, nargs="?", const=NEGATIVES_PER_PHRASE, metavar="N",
                         help=f"graba N clips de cada frase que no debe activarla ({NEGATIVES_PER_PHRASE} si no se dice)")
     parser.add_argument("--carpeta", type=Path, default=AUDIO_DIR, help="dónde van los clips (por defecto, data/wake)")
+    parser.add_argument("--hablar", type=float, metavar="MINUTOS",
+                        help="graba MINUTOS de habla tuya sin decir la frase en CARPETA/crudo/habla_NN.wav, para cortar_negativos.py")
     args = parser.parse_args()
+
+    if args.hablar:
+        record_speech(args.hablar, args.carpeta / "crudo")
+        return 0
 
     if args.grabar:
         if not args.frase:

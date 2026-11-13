@@ -314,3 +314,47 @@ def test_el_calentamiento_depende_de_la_entrada_del_modelo(inputs, chunks):
         model.model_inputs = inputs
 
     assert wake.warmup_chunks(model) == chunks
+
+
+# --- Tramos seguidos (wake_min_chunks) ---------------------------------------------
+
+def feed_all(found, scores):
+    return [found.feed(score) for score in scores]
+
+
+def test_con_un_tramo_basta_un_pico_como_siempre():
+    found = Activations(threshold=0.5, refractory_s=2.0, chunk_s=0.08)
+
+    assert feed_all(found, [0.0, 0.9, 0.0]).count(True) == 1 and found.times == pytest.approx([0.08])
+    assert Activations(threshold=0.5).min_chunks == 1
+
+
+def test_pide_tramos_seguidos_y_un_pico_suelto_no_activa():
+    found = Activations(threshold=0.5, refractory_s=2.0, chunk_s=0.08, min_chunks=5)
+
+    # Picos de 1 a 4 tramos, cada uno cortado por un tramo bajo: ninguno llega a 5.
+    scores = ([0.9] * 4 + [0.1]) * 3 + [0.99, 0.0, 0.99]
+
+    assert not any(feed_all(found, scores)) and found.times == []
+
+
+def test_activa_al_llegar_al_tramo_n_y_cuenta_una_vez():
+    found = Activations(threshold=0.5, refractory_s=2.0, chunk_s=0.08, min_chunks=5)
+
+    fired = feed_all(found, [0.1, 0.8, 0.9, 0.7, 0.6, 0.95, 0.99, 0.9, 0.0])
+
+    assert fired.index(True) == 5 and fired.count(True) == 1 and found.times == pytest.approx([5 * 0.08])
+
+
+def test_un_tramo_bajo_reinicia_la_cuenta():
+    found = Activations(threshold=0.5, min_chunks=3)
+
+    assert not any(feed_all(found, [0.9, 0.9, 0.4, 0.9, 0.9, 0.4])) and feed_all(found, [0.9, 0.9, 0.9])[-1]
+
+
+def test_el_oyente_pasa_min_chunks_y_el_valor_por_defecto_es_1():
+    from core.voice import DEFAULT_VOICE_SETTINGS
+
+    assert DEFAULT_VOICE_SETTINGS["wake_min_chunks"] == 1
+    assert WakeListener(FakeModel(), FakeMicrophone(frames=1), 0.5, lambda: None).min_chunks == 1
+    assert WakeListener(FakeModel(), FakeMicrophone(frames=1), 0.5, lambda: None, min_chunks=5).min_chunks == 5

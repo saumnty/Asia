@@ -178,3 +178,21 @@ def test_el_resultado_se_guarda_en_json(tmp_path):
     _, result = tool.compare_recordings({"v": NumpyModel()}, tmp_path)
 
     assert json.loads(json.dumps(result))["elegido"]["aciertos"] == 20
+
+
+def test_sostenido_es_la_puntuacion_que_aguanta_n_tramos():
+    assert tool.sustained([0.1, 0.9, 0.2], 1) == 0.9
+    assert tool.sustained([0.9, 0.8, 0.7, 0.2, 0.95], 3) == 0.7
+    assert tool.sustained([0.9, 0.9], 5) == 0.0
+
+
+def test_barrido_con_tramos_seguidos_quita_los_picos_sueltos():
+    # Un acierto sostenido 6 tramos y otro de 2; una falsa de 1 tramo y otra de 6.
+    scored = {"picos": [0.9, 0.9], "trazas": [[0.9] * 6, [0.9] * 2],
+              "falsas": [[0.0] * 5 + [0.9] + [0.0] * 40 + [0.9] * 6 + [0.0] * 5]}
+
+    plain = tool.sweep(scored, [0.5])[0]
+    five = tool.sweep(scored, [0.5], chunks=5)[0]
+
+    assert plain["aciertos"] == 2 and plain["falsas"] == 2
+    assert five["aciertos"] == 1 and five["falsas"] == 1

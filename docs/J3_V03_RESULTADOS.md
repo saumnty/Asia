@@ -22,14 +22,19 @@ Aciertos: los tres modelos dan 20/20 de 0,50 a 0,95 (el pico más bajo de v0.2 e
 Ningún modelo cumple (≥ 80 % y < 1 falsa/h en los dos archivos). El mejor es l32. Umbral propuesto, sin instalar: 0,90
 (de 0,75 a 0,95 las falsas no cambian y los aciertos siguen en 20/20).
 
-## v0.4
+## v0.4 (ajustado tras escuchar los recortes)
 
-Solo cambian tus negativos difíciles y se reentrena en Colab B; el dataset de Piper (`bloques/` de Drive) no se regenera.
-1. Graba negativos (ver la lista del reporte) con `check_wake.py --negativos N --frase "..." --carpeta C:\AsiaVoz\wake_v03\grabaciones`.
-2. Vuelve a empaquetar con `empaquetar_mi_voz.py` y sube `mi_voz.zip` y el `empaquetar_mi_voz.py` de Drive.
-3. En `entrenar_oye_asia.ipynb`: `DATASET = "v0.4"`, `MINE_COPIES_NEGATIVE = 40` y `LAYER_SIZE = 32` (la etiqueta nueva
-   no reutiliza las características de v0.3: vuelve a aumentar, ~30 min). Luego, si quieres, 64 con las mismas.
-4. Se puntúa sobre el mismo `prueba_v03` (más un `falsas_03.wav` nuevo, que nunca se entrena).
+Lo que dispara l32 es habla, no ruido ni juego: en `falsas_02`, «oye/hoy + vocal»; en `falsas_03`, plática casual rápida, tuya y de Discord. Así que hacen falta negativos de **habla continua**, no solo frases trampa. El dataset de Piper (`bloques/` de Drive) no se regenera.
+
+1. Habla tuya continua, sin decir «Oye Asia» (ver los comandos en el reporte): `check_wake.py --hablar MIN` graba en `C:\AsiaVoz\wake_v03\grabaciones\crudo\habla_NN.wav` y `cortar_negativos.py` la corta en clips de 10 s en `negativos\habla_llamada\`.
+2. Frases trampa con `check_wake.py --negativos N --frase "..."`.
+3. Vuelve a empaquetar con `empaquetar_mi_voz.py` y sube `mi_voz.zip` y el `empaquetar_mi_voz.py` de Drive.
+4. En `entrenar_oye_asia.ipynb`: `DATASET = "v0.4"`, `MINE_COPIES_NEGATIVE = 40` y `LAYER_SIZE = 32` (la etiqueta nueva no reutiliza las características de v0.3: vuelve a aumentar, ~30 min).
+5. Se puntúa sobre `prueba_v03` (`falsas_01..03`, nunca entrenadas) y sobre un `falsas_04.wav` nuevo. Con `comparar_wake.py --audios ... --tramos 5` se mide con la regla de tramos seguidos.
+
+### Regla de tramos seguidos (`voice.wake_min_chunks`)
+
+`Activations(min_chunks=N)` y `WakeListener(min_chunks=N)`; en la configuración de voz, `wake_min_chunks` (por defecto 1: sin cambio). Para probar N=5 sin instalar nada: `comparar_wake.py --audios CARPETA --tramos 5`. No está en `config/defaults.json`.
 
 ## Falsas con habla general (falsas_03, 30 min de Discord con juego) y ventanas seguidas
 

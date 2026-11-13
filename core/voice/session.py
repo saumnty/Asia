@@ -234,8 +234,9 @@ class VoiceSession:
         if self._wake_model is None:
             self._wake_model = load_model(self.config)
 
-        threshold = wake_config(self.config)["wake_threshold"]
-        return WakeListener(self._wake_model, self.microphone, threshold, on_wake, paused=lambda: self.speaking)
+        settings = wake_config(self.config)
+        return WakeListener(self._wake_model, self.microphone, settings["wake_threshold"], on_wake,
+                            paused=lambda: self.speaking, min_chunks=settings["wake_min_chunks"])
 
     @property
     def stt(self):

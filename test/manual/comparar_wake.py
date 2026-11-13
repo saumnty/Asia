@@ -168,20 +168,31 @@ def score_recordings(model, positives, negatives) -> dict:
     """
     import check_wake
 
-    peaks = []
+    peaks, traces = [], []
 
     for chunks in positives:
         warm = check_wake.recorded_warmup(chunks)
         padding = silence(warmup_chunks(model) - warm)
-        peaks.append(max(trace(model, padding + chunks, len(padding) + warm), default=0.0))
+        traces.append(trace(model, padding + chunks, len(padding) + warm))
+        peaks.append(max(traces[-1], default=0.0))
 
     lead = silence(warmup_chunks(model))
     quiet = [trace(model, lead + chunks, len(lead)) for chunks in negatives]
-    return {"picos": peaks, "falsas": quiet}
+    return {"picos": peaks, "trazas": traces, "falsas": quiet}
 
 
-def sweep(scored, thresholds=THRESHOLDS) -> list:
-    """Por umbral: aciertos, intentos, falsas, horas sin llamarla y falsas por hora (None sin horas)."""
+def sustained(scores, chunks) -> float:
+    """La puntuación más alta que se sostiene chunks tramos seguidos (con 1, el pico)."""
+    chunks = max(1, chunks)
+    return max((min(scores[start:start + chunks]) for start in range(len(scores) - chunks + 1)), default=0.0)
+
+
+def sweep(scored, thresholds=THRESHOLDS, chunks=1) -> list:
+    """Por umbral: aciertos, intentos, falsas, horas sin llamarla y falsas por hora (None sin horas).
+
+    chunks: tramos seguidos sobre el umbral que exige la activación (voice.wake_min_chunks); un acierto
+    cuenta si algún tramo de chunks seguidos lo pasa, y una falsa solo si lo sostiene."""
+    peaks = scored["picos"] if chunks <= 1 else [sustained(trace_, chunks) for trace_ in scored["trazas"]]
     hours = sum(len(scores) for scores in scored["falsas"]) * CHUNK / RATE / 3600
     rows = []
 
@@ -189,7 +200,7 @@ def sweep(scored, thresholds=THRESHOLDS) -> list:
         alarms = 0
 
         for scores in scored["falsas"]:
-            found = Activations(threshold)
+            found = Activations(threshold, min_chunks=chunks)
 
             for score in scores:
                 found.feed(score)
@@ -198,7 +209,7 @@ def sweep(scored, thresholds=THRESHOLDS) -> list:
 
         rows.append({
             "umbral": threshold,
-            "aciertos": int(sum(bool(peak >= threshold) for peak in scored["picos"])),
+            "aciertos": int(sum(bool(peak >= threshold) for peak in peaks)),
             "intentos": len(scored["picos"]),
             "falsas": alarms,
             "horas": round(hours, 4),
@@ -260,7 +271,7 @@ def best_model(choices) -> str:
                                           -choices[name]["aciertos"], choices[name]["por_hora"] or 0.0))
 
 
-def compare_recordings(models, folder) -> tuple:
+def compare_recordings(models, folder, chunks=1) -> tuple:
     """(texto, resultado) de --audios: cada modelo sobre los mismos WAV. ValueError si no hay intentos."""
     positives, negatives = recorded(folder)
 
@@ -274,7 +285,7 @@ def compare_recordings(models, folder) -> tuple:
                      f"(check_wake --falsas 30 --guardar-audio {folder}).")
 
     for name, model in models.items():
-        rows = sweep(score_recordings(model, positives, negatives))
+        rows = sweep(score_recordings(model, positives, negatives), chunks=chunks)
         choices[name] = choose(rows)
         result[name] = {"umbrales": rows, "recomendado": choices[name]}
         texts.append(sweep_table(name, rows, choices[name]))
@@ -312,6 +323,8 @@ def main():
     parser.add_argument("--audios", type=Path, metavar="CARPETA",
                         help="intento_*.wav y falsas_*.wav grabados con check_wake --guardar-audio")
     parser.add_argument("--guardar", type=Path, help="JSON con el resultado de --audios")
+    parser.add_argument("--tramos", type=int, default=1, metavar="N",
+                        help="con --audios: tramos de 80 ms seguidos sobre el umbral para activar (voice.wake_min_chunks)")
     args = parser.parse_args()
 
     for stream in (sys.stdout, sys.stderr):
@@ -326,7 +339,7 @@ def main():
 
     if args.audios:
         try:
-            text, result = compare_recordings(models, args.audios)
+            text, result = compare_recordings(models, args.audios, args.tramos)
         except ValueError as e:
             print(e)
             return 2
