@@ -407,3 +407,15 @@ def test_el_calentamiento_grabado_es_lo_que_va_antes_de_la_ventana(tmp_path):
 
     assert model.seen == 32 + 75 and result["aciertos"] == 0
     assert check_wake.recorded_warmup(quiet * 100) == 25 and check_wake.recorded_warmup(quiet * 10) == 10
+
+
+def test_negativos_con_frase_graba_solo_esa_en_negativos(monkeypatch):
+    plans = []
+    monkeypatch.setattr(check_wake, "record", lambda plan, root, *args, **kwargs: plans.append((plan, root)))
+    monkeypatch.setattr(check_wake, "voice_vad", lambda: LevelVAD())
+    monkeypatch.setattr(sys, "argv", ["check_wake.py", "--negativos", "25", "--frase", "oye Alicia, pásame el agua"])
+
+    assert check_wake.main() == 0
+
+    [(plan, root)] = plans
+    assert plan == [("oye Alicia, pásame el agua", 25)] and root.name == "negativos"

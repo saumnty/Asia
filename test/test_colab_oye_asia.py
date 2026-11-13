@@ -244,3 +244,15 @@ def test_el_parche_de_val_set_hrs_cambia_la_linea_y_se_puede_repetir(tmp_path, c
 
     assert "val_set_hrs: 0 reemplazo(s)" in capsys.readouterr().out
     assert train.read_text(encoding="utf-8").count("val_set_hrs = 5.65") == 1
+
+
+def test_v0_4_usa_otras_caracteristicas_y_mas_copias_de_negativos():
+    nb = notebook()
+    text = "".join("".join(cell["source"]) for cell in nb["cells"])
+    values = config_of(nb)
+
+    # Con las etiquetas por defecto nada cambia respecto de v0.3; v0.4 se pide cambiando DATASET.
+    assert values["DATASET"] == "v0.3" and values["MINE_COPIES_NEGATIVE"] == 20
+    assert 'SHARED = DRIVE / ("caracteristicas" if DATASET == "v0.3" else f"caracteristicas_{DATASET}")' in text
+    assert 'copies=MINE_COPIES if kind == "positivos" else MINE_COPIES_NEGATIVE' in text
+    assert '"dataset": DATASET' in text

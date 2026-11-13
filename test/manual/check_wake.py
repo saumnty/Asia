@@ -440,7 +440,7 @@ def main():
                         help="guarda cada intento de --aciertos y lo escuchado en --falsas como WAV de 16 kHz (por defecto, data/wake)")
     parser.add_argument("--repuntuar", type=Path, metavar="CARPETA", help="puntúa los WAV guardados, sin micrófono")
     parser.add_argument("--grabar", type=int, metavar="N", help="graba N clips de --frase para entrenar, sin puntuar")
-    parser.add_argument("--frase", help="la frase de --grabar (\"oye Asia\")")
+    parser.add_argument("--frase", help="la frase de --grabar (\"oye Asia\"); con --negativos, graba solo esa frase")
     parser.add_argument("--negativos", type=int, nargs="?", const=NEGATIVES_PER_PHRASE, metavar="N",
                         help=f"graba N clips de cada frase que no debe activarla ({NEGATIVES_PER_PHRASE} si no se dice)")
     parser.add_argument("--carpeta", type=Path, default=AUDIO_DIR, help="dónde van los clips (por defecto, data/wake)")
@@ -456,7 +456,9 @@ def main():
 
     if args.negativos:
         config = voice_settings(SettingsManager())
-        record(negative_plan(args.negativos), args.carpeta / "negativos", voice_vad(), config["vad_threshold"])
+        # Con --frase, solo esa frase (otra que no debe activarla); sin ella, las de NEGATIVE_PHRASES.
+        plan = [(args.frase, args.negativos)] if args.frase else negative_plan(args.negativos)
+        record(plan, args.carpeta / "negativos", voice_vad(), config["vad_threshold"])
         return 0
 
     if not args.aciertos and not args.falsas and not args.repuntuar:

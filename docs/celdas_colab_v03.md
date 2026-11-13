@@ -191,6 +191,8 @@ DRIVE_DIR = "/content/drive/MyDrive/asia_wake_v03"
 TEST_SHARE_SYNTHETIC = 0.10   # de los clips de Piper, a prueba
 TEST_SHARE_MINE = 0.15        # de los clips del usuario, a prueba (se separan ANTES de aumentar)
 MINE_COPIES = 20              # variantes de cada clip del usuario en entrenamiento (tono, ruido, sala, distancia)
+MINE_COPIES_NEGATIVE = 20     # variantes de cada negativo del usuario (v0.4: 40, para que pesen frente a los de Piper)
+DATASET = "v0.3"             # etiqueta del conjunto: otra etiqueta (v0.4) no reutiliza las características de Drive
 ACAV_ROWS = 1_000_000         # negativos de ACAV100M (3 GB): con todos, la RAM de 12 GB no alcanza
 VALIDATION_SHARE = 0.5        # de validation_set_features.npy (11,3 h -> ~5,7 h)
 SEED = 2026
@@ -412,7 +414,7 @@ for kind, label in [("positivos", "positive"), ("negativos", "negative")]:
     train, test = empaquetar_mi_voz.split_recordings(mine[kind], TEST_SHARE_MINE, rng)   # por contenido, no por nombre
     empaquetar_mi_voz.check_split(train, test, root=Path("mi_voz"))   # ruta relativa en el zip y contenido; si choca, imprime los clips
     # Primero se separa la prueba; solo lo de entrenamiento se aumenta.
-    empaquetar_mi_voz.augment_folder(train, OUT / f"{label}_train", copies=MINE_COPIES, seed=SEED, prefix=f"mio_{kind}")
+    empaquetar_mi_voz.augment_folder(train, OUT / f"{label}_train", copies=MINE_COPIES if kind == "positivos" else MINE_COPIES_NEGATIVE, seed=SEED, prefix=f"mio_{kind}")
     place(test, f"{label}_test", "mio")
 
 print({kind: len(paths) for kind, paths in synthetic.items()}, "de Piper;", {kind: len(paths) for kind, paths in mine.items()}, "del usuario")
@@ -458,7 +460,7 @@ print(yaml.safe_dump(config, allow_unicode=True))
 # Las características (aumentos de openWakeWord ya calculados) se guardan en Drive: la vuelta con el otro
 # LAYER_SIZE las reutiliza y entrena con el mismo dataset sin volver a aumentar.
 FEATURES = ["positive_features_train.npy", "positive_features_test.npy", "negative_features_train.npy", "negative_features_test.npy"]
-SHARED = DRIVE / "caracteristicas"
+SHARED = DRIVE / ("caracteristicas" if DATASET == "v0.3" else f"caracteristicas_{DATASET}")
 SHARED.mkdir(parents=True, exist_ok=True)
 reuse = all((SHARED / name).exists() for name in FEATURES)
 if reuse:
@@ -507,7 +509,7 @@ assert ONNX.exists(), "no se exportó el modelo: mira train.log"
 if not reuse:
     for name in FEATURES:
         shutil.copy(OUT / name, SHARED / name)
-    json.dump({"modelo": MODEL_NAME}, open(SHARED / "origen.json", "w"))
+    json.dump({"modelo": MODEL_NAME, "dataset": DATASET}, open(SHARED / "origen.json", "w"))
     print("Características guardadas en Drive para la otra vuelta")
 ```
 
