@@ -9,7 +9,7 @@ Lo decide el código, nunca el modelo (docs/DISENO_PERMISOS.md, principio 3). Or
    con ":" en un nombre, enlaces que escapan, objetivos vacíos y archivos de más
    de 1 MB como lectura (10 MB solo para .docx, .xlsx, .pptx y .pdf). Además: git push en cualquier forma, lo emocional hacia
    fuera y pagar sin importe.
-2. Modo confidencial: en modo local, todo lo de red se prohíbe.
+2. Modo confidencial: en modo local, todo lo de red se prohíbe (también lo que además cuesta dinero).
 3. Reglas (las del código, las de config/permisos.json y las de quien crea el
    motor): prohibido > preguntar > libre. Una regla libre no abre dinero ni la
    salida de contenido local.
@@ -344,7 +344,7 @@ class PermissionEngine:
         if policy:
             return make(PROHIBIDO, *policy)
 
-        if level == RED and self.mode == "local":
+        if self.mode == "local" and (level == RED or request.network):
             return make(PROHIBIDO, "modo-local", "en modo local no sale nada")
 
         rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules) if r.matches(request, target, inside)]
@@ -625,6 +625,11 @@ class PermissionEngine:
 
         if decision is None or (question_id is not None and question_id != decision.id):
             return None
+
+        # Solo responde el usuario, por texto o por voz: cualquier otra vía (el modelo, una herramienta,
+        # un delegado) cuenta como no.
+        if via not in USER_VIAS:
+            return self._resolve(decision, False, "sin-respuesta", "No lo hago: solo vale tu respuesta, escrita o dicha.")
 
         parsed = parse_answer(text)
 
