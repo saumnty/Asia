@@ -10,6 +10,7 @@ si el texto no es uno de estos comandos (o el flag está apagado).
     /permisos log hoy [n]          qué has hecho hoy: conteos por decisión y nivel, y las últimas n
     /permisos revocar <n>|sesion   quita el permiso "siempre" n, o todos los de la sesión
     /deshacer [n]                  revierte las n últimas acciones reversibles de la sesión
+    /laboratorio [repo]            corre los analizadores instalados sobre un repo permitido y deja el reporte
     /mcp                           servidores permitidos y sus herramientas
     /mcp listar [ruta]             lista una carpeta con el servidor de archivos (solo lectura)
     /mcp leer <ruta>               lee un archivo con el servidor de archivos
@@ -26,7 +27,7 @@ FLAG = "asia_2_0"
 FILES = "archivos"
 MAX_UNDO = 20
 MAX_LOG = 100
-NAMES = ("/permisos", "/deshacer", "/mcp")
+NAMES = ("/permisos", "/deshacer", "/mcp", "/laboratorio")
 
 
 def enabled(settings) -> bool:
@@ -65,6 +66,8 @@ class Comandos2:
             return self.permisos(args)
         if name == "/deshacer":
             return self.deshacer(args)
+        if name == "/laboratorio":
+            return self.laboratorio((text or "").strip()[len(words[0]):].strip())
         return self.mcp(args, (text or "").strip()[len(words[0]):].strip())
 
     # ------------------------------------------------------------ /permisos
@@ -140,6 +143,23 @@ class Comandos2:
             if outcome.diff:
                 lines.append("Te lo dejo como propuesta (lo que cambiaría):\n" + outcome.diff)
         return "\n".join(lines)
+
+    # ------------------------------------------------------------ /laboratorio
+
+    def laboratorio(self, repo: str) -> str:
+        """[sin probar] Analiza un repo de la lista `laboratorio_repos` (el primero si no se dice cuál). Usa un
+        motor propio con ese repo como carpeta de trabajo (mismo modo, presencia y sesión): los analizadores de
+        la lista libre corren sin preguntar y el resto pregunta. TODO(opus): pruebas con adaptadores falsos."""
+        from core.laboratorio import analizar, repo_permitido, repos_permitidos
+
+        repos = repos_permitidos(self.settings)
+        ruta = repo_permitido(repo, self.settings) if repo else (repos[0] if repos else None)
+        if ruta is None:
+            listados = ", ".join(str(r) for r in repos) or "ninguno"
+            return f"Ese repo no está en la lista del laboratorio (laboratorio_repos). Permitidos: {listados}."
+        engine = PermissionEngine(folders=[ruta], mode=self.engine.mode, attended=self.engine.attended,
+                                  session=self.engine.session, audit_path=self.engine.audit_path)
+        return analizar(ruta, engine, self.ask, self.settings).resumen()
 
     # ------------------------------------------------------------ /mcp
 

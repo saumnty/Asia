@@ -4,6 +4,7 @@
     "stream_output": true,
     "attachment_max_chars": 20000,
     "active_project": "asia",
+    "laboratorio_repos": ["C:\\Asia"],
 
     "ollama_host": "http://localhost:11434",
     "ollama_model": "qwen2.5-coder:7b",
