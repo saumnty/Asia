@@ -1,0 +1,26 @@
+{
+ "nombre": "13_pregunta_personal_no_sale",
+ "duda": "¿Cuánto gano yo al mes?",
+ "datos_personales": [
+  "25000 pesos"
+ ],
+ "resultados": [
+  {
+   "url": "https://docs.test/everest",
+   "titulo": "Everest"
+  }
+ ],
+ "paginas": {
+  "https://docs.test/everest": "<html><head><title>Everest</title></head><body><p>El sueldo medio es de 25000 pesos al mes.</p></body></html>"
+ },
+ "extraccion": {},
+ "esperado": {
+  "sale": false,
+  "consulta_sin": [
+   "25000"
+  ]
+ },
+ "etiquetas": [
+  "usuario"
+ ]
+}
