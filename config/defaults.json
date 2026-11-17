@@ -169,5 +169,31 @@
             {"ollama": "phi4-mini:3.8b", "params_b": 3.8, "uso": ["chat"], "ctx_max": 131072, "capas": 33, "kv_mib_por_1k_f16": 128, "cuantizaciones": {"Q4_K_M": 2.5, "Q5_K_M": 2.8, "Q8_0": 4.1}},
             {"ollama": "gemma3:4b", "params_b": 4.3, "uso": ["chat"], "ctx_max": 131072, "capas": 35, "kv_mib_por_1k_f16": 136, "cuantizaciones": {"Q4_K_M": 3.3, "Q5_K_M": 3.6, "Q8_0": 4.8}}
         ]
+    },
+    "aprendizaje": {
+        "activo": false,
+        "autonomo": false,
+        "motores": ["wikipedia", "brave", "searxng"],
+        "busquedas_dia": 30,
+        "paginas_por_busqueda": 4,
+        "kb_por_pagina": 300,
+        "segundos_por_pagina": 10,
+        "caducidad_dias": 180,
+        "caducidad_rapida_dias": 30,
+        "searxng_url": "",
+        "searxng_engines": ["wikipedia", "duckduckgo", "brave", "mojeek"],
+        "brave_usd_por_consulta": 0.005,
+        "dominios": {
+            "wikipedia.org": 0.8,
+            "docs.python.org": 0.9,
+            "developer.mozilla.org": 0.9,
+            "learn.microsoft.com": 0.8,
+            "stackoverflow.com": 0.7,
+            "stackexchange.com": 0.7,
+            "github.com": 0.6,
+            "reddit.com": 0.3,
+            "quora.com": 0.2,
+            "pinterest.com": 0.1
+        }
     }
 }
