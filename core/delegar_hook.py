@@ -35,6 +35,13 @@ SECRETOS = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kd
             ".git-credentials")
 CARPETAS = ("memory", "logs", "data", ".git", ".ssh")
 ARCHIVOS = ("config/settings.json", "config/apps.json", "config/permisos.json", "config/defaults.json")
+# Lo mismo para un comando de Bash (cat .env, type config\settings.json, cp claves/a.pem …): se busca el
+# nombre en el texto, no solo en las herramientas de archivo. Heurística: no ve rutas armadas por código.
+BASH_SECRETO = re.compile(
+    r"(?i)(?:^|[\s\"'=:(/\\])(?:\.env(?:\.[\w.-]+)?|[\w.-]*\.(?:key|pem|ppk|pfx|p12|kdbx)|id_(?:rsa|dsa|ed25519|ecdsa)[\w.-]*"
+    r"|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|credentials(?:\.json)?)(?=$|[\s\"';&|<>)])")
+BASH_PROTEGIDO = re.compile(
+    r"(?i)(?:^|[\s\"'=:(])(?:\./)?(?:(?:memory|logs|data|\.ssh)/|config/(?:settings|apps|permisos|defaults)\.json)")
 DE_ARCHIVO = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Glob", "Grep"}
 CLAVES_RUTA = ("file_path", "path", "notebook_path")
 
@@ -47,7 +54,13 @@ def motivo_de(herramienta: str, entrada: dict, cwd: str) -> tuple[str, str]:
     if herramienta == "Bash":
         comando = str(entrada.get("command") or "")
         resumen = " ".join(comando.split()[:3])[:80]
-        return ("red, push o instalar" if RED.search(comando) else ""), resumen
+        if RED.search(comando):
+            return "red, push o instalar", resumen
+        if BASH_SECRETO.search(comando):
+            return "puede tener claves", resumen
+        if BASH_PROTEGIDO.search(comando.replace("\\", "/")):
+            return "archivo protegido", resumen
+        return "", resumen
 
     if herramienta in DE_ARCHIVO:
         crudo = next((str(entrada[k]) for k in CLAVES_RUTA if entrada.get(k)), "")
