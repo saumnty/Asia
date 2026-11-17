@@ -136,6 +136,16 @@ cancelar cambio
                 "[Si no, el cambio sigue pendiente: «cancelar cambio» lo descarta.]"
             )
 
+        # El motor de permisos (core/permissions/puente.py): solo lo para una política fija (.env, claves,
+        # archivos protegidos); la confirmación sigue siendo "confirmar cambio" y queda anotada.
+        from core.permissions import puente
+
+        forbidden = puente.antes("apply_change", str(path))
+
+        if forbidden:
+            return forbidden
+
+        puente.resuelto("apply_change", str(path), True)
         path.parent.mkdir(parents=True, exist_ok=True)
 
         if path.exists():
@@ -172,6 +182,9 @@ cancelar cambio
         if not pending_change:
             return "No hay ningún cambio pendiente que cancelar."
 
+        from core.permissions import puente
+
+        puente.resuelto("apply_change", str(pending_change.get("file_path", "")), False)
         self.pending_file.unlink(missing_ok=True)
 
         return "Cambio cancelado."

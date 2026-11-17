@@ -40,6 +40,7 @@ from core.provenance import ADJUNTO, USUARIO, Fragment, request_sources
 from core.memory_review import find_proposals
 from core.reflection import DEFAULT_SUMMARY_IDLE, SessionLog, SessionSummarizer, close_session, local_model, opening_text
 from core.paths import PROJECT_ROOT
+from core.permissions import puente
 from providers.ollama_models import full_name, installed_models as ollama_installed_models
 from core.session import Session
 from core.brain import Brain
@@ -93,6 +94,8 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
     suena, el primer Ctrl+C corta solo la lectura (ctrl_c_stops).
     """
     print(prefix, end="", flush=True)
+    # Por dónde llegó el mensaje: así la bitácora de permisos dice "usuario:voz" o "usuario:texto".
+    puente.entrada("voz" if heard is not None else "texto")
 
     sources = [Fragment(text_label, text)] + [Fragment(ADJUNTO, a.content) for a in attachments]
 

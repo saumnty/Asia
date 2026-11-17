@@ -151,6 +151,14 @@ class AppTool:
 
     def ask(self, shown, command, keys):
         """Una coincidencia aproximada no se abre sin un "sí": "¿Abro Outlook? s/N"."""
+        # El motor de permisos (core/permissions/puente.py): solo lo para una política fija.
+        from core.permissions import puente
+
+        forbidden = puente.antes("open_app", shown)
+
+        if forbidden:
+            return forbidden
+
         self.pending = (shown, command, keys)
         return f"¿Abro {shown}? s/N"
 

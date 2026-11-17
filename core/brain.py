@@ -176,11 +176,14 @@ def app_confirmation(text, pending, app_tool):
     words = " ".join(re.findall(r"\w+", command_text(text or "")))
 
     if is_affirmative(text) or words in OPEN_IT:
+        puente.resuelto("open_app", pending[0], True)
         return app_tool.open_pending(pending)
 
     if words in DONT_OPEN:
+        puente.resuelto("open_app", pending[0], False)
         return f"Vale, no abro {pending[0]}."
 
+    puente.resuelto("open_app", pending[0], False, via=None)
     return None
 
 
@@ -361,6 +364,10 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         # "¿Lo busco en Wikipedia?" y la respuesta es "sí" (core/recent_facts.py).
         offered, self.offered_search = getattr(self, "offered_search", None), None
+
+        if offered:
+            wanted = is_affirmative(text)
+            puente.resuelto("wikipedia", permitido=wanted, via=puente.ACTUAL if wanted else None)
 
         if offered and is_affirmative(text):
             return self.handle_search_project_rag(text, {"question": f"{offered} en wikipedia"})

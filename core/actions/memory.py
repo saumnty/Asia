@@ -91,6 +91,8 @@ class MemoryActions:
         """Respuesta a "¿Borro «X»? s/N": con un sí lo borra, con un no lo deja; None si el mensaje
         es otra cosa (y entonces la pregunta se olvida y el dato se queda)."""
         answer = confirmation(text, FORGET_IT)
+        # La respuesta queda en logs/permisos.jsonl (core/permissions/puente.py); sin el dato.
+        puente.resuelto("forget", key, bool(answer), puente.ACTUAL if answer is not None else None)
 
         if answer:
             with puente.reversible("forget", self.memory, getattr(self, "settings", None)):

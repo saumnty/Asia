@@ -81,6 +81,7 @@ FORBIDDEN_CHARS = set(";&|<>`$%^()\"'\r\n!*?")
 INTERPRETERS = {"python", "python.exe", "python3", "python3.exe"}
 
 MODES = ("normal", "local", "abierto")
+USER_VIAS = ("texto", "voz")     # por dónde responde el usuario a una pregunta
 
 ASIA_VERBS = {
     "create_file": "crear", "append_file": "anexar", "apply_change": "escribir", "forget": "borrar",
@@ -296,6 +297,34 @@ class PermissionEngine:
         else:
             self._log(decision, "permitir" if decision.efecto == LIBRE else "negar", f"regla:{decision.regla}")
 
+        return decision
+
+    def forbidden(self, request: Request) -> Decision | None:
+        """Solo las políticas fijas (lo que ninguna regla ni respuesta abre), sin dejar pregunta pendiente:
+        la decisión PROHIBIDO, ya anotada, o None. Para las confirmaciones de 1.0, que preguntan con sus
+        propias frases (core/permissions/puente.py)."""
+        level = request.level
+        policy = self._policy(request, level)
+
+        if not policy:
+            return None
+
+        target, key, inside = self._targets(request)
+        decision = Decision(PROHIBIDO, level, *policy, request, target, key, inside, reversible=request.reversible)
+        self._log(decision, "negar", f"regla:{decision.regla}")
+        return decision
+
+    def record_answer(self, request: Request, allowed: bool, via: str | None = None) -> Decision:
+        """Anota la respuesta del usuario a una pregunta que no hizo el motor (las confirmaciones de 1.0):
+        preguntar→si o preguntar→no, decidió usuario:texto o usuario:voz. Sin una vía del usuario cuenta
+        como no, sin respuesta."""
+        target, key, inside = self._targets(request)
+        decision = Decision(PREGUNTAR, request.level, "confirmacion-1.0", "confirmación de Asia 1.0", request, target,
+                            key, inside, reversible=request.reversible)
+        answered = via in USER_VIAS
+        allowed = bool(allowed) and answered
+        self._log(decision, "preguntar→si" if allowed else "preguntar→no",
+                  f"usuario:{via}" if answered else "sin-respuesta", UNA_VEZ if allowed else None)
         return decision
 
     def expire_pending(self):
