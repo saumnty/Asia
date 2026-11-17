@@ -316,3 +316,63 @@ def test_forbidden_no_deja_pregunta_pendiente_y_record_answer_exige_al_usuario(w
         engine.record_answer(Request("asia", "open_app", "Outlook"), True, via)
         assert (ultima()["decision"], ultima()["decidio"]) == (decision, decidio)
     assert ultima()["regla"] == "confirmacion-1.0" and engine.pending is None
+
+
+# ------------------------------------------------------------ pedido: la acción de 1.0 como la ve el motor
+
+def test_pedido_traduce_cada_accion_de_1_0():
+    envio = puente.pedido("enviar", "gemini", {"usuario", "archivo"}, "abc")
+    assert (envio.herramienta, envio.accion, envio.objetivo, envio.sha256) == ("proveedor", "enviar", "gemini", "abc")
+    assert envio.level == "red"
+    assert puente.pedido("wikipedia", "lo que sea").accion == "search_project_rag"
+    for accion in ("remember", "forget", "add_task", "close_task"):
+        assert puente.pedido(accion, "dato-privado").objetivo == ""          # el dato nunca llega al motor
+    assert puente.pedido("open_app", "Outlook").objetivo == "Outlook"
+
+
+def test_la_memoria_no_pasa_su_dato_ni_a_antes_ni_a_la_bitacora(work):
+    for accion in ("remember", "forget", "add_task", "close_task"):
+        assert puente.antes(accion, "dato-privado-123") is None
+        puente.resuelto(accion, "dato-privado-123", True)
+    assert bitacora() and "dato-privado-123" not in json.dumps(bitacora())
+
+
+@pytest.mark.parametrize("nombre", ["id_rsa", "claves/servidor.pem", "sub/.env.local", ".ssh/config"])
+def test_antes_prohibe_secretos_en_apply_change_y_app(work, nombre):
+    assert "puede tener claves" in puente.antes("apply_change", str(work / nombre))
+
+
+def test_antes_enviar_emocional_prohibido_en_cualquier_modo(work):
+    for modo in ("normal", "local", "abierto"):
+        SettingsManager.set_overrides({"confidential_mode": modo})
+        assert "nunca sale" in puente.antes("enviar", "gemini", {"emocional"}, SettingsManager())
+
+
+def test_resuelto_sin_via_cuenta_como_no_y_nunca_falla(work):
+    puente.resuelto("open_app", "Outlook", True, via=None)
+    assert (ultima()["decision"], ultima()["decidio"]) == ("preguntar→no", "sin-respuesta")
+    puente.entrada("texto")
+    puente.resuelto("open_app", "Outlook", True)
+    assert ultima()["decidio"] == "usuario:texto"
+    assert puente.resuelto(None, None, None, via="rara", etiquetas=None, settings=object()) is None
+
+
+def test_reversible_si_la_accion_falla_a_medias_el_cambio_queda_deshacible(tmp_path, work, monkeypatch):
+    monkeypatch.setattr(paths, "MEMORY_FILE", tmp_path / "memory" / "memory.json")
+    SettingsManager.set_overrides({"asia_2_0": True})
+    memoria = MemoryManager(paths.MEMORY_FILE)
+    memoria.remember("a", "1")
+    with pytest.raises(RuntimeError):
+        with puente.reversible("remember", memoria, SettingsManager()):
+            memoria.remember("b", "2")
+            raise RuntimeError("falló después de escribir")
+    respuesta = puente.frase("deshaz eso", SettingsManager())
+    assert "no hay nada que deshacer" not in respuesta.lower()
+    assert json.loads(paths.MEMORY_FILE.read_text(encoding="utf-8")) == {"a": "1"}
+
+
+def test_frase_deshacer_con_permisos_roto_avisa(work):
+    SettingsManager.set_overrides({"asia_2_0": True})
+    paths.PERMISSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    paths.PERMISSIONS_FILE.write_text("{roto", encoding="utf-8")
+    assert "no se puede leer" in puente.frase("deshaz eso", SettingsManager())
