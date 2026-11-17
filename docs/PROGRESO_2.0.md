@@ -5,11 +5,14 @@ Si la sesión se reinicia: leer este archivo y seguir desde **Siguiente paso**.
 
 ## Siguiente paso
 
-1. Fase 0: cuando termine la línea base (subagente Haiku en `C:\Asia`, salidas en `logs/base_*.txt`), anotarla aquí y hacer el commit de este archivo y de `docs/DISENO_APRENDIZAJE.md`.
-2. F1 corre en el worktree `C:\asia-f1` (rama `2.0-fable-f1`, subagente Fable) y F2 en `C:\asia-f2` (rama `2.0-fable-f2`, subagente Sonnet). Al terminar cada una: revisar el diff, traerla a `2.0-fable` (rebase + avance rápido, sin tocar `main`), pytest completo en `C:\Asia` y borrar el worktree.
-3. Después, F6 según `docs/DISENO_APRENDIZAJE.md` (en dos partes: web y consulta; verificación, almacén, comandos y check_aprender).
+**Instrucción del usuario (2026-11-16, 23:50):** Fable implementa todas las fases lo más rápido posible, sin pytest ni pruebas largas (commits "[sin probar]"). Opus (u otros modelos) solo entra cuando Fable haya terminado todo, para corregir y probar.
 
-Si se retoma sin los subagentes vivos: mirar `git log 2.0-fable..2.0-fable-f1` y `..2.0-fable-f2` para ver hasta dónde llegaron y continuar desde ahí con el mismo encargo (está en "Encargos" abajo).
+1. Fable, en dos subagentes:
+   - `C:sia-f1` (rama `2.0-fable-f1`): termina F1 y sigue con F3 → F7 → F5 → F4.
+   - `C:sia-f6` (rama `2.0-fable-f6`): termina F6 entera (web, consulta, descarga, volcado, verificación, almacén, orquestador, comandos, check_aprender).
+2. Cuando los dos terminen: Opus trae las ramas a `2.0-fable` (rebase + avance rápido), corre pytest completo, corrige, escribe las pruebas que falten, corre la batería de check_* sin micrófono y hace F8.
+
+Si se retoma sin los subagentes vivos: `git log 2.0-fable..2.0-fable-f1` y `..2.0-fable-f6` muestran hasta dónde llegaron; lo pendiente está en "Encargos".
 
 ## Fases
 
@@ -18,9 +21,9 @@ Orden de trabajo: F1 → F2 → F6 → F3 → F7 → F5 → F4 → F8 (el orden 
 | Fase | Qué | Estado | Commits | Pytest |
 |---|---|---|---|---|
 | F0 | Ubicarse y línea base | ✅ | (este) | 2758 pasan, 1 saltada, rc=0 |
-| F1 | Motor de permisos: lo que falta | 🔄 | | |
-| F2 | Ejecución segura y gastos | 🔄 | | |
-| F6 | Búsqueda web y autoaprendizaje | ⬜ | | |
+| F1 | Motor de permisos: lo que falta | 🔄 | en `2.0-fable-f1`: `3d0c3c7`, `5880681` (+ C, D, E sin probar) | |
+| F2 | Ejecución segura y gastos | ✅ | `4e9612e`, `4719785`, `1129fef`, `c5b801b` | 2822 pasan, 1 saltada, rc=0 |
+| F6 | Búsqueda web y autoaprendizaje | 🔄 | en `2.0-fable-f6`: `7bc71ca` | |
 | F3 | Agente M + check_m simulado | ⬜ | | |
 | F7 | Laboratorio de seguridad | ⬜ | | |
 | F5 | MCP como cliente | ⬜ | | |
@@ -85,6 +88,8 @@ Ninguna casilla marcada: no se instala nada, no hay red real y no se descarga ni
 - **F2:** 1) `tools/run_command.py`; 2) `core/gastos/` (libro, `/gastos`) y `providers/capa.py` usándolo; 3) `providers/openrouter_provider.py` con transporte simulado.
 
 ## Bloqueos
+
+- Límite de uso: los subagentes se cortaron dos veces (reinicio a las 18:30 y a las 23:50); se reanudaron con su contexto.
 
 - El aislamiento automático de subagentes falló y dejó un worktree vacío en `C:\Asia\.claude\worktrees\` (rama `worktree-agent-…`, bloqueado). No lo borré: se puede quitar con `git worktree remove --force`.
 
