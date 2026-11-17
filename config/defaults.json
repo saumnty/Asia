@@ -34,6 +34,8 @@
     "embedding_timeout": 120,
     "gemini_model": "gemini-2.5-flash",
 
+    "gastos": {"usd_dia": 0.5, "usd_mes": 5, "busquedas_dia": 30, "aviso": 0.8},
+
     "provider_aliases": {
         "olama": "ollama",
         "ollana": "ollama"
