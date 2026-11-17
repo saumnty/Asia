@@ -68,16 +68,17 @@ class Almacen:
 
     def guardar(self, hecho, consulta: str = "", modo: str = MANUAL):
         """Guarda un Hecho de confianza alta o media y devuelve su id; None si no se aprende (baja o en
-        disputa) . Repetido (misma afirmación y URL): devuelve el id que ya tenía."""
+        disputa) . Repetido (misma afirmación y URL): devuelve el id que ya tenía, salvo si lo rechazaste:
+        entonces None (no vuelve a aparecer como pendiente al investigar otra vez)."""
         if hecho.confianza not in ("alta", "media"):
             return None
 
         ahora = self.reloj()
         sha = hashlib.sha256(f"{hecho.afirmacion}\n{hecho.url}".encode("utf-8")).hexdigest()
-        previo = self.db.execute("SELECT id FROM aprendido WHERE sha256 = ?", (sha,)).fetchone()
+        previo = self.db.execute("SELECT id, estado FROM aprendido WHERE sha256 = ?", (sha,)).fetchone()
 
         if previo:
-            return previo["id"]
+            return None if previo["estado"] == RECHAZADO else previo["id"]
 
         estado = APRENDIDO if modo == AUTONOMO and hecho.confianza == "alta" else PENDIENTE
         dias = self.dias_rapido if CADUCA_PRONTO.search(hecho.afirmacion) else self.dias

@@ -205,6 +205,13 @@ def test_solo_lo_aprendido_se_busca_y_aceptar_rechazar_mueven_el_indice(almacen)
     assert not almacen.aceptar(999)
 
 
+def test_lo_rechazado_no_vuelve_como_pendiente_al_investigar_otra_vez(almacen):
+    id_ = almacen.guardar(hecho("Las jirafas miden cinco metros"))
+    assert almacen.rechazar(id_)
+    assert almacen.guardar(hecho("Las jirafas miden cinco metros")) is None
+    assert almacen.ver(id_)["estado"] == "rechazado"
+
+
 def test_borrar_quita_del_indice_fts(almacen):
     id_ = almacen.guardar(hecho("Las jirafas miden cinco metros"), modo="autonomo")
     assert almacen.buscar("jirafas")
