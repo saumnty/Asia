@@ -9,7 +9,10 @@ bitácora del motor (campo `deshacer`), así cada decisión enlaza con su copia.
 - Si el archivo cambió después de la acción, no se revierte a ciegas: se devuelve el diff como
   propuesta y la entrada queda.
 - Crear un archivo nuevo se deshace borrándolo; mover, moviéndolo de vuelta si el origen sigue libre.
-- Las copias de más de 30 días se borran con `purge()`.
+- Las acciones de memoria (remember, forget, add_task, close_task) guardan el JSON entero antes de
+  cambiarlo (tipo "memoria", core/permissions/puente.py); deshacerlas es volver a ponerlo. Solo se
+  restauran los archivos de memoria conocidos, nunca una ruta cualquiera que diga el diario.
+- Las copias de más de 30 días se borran con `purge()` (lo llama Comandos2 al crearse).
 
 No guarda nada fuera de data/deshacer/ y el diario no lleva contenido (solo rutas, tamaños y hashes).
 """
@@ -27,7 +30,10 @@ from pathlib import Path
 from core import paths
 from core.permissions.rules import PROHIBIDO, Request
 
-ESCRIBIR, CREAR, MOVER = "escribir", "crear", "mover"
+ESCRIBIR, CREAR, MOVER, MEMORIA = "escribir", "crear", "mover", "memoria"
+# Acción de memoria → la acción con la que el motor decide su reversión (restaurar el JSON es una
+# escritura de memoria reversible, libre como remember o add_task salvo que una regla diga otra cosa).
+MEMORY_ACTIONS = {"remember": "remember", "forget": "remember", "add_task": "add_task", "close_task": "add_task"}
 MAX_COPY_BYTES = 5_000_000
 MAX_DIFF_LINES = 80
 KEEP_DAYS = 30
@@ -50,12 +56,13 @@ class UndoEntry:
     id: str
     fecha: str
     sesion: str
-    tipo: str                      # escribir | crear | mover
+    tipo: str                      # escribir | crear | mover | memoria
     ruta: str                      # absoluta
     destino: str | None = None     # mover: a dónde fue
     copia: bool = False            # hay copia previa en copias/<id>
     sha_despues: str | None = None
     origen: str = "asia"
+    accion: str | None = None      # memoria: remember | forget | add_task | close_task
 
 
 @dataclass
@@ -118,6 +125,19 @@ class UndoJournal:
                           origen=origen)
         self.record(entry)
         return entry
+
+    def record_memory(self, entry_id: str, path, had_copy: bool, accion: str):
+        """Una acción de memoria ya hecha: la copia previa (si la hay) es el JSON entero de antes."""
+        path = Path(path).resolve()
+        entry = UndoEntry(entry_id, datetime.now().isoformat(timespec="seconds"), self.session, MEMORIA, str(path),
+                          copia=had_copy, sha_despues=file_sha(path), accion=accion)
+        self.record(entry)
+        return entry
+
+    def discard(self, entry_id: str):
+        """Borra una copia que al final no hizo falta (la acción no cambió nada)."""
+        if ID.fullmatch(str(entry_id or "")):
+            (self.copies / entry_id).unlink(missing_ok=True)
 
     # ------------------------------------------------------------ leer
 
@@ -182,7 +202,10 @@ class UndoJournal:
             return UndoOutcome(entry, False, f"{name} cambió después de esa acción: no lo revierto a ciegas.",
                                self._diff(entry, current_path))
 
-        if entry.tipo == MOVER:
+        if entry.tipo == MEMORIA:
+            request = Request("asia", MEMORY_ACTIONS[entry.accion], "", origen=engine.origin, deshacer=entry.id,
+                              detalle=f"deshacer: volver {name} a como estaba antes")
+        elif entry.tipo == MOVER:
             source = Path(entry.ruta)
             if source.exists():
                 return UndoOutcome(entry, False, f"No muevo {name} de vuelta: ya hay algo en {source.name}.")
@@ -206,7 +229,7 @@ class UndoJournal:
 
         if entry.tipo == MOVER:
             os.replace(current_path, entry.ruta)
-        elif entry.tipo == CREAR:
+        elif entry.tipo == CREAR or (entry.tipo == MEMORIA and not entry.copia):
             current_path.unlink()
         else:
             copy = self.copies / entry.id
@@ -224,8 +247,15 @@ class UndoJournal:
     def _invalid(engine, entry: UndoEntry) -> str:
         if not ID.fullmatch(str(entry.id or "")):
             return "id inválido"
-        if entry.tipo not in (ESCRIBIR, CREAR, MOVER):
+        if entry.tipo not in (ESCRIBIR, CREAR, MOVER, MEMORIA):
             return "tipo desconocido"
+        if entry.tipo == MEMORIA:
+            if entry.accion not in MEMORY_ACTIONS:
+                return "acción desconocida"
+            known = {Path(p).resolve() for p in (paths.MEMORY_FILE, paths.TASKS_FILE)}
+            if not entry.ruta or not Path(entry.ruta).is_absolute() or Path(entry.ruta).resolve() not in known:
+                return "no es un archivo de memoria"
+            return ""
         targets = [entry.ruta] + ([entry.destino] if entry.tipo == MOVER else [])
         for target in targets:
             if not target or not Path(target).is_absolute():

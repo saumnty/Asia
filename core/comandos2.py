@@ -46,6 +46,11 @@ class Comandos2:
     def __post_init__(self):
         if self.journal is None:
             self.journal = UndoJournal(session=self.engine.session)
+        # Las copias previas de más de 30 días se borran al arrancar (docs/DISENO_PERMISOS.md, sección 6).
+        try:
+            self.journal.purge()
+        except OSError:
+            pass
 
     # ------------------------------------------------------------ despacho
 

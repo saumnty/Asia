@@ -383,7 +383,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if model_cmd:
             return self.handle_model_command(*model_cmd)
 
-        # Frases fijas de 2.0 ("qué has hecho hoy"; core/permissions/puente.py): solo con el flag asia_2_0.
+        # Frases fijas de 2.0 ("qué has hecho hoy", "deshaz eso"; core/permissions/puente.py): solo con el flag asia_2_0.
         fixed_2_0 = puente.frase(text, getattr(self, "settings", None))
 
         if fixed_2_0 is not None:
