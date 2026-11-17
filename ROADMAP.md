@@ -53,6 +53,10 @@ para poder revisar o revertir los cambios.
 - La salida no tolera erratas: "salior" va al IntentEngine en lugar de cerrar. Aplicar a "/salir" y sus alias (`core/commands.py`) la misma tolerancia que a los nombres de apps.
 - ~~Flag `--timing`~~ (hecho, ver la tabla). La aceleración se decide con los números de `--timing` en uso real: primera tanda hecha (ver "Velocidad").
 
+### Maratón Fable (2026-11-16/17, rama 2.0-fable)
+- Hecho: motor de permisos completo, run_command, libro de gastos, OpenRouter simulado, agente M, delegación con hook, MCP con lista permitida, búsqueda web y autoaprendizaje, laboratorio de seguridad. Todo detrás de `asia_2_0` (apagado). Estado, decisiones y lo abierto en docs/PROGRESO_2.0.md.
+- Siguiente: conectar cada pieza a Brain, prueba real de la búsqueda web (con permiso de red) e instalar las herramientas del laboratorio (con permiso).
+
 ### Pendientes de 2.x (decisiones del 2026-11-11, maratón 2)
 - **AppContainer para las pruebas de M: después de 1.0.** Hoy M pregunta antes de correr las pruebas y, sin nadie presente, no las corre; `--confiar-aislamiento` no se usa. El AppContainer de Windows (hijo sin red y con acceso solo al sandbox) daría la garantía que la guardia en el mismo proceso no puede dar (residuo `_imp.create_builtin`); pide permisos de lectura sobre el Python instalado y el `.venv`, así que es un cambio en lo instalado.
 - **Quién llama a `tick` de la programación:** nadie todavía. Se conecta en 2.0, junto con Brain.

@@ -1,8 +1,14 @@
 # Diseño del motor de permisos (Asia 2.0 y M)
 
-Estado: borrador de diseño, 2026-11-11. Nada de esto está implementado salvo
-lo que se describe en la sección 1 ("Lo que ya existe"). Todo lo demás es
-propuesta y se marca como tal.
+Estado (2026-11-17): **implementado** en la rama `2.0-fable`
+(`core/permissions/`), detrás del flag `asia_2_0`. Las 10 decisiones de la
+sección 9 se aplicaron con la opción recomendada. Hecho: niveles y efectos,
+políticas fijas, modo local y desatendido, respuestas y alcances, bitácora con
+filtro de secretos y enlace por sha256, «qué has hecho hoy», deshacer con
+copias (y «deshaz eso»), puente de las confirmaciones de 1.0 y la delegación de
+la sección 7 con hook (flags de Claude Code y OpenCode sin verificar con las
+herramientas reales). Falta: conectarlo a Brain. El texto de abajo es el diseño
+original; donde dice "propuesta", hoy es lo que hace el código.
 
 Alcance: el motor que decide, antes de cada acción de Asia o de M (el agente
 de varios pasos), si la acción se hace, se pregunta o se niega; cómo se

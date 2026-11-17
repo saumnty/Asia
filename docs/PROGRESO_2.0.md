@@ -5,30 +5,90 @@ Si la sesión se reinicia: leer este archivo y seguir desde **Siguiente paso**.
 
 ## Siguiente paso
 
-**Instrucción del usuario (2026-11-16, 23:50):** Fable implementa todas las fases lo más rápido posible, sin pytest ni pruebas largas (commits "[sin probar]"). Opus (u otros modelos) solo entra cuando Fable haya terminado todo, para corregir y probar.
-
-1. Fable, en dos subagentes:
-   - `C:sia-f1` (rama `2.0-fable-f1`): termina F1 y sigue con F3 → F7 → F5 → F4.
-   - `C:sia-f6` (rama `2.0-fable-f6`): termina F6 entera (web, consulta, descarga, volcado, verificación, almacén, orquestador, comandos, check_aprender).
-2. Cuando los dos terminen: Opus trae las ramas a `2.0-fable` (rebase + avance rápido), corre pytest completo, corrige, escribe las pruebas que falten, corre la batería de check_* sin micrófono y hace F8.
-
-Si se retoma sin los subagentes vivos: `git log 2.0-fable..2.0-fable-f1` y `..2.0-fable-f6` muestran hasta dónde llegaron; lo pendiente está en "Encargos".
+Ninguno de mi parte: el maratón terminó. Te toca revisar "Abierto" y "Lo que debes probar tú", decidir las instalaciones de la sección 1 y fusionar `2.0-fable` cuando quieras (sin push de mi parte).
 
 ## Fases
 
-Orden de trabajo: F1 → F2 → F6 → F3 → F7 → F5 → F4 → F8 (el orden de valor del encargo; F3 a F7 solo dependen de F2).
+| Fase | Estado | Commits | Pruebas |
+|---|---|---|---|
+| F0 Línea base | ✅ | `9d6f7f3` | 2758 pasan, 1 saltada, rc=0 |
+| F1 Motor de permisos | ✅ | `03a9819`, `e138b44`, `9419fb4`, `6974d48`, `f9dda44`, `7d1b6fe`, `d58b75a` | matriz nivel × etiqueta × modo × presencia; puente con 7 pruebas más |
+| F2 Ejecución segura y gastos | ✅ | `4e9612e`, `4719785`, `1129fef`, `c5b801b` | 2822 pasan, rc=0 |
+| F6 Web y autoaprendizaje | ✅ (sin conectar a Brain) | `4445825` … `5705b33`, `326eb25`, `ae6ee7d` | 45 pruebas; check_aprender --simulado 17/17 |
+| F3 Agente M | 🔄 (sin /m) | `2ea673e`, `e5c35e5`, `5f84341` | 20 pruebas; check_m_agente --simulado 3/3 |
+| F7 Laboratorio | 🔄 (sin herramientas instaladas) | `91ec0f2`, `574f7df` | 26 pruebas con salidas grabadas |
+| F5 MCP | 🔄 | `e0ffd35` | pruebas de test_mcp en verde |
+| F4 Delegación | 🔄 (flags sin verificar) | `071fe3a`, `7a5c184` | 43 pruebas con delegado falso |
+| F8 Cierre | ✅ | (este) | ver abajo |
 
-| Fase | Qué | Estado | Commits | Pytest |
-|---|---|---|---|---|
-| F0 | Ubicarse y línea base | ✅ | (este) | 2758 pasan, 1 saltada, rc=0 |
-| F1 | Motor de permisos: lo que falta | 🔄 | en `2.0-fable-f1`: `3d0c3c7`, `5880681` (+ C, D, E sin probar) | |
-| F2 | Ejecución segura y gastos | ✅ | `4e9612e`, `4719785`, `1129fef`, `c5b801b` | 2822 pasan, 1 saltada, rc=0 |
-| F6 | Búsqueda web y autoaprendizaje | 🔄 implementada por Fable, falta probar y conectar | en `2.0-fable-f6`: `7bc71ca` … `b5f392e` (9; 8 "[sin probar]") | check_aprender --simulado 17/17, 0 falsas, 0 inyecciones, 0 fugas |
-| F3 | Agente M + check_m simulado | ⬜ | | |
-| F7 | Laboratorio de seguridad | ⬜ | | |
-| F5 | MCP como cliente | ⬜ | | |
-| F4 | Delegación | ⬜ | | |
-| F8 | Cierre | ⬜ | | |
+Pytest final en `2.0-fable`: 4036 pasan, 2 saltadas, rc=0 (antes: 2758).
+
+## check_* antes y después (salidas en `logs/base_*.txt` y `logs/f8_*.txt`)
+
+| Prueba | Antes | Después |
+|---|---|---|
+| check_intents | 0 fallos; 1ª 5,7 s; 0,53 s | 0 fallos; 1ª 10,9 s (carga en frío); 0,51 s |
+| check_chat | 20/21, 0 atribuciones, 0 fugas | igual |
+| check_rag (todos los modos) | punta 20/24, sin glosario 18/24, wikipedia 11/12, preguntas iguales | igual |
+| check_confidencial | 6 de 6 | 6 de 6 |
+| check_afecto / --calibracion | 26/28 / 19/20 | igual |
+| check_reflexion | memoria intacta | igual |
+| check_primer_audio | cumple; /buscar 29,8 s | cumple; /buscar 24,7 s |
+| check_speed | 28,1 s, 10,3 t/s | 28,5 s, 10,2 t/s |
+| check_voz --sin-microfono | rc=0 | rc=0 |
+| check_aprender --simulado | — | 17/17, 0 falsas, 0 inyecciones, 0 fugas, 0 USD |
+| check_m_agente --simulado | — | 3/3 |
+
+Ninguno bajó. La primera llamada de check_intents tardó más por la carga en frío del modelo (no es calidad).
+
+## Qué modelo hizo cada parte
+
+| Parte | Modelo |
+|---|---|
+| Fase 0, diseño de F6 (docs/DISENO_APRENDIZAJE.md), coordinación | Sonnet 5.5 y Fable 5.2 (sesión) |
+| F1, F3, F4, F5, F7 (implementación) | subagente Fable 5.2 |
+| F6 (implementación) | subagente Fable 5.2 |
+| F2 | subagente Sonnet 5.5; filtro de secretos en run_command, Fable (sesión) |
+| Integración, conflictos, arreglo de `id_rsa`, F8 | Opus 5.5 (sesión) |
+| Pruebas de lo "[sin probar]" y sus arreglos | subagente Sonnet 5.5 |
+| Línea base y batería de check_* | subagente Haiku 5.5 |
+
+Por pedido tuyo (23:50), Fable implementó desde F1-D sin pruebas; Opus y Sonnet probaron y corrigieron después.
+
+## Abierto (riesgos que no cambié)
+
+1. Hook del delegado: Grep y Glob sin `path` no pasan por el filtro de rutas (podrían mostrar líneas de `.env`); el filtro de Bash es por texto (no ve `'.'+'env'`); su registro vive en la carpeta del delegado.
+2. `puente.antes` falla abierto ante un error inesperado: 1.0 sigue con su propia confirmación, pero esa acción no se anota.
+3. Modo autónomo del aprendizaje: son dos reglas libres de sesión (consultar y descargar web); no abren dinero ni el modo local. ¿Exigir antes un «sí en esta sesión»?
+4. Precio de Brave (0,005 USD por consulta) sin verificar; el transporte real (urllib) nunca se ejecutó. Gemini con grounding queda apagado y sin verificar.
+5. En modo abierto la memoria pregunta y lo local sale libre (excepción a la monotonía de etiquetas, a propósito). Un `pagar` puro en modo local pregunta en vez de negarse.
+6. F5 hace libre la lectura con servidores MCP locales de la lista.
+7. M: la verificación es solo pytest (sin el sandbox); los modos openrouter y directo no fijan la cadena de proveedores; no hay comando /m.
+8. `test_propiedades.py` (hypothesis) no corre: hypothesis no está instalado.
+
+## Falta instalar (sección 1, ninguna casilla marcada)
+
+| Qué | Para | Tamaño aproximado |
+|---|---|---|
+| ruff | Laboratorio, arnés | ~10 MB |
+| bandit | Laboratorio | ~1 MB (+ dependencias) |
+| pip-audit | Laboratorio (consulta la red) | ~5 MB con dependencias |
+| mypy | Laboratorio, arnés | ~15 MB |
+| detect-secrets | Laboratorio | ~1 MB |
+| hypothesis | Pruebas de propiedades | ~2 MB |
+| yamllint | Laboratorio | ~1 MB |
+| mcp (SDK) | Conexión MCP real | ~5 MB con dependencias |
+| gitleaks, hadolint (binarios) | Laboratorio | ~25 MB y ~5 MB |
+
+Tamaños de memoria, sin verificar: compruébalos antes de instalar.
+
+## Lo que debes probar tú
+
+1. `/permisos log hoy` y «qué has hecho hoy» con `asia_2_0` encendido en una sesión de prueba.
+2. «deshaz eso» después de un «recuerda que…».
+3. Las confirmaciones de 1.0 (confirmar cambio, ¿Borro…?, ¿Abro…?, confirmar envío): deben verse igual que antes.
+4. Con tu clave en una variable de entorno y permiso de red: una búsqueda web real de humo (Wikipedia primero).
+5. Revisar los "Abierto" 1 y 3.
 
 ## Lo que ya existía en `2.0-maraton2` (no se repite, se adapta)
 

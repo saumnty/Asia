@@ -60,3 +60,31 @@ flowchart TD
 | Bitácora de envíos externos (sin el texto) | `logs/external_audit.jsonl` | no |
 
 Todo lo personal se queda en la máquina; lo que está en git es código, configuración por defecto y pruebas. Las pruebas (`pytest`) usan carpetas temporales, y las mediciones con modelos reales están en `test/manual/check_*.py`.
+
+## Asia 2.0 (rama `2.0-fable`, detrás de `asia_2_0`, apagado)
+
+Nada de esto cambia 1.0 mientras el flag esté apagado. La excepción es el puente de permisos, que solo anota en la bitácora y aplica las políticas fijas.
+
+```mermaid
+flowchart LR
+    X["Asia, M, delegado, MCP,<br/>web, laboratorio"] -->|"Request(herramienta, acción, objetivo, etiquetas)"| E{"Motor de permisos<br/>core/permissions"}
+    E -- "libre" --> H["Se hace"]
+    E -- "preguntar" --> Q["«¿…? Sí o no»<br/>(solo tu voz o texto)"]
+    E -- "prohibido" --> N["Se niega"]
+    E --> B["logs/permisos.jsonl<br/>(sin contenido, enlazada por sha256<br/>con external_audit.jsonl)"]
+    H --> D["data/deshacer/<br/>/deshacer, «deshaz eso»"]
+    H --> G["Libro de gastos<br/>core/gastos (topes día/mes)"]
+```
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Motor de permisos | `core/permissions/` | Niveles leer, escribir, ejecutar, red y dinero. Gana prohibido sobre preguntar y preguntar sobre libre. Lo protegido no lo abre ninguna regla. En modo local, nada de red. Sin nadie presente, lo que preguntaría se niega. Bitácora y deshacer. |
+| Puente 1.0 → motor | `core/permissions/puente.py` | Las confirmaciones de 1.0 ("confirmar cambio", "¿Borro…?", "¿Abro…?", envío externo) pasan por las políticas fijas y quedan en la bitácora, sin cambiar lo que ves |
+| Procedencia | `core/provenance.py` | Etiquetas nuevas `web` y `herramienta`. `como_dato` delimita lo que llega de fuera como dato, nunca como instrucción |
+| Comandos | `tools/run_command.py` | Sin shell, con entorno sin claves, timeout que mata el árbol y salida recortada y filtrada (el resto, en `data/comandos/`). Libres: pytest, ruff check, py_compile y mypy dentro del proyecto. `pip install` pregunta siempre. **En Windows no aísla archivos ni red.** |
+| Gastos y proveedores | `core/gastos/`, `providers/capa.py`, `providers/openrouter_provider.py` | Topes por día, por mes y de búsquedas, con aviso al 80 %. Sin presupuesto, se niega. OpenRouter pasa por el motor, el filtro de secretos, la bitácora y el libro. |
+| Agente M | `core/maraton/` (`agente.py`) | Planear, hacer un paso, verificar, reparar (2 intentos) y seguir. El plan va a `data/m/<id>/plan.json`. Tiene modo plan y modo hacer. Los archivos son datos. |
+| Delegación | `core/delegar.py`, `core/delegar_hook.py` | Rama propia, entorno sin claves y hook PreToolUse que niega y registra. Claude Code cuenta como envío externo. |
+| MCP | `core/mcp/` | Solo los servidores de la lista (vacía). Leer es libre; escribir pregunta. Lo que vuelve es `herramienta`. |
+| Web y aprendizaje | `core/web/`, `core/aprendizaje/` | Wikipedia, Brave y SearXNG sin Google, detrás del motor y del libro. Barrera de la consulta y verificación con citas literales y varias fuentes. Lo aprendido va a `data/aprendizaje/conocimiento.db`, aparte de la biblioteca. Diseño en `docs/DISENO_APRENDIZAJE.md`. |
+| Laboratorio | `core/laboratorio/` | ruff, bandit, pip-audit, mypy, detect-secrets/gitleaks, yamllint, hadolint y hypothesis. Lo que no está instalado se salta. El reporte va a `docs/laboratorio/` y nunca incluye el valor de un secreto. |
