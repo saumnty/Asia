@@ -39,6 +39,7 @@ data/wikipedia/
 data/wake/
 # Lecciones de M (resúmenes de tareas; pueden citar el proyecto).
 data/lecciones/
+data/comandos/
 data/deshacer/
 data/mcp/
 data/programacion/

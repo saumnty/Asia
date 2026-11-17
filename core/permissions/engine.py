@@ -501,6 +501,8 @@ class PermissionEngine:
                 return self._pytest_args(args)
             if module == "py_compile":
                 return bool(args) and all(self._inside_arg(a) for a in args)
+            if module == "mypy":   # solo rutas dentro, sin opciones (--install-types descargaría paquetes)
+                return bool(args) and all(not a.startswith("-") and self._inside_arg(a) for a in args)
             return False
 
         if head == "pytest":

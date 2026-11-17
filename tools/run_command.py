@@ -1,0 +1,206 @@
+"""Ejecutar comandos del proyecto con permiso del motor (fase F2).
+
+Todo pasa por engine.authorize(Request("comando", "ejecutar", ...)): lo de la lista permitida dentro de
+las carpetas de trabajo (pytest, ruff check, py_compile, mypy) corre sin preguntar; el resto pregunta.
+`pip install` (también `python -m pip install` y `uv pip install`) lleva además su propia pregunta, que
+nombra el paquete (riesgo de slopsquatting: un nombre casi igual al de un paquete conocido, publicado
+por un tercero) y nunca se recuerda.
+
+Qué hace: sin shell (lista de argumentos, shell=False), entorno mínimo sin claves (minimal_env de
+tools/sandbox.py), sin stdin, límite de tiempo con muerte del árbol de procesos, y salida recortada con
+la completa en data/comandos/<id>.txt (se borra lo de más de 7 días).
+
+Qué NO hace: en Windows NO aísla archivos ni red. El comando corre con los permisos del usuario y puede
+leer, escribir o usar la red; lo único que lo limita es que el motor lo permita o el usuario lo apruebe.
+"""
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+from core import paths
+from core.permissions.answers import parse_answer
+from core.permissions.engine import BS, INTERPRETERS
+from core.permissions.rules import Request
+from tools.sandbox import kill_tree, minimal_env
+
+MAX_CHARS = 4000
+TIMEOUT = 120
+DIAS = 7
+
+
+@dataclass
+class ResultadoComando:
+    permitido: bool
+    codigo: int | None = None          # None: no corrió o se mató por el límite de tiempo
+    salida: str = ""
+    recortada: bool = False
+    ruta_completa: str | None = None
+    motivo: str = ""
+
+
+def carpeta_por_defecto() -> Path:
+    return paths.DATA_DIR / "comandos"
+
+
+def limpiar(dias: int = DIAS, carpeta=None, ahora: float | None = None) -> int:
+    """Borra de la carpeta de salidas lo de más de `dias` días. Devuelve cuántos archivos borró."""
+    folder = Path(carpeta) if carpeta else carpeta_por_defecto()
+    limite = (time.time() if ahora is None else ahora) - dias * 86400
+    borrados = 0
+
+    if not folder.is_dir():
+        return 0
+
+    for file in folder.glob("*.txt"):
+        try:
+            if file.stat().st_mtime < limite:
+                file.unlink()
+                borrados += 1
+        except OSError:
+            continue
+
+    return borrados
+
+
+def _tokens(command: str) -> list[str] | None:
+    try:
+        return shlex.split((command or "").replace(BS, "/"), posix=True)
+    except ValueError:
+        return None
+
+
+def paquetes_a_instalar(tokens: list[str]) -> list[str] | None:
+    """Los paquetes de un `pip install` (o `python -m pip install`, `uv pip install`); None si no lo es."""
+    rest = list(tokens)
+
+    if rest and Path(rest[0]).name.lower() in INTERPRETERS | {"pip", "pip.exe", "pip3", "uv", "uv.exe"}:
+        head = Path(rest[0]).name.lower()
+        rest = rest[1:]
+        if head in INTERPRETERS:
+            if rest[:2] != ["-m", "pip"]:
+                return None
+            rest = rest[2:]
+        elif head.startswith("uv"):
+            if not rest or rest[0] != "pip":
+                return None
+            rest = rest[1:]
+    else:
+        return None
+
+    if not rest or rest[0] != "install":
+        return None
+
+    return [a for a in rest[1:] if not a.startswith("-")] or ["(ninguno indicado)"]
+
+
+def _argumentos(tokens: list[str]) -> list[str]:
+    """Lista de argumentos sin shell: "python" es el intérprete de la sesión; pytest y ruff, el que haya."""
+    head = tokens[0]
+
+    if Path(head).name.lower() in INTERPRETERS and "/" not in head:
+        return [sys.executable, *tokens[1:]]
+
+    if "/" not in head:
+        found = shutil.which(head)
+        if found:
+            return [found, *tokens[1:]]
+
+    return list(tokens)
+
+
+def _dentro(cwd: Path, engine) -> bool:
+    folders = [Path(f).resolve() for f in engine.folders]
+    return any(cwd == f or f in cwd.parents for f in folders)
+
+
+def _pregunta_pip(paquetes: list[str]) -> tuple[str, str]:
+    nombres = ", ".join(paquetes)
+    return (f"¿Instalo {nombres} con pip?",
+            f"Va a instalar: {nombres}. Confirma que el nombre es exactamente el del paquete que quieres: un "
+            "nombre casi igual al de uno conocido puede ser un paquete malicioso (slopsquatting). "
+            "Esta respuesta no se recuerda.")
+
+
+def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, origen: str = "asia",
+             max_chars: int = MAX_CHARS, carpeta=None) -> ResultadoComando:
+    limpiar(DIAS, carpeta)
+    work = Path(cwd).resolve()
+    tokens = _tokens(comando)
+
+    if not tokens:
+        return ResultadoComando(False, motivo="comando vacío o mal formado")
+
+    if not _dentro(work, engine):
+        return ResultadoComando(False, motivo="la carpeta de trabajo está fuera de las carpetas permitidas")
+
+    paquetes = paquetes_a_instalar(tokens)
+    preguntas = []
+
+    def vigilada(pregunta, detalle):
+        if paquetes is not None:
+            pregunta, detalle = _pregunta_pip(paquetes)     # la pregunta propia reemplaza a la del motor
+        preguntas.append(pregunta)
+        return ask(pregunta, detalle) if ask else None
+
+    result = engine.authorize(Request("comando", "ejecutar", comando, origen=origen), ask=vigilada)
+
+    if not result.permitido:
+        return ResultadoComando(False, motivo=result.mensaje or "no permitido")
+
+    if paquetes is not None and not preguntas:
+        # El motor dijo que sí sin preguntar (regla libre): pip install pregunta igual, y no se recuerda.
+        reply = ask(*_pregunta_pip(paquetes)) if ask else None
+        parsed = parse_answer(reply[0]) if reply else None
+
+        if not (parsed and parsed.si):
+            return ResultadoComando(False, motivo="no se instala: sin confirmación del paquete")
+
+    return _correr(_argumentos(tokens), work, timeout, max_chars, carpeta)
+
+
+def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta) -> ResultadoComando:
+    options = {}
+
+    if os.name == "nt":
+        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True
+
+    temporal = Path(tempfile.mkdtemp(prefix="asia_cmd_"))
+
+    try:
+        try:
+            process = subprocess.Popen(
+                args, cwd=cwd, env=minimal_env(temporal), shell=False,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+        except OSError as error:
+            return ResultadoComando(True, motivo=f"no se pudo lanzar: {type(error).__name__}")
+
+        try:
+            data, _ = process.communicate(timeout=timeout)
+            codigo, motivo = process.returncode, ""
+        except subprocess.TimeoutExpired:
+            kill_tree(process)
+            data, _ = process.communicate()
+            codigo, motivo = None, f"se detuvo al pasar el límite de {timeout:g} s"
+    finally:
+        shutil.rmtree(temporal, ignore_errors=True)
+
+    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    shown, clipped, route = text, False, None
+
+    if len(text) > max_chars:
+        folder = Path(carpeta) if carpeta else carpeta_por_defecto()
+        folder.mkdir(parents=True, exist_ok=True)
+        file = folder / f"{uuid.uuid4().hex[:12]}.txt"
+        file.write_text(text, encoding="utf-8")
+        shown, clipped, route = text[:max_chars], True, str(file)
+
+    return ResultadoComando(True, codigo, shown, clipped, route, motivo)
