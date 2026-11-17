@@ -7,6 +7,7 @@ si el texto no es uno de estos comandos (o el flag está apagado).
 
     /permisos                      modo, reglas propias y permisos dados (sesión y siempre)
     /permisos log [n]              últimas n decisiones de logs/permisos.jsonl (10 por defecto)
+    /permisos log hoy [n]          qué has hecho hoy: conteos por decisión y nivel, y las últimas n
     /permisos revocar <n>|sesion   quita el permiso "siempre" n, o todos los de la sesión
     /deshacer [n]                  revierte las n últimas acciones reversibles de la sesión
     /mcp                           servidores permitidos y sus herramientas
@@ -68,13 +69,15 @@ class Comandos2:
             return self._overview()
         sub = args[0].lower()
         if sub == "log":
-            limit = self._number(args[1:], audit.DEFAULT_SHOWN, MAX_LOG)
+            today = len(args) > 1 and args[1].lower() == "hoy"
+            limit = self._number(args[2:] if today else args[1:], audit.DEFAULT_SHOWN, MAX_LOG)
             if limit is None:
-                return "Uso: /permisos log [n], con n entre 1 y 100."
-            return audit.summary(limit, self.engine.audit_path)
+                return "Uso: /permisos log [n] o /permisos log hoy [n], con n entre 1 y 100."
+            show = audit.today_summary if today else audit.summary
+            return show(limit, self.engine.audit_path)
         if sub == "revocar":
             return self._revoke(args[1:])
-        return "Uso: /permisos · /permisos log [n] · /permisos revocar <n>|sesion"
+        return "Uso: /permisos · /permisos log [n] · /permisos log hoy · /permisos revocar <n>|sesion"
 
     def _overview(self) -> str:
         engine = self.engine

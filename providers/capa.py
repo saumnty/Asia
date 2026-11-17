@@ -20,9 +20,11 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-from core.audit import log_external_send
+from core import paths
+from core.audit import log_external_send, prompt_hash
 from core.gastos.libro import LibroGastos
 from core.permissions import Request
+from core.provenance import DESCONOCIDO
 from core.secrets_filter import redact_messages
 
 DOMINIOS = ("general", "codigo", "matematicas")
@@ -302,13 +304,13 @@ class Capa:
         return self.libro.avisos()
 
     # --- permisos
-    def _permitido(self, proveedor, etiquetas, usd, ask):
+    def _permitido(self, proveedor, etiquetas, usd, ask, sha256=None):
         if self.engine is None:
             return False, "sin motor de permisos"
         if self.modo == "local" and not proveedor.local:
             return False, "modo local"
         pedido = Request("proveedor", "enviar", proveedor.nombre, etiquetas=frozenset(etiquetas),
-                         importe=usd if usd > 0 else None)
+                         importe=usd if usd > 0 else None, sha256=sha256)
         try:
             resultado = self.engine.authorize(pedido, ask)
         except Exception as exc:
@@ -359,9 +361,18 @@ class Capa:
             else:
                 opciones = {k: v for k, v in opciones.items() if k != "max_tokens"}
         huella = hash_prompt(mensajes)
+        # El mismo sha256 en la decisión del motor (logs/permisos.jsonl) y en la bitácora de envíos.
+        sha256 = prompt_hash(mensajes)
 
         def falla(prov, motivo):
             intentos.append({"proveedor": prov.nombre, "resultado": "descartado", "motivo": motivo})
+
+        def salio(prov, ok):
+            # Lo que fue a un externo queda en logs/external_audit.jsonl (sin el texto), aunque falle.
+            # Un proveedor que se audita solo (audita=True, OpenRouter) ya escribió su entrada: no se duplica.
+            if not prov.local and not getattr(prov, "audita", False):
+                log_external_send(prov.nombre, opciones.get("model"), set(etiquetas) or {DESCONOCIDO}, mensajes,
+                                  "motor de permisos", ok=ok)
 
         for prov in cadena:
             if not prov.disponible():
@@ -375,7 +386,7 @@ class Capa:
                     continue
                 # sin tarifa conocida el costo es 0, pero un externo siempre cuenta como dinero y pregunta
                 importe = estimado if estimado > 0 else IMPORTE_SIN_TARIFA
-                ok, motivo = self._permitido(prov, etiquetas, importe, ask)
+                ok, motivo = self._permitido(prov, etiquetas, importe, ask, sha256)
                 if not ok:
                     falla(prov, motivo)
                     continue
@@ -386,14 +397,17 @@ class Capa:
                                          float(self.config.get("timeout") or 0) or None)
             except TimeoutError:
                 self._registrar_fallo(prov, tarifa, entrada, huella)
+                salio(prov, False)
                 falla(prov, "timeout")
                 continue
             except Exception as exc:
                 self._registrar_fallo(prov, tarifa, entrada, huella)
+                salio(prov, False)
                 falla(prov, f"excepción {type(exc).__name__}")
                 continue
             if not texto or not str(texto).strip():
                 self._registrar_fallo(prov, tarifa, entrada, huella)
+                salio(prov, False)
                 falla(prov, "respuesta vacía")
                 continue
             segundos = time.monotonic() - inicio
@@ -406,6 +420,7 @@ class Capa:
                 real = uso.get("usd")
                 usd = float(real) if isinstance(real, (int, float)) and math.isfinite(real) and real >= 0                     else costo(tarifa, entrada, salida)
             self.registro.registrar(prov.nombre, entrada, salida, usd, huella, self.reloj(), externo=not prov.local)
+            salio(prov, True)
             intentos.append({"proveedor": prov.nombre, "resultado": "ok", "motivo": ""})
             return Respuesta(str(texto), prov.nombre, entrada, salida, usd, segundos, intentos, avisos_previos + self._avisos())
         raise ErrorProveedores(intentos)

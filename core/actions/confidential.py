@@ -8,6 +8,8 @@
 - "modo abierto": sale todo lo que entra al prompt sin pedir autorización
   (ver core/confidential.py), hasta "modo normal" o hasta salir de Asia.
 - "qué has enviado afuera": resumen de logs/external_audit.jsonl.
+- "qué has hecho hoy" (solo con el flag asia_2_0): resumen de hoy de logs/permisos.jsonl; se
+  reconoce igual, por texto exacto, en core/permissions/puente.py.
 """
 from core.actions.models import command_text, set_session
 from core.audit import summary as audit_summary

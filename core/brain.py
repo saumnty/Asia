@@ -10,6 +10,7 @@ from core.actions.library import LibraryActions
 from core.actions.memory import MemoryActions, whole_memory_text
 from core.actions.models import ModelActions, command_text, model_command
 from core.actions.confidential import ConfidentialActions, confidential_command
+from core.permissions import puente
 from core.actions.tasks import TaskActions
 from core.actions.timing import TimingActions, timing_command
 from core.actions.voice import VoiceActions, voice_command
@@ -381,6 +382,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         if model_cmd:
             return self.handle_model_command(*model_cmd)
+
+        # Frases fijas de 2.0 ("qué has hecho hoy"; core/permissions/puente.py): solo con el flag asia_2_0.
+        fixed_2_0 = puente.frase(text, getattr(self, "settings", None))
+
+        if fixed_2_0 is not None:
+            return fixed_2_0
 
         # Modo confidencial (core/actions/confidential.py): texto fijo, sin LLM.
         confidential_cmd = confidential_command(text)
