@@ -12,6 +12,9 @@ herramientas que el servidor anuncia. Cada servidor se describe así:
         "path_extra": []                              # carpetas para el PATH (p. ej. la de node)
     }
 
+Las herramientas de lectura (clase leer, listar o buscar) de un servidor local son libres, salvo que
+"permisos" diga otra cosa; escribir, borrar, enviar y lo demás preguntan mostrando qué harán (servidor,
+herramienta y argumentos, con los secretos redactados). Un servidor remoto es red: pregunta siempre.
 Una herramienta sin clase en "herramientas" se trata como la más delicada que no cuesta dinero
 (red): pregunta. Lo que diga el propio servidor (descripciones, anotaciones como readOnlyHint)
 es dato del servidor y no baja el nivel. Los argumentos con forma de ruta pasan además por las
@@ -28,7 +31,8 @@ from pathlib import Path
 from core import paths
 from core.mcp.client import MCPError, StdioClient
 from core.permissions import PermissionEngine, Request, Rule
-from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER
+from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER, LIBRE
+from core.secrets_filter import redact
 from core.provenance import DESCONOCIDO, HERRAMIENTA, como_dato
 from tools.sandbox import minimal_env
 
@@ -100,6 +104,17 @@ def files_server(root) -> dict:
             "herramientas": {"listar": "leer", "leer": "leer"}, "permisos": {"listar": "libre", "leer": "libre"}}
 
 
+def describe_call(name, tool, action, arguments) -> str:
+    """Qué hará la llamada, para la pantalla de la pregunta (nunca para la bitácora): servidor, herramienta,
+    clase y argumentos recortados, con los secretos redactados."""
+    lines = [f"Servidor MCP {name} · herramienta {tool} · clase {action}"]
+    for key, value in (arguments or {}).items():
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+        text = " ".join(redact(text)[0].split())
+        lines.append(f"  {key}: {text[:200]}{'…' if len(text) > 200 else ''}")
+    return "\n".join(lines)
+
+
 def path_arguments(arguments) -> list[str]:
     """Los valores de texto de las claves con nombre de ruta (también dentro de listas y objetos)."""
     found = []
@@ -147,9 +162,17 @@ class MCPHub:
         if errors:
             raise ValueError("; ".join(errors))
         for name, server in self.servers.items():
-            for tool, effect in (server.get("permisos") or {}).items():
+            own = server.get("permisos") or {}
+            for tool, effect in own.items():
                 self.engine.rules.append(Rule(f"mcp-{name}-{tool}", effect, f"mcp:{name}", "*", tool,
                                               "permiso propio del servidor (mcp_servers)"))
+            # [sin probar] Leer con un servidor local es libre (las rutas de los argumentos siguen pasando por
+            # las políticas del motor); un remoto es red y pregunta. TODO(opus): pruebas.
+            if not server.get("remoto"):
+                for tool, action in (server.get("herramientas") or {}).items():
+                    if GENERIC_ACTION_LEVELS.get(action) == LEER and tool not in own:
+                        self.engine.rules.append(Rule(f"mcp-{name}-{tool}-lectura", LIBRE, f"mcp:{name}", action, tool,
+                                                      "herramienta de solo lectura de un servidor permitido"))
 
     # ------------------------------------------------------------ conexión
 
@@ -188,11 +211,12 @@ class MCPHub:
 
     # ------------------------------------------------------------ llamadas
 
-    def request_for(self, name, tool, etiquetas=frozenset()) -> Request:
+    def request_for(self, name, tool, etiquetas=frozenset(), arguments=None) -> Request:
         server = self.servers[name]
         action = (server.get("herramientas") or {}).get(tool, UNCLASSIFIED)
         return Request(f"mcp:{name}", action, tool, nivel="red" if server.get("remoto") else None,
-                       origen=self.engine.origin, etiquetas=frozenset(etiquetas))
+                       origen=self.engine.origin, etiquetas=frozenset(etiquetas),
+                       detalle=describe_call(name, tool, action, arguments))
 
     def call(self, name, tool, arguments=None, etiquetas=frozenset({"usuario"})) -> ToolResult:
         """Pide permiso (la herramienta y cada ruta de sus argumentos), llama y registra."""
@@ -203,7 +227,7 @@ class MCPHub:
             return self._done(name, tool, arguments, ToolResult(name, tool, "", True, False,
                                                                 f"{name} no anuncia la herramienta {tool}"))
 
-        request = self.request_for(name, tool, etiquetas)
+        request = self.request_for(name, tool, etiquetas, arguments)
         decision = self.engine.authorize(request, self.ask)
         if not decision.permitido:
             return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,

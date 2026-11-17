@@ -14,7 +14,9 @@ si el texto no es uno de estos comandos (o el flag está apagado).
     /mcp                           servidores permitidos y sus herramientas
     /mcp listar [ruta]             lista una carpeta con el servidor de archivos (solo lectura)
     /mcp leer <ruta>               lee un archivo con el servidor de archivos
+    /mcp usar <servidor> <herramienta> [json]   llama a una herramienta de un servidor de `mcp_servers`
 """
+import json
 from dataclasses import dataclass, field
 
 from core.mcp.client import MCPError
@@ -168,7 +170,12 @@ class Comandos2:
             root = self.files_root or (self.engine.folders[0] if self.engine.folders else None)
             if root is None:
                 raise MCPError("no hay carpeta de trabajo para el servidor de archivos")
-            self.hub = MCPHub({FILES: files_server(root)}, self.engine, ask=self.ask)
+            # Solo los servidores de la lista `mcp_servers` (config/defaults.json: vacía) y el de archivos de Asia.
+            getter = getattr(self.settings, "get", None)
+            listed = (getter("mcp_servers", None) if getter else None) or {}
+            if not isinstance(listed, dict):
+                raise MCPError("mcp_servers debe ser un objeto {nombre: servidor}")
+            self.hub = MCPHub({**listed, FILES: files_server(root)}, self.engine, ask=self.ask)
         return self.hub
 
     def mcp(self, args, rest: str) -> str:
@@ -192,7 +199,25 @@ class Comandos2:
                 if result.error:
                     return result.texto or result.mensaje or "El servidor devolvió un error."
                 return result.texto + ("\n(recortado)" if result.recortado else "")
-            return "Uso: /mcp · /mcp listar [ruta] · /mcp leer <ruta>"
+            if sub == "usar":
+                # [sin probar] El resultado sale como dato delimitado (etiqueta "herramienta" o "desconocido").
+                if len(args) < 3:
+                    return "Uso: /mcp usar <servidor> <herramienta> [argumentos en JSON]"
+                server, tool = args[1], args[2]
+                if server not in hub.servers:
+                    return f"{server} no está en la lista de servidores permitidos (mcp_servers)."
+                raw = rest.split(None, 3)[3] if len(rest.split(None, 3)) > 3 else "{}"
+                try:
+                    arguments = json.loads(raw)
+                except json.JSONDecodeError:
+                    return "Los argumentos deben ser un objeto JSON, p. ej. {\"ruta\": \"a.txt\"}."
+                if not isinstance(arguments, dict):
+                    return "Los argumentos deben ser un objeto JSON."
+                result = hub.call(server, tool, arguments)
+                if not result.permitido:
+                    return result.mensaje or "Permiso negado."
+                return result.as_data() + ("\n(recortado)" if result.recortado else "")
+            return "Uso: /mcp · /mcp listar [ruta] · /mcp leer <ruta> · /mcp usar <servidor> <herramienta> [json]"
         except MCPError as error:
             return f"MCP: {error}"
 
