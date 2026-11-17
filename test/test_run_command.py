@@ -188,3 +188,12 @@ def test_mypy_permitido_solo_con_rutas_dentro(engine):
     for bad in ("python -m mypy ../fuera", "python -m mypy", "python -m mypy --install-types core",
                 "python -m mypy core; del x"):
         assert engine.check(Request("comando", "ejecutar", bad)).efecto == "preguntar"
+
+
+def test_la_salida_pasa_por_el_filtro_de_secretos(engine, work, out):
+    # Un comando que imprime una clave (falsa): ni lo mostrado ni el archivo de la salida completa la traen.
+    falsa = "AIza" + "B" * 35
+    (work / "fuga.py").write_text(f"print('x' * 300)\nprint('{falsa}')\n", encoding="utf-8")
+    res = ejecutar("python fuga.py", engine, work, ask=si, max_chars=100, carpeta=out)
+    completa = open(res.ruta_completa, encoding="utf-8").read()
+    assert res.recortada and falsa not in res.salida and falsa not in completa and "REDACTADO" in completa

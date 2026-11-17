@@ -28,6 +28,7 @@ from core import paths
 from core.permissions.answers import parse_answer
 from core.permissions.engine import BS, INTERPRETERS
 from core.permissions.rules import Request
+from core.secrets_filter import redact
 from tools.sandbox import kill_tree, minimal_env
 
 MAX_CHARS = 4000
@@ -193,7 +194,8 @@ def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta)
     finally:
         shutil.rmtree(temporal, ignore_errors=True)
 
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    # Lo que imprime un comando puede traer una clave (un .env volcado, un token en un error): ni se muestra ni se guarda.
+    text, _ = redact(data.decode("utf-8", errors="replace").replace("\r\n", "\n"))
     shown, clipped, route = text, False, None
 
     if len(text) > max_chars:
