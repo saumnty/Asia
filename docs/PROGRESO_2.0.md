@@ -23,7 +23,7 @@ Orden de trabajo: F1 → F2 → F6 → F3 → F7 → F5 → F4 → F8 (el orden 
 | F0 | Ubicarse y línea base | ✅ | (este) | 2758 pasan, 1 saltada, rc=0 |
 | F1 | Motor de permisos: lo que falta | 🔄 | en `2.0-fable-f1`: `3d0c3c7`, `5880681` (+ C, D, E sin probar) | |
 | F2 | Ejecución segura y gastos | ✅ | `4e9612e`, `4719785`, `1129fef`, `c5b801b` | 2822 pasan, 1 saltada, rc=0 |
-| F6 | Búsqueda web y autoaprendizaje | 🔄 | en `2.0-fable-f6`: `7bc71ca` | |
+| F6 | Búsqueda web y autoaprendizaje | 🔄 implementada por Fable, falta probar y conectar | en `2.0-fable-f6`: `7bc71ca` … `b5f392e` (9; 8 "[sin probar]") | check_aprender --simulado 17/17, 0 falsas, 0 inyecciones, 0 fugas |
 | F3 | Agente M + check_m simulado | ⬜ | | |
 | F7 | Laboratorio de seguridad | ⬜ | | |
 | F5 | MCP como cliente | ⬜ | | |
@@ -86,6 +86,14 @@ Ninguna casilla marcada: no se instala nada, no hay red real y no se descarga ni
 
 - **F1 (huecos del motor):** A) etiquetas `web`/`herramienta` y `como_dato` en `core/provenance.py`; B) bitácora: parámetros por `redact`, "qué has hecho hoy" y `/permisos log hoy`, enlace por sha256 con `external_audit.jsonl`; C) "deshaz eso", copia previa de los JSON de memoria, limpieza a 30 días; D) puente `core/permissions/puente.py` para que las confirmaciones de 1.0 pasen por el motor sin cambiar lo que se ve; E) `test/test_permisos_matriz.py` (matriz, el modelo no contesta permisos, lo protegido no se abre).
 - **F2:** 1) `tools/run_command.py`; 2) `core/gastos/` (libro, `/gastos`) y `providers/capa.py` usándolo; 3) `providers/openrouter_provider.py` con transporte simulado.
+
+## Pendiente para Opus (F6, del reporte de Fable)
+
+- Enganchar `Aprendiz.oferta()` y `cita_para_buscar()` en /buscar y el chat; registrar `ComandosAprendizaje` (brain, commands, comandos2 no se tocaron).
+- Pruebas pytest de `core/aprendizaje/` y `check_aprender --simulado` dentro de pytest.
+- Revisar: el modo autónomo son dos reglas LIBRE de sesión (web consultar/descargar); ¿exigir un «sí en esta sesión» previo?
+- Precio de Brave (0,005 USD/consulta) sin verificar; el Transporte real (urllib) nunca se ejecutó; agrupar afirmaciones hoy es solo léxico.
+- En el worktree falla `test_generar_wake.py::test_respalda_el_anterior_y_no_rehace_mi_voz` porque falta `data/voices/*.onnx` (no es de F6).
 
 ## Bloqueos
 
