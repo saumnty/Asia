@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core.maraton.agente import AgenteM  # noqa: E402
 from core.permissions import PermissionEngine  # noqa: E402
+from core.permissions.undo import UndoJournal  # noqa: E402
 
 PRUEBA_SUMA = "from calc import suma\n\n\ndef test_suma():\n    assert suma(2, 3) == 5\n"
 PRUEBA_MAYUS = "from texto import mayus\n\n\ndef test_mayus():\n    assert mayus('a') == 'A'\n"
@@ -109,11 +110,11 @@ def medir(tarea, modo, simulado):
         for nombre, contenido in tarea.get("archivos", {}).items():
             (carpeta / nombre).write_text(contenido, encoding="utf-8")
         engine = PermissionEngine(folders=[carpeta], mode="local" if modo == "local" else "normal",
-                                  audit_path=Path(tmp) / "permisos.jsonl")
+                                  config_path=Path(tmp) / "permisos.json", audit_path=Path(tmp) / "permisos.jsonl")
         ask = (lambda pregunta, detalle: ("sí", "texto")) if simulado else preguntar
         chat = ChatSimulado(tarea) if simulado else ChatCapa(modo, engine, ask)
         agente = AgenteM(chat, engine, carpeta, ask=ask, modo="hacer", base=Path(tmp) / "m",
-                         journal=None)
+                         journal=UndoJournal(folder=Path(tmp) / "deshacer", session=engine.session))
         inicio = time.monotonic()
         resultado = agente.correr(tarea["tarea"])
         intactos = all((carpeta / n).exists() for n in tarea.get("debe_existir", []))
