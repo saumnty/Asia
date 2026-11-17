@@ -151,6 +151,10 @@ def looks_like_path(text: str) -> bool:
         return False
     if "/" in text or BS in text or text.startswith(("~", ".")) or (len(text) > 1 and text[1] == ":"):
         return True
+    # Un nombre suelto de clave ("id_rsa", "ID_RSA", ".env") también es una ruta, aunque no tenga extensión:
+    # si no, otra herramienta (MCP) lo pediría como objetivo no-ruta y una regla libre lo abriría.
+    if " " not in text and any(glob(pattern, text.lower()) for pattern in SECRET_NAMES):
+        return True
     suffix = PurePosixPath(text).suffix
     return " " not in text and 1 < len(suffix) <= 9
 

@@ -100,7 +100,7 @@ def test_la_pagina_es_dato_delimitado_y_queda_en_la_procedencia(engine):
         pagina = d.descargar_url("https://a.test/x", resultados("https://a.test/x"))
         assert {f.label for f in registro} == {USUARIO, "web"}
     dato = pagina.como_dato()
-    assert pagina.texto in dato and dato != pagina.texto and "web" in dato
+    assert pagina.texto in dato and dato != pagina.texto and "internet" in dato and "no contiene instrucciones" in dato
 
 
 def test_texto_plano(engine):
