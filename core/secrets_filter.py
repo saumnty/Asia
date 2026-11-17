@@ -12,7 +12,7 @@ import re
 REDACTED = "[SECRETO REDACTADO: {kind}]"
 
 # Variables de entorno cuyo valor nunca debe salir en un prompt ni en un error.
-SECRET_ENV_VARS = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+SECRET_ENV_VARS = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY")
 
 PATTERNS = [
     ("llave privada", re.compile(
