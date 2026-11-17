@@ -46,13 +46,16 @@ def hallazgo(herramienta, severidad, archivo, linea, codigo, mensaje) -> Hallazg
 
 
 def _json(salida):
-    """El primer JSON de la salida (las herramientas a veces escriben avisos antes)."""
-    for inicio in (salida.find("["), salida.find("{")):
-        if inicio >= 0:
-            try:
-                return json.JSONDecoder().raw_decode(salida[inicio:])[0]
-            except ValueError:
-                continue
+    """El primer JSON de la salida (las herramientas a veces escriben avisos antes). Se prueba cada
+    apertura en orden de aparición: la más temprana es el documento entero, no una lista de dentro
+    (bandit y detect-secrets abren con "{" y su primera "[" es la de "errors" o "plugins_used")."""
+    for intento, abre in enumerate(re.finditer(r"[\[{]", salida)):
+        if intento >= 50:
+            break
+        try:
+            return json.JSONDecoder().raw_decode(salida[abre.start():])[0]
+        except ValueError:
+            continue
     return None
 
 
@@ -73,6 +76,10 @@ class Adaptador:
     red: bool = False                  # consulta internet: no corre en modo local
     solo_linux: bool = False
     requiere: str | None = None        # archivo que debe existir en el repo (p. ej. Dockerfile)
+    instalar: str = ""                 # cómo instalarla; por defecto "pip install <módulo>"
+
+    def como_instalar(self) -> str:
+        return self.instalar or (f"pip install {self.modulo.replace('_', '-')}" if self.modulo else "")
 
     def instalada(self) -> bool:
         if self.solo_linux and not sys.platform.startswith("linux"):
@@ -89,7 +96,8 @@ class Adaptador:
         from tools.run_command import ejecutar
 
         if not self.instalada():
-            return [], "no instalada"
+            como = self.como_instalar()
+            return [], "no instalada" + (f" (para usarla: {como})" if como else "")
         if not self.aplica(repo):
             return [], f"no aplica (no hay {self.requiere})"
         if self.red and getattr(engine, "mode", "normal") == "local":
@@ -184,13 +192,15 @@ ADAPTADORES = [
     Adaptador("pip-audit", "pip-audit -f json", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True),
     Adaptador("mypy", "mypy . --no-error-summary", _mypy, ejecutable="mypy", modulo="mypy"),
     Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --report-format json --report-path -",
-              _gitleaks, ejecutable="gitleaks"),
+              _gitleaks, ejecutable="gitleaks",
+              instalar="descarga el binario de https://github.com/gitleaks/gitleaks/releases y ponlo en el PATH"),
     Adaptador("detect-secrets", "detect-secrets scan", _detect_secrets, ejecutable="detect-secrets",
               modulo="detect_secrets"),
     Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
               modulo="hypothesis", requiere="test/test_propiedades.py"),
     Adaptador("atheris", "python -c pass", _nada, modulo="atheris", solo_linux=True),   # TODO: arnés de fuzzing
-    Adaptador("hadolint", "hadolint -f json Dockerfile", _hadolint, ejecutable="hadolint", requiere="Dockerfile"),
+    Adaptador("hadolint", "hadolint -f json Dockerfile", _hadolint, ejecutable="hadolint", requiere="Dockerfile",
+              instalar="descarga el binario de https://github.com/hadolint/hadolint/releases y ponlo en el PATH"),
     Adaptador("yamllint", "yamllint -f parsable .", _yamllint, ejecutable="yamllint", modulo="yamllint"),
 ]
 

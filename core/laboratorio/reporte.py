@@ -18,6 +18,7 @@ from core.secrets_filter import redact
 REPOS_SETTING = "laboratorio_repos"
 REPOS_POR_DEFECTO = ("C:\\Asia",)
 MAX_LISTADOS = 200
+PRIMERO = {"gitleaks": 0, "detect-secrets": 0, "pip-audit": 1}      # secretos y CVE antes que lo demás de su severidad
 
 
 def repos_permitidos(settings=None) -> list[Path]:
@@ -58,7 +59,7 @@ def texto_reporte(informe: Informe, ahora: datetime) -> str:
         cuantos = sum(1 for h in informe.hallazgos if h.herramienta == nombre)
         lineas.append(f"- {nombre}: {nota or f'{cuantos} hallazgos'}")
 
-    ordenados = sorted(informe.hallazgos, key=lambda h: (ORDEN[h.severidad], h.herramienta, h.archivo, h.linea))
+    ordenados = sorted(informe.hallazgos, key=lambda h: (ORDEN[h.severidad], PRIMERO.get(h.herramienta, 2), h.herramienta, h.archivo, h.linea))
     for severidad in ORDEN:
         grupo = [h for h in ordenados if h.severidad == severidad]
         lineas += ["", f"## Prioridad {severidad} ({len(grupo)})", ""]
