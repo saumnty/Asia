@@ -77,7 +77,7 @@ MARGIN_S = 0.3
 SATURATED = 0.99
 LOW_PEAK_DBFS = -30.0
 # Parecidas a "Oye Asia" que no deben activarla (--negativos).
-NEGATIVE_PHRASES = ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey"]
+NEGATIVE_PHRASES = ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey", "oye así", "hoy así"]
 NEGATIVES_PER_PHRASE = 3
 
 
@@ -165,7 +165,7 @@ def levels(chunks) -> tuple:
     return dbfs(np.max(np.abs(samples))), dbfs(np.sqrt(np.mean(samples ** 2)))
 
 
-def run_trial(model, warmup, window, threshold, on_ready=lambda: None):
+def run_trial(model, warmup, window, threshold, on_ready=lambda: None, min_chunks=1):
     """Reinicia el modelo, le da warmup sin contar y puntúa window. Las dos, tramos int16.
 
     Devuelve (fila, tramos): la fila con si activó, la puntuación máxima y los niveles
@@ -180,7 +180,7 @@ def run_trial(model, warmup, window, threshold, on_ready=lambda: None):
 
     warm = len(heard)
     on_ready()
-    found = Activations(threshold)
+    found = Activations(threshold, min_chunks=min_chunks)
     fired = False
 
     for chunk in window:
@@ -230,7 +230,7 @@ def summary(rows, threshold) -> dict:
     return {"aciertos": right, "intentos": len(rows), "filas": rows}
 
 
-def hits(model, trials, threshold, audio_dir=None, microphone=None):
+def hits(model, trials, threshold, audio_dir=None, microphone=None, min_chunks=1):
     rows = []
 
     with (microphone or Microphone()).open() as stream:
@@ -241,7 +241,7 @@ def hits(model, trials, threshold, audio_dir=None, microphone=None):
             row, heard = run_trial(
                 model, take(stream, chunker, warmup_chunks(model) * CHUNK / SAMPLE_RATE),
                 take(stream, chunker, WINDOW_S), threshold,
-                on_ready=lambda: print(f"    Habla ahora ({WINDOW_S:.0f} s)…", flush=True),
+                on_ready=lambda: print(f"    Habla ahora ({WINDOW_S:.0f} s)…", flush=True), min_chunks=min_chunks,
             )
 
             if audio_dir:
@@ -261,7 +261,7 @@ def recorded_warmup(chunks) -> int:
     return len(chunks) - window if len(chunks) > window else min(len(chunks), chunk_count(WARMUP_S))
 
 
-def rescore(model, folder, threshold):
+def rescore(model, folder, threshold, min_chunks=1):
     """Puntúa los intentos guardados con --guardar-audio, sin micrófono.
 
     Los WAV traen el calentamiento del modelo con que se grabaron (recorded_warmup); si este
@@ -274,7 +274,7 @@ def rescore(model, folder, threshold):
         chunks = split_chunks(read_wav(path))
         warm = recorded_warmup(chunks)
         padding = [np.zeros(CHUNK, dtype=np.int16)] * max(0, warmup_chunks(model) - warm)
-        row, _ = run_trial(model, padding + chunks[:warm], chunks[warm:], threshold)
+        row, _ = run_trial(model, padding + chunks[:warm], chunks[warm:], threshold, min_chunks=min_chunks)
         rows.append({"archivo": path.name, **row})
         print(f"{path.name}: {describe(row)}", flush=True)
 
@@ -285,9 +285,9 @@ def false_files(folder) -> list:
     return sorted(Path(folder).glob("falsas_*.wav"))
 
 
-def false_alarms(model, minutes, threshold, audio_dir=None, microphone=None):
+def false_alarms(model, minutes, threshold, audio_dir=None, microphone=None, min_chunks=1):
     """audio_dir: guarda lo escuchado en falsas_NN.wav (el siguiente número libre)."""
-    found = Activations(threshold)
+    found = Activations(threshold, min_chunks=min_chunks)
     start = time.perf_counter()
     kept = [] if audio_dir else None
     print(f"Escuchando {minutes} min sin llamarla. Ctrl+C para terminar antes.", flush=True)
@@ -309,6 +309,33 @@ def false_alarms(model, minutes, threshold, audio_dir=None, microphone=None):
     rate = per_hour(len(found.times), seconds)
     print(f"\nFalsas activaciones: {len(found.times)} en {seconds / 60:.1f} min ({rate:.1f} por hora), umbral {threshold}.")
     return {"falsas": len(found.times), "segundos": round(seconds), "por_hora": round(rate, 2), "en_s": found.times}
+
+
+def record_speech(minutes, folder, microphone=None) -> Path:
+    """Graba minutes de lo que oye el micrófono (sin puntuar) en folder/habla_NN.wav, el siguiente número libre.
+
+    Es habla para entrenar como negativo (cortar_negativos.py la corta en clips). Ctrl+C termina antes y
+    guarda lo grabado; no se llama habla_* con el nombre de la prueba (intento_*, falsas_*) a propósito."""
+    folder = Path(folder)
+    kept = []
+    print(f"Hablando {minutes:g} min, sin decir «Oye Asia». Ctrl+C para terminar antes.", flush=True)
+
+    try:
+        with (microphone or Microphone()).open() as stream:
+            kept.extend(take_frames(stream, minutes * 60))
+    except KeyboardInterrupt:
+        pass
+
+    if not kept:
+        raise SystemExit("No se grabó nada.")
+
+    folder.mkdir(parents=True, exist_ok=True)
+    numbers = [int(path.stem.split("_")[1]) for path in folder.glob("habla_*.wav") if path.stem.split("_")[1].isdigit()]
+    path = folder / f"habla_{max(numbers, default=0) + 1:02d}.wav"
+    audio = np.concatenate(kept)
+    save_wav(path, [(np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)])
+    print(f"Guardado en {path} ({len(audio) / SAMPLE_RATE / 60:.1f} min).", flush=True)
+    return path
 
 
 def slug(phrase: str) -> str:
@@ -434,17 +461,25 @@ def main():
     parser.add_argument("--falsas", type=float, metavar="MINUTOS", help="minutos escuchando sin llamarla")
     parser.add_argument("--modelo", help="nombre de un .onnx de voice.wake_models_dir o su ruta (voice.wake_word)")
     parser.add_argument("--umbral", type=float, help="puntuación desde la que cuenta (voice.wake_threshold)")
+    parser.add_argument("--tramos", type=int, metavar="N",
+                        help="tramos de 80 ms seguidos sobre el umbral para activar (voice.wake_min_chunks)")
     parser.add_argument("--vad", type=float, help="umbral del VAD de openWakeWord (voice.wake_vad_threshold; 0 lo apaga)")
     parser.add_argument("--guardar", type=Path, help="JSON con el resultado")
     parser.add_argument("--guardar-audio", type=Path, nargs="?", const=AUDIO_DIR, metavar="CARPETA",
                         help="guarda cada intento de --aciertos y lo escuchado en --falsas como WAV de 16 kHz (por defecto, data/wake)")
     parser.add_argument("--repuntuar", type=Path, metavar="CARPETA", help="puntúa los WAV guardados, sin micrófono")
     parser.add_argument("--grabar", type=int, metavar="N", help="graba N clips de --frase para entrenar, sin puntuar")
-    parser.add_argument("--frase", help="la frase de --grabar (\"oye Asia\")")
+    parser.add_argument("--frase", help="la frase de --grabar (\"oye Asia\"); con --negativos, graba solo esa frase")
     parser.add_argument("--negativos", type=int, nargs="?", const=NEGATIVES_PER_PHRASE, metavar="N",
                         help=f"graba N clips de cada frase que no debe activarla ({NEGATIVES_PER_PHRASE} si no se dice)")
     parser.add_argument("--carpeta", type=Path, default=AUDIO_DIR, help="dónde van los clips (por defecto, data/wake)")
+    parser.add_argument("--hablar", type=float, metavar="MINUTOS",
+                        help="graba MINUTOS de habla tuya sin decir la frase en CARPETA/crudo/habla_NN.wav, para cortar_negativos.py")
     args = parser.parse_args()
+
+    if args.hablar:
+        record_speech(args.hablar, args.carpeta / "crudo")
+        return 0
 
     if args.grabar:
         if not args.frase:
@@ -456,7 +491,9 @@ def main():
 
     if args.negativos:
         config = voice_settings(SettingsManager())
-        record(negative_plan(args.negativos), args.carpeta / "negativos", voice_vad(), config["vad_threshold"])
+        # Con --frase, solo esa frase (otra que no debe activarla); sin ella, las de NEGATIVE_PHRASES.
+        plan = [(args.frase, args.negativos)] if args.frase else negative_plan(args.negativos)
+        record(plan, args.carpeta / "negativos", voice_vad(), config["vad_threshold"])
         return 0
 
     if not args.aciertos and not args.falsas and not args.repuntuar:
@@ -471,25 +508,26 @@ def main():
 
     config = config_for(args.modelo, args.vad)
     threshold = args.umbral if args.umbral is not None else wake_config(config)["wake_threshold"]
+    min_chunks = args.tramos if args.tramos is not None else wake_config(config)["wake_min_chunks"]
     model = load_model(config)
 
     if model is None:
         print(missing(config) or "No pude cargar el modelo de openWakeWord.")
         return 2
 
-    result = {"modelo": config["wake_word"], "umbral": threshold, "vad": config["wake_vad_threshold"]}
+    result = {"modelo": config["wake_word"], "umbral": threshold, "tramos": min_chunks, "vad": config["wake_vad_threshold"]}
 
     if args.repuntuar:
-        result["repuntuados"] = rescore(model, args.repuntuar, threshold)
+        result["repuntuados"] = rescore(model, args.repuntuar, threshold, min_chunks)
 
     if args.guardar_audio:
         args.guardar_audio.mkdir(parents=True, exist_ok=True)
 
     if args.aciertos:
-        result["aciertos"] = hits(model, args.aciertos, threshold, args.guardar_audio)
+        result["aciertos"] = hits(model, args.aciertos, threshold, args.guardar_audio, min_chunks=min_chunks)
 
     if args.falsas:
-        result["falsas"] = false_alarms(model, args.falsas, threshold, args.guardar_audio)
+        result["falsas"] = false_alarms(model, args.falsas, threshold, args.guardar_audio, min_chunks=min_chunks)
 
     if args.guardar:
         args.guardar.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")

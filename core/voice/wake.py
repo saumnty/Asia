@@ -48,10 +48,15 @@ class Chunker:
 
 
 class Activations:
-    """Las veces que la puntuación pasa el umbral, una por REFRACTORY_S de audio como mucho."""
+    """Las veces que la puntuación pasa el umbral, una por REFRACTORY_S de audio como mucho.
 
-    def __init__(self, threshold, refractory_s=REFRACTORY_S, chunk_s=CHUNK / SAMPLE_RATE):
+    min_chunks: cuántos tramos seguidos (de CHUNK) deben pasarlo; con 1, basta un pico. Una activación real
+    sostiene la puntuación unos tramos y casi todas las falsas son picos sueltos."""
+
+    def __init__(self, threshold, refractory_s=REFRACTORY_S, chunk_s=CHUNK / SAMPLE_RATE, min_chunks=1):
         self.threshold = threshold
+        self.min_chunks = max(1, int(min_chunks))
+        self.run = 0
         self.refractory_s = refractory_s
         self.chunk_s = chunk_s
         self.elapsed = 0.0
@@ -64,7 +69,9 @@ class Activations:
         now = self.elapsed
         self.elapsed += self.chunk_s
 
-        if score < self.threshold or self.last is not None and now - self.last < self.refractory_s:
+        self.run = self.run + 1 if score >= self.threshold else 0
+
+        if self.run < self.min_chunks or self.last is not None and now - self.last < self.refractory_s:
             return False
 
         self.last = now
@@ -165,8 +172,9 @@ class WakeListener:
     que lo abra Whisper.
     """
 
-    def __init__(self, model, microphone, threshold, on_wake, paused=lambda: False):
+    def __init__(self, model, microphone, threshold, on_wake, paused=lambda: False, min_chunks=1):
         self.model = model
+        self.min_chunks = min_chunks
         self.microphone = microphone
         self.threshold = threshold
         self.on_wake = on_wake
@@ -199,7 +207,7 @@ class WakeListener:
     def listen_once(self) -> bool:
         """Con el micrófono abierto hasta oír la palabra (True), parar o empezar a leer (False)."""
         reset_model(self.model)
-        found = Activations(self.threshold)
+        found = Activations(self.threshold, min_chunks=self.min_chunks)
 
         with self.microphone.open() as stream:
             for score in scores(self.model, self.until_stopped(stream)):

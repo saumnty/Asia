@@ -65,18 +65,87 @@ def test_el_python_de_cada_celda_compila():
             compile(python_of(cell), f"celda {number}", "exec")
 
 
-def test_la_configuracion_va_primero_y_es_la_de_v0_2():
-    code = [cell for cell in notebook()["cells"] if cell["cell_type"] == "code"]
+def config_of(nb) -> dict:
+    """Las asignaciones de la primera celda de código; las que no son literales, como texto."""
+    code = [cell for cell in nb["cells"] if cell["cell_type"] == "code"]
     values = {}
 
     for node in ast.parse(python_of(code[0])).body:
         if isinstance(node, ast.Assign):
-            values[node.targets[0].id] = ast.literal_eval(node.value)
+            target = node.targets[0]
+            names = [e.id for e in target.elts] if isinstance(target, ast.Tuple) else [target.id]
 
-    assert values["MODEL_NAME"] == "oye_asia_v0.2" and values["STEPS"] == 50000 and values["AUGMENTATION_ROUNDS"] == 2
+            try:
+                value = ast.literal_eval(node.value)
+            except ValueError:
+                value = ast.unparse(node.value)
+
+            values.update(zip(names, value) if len(names) > 1 else {names[0]: value})
+
+    return values
+
+
+def test_la_configuracion_va_primero_y_es_la_de_v0_3():
+    values = config_of(notebook())
+
+    assert values["LAYER_SIZE"] in (32, 64) and values["MODEL_NAME"] == "f'oye_asia_v0.3_l{LAYER_SIZE}'"
+    assert values["STEPS"] == 50000 and values["AUGMENTATION_ROUNDS"] == 2
     assert values["ACAV_ROWS"] == 1_000_000 and values["VALIDATION_SHARE"] == 0.5
-    assert values["TEST_SHARE_SYNTHETIC"] == 0.10 and values["TEST_SHARE_MINE"] == 0.15 and values["MINE_REPEAT"] == 10
-    assert values["THRESHOLDS"] == [0.5, 0.7, 0.9]
+    assert values["TEST_SHARE_SYNTHETIC"] == 0.10 and values["TEST_SHARE_MINE"] == 0.15 and values["MINE_COPIES"] == 20
+    assert values["THRESHOLDS"] == [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+    assert values["DRIVE_DIR"] == "/content/drive/MyDrive/asia_wake_v03"
+
+
+def test_la_prueba_se_separa_antes_de_aumentar_y_se_vigila():
+    text = "".join("".join(cell["source"]) for cell in notebook()["cells"])
+    split_at = text.index("train, test = empaquetar_mi_voz.split_recordings(mine[kind], TEST_SHARE_MINE, rng)")
+
+    assert "is_test_name" in text and "grabaciones de prueba en mi_voz.zip" in text
+    assert text.index("augment_folder(train,") > split_at and "augment_folder(test" not in text
+    assert 'place(test, f"{label}_test", "mio")' in text
+    # La comprobación va entre la separación y los aumentos, por ruta relativa y contenido (no por el nombre NNN.wav).
+    assert split_at < text.index("check_split(train, test, root=Path(") < text.index("augment_folder(train,")
+    assert "train_names" not in text
+
+
+def test_la_segunda_vuelta_reutiliza_las_caracteristicas():
+    text = "".join("".join(cell["source"]) for cell in notebook()["cells"])
+
+    assert "caracteristicas" in text and "reuse" in text and "origen.json" in text
+    assert 'AUGMENT = "" if reuse else' in text and "--train_model" in text
+    assert 'DRIVE / "modelos"' in text and "bloques" in text and 'filter="data"' in text
+
+
+# --- Cuaderno de generación ---------------------------------------------------------
+
+GENERATION = NOTEBOOK.parent / "generar_oye_asia.ipynb"
+
+
+def test_generacion_cuaderno_valido_y_compila():
+    data = json.loads(GENERATION.read_text(encoding="utf-8"))
+
+    assert data["nbformat"] == 4 and data["metadata"]["colab"]["gpuType"] == "T4"
+    for number, cell in enumerate(data["cells"]):
+        if cell["cell_type"] == "code":
+            assert cell["outputs"] == [] and cell["execution_count"] is None
+            compile(python_of(cell), f"celda {number}", "exec")
+
+    values = config_of(data)
+    assert (values["POSITIVES"], values["NEGATIVES"], values["GENERAL"]) == (
+        generar_wake.POSITIVES, generar_wake.NEGATIVES, generar_wake.GENERAL)
+    assert values["PIPER"] == "piper-tts==1.8.0" and values["BLOCK"] > 0
+
+
+def test_generacion_gpu_y_si_falla_cpu_por_bloques():
+    raw = GENERATION.read_text(encoding="utf-8")
+    text = "".join("".join(cell["source"]) for cell in json.loads(raw)["cells"])
+
+    for needed in ("onnxruntime-gpu", "CUDAExecutionProvider", '["--cuda"] if cuda', "USE_CUDA = False", "sigue en CPU",
+                   "--hasta", "(0, 3)", "bloque_", "lineas.txt", "voice_url", "drive.mount", "--general",
+                   "generar_wake.load_piper(name, VOICES_DIR)"):
+        assert needed in text, needed
+
+    assert "C:\\\\" not in text and "AsiaVoz" not in text and "santy" not in text.lower()
 
 
 def test_lo_que_pide_el_entrenamiento():
@@ -122,7 +191,7 @@ def test_vuelve_a_armar_el_zip_con_todo(tmp_path):
 
     counts = tool.repack(recordings(tmp_path / "grabaciones", positives=5), destination)
 
-    assert counts == {"positivos": 5, "negativos": 2}
+    assert counts == {"positivos": 5, "negativos": 2, "prueba_vigilada": 0}
     with zipfile.ZipFile(destination / "mi_voz.zip") as archive:
         assert len(archive.namelist()) == 7 and "negativos/hoy_hacia/001.wav" in archive.namelist()
 
@@ -175,3 +244,15 @@ def test_el_parche_de_val_set_hrs_cambia_la_linea_y_se_puede_repetir(tmp_path, c
 
     assert "val_set_hrs: 0 reemplazo(s)" in capsys.readouterr().out
     assert train.read_text(encoding="utf-8").count("val_set_hrs = 5.65") == 1
+
+
+def test_v0_4_usa_otras_caracteristicas_y_mas_copias_de_negativos():
+    nb = notebook()
+    text = "".join("".join(cell["source"]) for cell in nb["cells"])
+    values = config_of(nb)
+
+    # Con las etiquetas por defecto nada cambia respecto de v0.3; v0.4 se pide cambiando DATASET.
+    assert values["DATASET"] == "v0.3" and values["MINE_COPIES_NEGATIVE"] == 20
+    assert 'SHARED = DRIVE / ("caracteristicas" if DATASET == "v0.3" else f"caracteristicas_{DATASET}")' in text
+    assert 'copies=MINE_COPIES if kind == "positivos" else MINE_COPIES_NEGATIVE' in text
+    assert '"dataset": DATASET' in text

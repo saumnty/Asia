@@ -38,6 +38,9 @@ DEFAULT_VOICE_SETTINGS = {
     "wake_word": "hey_jarvis_v0.1",
     "wake_label": "Hey Jarvis",
     "wake_threshold": 0.5,
+    # Tramos de 80 ms seguidos sobre el umbral para activar; 1 = basta un pico. 5 (0,4 s) quita casi todas
+    # las falsas de picos sueltos (ver docs/J3_V03_RESULTADOS.md).
+    "wake_min_chunks": 1,
     # 0: sin el VAD de openWakeWord (Silero); con 0.5, solo cuentan los tramos con voz.
     "wake_vad_threshold": 0.0,
     "wake_models_dir": "data/models/openwakeword",

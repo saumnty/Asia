@@ -60,8 +60,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     (50 000 pasos, dos rondas de aumento) y empaquetar_mi_voz.py.
   - Herramientas listas: comparar_wake.py --audios elige modelo y
     umbral con mis grabaciones; secuencia en docs/J3_V02.md.
-  - Falta: entrenar v0.2 y seguir docs/J3_V02.md (check_wake
-    --aciertos 20 y --falsas 30, comparar, configurar el umbral).
+  - v0.2 medido: 62–66 % de aciertos y 42–88 falsas/h (no cumple).
+  - v0.3 preparado (rama wake-v03): 48 000 clips de Piper con 6
+    hablantes (es_MX, es_ES, es_AR), tono, distancia y 2 h de habla
+    general, generados en Colab por bloques (generar_oye_asia.ipynb);
+    mis grabaciones con 20 aumentos, y el conjunto de prueba bloqueado;
+    layer_size 32 y 64 con el mismo dataset. Secuencia: docs/J3_V03.md.
+  - Falta: grabar, correr los dos cuadernos y evaluar (docs/J3_V03.md).
 - Voz propia:
   - 19 audios de una persona que dio permiso (uso privado), 750
     frases transcritas con small y turbo; revisadas a mano: 747

@@ -302,9 +302,10 @@ def test_negativos_una_frase_tras_otra_en_su_carpeta(tmp_path, monkeypatch, caps
 
     saved = check_wake.record(plan, tmp_path / "negativos", LevelVAD(), 0.5, Microphone([]), ask=answers())
 
-    assert [phrase for phrase, _ in plan] == ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey"]
+    assert [phrase for phrase, _ in plan] == ["oye", "Asia", "hoy hacia", "oye Alicia", "Asia Menor", "o ya sí a", "hey",
+                                              "oye así", "hoy así"]
     assert sorted(path.name for path in (tmp_path / "negativos").iterdir()) == sorted(
-        ["oye", "asia", "hoy_hacia", "oye_alicia", "asia_menor", "o_ya_si_a", "hey"])
+        ["oye", "asia", "hoy_hacia", "oye_alicia", "asia_menor", "o_ya_si_a", "hey", "oye_asi", "hoy_asi"])
     assert all(len(rows) == 1 for rows in saved.values())
     assert (tmp_path / "negativos" / "oye_alicia" / "001.wav").is_file()
     out = capsys.readouterr().out
@@ -387,7 +388,7 @@ def test_falsas_en_la_carpeta_de_los_intentos_no_es_pisar(tmp_path, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["check_wake.py", "--falsas", "1", "--guardar-audio", str(tmp_path)])
     monkeypatch.setattr(check_wake, "load_model", lambda config: LoudModel())
     monkeypatch.setattr(check_wake, "false_alarms",
-                        lambda model, minutes, threshold, audio_dir=None: called.update(dir=audio_dir) or {})
+                        lambda model, minutes, threshold, audio_dir=None, **kw: called.update(dir=audio_dir) or {})
 
     assert check_wake.main() == 0
     assert called["dir"] == tmp_path
@@ -406,3 +407,52 @@ def test_el_calentamiento_grabado_es_lo_que_va_antes_de_la_ventana(tmp_path):
 
     assert model.seen == 32 + 75 and result["aciertos"] == 0
     assert check_wake.recorded_warmup(quiet * 100) == 25 and check_wake.recorded_warmup(quiet * 10) == 10
+
+
+def test_negativos_con_frase_graba_solo_esa_en_negativos(monkeypatch):
+    plans = []
+    monkeypatch.setattr(check_wake, "record", lambda plan, root, *args, **kwargs: plans.append((plan, root)))
+    monkeypatch.setattr(check_wake, "voice_vad", lambda: LevelVAD())
+    monkeypatch.setattr(sys, "argv", ["check_wake.py", "--negativos", "25", "--frase", "oye Alicia, pásame el agua"])
+
+    assert check_wake.main() == 0
+
+    [(plan, root)] = plans
+    assert plan == [("oye Alicia, pásame el agua", 25)] and root.name == "negativos"
+
+
+def test_hablar_guarda_el_habla_cruda_con_la_numeracion_siguiente(tmp_path, capsys):
+    (tmp_path / "crudo").mkdir()
+    check_wake.save_wav(tmp_path / "crudo" / "habla_01.wav", [np.zeros(CHUNK, dtype=np.int16)])
+
+    path = check_wake.record_speech(3.0 / 60, tmp_path / "crudo", Microphone(frames(4.0, 0.2)))
+
+    assert path.name == "habla_02.wav" and not path.name.startswith(("falsas_", "intento_"))
+    saved = check_wake.read_wav(path)
+    assert 2.9 * 16000 <= len(saved) <= 3.2 * 16000 and abs(int(saved[0]) - round(0.2 * 32767)) <= 1
+    assert "habla_02.wav" in capsys.readouterr().out
+
+
+def test_hablar_sin_audio_no_guarda_nada(tmp_path):
+    with pytest.raises(SystemExit, match="No se grabó"):
+        check_wake.record_speech(1, tmp_path / "crudo", Microphone([]))
+
+    assert not (tmp_path / "crudo").exists()
+
+
+def test_tramos_seguidos_en_repuntuar_y_en_la_linea_de_comandos(tmp_path, monkeypatch):
+    quiet = [np.full(CHUNK, 100, dtype=np.int16)]
+    loud = [np.full(CHUNK, 20000, dtype=np.int16)]
+    check_wake.save_wav(tmp_path / "intento_01.wav", quiet * 60 + loud * 5 + quiet * 35)
+
+    assert check_wake.rescore(LoudModel(), tmp_path, 0.5, min_chunks=5)["aciertos"] == 1
+    assert check_wake.rescore(LoudModel(), tmp_path, 0.5, min_chunks=6)["aciertos"] == 0
+
+    called = {}
+    monkeypatch.setattr(sys, "argv", ["check_wake.py", "--repuntuar", str(tmp_path), "--tramos", "6"])
+    monkeypatch.setattr(check_wake, "load_model", lambda config: LoudModel())
+    monkeypatch.setattr(check_wake, "rescore",
+                        lambda model, folder, threshold, min_chunks=1: called.update(n=min_chunks) or {})
+
+    assert check_wake.main() == 0
+    assert called["n"] == 6
