@@ -91,9 +91,10 @@
         "max_seconds": 30,
         "start_timeout_s": 8,
         "min_speech_ms": 96,
-        "wake_word": "hey_jarvis_v0.1",
-        "wake_label": "Hey Jarvis",
-        "wake_threshold": 0.5,
+        "wake_word": "oye_asia_v0.3_l32",
+        "wake_label": "Oye Asia",
+        "wake_threshold": 0.75,
+        "wake_min_chunks": 5,
         "wake_vad_threshold": 0.0,
         "wake_models_dir": "data/models/openwakeword"
     },

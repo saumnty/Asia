@@ -189,7 +189,7 @@ def test_escucha_activa_la_voz_y_la_palabra(monkeypatch):
 
     answer = brain_with_voice_actions().handle_voice_command("wake_on")
 
-    assert "«Hey Jarvis»" in answer
+    assert "«Oye Asia»" in answer
     assert SettingsManager().get(WAKE_SETTING) is True and SettingsManager().get(VOICE_SETTING) is True
 
 

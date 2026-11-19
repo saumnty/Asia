@@ -1,4 +1,4 @@
-# Contexto de Asia · 12-nov-2026
+# Contexto de Asia · 19-nov-2026
 
 Respóndeme en español.
 
@@ -40,7 +40,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   "emocional" nunca sale.
 - Voz: Whisper small en CPU, Piper (es_MX), lectura frase por frase,
   acciones por voz breves y con streaming. Palabra de activación:
-  "Hey Jarvis" provisional (solo responde pronunciada en inglés).
+  "Oye Asia" (oye_asia_v0.3_l32, umbral 0,75, 5 tramos seguidos);
+  "Hey Jarvis" queda de repuesto (docs/J3_INSTALAR.md, paso 4).
 - Biblioteca offline (fase H): proyectos, docs de ROS 2, Gazebo y
   Python 3.12, Wikipedia completa en español y 6 sitios de Stack
   Exchange, con citas verificadas.
@@ -66,7 +67,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     general, generados en Colab por bloques (generar_oye_asia.ipynb);
     mis grabaciones con 20 aumentos, y el conjunto de prueba bloqueado;
     layer_size 32 y 64 con el mismo dataset. Secuencia: docs/J3_V03.md.
-  - Falta: grabar, correr los dos cuadernos y evaluar (docs/J3_V03.md).
+  - v0.3 elegido e instalado en main (19-nov): l32, umbral 0,75,
+    wake_min_chunks 5 (19/20, 0 falsas en 30 min). Rama wake-v03
+    fusionada; modelo en data/models/openwakeword.
+  - Falta: validar en vivo con check_wake --aciertos 20 y --falsas 30
+    (docs/J3_INSTALAR.md, paso 3).
 - Voz propia:
   - 19 audios de una persona que dio permiso (uso privado), 750
     frases transcritas con small y turbo; revisadas a mano: 747
@@ -168,7 +173,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   prototipo en test/manual/visual/asia_orbe.html).
 
 ### Asia 1.0 · casi lista
-1. J3: "Oye Asia" v0.2 ← estás aquí
+1. J3: "Oye Asia" v0.3 instalado; validar en vivo ← estás aquí
 2. Voz propia (en paralelo; no bloquea 1.0)
 3. Criterios de cierre en verde y demo grabada
 
@@ -212,7 +217,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - git push.
-- Entrenar "Oye Asia" v0.2 en Colab y probarlo con docs/J3_V02.md.
+- Validar "Oye Asia" v0.3 en vivo (Asia cerrada): check_wake.py
+  --aciertos 20 (≥ 17) y --falsas 30 con habla normal (0 falsas).
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
 - Deuda 1.1: la primera /buscar por voz tardó 78,2 s (7B cargando a la vez que la búsqueda en frío); medir con micrófono y, si se repite, ver qué espera.
 - Con el micrófono, repetir "a fondo" y luego "Resume el archivo contexto": la intención ya no debe pagar ~7 s de carga (el resumen de sesión usaba el 7B en segundo plano y descargaba qwen3; ahora espera si hay otro modelo cargado o la recarga sigue).

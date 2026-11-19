@@ -62,7 +62,9 @@ def test_el_modelo_y_el_vad_de_la_linea_de_comandos():
     config = check_wake.config_for("oye_asia", 0.5)
 
     assert config["wake_word"] == "oye_asia" and config["wake_vad_threshold"] == 0.5
-    assert check_wake.config_for(None, None)["wake_word"] == "hey_jarvis_v0.1"
+    installed = check_wake.config_for(None, None)
+    assert installed["wake_word"] == "oye_asia_v0.3_l32" and installed["wake_threshold"] == 0.75
+    assert installed["wake_min_chunks"] == 5
 
 
 def test_si_falta_algo_lo_dice(monkeypatch, capsys):
