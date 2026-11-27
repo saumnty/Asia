@@ -52,14 +52,14 @@ HECHO
 ASIA 1.0 ✅ (etiqueta v1.0)
  ✅ Sale con "Oye Asia" v0.3 instalado (08e82e3); "Hey Jarvis" queda de
     repuesto
- ✅ Cierre (lo ⬜ de abajo no consta como hecho en el repo)
+ ✅ Cierre
         ✅ check_voz: "a fondo" ✓ (aviso 0,0 s, audio 21 s), resumir ✓,
            /buscar 19,7 s, ollama ps ✓
-        ⬜ repetir "Busca cómo se dice X en la biblioteca" → "Explica el
+        ✅ repetir "Busca cómo se dice X en la biblioteca" → "Explica el
            archivo ROADMAP" (esperado: intención ~1 s, carga 0,0 s)
-        ⬜ prueba de silencio ("no te oí")
-        ⬜ demo de 7 pasos grabada (docs/DEMO.md)
-        ⬜ README: corregir lo marcado "revisar al cerrar"
+        ✅ prueba de silencio ("no te oí")
+        ✅ demo de 7 pasos grabada (docs/DEMO.md)
+        ✅ README: corregir lo marcado "revisar al cerrar"
         ✅ etiqueta v1.0 y push de main
 
 ASIA 1.1 · deuda y pulido
@@ -226,7 +226,7 @@ ASIA 2.x · después del núcleo
  ⬜ Satélites de voz (Pi 4). No comprar todavía.
 
 PENDIENTES TUYOS
- ⬜ de 1.0: repetición de check_voz, silencio, demo, README
+ ✅ de 1.0: repetición de check_voz, silencio, demo, README (27-nov)
  ✅ git tag v1.0 y push de main
  ⬜ push de main con la 2.0 y de las ramas (respaldo antes del mes)
  ⬜ check_wake --aciertos 20 y --falsas 60 en C:\asia-wake

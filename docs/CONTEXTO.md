@@ -234,8 +234,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ✅ Wikipedia 11/12, documentos de cierre, identidad visual (orbe).
 
 ### Asia 1.0 ✅
-- ✅ Etiquetada (v1.0), con "Oye Asia" v0.3 instalado. Lo que falta
-  validar o grabar está en "Pendientes míos".
+- ✅ Etiquetada (v1.0), con "Oye Asia" v0.3 instalado. Cierre hecho el
+  27-nov: check_voz, prueba de silencio, demo y README.
 
 ### ASIA 1.1 · deuda
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
@@ -289,11 +289,6 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
 - Deuda 1.1: la primera /buscar por voz tardó 78,2 s (7B cargando a la vez que la búsqueda en frío); medir con micrófono y, si se repite, ver qué espera.
 - Con el micrófono, repetir "a fondo" y luego "Resume el archivo contexto": la intención ya no debe pagar ~7 s de carga (el resumen de sesión usaba el 7B en segundo plano y descargaba qwen3; ahora espera si hay otro modelo cargado o la recarga sigue).
-- Medición final: check_voz.py (el timing ya va activado, no hay flag
-  --timing) con las frases de abajo en el reporte; incluye una prueba
-  de silencio ("no te oí").
-- Grabar la demo (docs/DEMO.md). Si /buscar dice "No encontré una
-  respuesta directa" con la pregunta de ROS 2, repetirla.
 - Decidir el alcance de 2.0 (solo el núcleo o la lista completa).
 - Responder las decisiones abiertas de docs/DISENO_PERMISOS.md,
   sección 9 (si no, se usa la recomendada).
