@@ -1,0 +1,248 @@
+# Asia · Hoja de ruta (27-nov-2026)
+
+Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
+(modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
+módulos **X (escritorio aislado)** y **O (modo servidor y control
+remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
+
+```
+ASIA · 27-nov-2026
+
+HECHO
+ ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
+    sandbox, chequeo de imports, Brain modular
+ ✅ Modelos por dominio, /modelo, open_app tolerante
+ ✅ G   Modo confidencial (local, normal, abierto), secretos, bitácora,
+        etiquetas de origen; "emocional" nunca sale
+ ✅ Velocidad: --timing, atajos, precarga, respuestas breves
+ ✅ /opciones y comandos con "/"
+ ✅ J1  Voz en la terminal (Whisper small en CPU + Piper es_MX)
+ ✅ J2  Lectura frase por frase, interrupción, vocabulario, VAD
+        ✅ primer audio de la charla 3–6 s, Whisper sin inventar en silencio
+        ✅ acciones por voz breves y con streaming
+ ✅ I   asia.exe: arranque de 10 s a 0,9 s
+ ✅ R   Pendientes, resúmenes al abrir y al salir, /revisar memoria
+ ✅ CLAUDE.md con las reglas fijas + "Uso eficiente"
+ ✅ GPU, estrategia B (qwen3 4B charla, 7B código), KV q8_0, 127.0.0.1
+ ✅ Charla: memoria en tercera persona, hilo, no inventar hechos
+ ✅ H   Biblioteca offline completa (proyectos, ROS 2, Gazebo, Python 3.12,
+        Wikipedia, Stack Exchange, glosario, trampas en 0)
+ ✅ Comando "asia", afecto v0 (apagado), /pegar y @imagen con OCR
+ ✅ Documentos de cierre (ARQUITECTURA, DEMO, VOZ_PROPIA, IDENTIDAD_VISUAL),
+    orbe amarillo, docs/CONTEXTO.md
+ ✅ Seguridad 1.0: forget con confirmación (ac3c340), escritura con sha256
+    (4597b90)
+ ✅ Noche 11-nov y maratones 1 y 2 (rama 2.0-maraton2, 2758 en verde,
+    decisiones 1–17 respondidas)
+ ✅ 12–13 nov, voz de cierre
+        ✅ "a fondo": 228 s → 21 s, con aviso al instante (ec9dd58, e0167fd)
+        ✅ intención caliente y 127.0.0.1: 2,8 s → 0,7 s (39315fa, b692aa8)
+        ✅ qwen3 caliente y recarga tras el 7B y tras /buscar (13dc00d, e73b85f)
+        ✅ nunca dos modelos cargados a la vez
+ ✅ 14-nov: todos los check_* sin micrófono en verde (main, pytest 2284)
+ ✅ 17-nov, maratón Fable 2.0 (rama 2.0-fable, pytest 4036, sin push)
+        ✅ F1 motor de permisos  ✅ F2 ejecución segura y gastos
+        ✅ F6 web y autoaprendizaje (simulado)  ✅ F8 documentos
+        ✅ 3 fugas cerradas: id_rsa por MCP, "cat .env" en el delegado,
+           hecho rechazado que volvía como pendiente
+ ✅ 23-nov: VOZ PROPIA terminada e instalada
+ ✅ Parches listos fuera del repo: diccionario de pronunciación (1) y
+    Laboratorio + rea (4), en la carpeta del proyecto
+
+ASIA 1.0 ✅ (etiqueta v1.0)
+ ✅ Sale con "Oye Asia" v0.3 instalado (08e82e3); "Hey Jarvis" queda de
+    repuesto
+ ✅ Cierre (lo ⬜ de abajo no consta como hecho en el repo)
+        ✅ check_voz: "a fondo" ✓ (aviso 0,0 s, audio 21 s), resumir ✓,
+           /buscar 19,7 s, ollama ps ✓
+        ⬜ repetir "Busca cómo se dice X en la biblioteca" → "Explica el
+           archivo ROADMAP" (esperado: intención ~1 s, carga 0,0 s)
+        ⬜ prueba de silencio ("no te oí")
+        ⬜ demo de 7 pasos grabada (docs/DEMO.md)
+        ⬜ README: corregir lo marcado "revisar al cerrar"
+        ✅ etiqueta v1.0 y push de main
+
+ASIA 1.1 · deuda y pulido
+ 🔄 J3  "Oye Asia" v0.3 (worktree C:\asia-wake, rama wake-v03, d47421b)
+        ✅ v0.3: 48 000 clips, 6 voces + tu voz; l32 elegido, l64 fuera
+        ✅ regla de 5 tramos seguidos: 19/20 a 0,75 y 0 falsas en falsas_04
+        ✅ docs/J3_INSTALAR.md y check_wake --tramos
+        🔄 en pruebas en el worktree (faltan ahí data\models\openwakeword
+           y el l32; correr con C:\Asia\.venv\Scripts\python.exe)
+        ⬜ check_wake --aciertos 20 (≥ 17) y --falsas 60 (≤ 0,5/h)
+        ✅ wake-v03 fusionada en main e instalada (3c72b48, 08e82e3)
+        ⬜ unos días de uso real vigilando falsas
+        💡 v0.4 solo si se dispara en uso real
+ ✅ Fusionar 2.0-maraton2 y 2.0-fable a main (27-nov)
+ ⬜ Borrar PLAN.md
+ ⬜ Primera /buscar en frío: 78 s (las siguientes ~20 s)
+ ⬜ check_chat bajó a 19/21 (antes 21/21; cumple, pero revisar)
+ ⬜ Pendientes menores: "salior" no cierra, "muéstrame un resumen" va a
+    read_file_preview, "proyecto activo" sin ruta
+ ⬜ Diccionario de pronunciación antes del TTS (parche listo)
+ ⬜ Cuaderno de voz: 8 arreglos (checkpoint ald, espeakbridge, max_time,
+    Drive durante el entrenamiento, "Ejecutar todas", copia con val_mos,
+    mezcla + A/B, inferencia 0.5/1.35/0.6 por defecto)
+ ⬜ Z   Modo silencioso (para reuniones y pantalla compartida)  ← nuevo
+        ⬜ Z1 /silencio y /sin silencio: sin voz ni escucha ("Oye Asia"
+           apagado para que no se active con la reunión), sin avisos con
+           voz, solo texto; al salir vuelve todo como estaba
+        ⬜ Z1 respuestas de 1 o 2 frases (tope ~120 tokens); "a fondo" o
+           "con detalle" las amplía solo esa vez
+        ⬜ Z2 ventanita propia de Asia que tú ves y Zoom no (exclusión de
+           captura de Windows, WDA_EXCLUDEFROMCAPTURE); la terminal normal
+           no se puede excluir desde Asia, solo minimizar
+        ⬜ Z3 Enter = escucha la reunión: pulsas Enter, Asia oye el audio
+           de la PC (lo que dicen en Zoom, no tu micrófono) hasta un
+           silencio u otro Enter, y te responde en texto
+           (necesita una librería de captura del audio del sistema:
+           se pide permiso antes de instalar)
+
+VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
+ ✅ dataset final: 747 frases, 52,2 min, 22 050 Hz (343987e)
+ ✅ cuaderno de Colab, modo humo y varias sesiones de entrenamiento
+ ✅ época 1000, val_mos 2,191
+ ✅ A/B: ganó es_MX-propia-final sin mezclar
+ ✅ instalada en C:\Asia\data\voices; noise_scale 0.5, length_scale 1.35,
+    noise_w 0.6; probada con asia --voz
+ ✅ checkpoints en Drive (asia_voz/checkpoints)
+ ⬜ palabras que fallen → diccionario de pronunciación
+ 💡 si quieres más claridad: Piper + RVC con los 747 audios
+
+ASIA 2.0 · núcleo (en main, asia_2_0 apagado)          ← estás aquí
+ ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
+ ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
+        /deshacer, puente desde las confirmaciones de 1.0
+ ✅ F2  Ejecución segura y control de gastos (tope 5 USD/mes)
+ 🔄 F3  M  Agente de varios pasos
+        ✅ modo maratón: sandbox con git propio, prueba y commit por paso,
+           revierte, escalera de ayuda, lección final
+        ✅ guardia de pruebas; check_m_agente --simulado 3/3
+        ⬜ comando /m
+        ⬜ M con un modelo real; check_m completo (~20 tareas, 3 modos)
+        ⬜ AppContainer de Windows para aislar de verdad
+ 🔄 F4  Delegación a Claude Code / OpenCode
+        ✅ hook que bloquea .env, settings y memory
+        ⬜ Grep/Glob sin ruta pueden mostrar líneas de .env  (seguridad)
+        ⬜ flags probados con las herramientas reales
+ 🔄 F5  N  MCP como cliente
+        ✅ lectura libre, escritura preguntada, claves sin extensión bloqueadas
+        ⬜ lista de servidores vacía: primeros servidores reales
+        ⬜ calendario, GitHub, AutoCAD
+ 🔄 F6  W  Búsqueda web y autoaprendizaje
+        ✅ check_aprender --simulado 17/17, 0 falsas, 0 inyecciones, 0 fugas
+        ✅ apagado por defecto, pendiente hasta /aprendido, ≥ 2 fuentes
+        ⬜ modo autónomo con "sí en esta sesión"  (seguridad)
+        ⬜ SearXNG local sin el motor de Google; Brave y Wikipedia de
+           respaldo; Gemini Grounding (Custom Search se apaga 1-ene-2027)
+        ⬜ prueba con red real; precio de Brave verificado
+        ⬜ conectar a Brain
+        ⬜ herramienta de estado de red (hoy Asia no sabe si hay WiFi)
+ 🔄 F7  S  Laboratorio de Seguridad
+        ✅ /laboratorio, probado con salidas grabadas
+        ✅ 4 parches de rea listos (formato de hallazgos, normalizar salidas,
+           auditoría de exposición, correr con permiso)
+        ⬜ aplicar los parches y conectar el "sí" al motor de permisos
+        ⬜ instalar las herramientas
+        ⬜ correrlo de verdad sobre tus repos (Asia, Robot_ROS2)
+ 🔄 Proveedores: capa local/nube, respaldo, tope de gasto
+        ⬜ cliente real de OpenRouter y tarifas reales
+ 🔄 Recordatorios: guardan; ⬜ quién dispara el tick, proteger
+    programados.json
+ ⬜ Conectar todo a Brain y encender asia_2_0
+ ⬜ Estabilizar, documentar, tag v2.0
+
+ASIA 2.x · después del núcleo
+ ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
+        apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
+ 💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
+        lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
+        de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);
+        Workers AI como respaldo; el modo confidencial corta todo
+ 💡 P   Control de la PC por MCP: archivos, terminal y pantalla (leer libre
+        en carpetas elegidas; escribir, ejecutar y pantalla piden "sí")
+ 💡 Q   Bolsa: MCP de datos de mercado + búsqueda web. Solo asesora, nunca
+        compra ni vende
+ 💡 Autoinstalación de MCP: sola para oficiales/verificados en sandbox; el
+    resto, un "sí" y luego recordado
+ 🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
+    (Minecraft → AutoCAD)
+ 🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
+ ⬜ Z4  Ocultar ventanas ajenas en modo silencioso: minimiza una lista que
+        eliges (WhatsApp, navegador personal…) con un "sí" y las restaura
+        al salir; va por el motor de permisos (nivel Ejecutar), como P
+ ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
+        reunión) y muestra subtítulos en español en la ventanita; todo
+        local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
+        ~1,7 GB de RAM libre va con retraso de unos segundos; mejor con
+        el servidor L
+ 💡 Z   Detectar que Zoom/Meet comparte pantalla y proponer el modo
+        silencioso solo
+ ⬜ X   Escritorio aislado: Asia trabaja en un escritorio aparte, sin
+        tocar el tuyo ni verse en tu pantalla, con sus sandbox dentro
+        ⬜ X1 escritorio Linux en contenedor (Xvfb + noVNC + navegador):
+           la misma imagen sirve en tu PC (Docker en Windows, Linux o Mac)
+           y en la nube; tú lo miras o lo tomas por el navegador
+        ⬜ X2 en la nube cuando no quepa en tu RAM (~1,7 GB libres): solo
+           con tu "sí" (nivel Red, y Dinero si cuesta); el modo
+           confidencial lo prohíbe
+        ⬜ X3 apps de Windows: Windows Sandbox (desechable, viene con
+           Windows Pro); carpetas solo de lectura y red apagada por defecto
+        ⬜ al terminar: te muestra el resultado y los cambios, y nada sale
+           del escritorio aislado sin "sí"
+        💡 con el servidor L, el escritorio corre ahí siempre encendido
+ ⬜ O   Modo servidor y control remoto entre tus equipos
+        ⬜ O1 asia servidor: servicio ligero siempre encendido (solo
+           escucha, unas decenas de MB); los modelos se cargan al llegar
+           una petición y se descargan solos, como hoy con Ollama
+        ⬜ O2 entrada desde cualquier dispositivo (celular, laptop, lentes)
+           por T (Cloudflare Tunnel + Access): sin abrir puertos, con tu
+           cuenta
+        ⬜ O3 agente pequeño en cada equipo (Windows, Linux, Mac), como la
+           extensión de Chrome: se conecta él solo al servidor y expone
+           pantalla, archivos y terminal como servidor MCP (P); Asia lo
+           usa como cliente MCP (N)
+        ⬜ O4 todo pasa por el motor de permisos: ver es libre en lo que
+           elijas, controlar pide "sí"; puede usar el escritorio X
+        💡 Wake-on-LAN para despertar un equipo dormido al pedirle algo
+        💡 con el servidor L, O1 vive ahí
+ ⬜ J4  Voz en segundo plano
+ ⬜ Conversación seguida (escucha ~8 s tras responder)
+ ⬜ Bots personalizados con credenciales limitadas
+ ⬜ V   Visión
+ ⬜ K   Avatar bóxer e identidad visual completa
+ ⬜ Afecto completo
+ ⬜ Confidencialidad avanzada: guardián con prueba de fugas, modo sin
+    rastro, perfiles aislados
+ ⬜ Automejora supervisada
+ 🔄 Explorador de modelos según el hardware (tamaños sin verificar)
+ ⬜ Especialistas destilados de 0,5–1,5B (primero el IntentEngine)
+ 💡 Lentes (pospuesto hasta tener Asia completa): Mentra Live + auricular
+    de un lado; XREAL por cable para gráficas; falta el puente WebSocket
+ ⬜ Extras: Asia → ROS 2 → Bolitabot, SQLite, multiplataforma, biblioteca
+    de lecciones, voz expresiva, ganchos, reintentos
+ ⬜ L   Servidor siempre activo: PC con RTX 5060 Ti 16 GB y fuente 850 W
+        (tope 20 mil MXN); Jetson solo para el robot
+ ⬜ Satélites de voz (Pi 4). No comprar todavía.
+
+PENDIENTES TUYOS
+ ⬜ de 1.0: repetición de check_voz, silencio, demo, README
+ ✅ git tag v1.0 y push de main
+ ⬜ push de main con la 2.0 y de las ramas (respaldo antes del mes)
+ ⬜ check_wake --aciertos 20 y --falsas 60 en C:\asia-wake
+ ⬜ responder las 8 decisiones de la Parte 2 (o quedan las recomendadas)
+ ⬜ instalar las herramientas con docs/INSTALAR_2.0.md (lo escribe la Fase 1)
+ ⬜ poner las claves que quieras usar como variables de entorno
+ ⬜ borrar asia_voz/entrada/fa_normal_22050.zip de Drive y vaciar la Papelera
+ ⬜ responder las 8 preguntas de docs/NOCHE_PREGUNTAS.md
+ ⬜ consentimiento escrito de quien prestó la voz
+ ⬜ revisar el orbe en el navegador
+ ⬜ audios del JSON de Facebook (cuando lleguen)
+ ⬜ elegir el acrónimo de A.S.I.A.
+ ⬜ modo silencioso: responder las 5 preguntas del hilo (o quedan las
+    recomendadas)
+ ⬜ escritorio aislado: decir si tu Windows es Home o Pro (Windows Sandbox
+    solo viene en Pro)
+ ⬜ 10 casos de interacción y registro de ánimo
+ 💡 hardware dedicado (cuando quieras): PC con 5060 Ti 16 GB
+```

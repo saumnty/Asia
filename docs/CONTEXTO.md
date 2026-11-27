@@ -52,6 +52,16 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: Asia 1.0 etiquetada (v1.0) y 2.0 fusionada en main
+  (2.0-maraton2 y después 2.0-fable, que incluyen 2.0-permisos y
+  noche-2026-11-11). Sin push. Respaldo previo: rama pre-merge-2.0.
+  pytest completo: 2981 pasan y 1 saltada tras la primera fusión;
+  4259 y 2 tras la segunda (rc=0 las dos). El código de 2.0 sigue
+  detrás de asia_2_0 (apagado). generar_wake.py: por defecto es el de
+  v0.3 (mismo plan y audio); lo de la noche del 11-nov queda apagado
+  como --sin-homofonos (quita "oye así", "hoy así", "hoy hacia"...) y
+  --positivos-ajustados. Las notas "sin fusionar" de abajo son
+  anteriores a esta fecha.
 - J3, "Oye Asia":
   - v0.1 entrenado en Colab: 7/20 con mi voz; aprendió mal (necesita
     una frase detrás y "hoy hacia" lo activa).
@@ -223,19 +233,19 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   con confirmación, streaming en las acciones; primer audio ≤ 15 s.
 - ✅ Wikipedia 11/12, documentos de cierre, identidad visual (orbe).
 
-### Asia 1.0 · casi lista
-1. J3: "Oye Asia" v0.3 instalado; validar en vivo ← estás aquí
-2. Voz propia (en paralelo; no bloquea 1.0)
-3. Criterios de cierre en verde y demo grabada
+### Asia 1.0 ✅
+- ✅ Etiquetada (v1.0), con "Oye Asia" v0.3 instalado. Lo que falta
+  validar o grabar está en "Pendientes míos".
 
 ### ASIA 1.1 · deuda
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
   sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 
 ### VOZ PROPIA
-- 🔄 En paralelo, no bloquea 1.0: docs/VOZ_PROPIA.md, sección 6.
+- ✅ Terminada e instalada (23-nov): es_MX-propia-final.
 
-### ASIA 2.0 · 2027 (rama 2.0-fable, flag asia_2_0 apagado)
+### ASIA 2.0 · 2027 (en main, flag asia_2_0 apagado) ← estás aquí
+- ✅ 2.0-maraton2 y 2.0-fable fusionadas en main (27-nov).
 - ✅ Motor de permisos (P): niveles, políticas fijas, modo local,
   desatendido, bitácora enlazada, deshacer, puente de 1.0.
 - ✅ Ejecución segura y gastos: run_command, libro con topes, /gastos,
@@ -267,13 +277,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
   mypy, detect-secrets, hypothesis, yamllint, mcp, gitleaks, hadolint).
-- Fusionar 2.0-fable cuando lo revises (incluye 2.0-maraton2).
 - Revisar lo que quedó abierto de la revisión de Fable (sección "No
   arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
-  indexar como "leer", tiempo del PDF) y fusionar la rama
-  2.0-maraton2 (incluye 2.0-permisos y noche-2026-11-11); borrar
-  PLAN.md al fusionar.
-- git push.
+  indexar como "leer", tiempo del PDF).
+- Borrar PLAN.md (quedaba para después de la fusión).
+- git push de main (con la 2.0 fusionada).
+- Si vuelves a generar clips de "Oye Asia", decidir si se usan
+  --sin-homofonos y --positivos-ajustados.
 - Validar "Oye Asia" v0.3 en vivo (Asia cerrada): check_wake.py
   --aciertos 20 (≥ 17) y --falsas 30 con habla normal (0 falsas).
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
@@ -287,10 +297,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Decidir el alcance de 2.0 (solo el núcleo o la lista completa).
 - Responder las decisiones abiertas de docs/DISENO_PERMISOS.md,
   sección 9 (si no, se usa la recomendada).
-- Confirmarle a la persona de la voz que sus audios irán a Colab; luego
-  seguir docs/VOZ_PROPIA.md, sección 6 (subir fa_normal_22050.zip a
-  Drive, entrenar, copiar la voz a data/voices/ y poner voice.tts_voice
-  en config/settings.json).
+- Consentimiento escrito de quien prestó la voz.
 - Revisar el orbe en el navegador y decir qué ajustar.
 - Audios del JSON de Facebook (cuando lleguen).
 - Elegir el acrónimo de A.S.I.A.
