@@ -10,6 +10,7 @@ from core.actions.library import LibraryActions
 from core.actions.memory import MemoryActions, whole_memory_text
 from core.actions.models import ModelActions, command_text, model_command
 from core.actions.confidential import ConfidentialActions, confidential_command
+from core.permissions import puente
 from core.actions.tasks import TaskActions
 from core.actions.timing import TimingActions, timing_command
 from core.actions.voice import VoiceActions, voice_command
@@ -175,11 +176,14 @@ def app_confirmation(text, pending, app_tool):
     words = " ".join(re.findall(r"\w+", command_text(text or "")))
 
     if is_affirmative(text) or words in OPEN_IT:
+        puente.resuelto("open_app", pending[0], True)
         return app_tool.open_pending(pending)
 
     if words in DONT_OPEN:
+        puente.resuelto("open_app", pending[0], False)
         return f"Vale, no abro {pending[0]}."
 
+    puente.resuelto("open_app", pending[0], False, via=None)
     return None
 
 
@@ -364,6 +368,10 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # "¿Lo busco en Wikipedia?" y la respuesta es "sí" (core/recent_facts.py).
         offered, self.offered_search = getattr(self, "offered_search", None), None
 
+        if offered:
+            wanted = is_affirmative(text)
+            puente.resuelto("wikipedia", permitido=wanted, via=puente.ACTUAL if wanted else None)
+
         if offered and is_affirmative(text):
             return self.handle_search_project_rag(text, {"question": f"{offered} en wikipedia"})
 
@@ -384,6 +392,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         if model_cmd:
             return self.handle_model_command(*model_cmd)
+
+        # Frases fijas de 2.0 ("qué has hecho hoy", "deshaz eso"; core/permissions/puente.py): solo con el flag asia_2_0.
+        fixed_2_0 = puente.frase(text, getattr(self, "settings", None))
+
+        if fixed_2_0 is not None:
+            return fixed_2_0
 
         # Modo confidencial (core/actions/confidential.py): texto fijo, sin LLM.
         confidential_cmd = confidential_command(text)

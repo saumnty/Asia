@@ -204,76 +204,70 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   usuario aplicadas: M no confía en la guardia (pregunta), tope de
   5 USD al mes en proveedores (tarifas en 0), pypdf instalado y 10 MB
   para docx/xlsx/pptx/pdf. 2740 pruebas pasan.
+- Maratón Fable (16–17 nov, rama 2.0-fable sobre 2.0-maraton2, sin
+  push ni merge): motor de permisos completo (etiquetas web y
+  herramienta, puente de las confirmaciones de 1.0, «qué has hecho
+  hoy», «deshaz eso»), run_command, libro de gastos y /gastos,
+  OpenRouter simulado, agente M, delegación con hook, MCP con lista
+  vacía, búsqueda web y autoaprendizaje (check_aprender --simulado
+  17/17, 0 falsas, 0 inyecciones, 0 fugas) y laboratorio. Ningún
+  check_* bajó. Detalle en docs/PROGRESO_2.0.md.
 
 ## Hoja de ruta
 
-### Hecho
-- Cimientos, modelos por dominio, G (confidencialidad), velocidad,
+### HECHO
+- ✅ Cimientos, modelos por dominio, G (confidencialidad), velocidad,
   comandos con "/", I (asia.exe), R (pendientes y resúmenes), GPU y
   estrategia B, H (biblioteca offline), afecto v0, OCR.
-- J1 y J2: voz probada con micrófono (primer audio de la charla 3–6
-  s), arreglos de Whisper, open_app con confirmación, streaming en las
-  acciones.
-- Primer audio de las acciones ≤ 15 s, check_* finales sin
-  micrófono, comparar_wake --audios y la demo como lista.
-- Segunda vuelta: Wikipedia 11/12, aviso fijo y criterio de tareas
-  largas, biblioteca y nombres de archivo por voz.
-- Documentos de cierre, identidad visual (orbe amarillo cálido,
-  prototipo en test/manual/visual/asia_orbe.html).
+- ✅ J1 y J2: voz probada con micrófono, arreglos de Whisper, open_app
+  con confirmación, streaming en las acciones; primer audio ≤ 15 s.
+- ✅ Wikipedia 11/12, documentos de cierre, identidad visual (orbe).
 
 ### Asia 1.0 · casi lista
 1. J3: "Oye Asia" v0.3 instalado; validar en vivo ← estás aquí
 2. Voz propia (en paralelo; no bloquea 1.0)
 3. Criterios de cierre en verde y demo grabada
 
-### Asia 1.1 · deuda
-- /buscar por voz más cerca del piso de 26–27 s (opciones en
-  docs/CIERRE_1.0.md, sección 4).
+### ASIA 1.1 · deuda
+- ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
+  sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 
-### Asia 2.0 · 2027
-- Motor de permisos y M (agente de varios pasos), delegando la
-  programación grande a OpenCode o Claude Code. Diseño en
-  docs/DISENO_PERMISOS.md. Primera versión en la rama 2.0-permisos
-  (motor, M, check_m --modo local, cliente MCP) y, en 2.0-maraton2,
-  deshacer, comandos, delegación con ejecutor falso, proveedores,
-  programación, formatos, Knowledge Manager y arnés. Falta:
-  - Conectarlo todo a Brain.
-  - Un aislamiento del sistema para M (AppContainer): después de 1.0.
-  - Conectar `tick` de la programación (nadie lo llama aún).
-  - Probar la delegación con las herramientas reales.
-  - Tiempo límite del PDF y proteger programados.json contra escritura.
-  - Correr check_m con un modelo.
-- Programación: check_code y ruteo a modelos fuertes (el arnés ya
-  existe, sin ruff instalado).
-- Proveedores: cliente real de OpenRouter y créditos (la capa y el
-  control de gastos ya existen).
-- ⬜ Explorador de modelos (automejora supervisada): cada semana
-  busca en Ollama y Hugging Face los mejores modelos generales que
-  quepan en el hardware de cada usuario (p. ej. 4 GB en la laptop,
-  ~8 GB en la Jetson Orin Nano Super). Pide permiso antes de
-  descargar, compara con los check_* (intents, rag, timing, check_m)
-  y propone el cambio solo si gana en calidad sin empeorar el
-  tiempo. El usuario lo aprueba, con opción de volver atrás. Es lo
-  que se usa para las tareas abiertas (charla, código,
-  explicaciones).
-- ⬜ Especialistas destilados para las tareas internas cerradas:
-  intención, ruteo, extracción, verificación de citas y detección de
-  lo confidencial o emocional. Son modelos de 0,5–1,5B entrenados
-  con destilación + LoRA en Colab, con datos sintéticos variados
-  (muchas formas de hablar, no solo las mías), para que sirvan a
-  cualquier usuario. La personalización de cada usuario es un extra
-  opcional y local. Primer experimento: IntentEngine, medido con
-  check_intents.
-- ⬜ check_m: banco de unas 20 tareas en tres modos (M local, M +
-  OpenRouter, proveedor directo); mide éxito, tokens, USD, tiempo y
-  el sobrecosto de Asia.
-- N (MCP), formatos (lectores y escritores; Minecraft → AutoCAD),
-  Knowledge Manager, J4 (voz en segundo plano), conversación
-  seguida, bots, V (visión), K (avatar bóxer) e identidad visual,
-  afecto completo, confidencialidad avanzada, automejora supervisada.
-- L: servidor (decidir hardware con check_code; Jetson para el robot).
+### VOZ PROPIA
+- 🔄 En paralelo, no bloquea 1.0: docs/VOZ_PROPIA.md, sección 6.
+
+### ASIA 2.0 · 2027 (rama 2.0-fable, flag asia_2_0 apagado)
+- ✅ Motor de permisos (P): niveles, políticas fijas, modo local,
+  desatendido, bitácora enlazada, deshacer, puente de 1.0.
+- ✅ Ejecución segura y gastos: run_command, libro con topes, /gastos,
+  OpenRouter con transporte simulado.
+- 🔄 M (agente de varios pasos): bucle, plan retomable, check_m_agente
+  --simulado 3/3. Falta /m, el sandbox en la verificación y correrlo
+  con un modelo.
+- 🔄 Delegación a OpenCode / Claude Code: hook PreToolUse y relanzar;
+  flags sin verificar con las herramientas reales.
+- 🔄 N (MCP) cliente: lista vacía, lectura libre, escritura preguntada.
+  Asia como servidor: solo diseño (docs/DISENO_MCP_SERVIDOR.md).
+- 🔄 Laboratorio de seguridad: adaptadores probados con salidas
+  grabadas; faltan las herramientas instaladas.
+- ⬜ Conectarlo todo a Brain y prender asia_2_0.
+- ⬜ AppContainer para M (después de 1.0); tick de la programación.
+
+### ASIA 2.x
+- 🔄 N / Knowledge Manager: FTS5 y lectores de formatos.
+  - 💡 Autoaprendizaje web: búsqueda (Wikipedia, Brave, SearXNG sin
+    Google), barrera de la consulta, verificación con citas y varias
+    fuentes, almacén aparte y /aprendido. Hecho con simulación;
+    falta conectarlo a /buscar y una prueba real con red.
+- ⬜ Explorador de modelos y especialistas destilados.
+- ⬜ J4 (voz en segundo plano), conversación seguida, bots, V (visión),
+  K (avatar bóxer), afecto completo, confidencialidad avanzada.
+- ⬜ L: servidor (Jetson para el robot).
 
 ## Pendientes míos
+- Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
+  decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
+  mypy, detect-secrets, hypothesis, yamllint, mcp, gitleaks, hadolint).
+- Fusionar 2.0-fable cuando lo revises (incluye 2.0-maraton2).
 - Revisar lo que quedó abierto de la revisión de Fable (sección "No
   arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
   indexar como "leer", tiempo del PDF) y fusionar la rama

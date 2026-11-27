@@ -9,7 +9,7 @@ Lo decide el código, nunca el modelo (docs/DISENO_PERMISOS.md, principio 3). Or
    con ":" en un nombre, enlaces que escapan, objetivos vacíos y archivos de más
    de 1 MB como lectura (10 MB solo para .docx, .xlsx, .pptx y .pdf). Además: git push en cualquier forma, lo emocional hacia
    fuera y pagar sin importe.
-2. Modo confidencial: en modo local, todo lo de red se prohíbe.
+2. Modo confidencial: en modo local, todo lo de red se prohíbe (también lo que además cuesta dinero).
 3. Reglas (las del código, las de config/permisos.json y las de quien crea el
    motor): prohibido > preguntar > libre. Una regla libre no abre dinero ni la
    salida de contenido local.
@@ -81,6 +81,7 @@ FORBIDDEN_CHARS = set(";&|<>`$%^()\"'\r\n!*?")
 INTERPRETERS = {"python", "python.exe", "python3", "python3.exe"}
 
 MODES = ("normal", "local", "abierto")
+USER_VIAS = ("texto", "voz")     # por dónde responde el usuario a una pregunta
 
 ASIA_VERBS = {
     "create_file": "crear", "append_file": "anexar", "apply_change": "escribir", "forget": "borrar",
@@ -149,6 +150,10 @@ def looks_like_path(text: str) -> bool:
     if not text or URL.match(text):
         return False
     if "/" in text or BS in text or text.startswith(("~", ".")) or (len(text) > 1 and text[1] == ":"):
+        return True
+    # Un nombre suelto de clave ("id_rsa", "ID_RSA", ".env") también es una ruta, aunque no tenga extensión:
+    # si no, otra herramienta (MCP) lo pediría como objetivo no-ruta y una regla libre lo abriría.
+    if " " not in text and any(glob(pattern, text.lower()) for pattern in SECRET_NAMES):
         return True
     suffix = PurePosixPath(text).suffix
     return " " not in text and 1 < len(suffix) <= 9
@@ -298,6 +303,34 @@ class PermissionEngine:
 
         return decision
 
+    def forbidden(self, request: Request) -> Decision | None:
+        """Solo las políticas fijas (lo que ninguna regla ni respuesta abre), sin dejar pregunta pendiente:
+        la decisión PROHIBIDO, ya anotada, o None. Para las confirmaciones de 1.0, que preguntan con sus
+        propias frases (core/permissions/puente.py)."""
+        level = request.level
+        policy = self._policy(request, level)
+
+        if not policy:
+            return None
+
+        target, key, inside = self._targets(request)
+        decision = Decision(PROHIBIDO, level, *policy, request, target, key, inside, reversible=request.reversible)
+        self._log(decision, "negar", f"regla:{decision.regla}")
+        return decision
+
+    def record_answer(self, request: Request, allowed: bool, via: str | None = None) -> Decision:
+        """Anota la respuesta del usuario a una pregunta que no hizo el motor (las confirmaciones de 1.0):
+        preguntar→si o preguntar→no, decidió usuario:texto o usuario:voz. Sin una vía del usuario cuenta
+        como no, sin respuesta."""
+        target, key, inside = self._targets(request)
+        decision = Decision(PREGUNTAR, request.level, "confirmacion-1.0", "confirmación de Asia 1.0", request, target,
+                            key, inside, reversible=request.reversible)
+        answered = via in USER_VIAS
+        allowed = bool(allowed) and answered
+        self._log(decision, "preguntar→si" if allowed else "preguntar→no",
+                  f"usuario:{via}" if answered else "sin-respuesta", UNA_VEZ if allowed else None)
+        return decision
+
     def expire_pending(self):
         """La pregunta pendiente se olvida como un no (llamarlo en cada turno nuevo)."""
         if self.pending is not None:
@@ -315,7 +348,7 @@ class PermissionEngine:
         if policy:
             return make(PROHIBIDO, *policy)
 
-        if level == RED and self.mode == "local":
+        if self.mode == "local" and (level == RED or request.network):
             return make(PROHIBIDO, "modo-local", "en modo local no sale nada")
 
         rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules) if r.matches(request, target, inside)]
@@ -501,6 +534,8 @@ class PermissionEngine:
                 return self._pytest_args(args)
             if module == "py_compile":
                 return bool(args) and all(self._inside_arg(a) for a in args)
+            if module == "mypy":   # solo rutas dentro, sin opciones (--install-types descargaría paquetes)
+                return bool(args) and all(not a.startswith("-") and self._inside_arg(a) for a in args)
             return False
 
         if head == "pytest":
@@ -594,6 +629,11 @@ class PermissionEngine:
 
         if decision is None or (question_id is not None and question_id != decision.id):
             return None
+
+        # Solo responde el usuario, por texto o por voz: cualquier otra vía (el modelo, una herramienta,
+        # un delegado) cuenta como no.
+        if via not in USER_VIAS:
+            return self._resolve(decision, False, "sin-respuesta", "No lo hago: solo vale tu respuesta, escrita o dicha.")
 
         parsed = parse_answer(text)
 

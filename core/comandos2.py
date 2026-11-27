@@ -7,12 +7,16 @@ si el texto no es uno de estos comandos (o el flag está apagado).
 
     /permisos                      modo, reglas propias y permisos dados (sesión y siempre)
     /permisos log [n]              últimas n decisiones de logs/permisos.jsonl (10 por defecto)
+    /permisos log hoy [n]          qué has hecho hoy: conteos por decisión y nivel, y las últimas n
     /permisos revocar <n>|sesion   quita el permiso "siempre" n, o todos los de la sesión
     /deshacer [n]                  revierte las n últimas acciones reversibles de la sesión
+    /laboratorio [repo]            corre los analizadores instalados sobre un repo permitido y deja el reporte
     /mcp                           servidores permitidos y sus herramientas
     /mcp listar [ruta]             lista una carpeta con el servidor de archivos (solo lectura)
     /mcp leer <ruta>               lee un archivo con el servidor de archivos
+    /mcp usar <servidor> <herramienta> [json]   llama a una herramienta de un servidor de `mcp_servers`
 """
+import json
 from dataclasses import dataclass, field
 
 from core.mcp.client import MCPError
@@ -25,7 +29,7 @@ FLAG = "asia_2_0"
 FILES = "archivos"
 MAX_UNDO = 20
 MAX_LOG = 100
-NAMES = ("/permisos", "/deshacer", "/mcp")
+NAMES = ("/permisos", "/deshacer", "/mcp", "/laboratorio")
 
 
 def enabled(settings) -> bool:
@@ -45,6 +49,11 @@ class Comandos2:
     def __post_init__(self):
         if self.journal is None:
             self.journal = UndoJournal(session=self.engine.session)
+        # Las copias previas de más de 30 días se borran al arrancar (docs/DISENO_PERMISOS.md, sección 6).
+        try:
+            self.journal.purge()
+        except OSError:
+            pass
 
     # ------------------------------------------------------------ despacho
 
@@ -59,6 +68,8 @@ class Comandos2:
             return self.permisos(args)
         if name == "/deshacer":
             return self.deshacer(args)
+        if name == "/laboratorio":
+            return self.laboratorio((text or "").strip()[len(words[0]):].strip())
         return self.mcp(args, (text or "").strip()[len(words[0]):].strip())
 
     # ------------------------------------------------------------ /permisos
@@ -68,13 +79,15 @@ class Comandos2:
             return self._overview()
         sub = args[0].lower()
         if sub == "log":
-            limit = self._number(args[1:], audit.DEFAULT_SHOWN, MAX_LOG)
+            today = len(args) > 1 and args[1].lower() == "hoy"
+            limit = self._number(args[2:] if today else args[1:], audit.DEFAULT_SHOWN, MAX_LOG)
             if limit is None:
-                return "Uso: /permisos log [n], con n entre 1 y 100."
-            return audit.summary(limit, self.engine.audit_path)
+                return "Uso: /permisos log [n] o /permisos log hoy [n], con n entre 1 y 100."
+            show = audit.today_summary if today else audit.summary
+            return show(limit, self.engine.audit_path)
         if sub == "revocar":
             return self._revoke(args[1:])
-        return "Uso: /permisos · /permisos log [n] · /permisos revocar <n>|sesion"
+        return "Uso: /permisos · /permisos log [n] · /permisos log hoy · /permisos revocar <n>|sesion"
 
     def _overview(self) -> str:
         engine = self.engine
@@ -133,6 +146,23 @@ class Comandos2:
                 lines.append("Te lo dejo como propuesta (lo que cambiaría):\n" + outcome.diff)
         return "\n".join(lines)
 
+    # ------------------------------------------------------------ /laboratorio
+
+    def laboratorio(self, repo: str) -> str:
+        """[sin probar] Analiza un repo de la lista `laboratorio_repos` (el primero si no se dice cuál). Usa un
+        motor propio con ese repo como carpeta de trabajo (mismo modo, presencia y sesión): los analizadores de
+        la lista libre corren sin preguntar y el resto pregunta. TODO(opus): pruebas con adaptadores falsos."""
+        from core.laboratorio import analizar, repo_permitido, repos_permitidos
+
+        repos = repos_permitidos(self.settings)
+        ruta = repo_permitido(repo, self.settings) if repo else (repos[0] if repos else None)
+        if ruta is None:
+            listados = ", ".join(str(r) for r in repos) or "ninguno"
+            return f"Ese repo no está en la lista del laboratorio (laboratorio_repos). Permitidos: {listados}."
+        engine = PermissionEngine(folders=[ruta], mode=self.engine.mode, attended=self.engine.attended,
+                                  session=self.engine.session, audit_path=self.engine.audit_path)
+        return analizar(ruta, engine, self.ask, self.settings).resumen()
+
     # ------------------------------------------------------------ /mcp
 
     def _hub(self) -> MCPHub:
@@ -140,7 +170,12 @@ class Comandos2:
             root = self.files_root or (self.engine.folders[0] if self.engine.folders else None)
             if root is None:
                 raise MCPError("no hay carpeta de trabajo para el servidor de archivos")
-            self.hub = MCPHub({FILES: files_server(root)}, self.engine, ask=self.ask)
+            # Solo los servidores de la lista `mcp_servers` (config/defaults.json: vacía) y el de archivos de Asia.
+            getter = getattr(self.settings, "get", None)
+            listed = (getter("mcp_servers", None) if getter else None) or {}
+            if not isinstance(listed, dict):
+                raise MCPError("mcp_servers debe ser un objeto {nombre: servidor}")
+            self.hub = MCPHub({**listed, FILES: files_server(root)}, self.engine, ask=self.ask)
         return self.hub
 
     def mcp(self, args, rest: str) -> str:
@@ -164,7 +199,25 @@ class Comandos2:
                 if result.error:
                     return result.texto or result.mensaje or "El servidor devolvió un error."
                 return result.texto + ("\n(recortado)" if result.recortado else "")
-            return "Uso: /mcp · /mcp listar [ruta] · /mcp leer <ruta>"
+            if sub == "usar":
+                # [sin probar] El resultado sale como dato delimitado (etiqueta "herramienta" o "desconocido").
+                if len(args) < 3:
+                    return "Uso: /mcp usar <servidor> <herramienta> [argumentos en JSON]"
+                server, tool = args[1], args[2]
+                if server not in hub.servers:
+                    return f"{server} no está en la lista de servidores permitidos (mcp_servers)."
+                raw = rest.split(None, 3)[3] if len(rest.split(None, 3)) > 3 else "{}"
+                try:
+                    arguments = json.loads(raw)
+                except json.JSONDecodeError:
+                    return "Los argumentos deben ser un objeto JSON, p. ej. {\"ruta\": \"a.txt\"}."
+                if not isinstance(arguments, dict):
+                    return "Los argumentos deben ser un objeto JSON."
+                result = hub.call(server, tool, arguments)
+                if not result.permitido:
+                    return result.mensaje or "Permiso negado."
+                return result.as_data() + ("\n(recortado)" if result.recortado else "")
+            return "Uso: /mcp · /mcp listar [ruta] · /mcp leer <ruta> · /mcp usar <servidor> <herramienta> [json]"
         except MCPError as error:
             return f"MCP: {error}"
 

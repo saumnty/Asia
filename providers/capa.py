@@ -11,7 +11,6 @@ siempre); el registro de gastos y los intentos nunca guardan texto de mensajes n
 """
 import hashlib
 import ipaddress
-import json
 import math
 import os
 import threading
@@ -22,7 +21,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from core import paths
+from core.audit import log_external_send, prompt_hash
+from core.gastos.libro import LibroGastos
 from core.permissions import Request
+from core.provenance import DESCONOCIDO
+from core.secrets_filter import redact_messages
 
 DOMINIOS = ("general", "codigo", "matematicas")
 MODOS = ("normal", "local", "abierto")
@@ -157,68 +160,74 @@ class GeminiAdaptador(_Perezoso):
 
 
 class OpenRouterAdaptador(Proveedor):
-    """Esqueleto declarativo: sin cliente inyectado no está disponible y no hace red.
-    El cliente es un objeto con `complete(mensajes, **opciones) -> str`."""
+    """OpenRouter. Sin cliente inyectado no está disponible y no hace red. El cliente es un objeto con
+    `complete(mensajes, **opciones) -> str` (providers/openrouter_provider.py); si trae `disponible()` y
+    `ultimo_uso` ({"tokens_in", "tokens_out", "usd"}), se usan.
+
+    Antes de salir, el contenido pasa por el filtro de secretos y cada envío queda en la bitácora de envíos
+    externos (sin texto). El permiso (motor, nivel red y dinero) y el libro de gastos los aplica la Capa."""
     nombre, local = "openrouter", False
+    audita = True               # la Capa le pasa etiquetas y autorización para la bitácora
 
     def __init__(self, cliente=None):
         self._cliente = cliente
+        self.ultimo_uso = None
 
     def disponible(self) -> bool:
-        return self._cliente is not None
+        if self._cliente is None:
+            return False
+        comprobar = getattr(self._cliente, "disponible", None)
+        return bool(comprobar()) if callable(comprobar) else True
 
-    def completar(self, mensajes, **opciones) -> str:
+    def completar(self, mensajes, etiquetas=(), autorizacion="motor", **opciones) -> str:
         if self._cliente is None:
             raise RuntimeError("OpenRouter sin cliente")
-        return self._cliente.complete(mensajes, **opciones)
+        limpios, secretos = redact_messages(list(mensajes))
+        modelo = getattr(self._cliente, "modelo", None) or "desconocido"
+        self.ultimo_uso = None
+        try:
+            texto = self._cliente.complete(limpios, **opciones)
+        except BaseException:
+            self._bitacora(modelo, etiquetas, limpios, autorizacion, secretos, False)
+            raise
+        self._bitacora(modelo, etiquetas, limpios, autorizacion, secretos, True)
+        self.ultimo_uso = getattr(self._cliente, "ultimo_uso", None)
+        return texto
+
+    @staticmethod
+    def _bitacora(modelo, etiquetas, mensajes, autorizacion, secretos, ok):
+        try:
+            log_external_send("openrouter", modelo, set(etiquetas), mensajes, autorizacion,
+                              secrets=len(secretos), ok=ok)
+        except OSError:
+            pass                # la bitácora no debe tumbar la respuesta; el fallo de escritura no lleva datos
 
 
 # ---------------------------------------------------------------- gastos
 
 class RegistroGastos:
-    """JSONL con fecha, proveedor, tokens, USD y hash del prompt. Nunca texto."""
+    """Envoltorio fino sobre LibroGastos (core/gastos/libro.py) con las líneas de la capa: fecha, proveedor,
+    tokens, USD y hash del prompt. Nunca texto."""
 
-    def __init__(self, ruta=None):
-        self.ruta = Path(ruta) if ruta else None
+    def __init__(self, ruta=None, libro=None):
+        self.libro = libro or LibroGastos(ruta)
 
-    def _ruta(self) -> Path:
-        return self.ruta or Path(paths.SPEND_FILE)
+    @property
+    def ruta(self):
+        return self.libro.ruta
 
     def registrar(self, proveedor, tokens_in, tokens_out, usd, hash_mensajes, ahora=None, externo=False):
         ahora = ahora or datetime.now()
         linea = {"fecha": ahora.isoformat(timespec="seconds"), "proveedor": proveedor,
                  "tokens_in": int(tokens_in), "tokens_out": int(tokens_out),
                  "usd": round(float(usd), 8), "hash": hash_mensajes, "externo": bool(externo)}
-        ruta = self._ruta()
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        with ruta.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(linea, ensure_ascii=False) + "\n")
+        self.libro._agregar(linea)
 
     def gastado(self, ahora=None) -> dict:
-        """USD gastados hoy y este mes."""
-        ahora = ahora or datetime.now()
-        dia, mes = ahora.strftime("%Y-%m-%d"), ahora.strftime("%Y-%m")
-        total = {"dia": 0.0, "mes": 0.0, "llamadas_mes": 0, "tokens_mes": 0}
-        ruta = self._ruta()
-        if not ruta.exists():
-            return total
-        for linea in ruta.read_text(encoding="utf-8").splitlines():
-            try:
-                dato = json.loads(linea)
-                fecha, usd = str(dato["fecha"]), float(dato["usd"])
-                tokens = int(dato.get("tokens_in") or 0) + int(dato.get("tokens_out") or 0)
-            except (ValueError, KeyError, TypeError, OverflowError, AttributeError):
-                continue
-            if not math.isfinite(usd) or usd < 0 or tokens < 0:     # NaN/inf/negativos sembrados no apagan el tope
-                continue
-            if fecha.startswith(mes):
-                total["mes"] += usd
-                if dato.get("externo"):
-                    total["llamadas_mes"] += 1
-                    total["tokens_mes"] += tokens
-                if fecha.startswith(dia):
-                    total["dia"] += usd
-        return total
+        """USD gastados hoy y este mes, y las llamadas y tokens externos del mes."""
+        total = self.libro.totales(ahora or datetime.now())
+        return {"dia": total["usd_dia"], "mes": total["usd_mes"],
+                "llamadas_mes": total["llamadas_mes"], "tokens_mes": total["tokens_mes"]}
 
 
 def costo(tarifa, tokens_in, tokens_out) -> float:
@@ -250,6 +259,10 @@ class Capa:
         self.engine = engine
         self.registro = registro or RegistroGastos()
         self.reloj = reloj or datetime.now
+        self.libro = self.registro.libro
+        self.libro.reloj = self.reloj
+        if self._limites() and not self.libro.limites:      # un libro con límites propios manda; si no, el presupuesto de la config
+            self.libro.limites = {**{f"usd_{k}": v for k, v in self._limites().items()}, "aviso": AVISO_PORCENTAJE}
 
     @property
     def modo(self) -> str:
@@ -260,10 +273,17 @@ class Capa:
         presupuesto = self.config.get("presupuesto") or {}
         return {k: float(v) for k, v in presupuesto.items() if v is not None and k in ("dia", "mes")}
 
+    def _cabe(self, extra, avisos):
+        """False si lo ya gastado más lo estimado pasa algún tope (o ya lo alcanzó). Sin topes, no hay corte."""
+        if not self.libro._topes():
+            return True
+        veredicto = self.libro.puede(extra, "proveedor")
+        if veredicto.aviso:
+            avisos.append(veredicto.aviso)
+        return veredicto.ok
+
     def _excede(self, extra=0.0):
-        """True si lo ya gastado más lo estimado pasa algún tope (o ya lo alcanzó)."""
-        gastado = self.registro.gastado(self.reloj())
-        return any(gastado[k] + extra > tope or gastado[k] >= tope for k, tope in self._limites().items())
+        return not self._cabe(extra, [])
 
     def _excede_uso(self, tokens_extra=0):
         """Tope opcional de llamadas/tokens externos al mes (config["limites_uso"])."""
@@ -281,17 +301,16 @@ class Capa:
         return False
 
     def _avisos(self):
-        gastado = self.registro.gastado(self.reloj())
-        return [f"Gasto del {'día' if k == 'dia' else 'mes'} al {gastado[k] / tope:.0%} del presupuesto "
-                f"({gastado[k]:.4f} de {tope:.2f} USD)."
-                for k, tope in self._limites().items() if tope > 0 and gastado[k] >= AVISO_PORCENTAJE * tope]
+        return self.libro.avisos()
 
     # --- permisos
-    def _permitido(self, proveedor, etiquetas, usd, ask):
+    def _permitido(self, proveedor, etiquetas, usd, ask, sha256=None):
         if self.engine is None:
             return False, "sin motor de permisos"
+        if self.modo == "local" and not proveedor.local:
+            return False, "modo local"
         pedido = Request("proveedor", "enviar", proveedor.nombre, etiquetas=frozenset(etiquetas),
-                         importe=usd if usd > 0 else None)
+                         importe=usd if usd > 0 else None, sha256=sha256)
         try:
             resultado = self.engine.authorize(pedido, ask)
         except Exception as exc:
@@ -327,6 +346,7 @@ class Capa:
     def completar(self, mensajes, dominio="general", calidad_alta=False, etiquetas=(), ask=None, **opciones):
         cadena = candidatos(self.config, self.proveedores, dominio, calidad_alta, self.modo)
         intentos = []
+        avisos_previos = []
         entrada = estimar_tokens(_texto(mensajes))
         salida_est = SALIDA_ESTIMADA
         if "max_tokens" in opciones:
@@ -341,9 +361,18 @@ class Capa:
             else:
                 opciones = {k: v for k, v in opciones.items() if k != "max_tokens"}
         huella = hash_prompt(mensajes)
+        # El mismo sha256 en la decisión del motor (logs/permisos.jsonl) y en la bitácora de envíos.
+        sha256 = prompt_hash(mensajes)
 
         def falla(prov, motivo):
             intentos.append({"proveedor": prov.nombre, "resultado": "descartado", "motivo": motivo})
+
+        def salio(prov, ok):
+            # Lo que fue a un externo queda en logs/external_audit.jsonl (sin el texto), aunque falle.
+            # Un proveedor que se audita solo (audita=True, OpenRouter) ya escribió su entrada: no se duplica.
+            if not prov.local and not getattr(prov, "audita", False):
+                log_external_send(prov.nombre, opciones.get("model"), set(etiquetas) or {DESCONOCIDO}, mensajes,
+                                  "motor de permisos", ok=ok)
 
         for prov in cadena:
             if not prov.disponible():
@@ -352,36 +381,48 @@ class Capa:
             tarifa = self.config.get("tarifas", {}).get(prov.nombre)
             estimado = 0.0 if prov.local else costo(tarifa, entrada, salida_est)
             if not prov.local:
-                if self._excede(estimado) or self._excede_uso(entrada + salida_est):
+                if not self._cabe(estimado, avisos_previos) or self._excede_uso(entrada + salida_est):
                     falla(prov, "presupuesto agotado")
                     continue
                 # sin tarifa conocida el costo es 0, pero un externo siempre cuenta como dinero y pregunta
                 importe = estimado if estimado > 0 else IMPORTE_SIN_TARIFA
-                ok, motivo = self._permitido(prov, etiquetas, importe, ask)
+                ok, motivo = self._permitido(prov, etiquetas, importe, ask, sha256)
                 if not ok:
                     falla(prov, motivo)
                     continue
             inicio = time.monotonic()
             try:
-                texto = self._con_tiempo(prov, mensajes, opciones, float(self.config.get("timeout") or 0) or None)
+                extra = {"etiquetas": tuple(etiquetas), "autorizacion": "motor"} if getattr(prov, "audita", False) else {}
+                texto = self._con_tiempo(prov, mensajes, {**opciones, **extra},
+                                         float(self.config.get("timeout") or 0) or None)
             except TimeoutError:
                 self._registrar_fallo(prov, tarifa, entrada, huella)
+                salio(prov, False)
                 falla(prov, "timeout")
                 continue
             except Exception as exc:
                 self._registrar_fallo(prov, tarifa, entrada, huella)
+                salio(prov, False)
                 falla(prov, f"excepción {type(exc).__name__}")
                 continue
             if not texto or not str(texto).strip():
                 self._registrar_fallo(prov, tarifa, entrada, huella)
+                salio(prov, False)
                 falla(prov, "respuesta vacía")
                 continue
             segundos = time.monotonic() - inicio
             salida = estimar_tokens(str(texto))
             usd = 0.0 if prov.local else costo(tarifa, entrada, salida)
+            uso = None if prov.local else getattr(prov, "ultimo_uso", None)
+            if isinstance(uso, dict) and uso.get("tokens_in") is not None and uso.get("tokens_out") is not None:
+                # Costo real: lo que dice la respuesta (usage); si no trae el USD, la tarifa con los tokens reales.
+                entrada, salida = int(uso["tokens_in"]), int(uso["tokens_out"])
+                real = uso.get("usd")
+                usd = float(real) if isinstance(real, (int, float)) and math.isfinite(real) and real >= 0                     else costo(tarifa, entrada, salida)
             self.registro.registrar(prov.nombre, entrada, salida, usd, huella, self.reloj(), externo=not prov.local)
+            salio(prov, True)
             intentos.append({"proveedor": prov.nombre, "resultado": "ok", "motivo": ""})
-            return Respuesta(str(texto), prov.nombre, entrada, salida, usd, segundos, intentos, self._avisos())
+            return Respuesta(str(texto), prov.nombre, entrada, salida, usd, segundos, intentos, avisos_previos + self._avisos())
         raise ErrorProveedores(intentos)
 
 
@@ -393,5 +434,10 @@ def crear_capa(settings, engine, config=None, openrouter=None, registro=None):
     """Punto de entrada: None si el flag `asia_2_0` está apagado (por defecto)."""
     if not habilitada(settings):
         return None
+    config = config or settings.get("proveedores_2_0", None)
+    modelo = ((config or {}).get("openrouter") or {}).get("modelo")
+    if openrouter is None and modelo:
+        from providers.openrouter_provider import OpenRouterClient     # no hace red al construirse
+        openrouter = OpenRouterClient(modelo, timeout=float((config or {}).get("timeout") or 60))
     proveedores = [OllamaAdaptador(host=settings.get("ollama_host")), GeminiAdaptador(), OpenRouterAdaptador(openrouter)]
-    return Capa(proveedores, config or settings.get("proveedores_2_0", None), engine, registro)
+    return Capa(proveedores, config, engine, registro)

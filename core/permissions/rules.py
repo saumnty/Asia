@@ -105,12 +105,25 @@ class Request:
         object.__setattr__(self, "etiquetas", frozenset(e.strip().lower() for e in self.etiquetas))
 
     @property
-    def base_level(self) -> str:
-        """El nivel por la acción y la herramienta, sin mirar el destino."""
+    def deduced_level(self) -> str:
+        """El nivel por la acción, la herramienta y lo que diga quien llama, sin mirar el destino ni el importe."""
         deduced = level_of(self.herramienta, self.accion)
         if self.nivel:
             deduced = max_level(deduced, level_of(self.herramienta, self.accion, self.nivel))
-        return DINERO if self.importe is not None or self.accion in ("pagar", "comprar") else deduced
+        return deduced
+
+    @property
+    def base_level(self) -> str:
+        """El nivel por la acción y la herramienta, sin mirar el destino."""
+        return DINERO if self.importe is not None or self.accion in ("pagar", "comprar") else self.deduced_level
+
+    @property
+    def network(self) -> bool:
+        """Toca la red, aunque su nivel final sea dinero (un envío de pago a un proveedor también sale)."""
+        level = self.deduced_level
+        return bool(level == RED or URL.match(self.objetivo or "") or self.herramienta in NETWORK_TOOLS
+                    or (self.accion == "delegar" and self.objetivo.lower() not in LOCAL_DELEGATES)
+                    or (level == EJECUTAR and NETWORK_COMMAND.search(self.objetivo or "")))
 
     @property
     def level(self) -> str:
@@ -119,11 +132,7 @@ class Request:
         level = self.base_level
         if level == DINERO:
             return DINERO
-        if (URL.match(self.objetivo or "") or self.herramienta in NETWORK_TOOLS
-                or (self.accion == "delegar" and self.objetivo.lower() not in LOCAL_DELEGATES)
-                or (level == EJECUTAR and NETWORK_COMMAND.search(self.objetivo or ""))):
-            return max_level(level, RED)
-        return level
+        return max_level(level, RED) if self.network else level
 
     @property
     def reversible(self) -> bool:

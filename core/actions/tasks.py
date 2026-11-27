@@ -1,4 +1,5 @@
 """/pendiente, /pendientes y /hecho (core/tasks.py). Sin modelo."""
+from core.permissions import puente
 from core.tasks import TaskList, numbered
 
 UNREADABLE = "No pude leer los pendientes (data/reflexion/pendientes.json): {error}. No toqué el archivo."
@@ -18,7 +19,10 @@ class TaskActions:
             return "Escribe el pendiente: /pendiente <texto>."
 
         try:
-            TaskList().add(task)
+            tasks = TaskList()
+
+            with puente.reversible("add_task", tasks, getattr(self, "settings", None)):
+                tasks.add(task)
         except ValueError as e:
             return UNREADABLE.format(error=e)
 
@@ -39,7 +43,10 @@ class TaskActions:
             return "Di qué número: /hecho <n> (los números salen en /pendientes)."
 
         try:
-            task = TaskList().close(int(number))
+            tasks = TaskList()
+
+            with puente.reversible("close_task", tasks, getattr(self, "settings", None)):
+                task = tasks.close(int(number))
         except ValueError as e:
             return UNREADABLE.format(error=e)
 

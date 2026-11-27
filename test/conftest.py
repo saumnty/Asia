@@ -25,6 +25,18 @@ def audit_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def permissions_bridge_in_tmp(tmp_path, monkeypatch):
+    """El puente 1.0 → motor (core/permissions/puente.py) nunca anota en logs/ real: escribe donde diga
+    paths.PERMISSIONS_AUDIT_FILE (se fija aquí otra vez por si audit_in_tmp cambia) y cada prueba
+    empieza con la entrada por texto."""
+    from core import paths
+    from core.permissions import puente
+
+    monkeypatch.setattr(paths, "PERMISSIONS_AUDIT_FILE", tmp_path / "logs" / "permisos.jsonl")
+    monkeypatch.setattr(puente, "_via", "texto")
+
+
+@pytest.fixture(autouse=True)
 def reflection_in_tmp(tmp_path, monkeypatch):
     """Los pendientes y el resumen de sesión de las pruebas no van a data/ real."""
     from core import paths

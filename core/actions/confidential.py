@@ -8,10 +8,14 @@
 - "modo abierto": sale todo lo que entra al prompt sin pedir autorización
   (ver core/confidential.py), hasta "modo normal" o hasta salir de Asia.
 - "qué has enviado afuera": resumen de logs/external_audit.jsonl.
+- "qué has hecho hoy" (solo con el flag asia_2_0): resumen de hoy de logs/permisos.jsonl; se
+  reconoce igual, por texto exacto, en core/permissions/puente.py.
 """
 from core.actions.models import command_text, set_session
 from core.audit import summary as audit_summary
 from core.confidential import LOCAL_MODE, NORMAL_MODE, OPEN_MODE, is_open_mode
+from core.permissions import puente
+from core.provenance import labels_of
 
 AUTHORIZE_PHRASES = {
     "envia esto a gemini", "enviar esto a gemini", "manda esto a gemini",
@@ -58,6 +62,15 @@ def confidential_command(text: str):
     return None
 
 
+def pending_send(router):
+    """(proveedor, etiquetas) del envío que espera "confirmar envío", o None si no hay ninguno."""
+    try:
+        (request, _), provider = router.pending_authorization
+        return provider, labels_of(request.turn)
+    except Exception:
+        return None
+
+
 class ConfidentialActions:
     def handle_confidential_command(self, name):
         router = self.provider_router
@@ -66,9 +79,14 @@ class ConfidentialActions:
             return router.prepare_authorization()
 
         if name == "confirm":
-            return router.send_authorized()
+            return self.send_confirmed(router)
 
         if name == "cancel":
+            pending = pending_send(router)
+
+            if pending:
+                puente.resuelto("enviar", pending[0], False, etiquetas=pending[1], settings=getattr(self, "settings", None))
+
             return router.cancel_authorization()
 
         if name == "audit":
@@ -96,3 +114,27 @@ class ConfidentialActions:
             "Modo normal: lo que escribes puede ir a un proveedor externo si lo usas; "
             "archivos, adjuntos, RAG (salvo fuentes públicas), proyecto y memoria siguen sin salir sin tu autorización."
         )
+
+    def send_confirmed(self, router):
+        """"confirmar envío" pasa por el motor de permisos (core/permissions/puente.py): solo lo para una
+        política fija (lo emocional nunca sale) y el sí queda en logs/permisos.jsonl con el sha256 de lo
+        enviado, el mismo de logs/external_audit.jsonl."""
+        pending = pending_send(router)
+
+        if not pending:
+            return router.send_authorized()
+
+        provider, labels = pending
+        settings = getattr(self, "settings", None)
+        forbidden = puente.antes("enviar", provider, labels, settings)
+
+        if forbidden:
+            router.pending_authorization = None
+            return forbidden
+
+        router.last_external_send = None
+        answer = router.send_authorized()
+        sent = getattr(router, "last_external_send", None) or {}
+        puente.resuelto("enviar", provider, True, etiquetas=sent.get("tipos") or labels, sha256=sent.get("sha256"),
+                        settings=settings)
+        return answer

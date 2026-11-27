@@ -5,6 +5,7 @@ from core import prompts
 from core.actions.models import set_session
 from core.clock import spoken_time
 from core.confirm import confirmation
+from core.permissions import puente
 from core.project_history import read_roadmap, recent_commits
 from core.provenance import PROYECTO, Fragment, record
 from memory.project_memory import age_notice
@@ -51,7 +52,10 @@ class MemoryActions:
         if not value:
             return f"¿Qué quieres que recuerde sobre «{key}»? Ej.: recuerda que {possessive(key)} es …"
 
-        self.memory.remember(key, value)
+        # Con el flag asia_2_0, copia previa de la memoria para /deshacer (core/permissions/puente.py).
+        with puente.reversible("remember", self.memory, getattr(self, "settings", None)):
+            self.memory.remember(key, value)
+
         return f"Entendido. Recordaré que {key} es {value}."
 
     def handle_recall(self, text, params):
@@ -89,9 +93,14 @@ class MemoryActions:
         """Respuesta a "¿Borro «X»? s/N": con un sí lo borra, con un no lo deja; None si el mensaje
         es otra cosa (y entonces la pregunta se olvida y el dato se queda)."""
         answer = confirmation(text, FORGET_IT)
+        # La respuesta queda en logs/permisos.jsonl (core/permissions/puente.py); sin el dato.
+        puente.resuelto("forget", key, bool(answer), puente.ACTUAL if answer is not None else None)
 
         if answer:
-            if self.memory.forget(key):
+            with puente.reversible("forget", self.memory, getattr(self, "settings", None)):
+                forgotten = self.memory.forget(key)
+
+            if forgotten:
                 return f"Listo. Olvidé el dato: {key}."
 
             return f"No tenía guardado ningún dato para: {key}."

@@ -1,6 +1,7 @@
 """Ejecución en el sandbox: preparar, confirmar y cancelar (ver tools/sandbox.py)."""
 from pathlib import Path
 
+from core.permissions import puente
 from tools.sandbox import SandboxRunner, format_result, sandbox_import_problems
 
 
@@ -79,6 +80,13 @@ class SandboxActions:
         if not pending:
             return "No hay ninguna ejecución pendiente."
 
+        # El motor de permisos (core/permissions/puente.py): solo lo para una política fija; el sí queda anotado.
+        forbidden = puente.antes("run_sandbox", pending.get("script_name", ""))
+
+        if forbidden:
+            return forbidden
+
+        puente.resuelto("run_sandbox", pending.get("script_name", ""), True)
         # Se borra antes de correr: si Asia se cae a mitad, no se repite sola.
         self.pending_run.clear()
         runner = self.sandbox()
@@ -87,9 +95,12 @@ class SandboxActions:
         return format_result(pending["label"], result, runner.timeout)
 
     def cancel_run(self):
-        if not self.pending_run.load():
+        pending = self.pending_run.load()
+
+        if not pending:
             return "No hay ninguna ejecución pendiente."
 
+        puente.resuelto("run_sandbox", pending.get("script_name", ""), False)
         self.pending_run.clear()
         return "Ejecución cancelada."
 

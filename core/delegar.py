@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -77,6 +78,8 @@ class Encargo:
     modelo_local: bool = True             # solo puede volver el encargo MAS externo; la localidad se deriva de `modelo`
     tope_s: int = 1800
     etiquetas: frozenset = field(default_factory=frozenset)   # "confidencial" si el proyecto lo es
+    # Solo para ESTA delegación (7.4): comandos que el usuario aceptó tras ver lo negado, p. ej. ("pip install numpy",).
+    permitir_extra: tuple = ()
 
     def __post_init__(self):
         if self.delegado not in DELEGADOS:
@@ -319,7 +322,17 @@ def config_opencode(modelo="") -> dict:
     return config
 
 
-def config_claude_code(proyecto_original=None) -> dict:
+HOOK = Path(__file__).with_name("delegar_hook.py")
+NUNCA_EXTRA = re.compile(r"(?i)\bgit\b.*\bpush\b|[;&|<>`$]")
+
+
+def reglas_extra(comandos) -> list:
+    """[sin probar] Lo que el usuario aceptó para una delegación, como reglas Bash de Claude Code. Nunca
+    git push ni comandos encadenados; lo protegido sigue negado (deny gana y el hook lo vuelve a negar)."""
+    return [f"Bash({' '.join(c.split())}:*)" for c in comandos if c and c.strip() and not NUNCA_EXTRA.search(c)]
+
+
+def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extra=()) -> dict:
     """Ajustes de Claude Code: modo dontAsk (lo que preguntaría se niega), herramientas permitidas
     y denegadas, sin red. Los argumentos van aparte y nunca llevan --add-dir."""
     # Con ámbito: solo dentro de la carpeta del worktree (cwd), nunca "Read" a secas.
@@ -333,7 +346,14 @@ def config_claude_code(proyecto_original=None) -> dict:
         raiz = "//" + Path(proyecto_original).resolve().as_posix().lstrip("/")
         negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
     preguntar = [f"Bash({c}:*)" for c in COMANDOS_PREGUNTAR]
-    return {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": preguntar, "deny": negadas}}
+    permitidas += reglas_extra(permitir_extra)
+    config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": preguntar, "deny": negadas}}
+    if registro_hook:
+        # Hook PreToolUse de Asia (core/delegar_hook.py): niega lo protegido y anota cada llamada.
+        # SIN VERIFICAR: la forma exacta de "hooks" en los ajustes de Claude Code.
+        orden = f'"{sys.executable}" -I "{HOOK}" "{registro_hook}"'
+        config["hooks"] = {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": orden}]}]}
+    return config
 
 
 def _instrucciones(encargo: Encargo, rama: str) -> str:
@@ -358,7 +378,8 @@ def preparar_comando(encargo: Encargo, prep: Preparacion) -> tuple:
         env_extra = {"OPENCODE_CONFIG": str(archivo), "OPENCODE_CONFIG_CONTENT": archivos[archivo]}
     else:
         archivo = config_dir / "claude-settings.json"
-        archivos = {archivo: json.dumps(config_claude_code(prep.repo), indent=2, ensure_ascii=False)}
+        ajustes = config_claude_code(prep.repo, config_dir / "hook.jsonl", encargo.permitir_extra)
+        archivos = {archivo: json.dumps(ajustes, indent=2, ensure_ascii=False)}
         comando = ["claude", "-p", "--permission-mode", "dontAsk", "--settings", str(archivo),
                    "--setting-sources", "local"]
         if encargo.modelo:
@@ -541,6 +562,16 @@ class Informe:
     codigo: int | None = None
     auditoria: Auditoria | None = None
     fusion: dict | None = None
+    negados: list = field(default_factory=list)     # lo que el hook le negó al delegado (7.4)
+
+
+def relanzar(encargo: Encargo, permitir, engine, **kw) -> "Informe":
+    """[sin probar] 7.4: repite la delegación con los comandos que el usuario aceptó, solo para esta vez.
+    Vuelve a pedir el permiso de delegar (nada se recuerda). TODO(opus): pruebas; para OpenCode falta
+    traducir permitir_extra a su opencode.json y leer su registro de sesión."""
+    from dataclasses import replace
+
+    return delegar(replace(encargo, permitir_extra=tuple(permitir)), engine, **kw)
 
 
 def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings=None, contenedor=None,
@@ -577,6 +608,11 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             registrar(encargo, prep.rama, "error", [], registro)
             return Informe("error", f"no se pudo lanzar {encargo.delegado}: {exc}", prep.rama)
 
+        # Lo que el hook anotó (cada llamada) va a logs/permisos.jsonl; lo negado se ofrece al final.
+        from core import delegar_hook
+
+        negados = delegar_hook.importar(prep.contenedor / "config" / "hook.jsonl", encargo.delegado,
+                                        getattr(engine, "session", ""), getattr(engine, "audit_path", None))
         aud = auditar(prep)
         if resultado == "tiempo":
             final, mensaje = "tiempo", f"{encargo.delegado} pasó del tope de {encargo.tope_s} s; no se propone fusionar."
@@ -590,7 +626,8 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             final, mensaje, fusion = "aceptable", aud.resumen() + " ¿Lo fusiono en tu rama?", proponer_fusion(prep, aud)
 
         registrar(encargo, prep.rama, final, aud.commits, registro)
-        return Informe(final, mensaje, prep.rama, codigo, aud, fusion)
+        oferta = delegar_hook.texto_negados(negados)
+        return Informe(final, f"{mensaje} {oferta}".strip(), prep.rama, codigo, aud, fusion, negados)
     finally:
         if not conservar_worktree:
             limpiar(prep)

@@ -506,11 +506,12 @@ Contexto del proyecto:
         try:
             answer = self._call(name, provider, messages, on_chunk=on_chunk, review=review, model=model, think=think, **request.limits())
         except Exception as e:
-            log_external_send(name, model, labels, messages, authorization, len(secrets), ok=False)
+            self.last_external_send = log_external_send(name, model, labels, messages, authorization, len(secrets), ok=False)
             # El error de un proveedor externo no debe mostrar la clave.
             raise RuntimeError(safe_error(e)) from None
 
-        log_external_send(name, model, labels, messages, authorization, len(secrets))
+        # La entrada (con su sha256) queda a mano para enlazarla con logs/permisos.jsonl.
+        self.last_external_send = log_external_send(name, model, labels, messages, authorization, len(secrets))
         return notice + answer
 
     @staticmethod

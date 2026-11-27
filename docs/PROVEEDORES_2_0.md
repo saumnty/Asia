@@ -36,7 +36,11 @@ real **no admite comentarios**: quítalos al copiarlo.
     "presupuesto": { "dia": null, "mes": 5.0 },
 
     // Segundos máximos por proveedor antes de pasar al siguiente.
-    "timeout": 120
+    "timeout": 120,
+
+    // OpenRouter: modelo (obligatorio para activarlo). La clave va SOLO en la variable de entorno
+    // OPENROUTER_API_KEY; nunca en este archivo. La tarifa va en "tarifas": {"openrouter": {...}}.
+    "openrouter": { "modelo": "proveedor/modelo" }
   }
 }
 ```
@@ -50,3 +54,12 @@ Notas:
 - Ollama cuenta como local solo si `ollama_host` es loopback (`localhost`, `127.0.0.1`, `::1`); si no, es externo.
 - Líneas de `gastos.jsonl` con USD NaN, infinito o negativo se ignoran al sumar.
 - `logs/gastos.jsonl` guarda fecha, proveedor, tokens, USD y un hash del prompt; nunca el texto ni claves.
+
+## Libro de gastos y OpenRouter (fase F2)
+
+- `core/gastos/libro.py` (`LibroGastos`) lleva `logs/gastos.jsonl`: una línea por gasto (fecha, tipo, concepto corto, USD, unidades, hash), nunca texto ni claves. La capa lo usa por dentro (`RegistroGastos` es un envoltorio fino y el archivo conserva su formato).
+- Límites por defecto en `config/defaults.json`, clave `gastos`: `{"usd_dia": 0.5, "usd_mes": 5, "busquedas_dia": 30, "aviso": 0.8}`. Al llegar a cualquier tope se niega (nivel dinero); sin límites o con uno en 0, se niega todo lo que cuesta. Aviso al 80 %, una vez por día/mes. `/gastos` (en `core/gastos/comandos.py`, aún sin conectar a Brain) muestra el resumen.
+- La capa conserva su `presupuesto` (`dia`/`mes`); si el libro no trae límites propios, usa ese.
+- `providers/openrouter_provider.py`: cliente HTTP mínimo (urllib, API compatible con OpenAI) con transporte inyectable. Clave en `OPENROUTER_API_KEY`; no se guarda ni sale en repr, errores, logs ni bitácoras. Errores HTTP, de conexión o timeout hacen que la capa salte al respaldo.
+- Camino de un envío a OpenRouter: motor de permisos (dinero con importe estimado: pregunta siempre; en modo local o sin nadie, se niega) → filtro de secretos → envío → bitácora de envíos externos (`logs/external_audit.jsonl`) → libro con el `usage` real de la respuesta (su `cost` en USD, o la tarifa con los tokens reales).
+- `tools/run_command.py` (comandos con permiso del motor) no aísla archivos ni red en Windows; ver su cabecera.

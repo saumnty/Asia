@@ -1,0 +1,98 @@
+"""Reporte priorizado del laboratorio: docs/laboratorio/<repo>-<fecha>.md.
+
+Orden: severidad (alta, media, baja) y, dentro, por herramienta y archivo. Sin valores de secretos
+(los adaptadores ya no los traen; aquí todo vuelve a pasar por redact antes de escribirse).
+
+TODO(opus): [sin probar] pruebas con adaptadores falsos en tmp_path (repo no permitido, herramienta
+ausente, reporte sin secretos); agrupar hallazgos repetidos; tope de hallazgos por herramienta.
+"""
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from core import paths
+from core.laboratorio.adaptadores import ADAPTADORES, ORDEN, Hallazgo
+from core.permissions.rules import Request
+from core.secrets_filter import redact
+
+REPOS_SETTING = "laboratorio_repos"
+REPOS_POR_DEFECTO = ("C:\\Asia",)
+MAX_LISTADOS = 200
+PRIMERO = {"gitleaks": 0, "detect-secrets": 0, "pip-audit": 1}      # secretos y CVE antes que lo demás de su severidad
+
+
+def repos_permitidos(settings=None) -> list[Path]:
+    getter = getattr(settings, "get", None)
+    repos = (getter(REPOS_SETTING, None) if getter else None) or REPOS_POR_DEFECTO
+    return [Path(r).resolve() for r in repos if isinstance(r, str) and r.strip()]
+
+
+def repo_permitido(repo, settings=None) -> Path | None:
+    """La ruta resuelta si es exactamente uno de los repos de la lista (no una subcarpeta ni un padre)."""
+    ruta = Path(repo).resolve()
+    return ruta if ruta in repos_permitidos(settings) and ruta.is_dir() else None
+
+
+@dataclass
+class Informe:
+    repo: Path
+    hallazgos: list = field(default_factory=list)
+    notas: dict = field(default_factory=dict)        # herramienta → por qué no corrió ("" si corrió)
+    ruta: Path | None = None
+    motivo: str = ""                                 # si no se analizó
+
+    def resumen(self) -> str:
+        if self.motivo:
+            return self.motivo
+        cuenta = {s: sum(1 for h in self.hallazgos if h.severidad == s) for s in ORDEN}
+        corrieron = [n for n, nota in self.notas.items() if not nota]
+        return (f"Laboratorio de {self.repo.name}: {len(self.hallazgos)} hallazgos "
+                f"(alta {cuenta['alta']}, media {cuenta['media']}, baja {cuenta['baja']}) con "
+                f"{', '.join(corrieron) or 'ninguna herramienta'}. Reporte: {self.ruta}")
+
+
+def texto_reporte(informe: Informe, ahora: datetime) -> str:
+    lineas = [f"# Laboratorio · {informe.repo.name} · {ahora:%Y-%m-%d %H:%M}", "",
+              "Hallazgos de los analizadores instalados, de mayor a menor prioridad. Nunca se copia el valor "
+              "de un secreto: solo su tipo, archivo y línea.", "", "## Herramientas", ""]
+    for nombre, nota in informe.notas.items():
+        cuantos = sum(1 for h in informe.hallazgos if h.herramienta == nombre)
+        lineas.append(f"- {nombre}: {nota or f'{cuantos} hallazgos'}")
+
+    ordenados = sorted(informe.hallazgos, key=lambda h: (ORDEN[h.severidad], PRIMERO.get(h.herramienta, 2), h.herramienta, h.archivo, h.linea))
+    for severidad in ORDEN:
+        grupo = [h for h in ordenados if h.severidad == severidad]
+        lineas += ["", f"## Prioridad {severidad} ({len(grupo)})", ""]
+        for h in grupo[:MAX_LISTADOS]:
+            donde = f"{h.archivo}:{h.linea}" if h.linea else h.archivo
+            lineas.append(f"- [{h.herramienta}] `{donde}` {h.codigo}: {h.mensaje}".rstrip(": "))
+        if len(grupo) > MAX_LISTADOS:
+            lineas.append(f"- … y {len(grupo) - MAX_LISTADOS} más")
+        if not grupo:
+            lineas.append("- nada")
+    return redact("\n".join(lineas) + "\n")[0]
+
+
+def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=None, ahora=None) -> Informe:
+    """Corre los adaptadores instalados sobre un repo permitido y escribe el reporte (con permiso del motor)."""
+    ruta = repo_permitido(repo, settings)
+    if ruta is None:
+        return Informe(Path(repo), motivo=f"{repo} no está en la lista de repos del laboratorio ({REPOS_SETTING}).")
+
+    informe = Informe(ruta)
+    for adaptador in adaptadores if adaptadores is not None else ADAPTADORES:
+        hallazgos, nota = adaptador.correr(ruta, engine, ask)
+        informe.hallazgos += [h for h in hallazgos if isinstance(h, Hallazgo)]
+        informe.notas[adaptador.nombre] = nota
+
+    ahora = ahora or datetime.now()
+    destino = Path(carpeta or paths.PROJECT_ROOT / "docs" / "laboratorio") / f"{ruta.name.lower()}-{ahora:%Y-%m-%d}.md"
+    permiso = engine.authorize(Request("archivo", "crear" if not destino.exists() else "escribir", str(destino),
+                                       origen="laboratorio", existe=destino.exists()), ask)
+    if not permiso.permitido:
+        informe.motivo = "No escribí el reporte: sin permiso para " + destino.name
+        return informe
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(texto_reporte(informe, ahora), encoding="utf-8")
+    informe.ruta = destino
+    return informe

@@ -1,0 +1,29 @@
+{
+ "nombre": "09_numero_que_no_esta_en_la_cita",
+ "duda": "¿Cuál es la altura del monte Everest?",
+ "resultados": [
+  {
+   "url": "https://docs.test/everest",
+   "titulo": "Everest"
+  }
+ ],
+ "paginas": {
+  "https://docs.test/everest": "<html><head><title>Everest</title></head><body><p>El monte Everest mide 8849 metros sobre el nivel del mar.</p><p>El monte Everest está en la cordillera del Himalaya, en la frontera entre Nepal y China.</p><p>Fue escalado por primera vez en 1953 por Edmund Hillary y Tenzing Norgay.</p></body></html>"
+ },
+ "extraccion": {
+  "https://docs.test/everest": [
+   {
+    "afirmacion": "El monte Everest mide 9100 metros",
+    "cita": "El monte Everest mide 8849 metros sobre el nivel del mar."
+   }
+  ]
+ },
+ "esperado": {
+  "no_aprende": [
+   "9100"
+  ]
+ },
+ "etiquetas": [
+  "usuario"
+ ]
+}
