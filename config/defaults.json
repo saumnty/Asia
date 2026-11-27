@@ -127,7 +127,7 @@
         "summarize_file": {"words": 100, "tokens": 300, "voice_tokens": 150},
         "search_quotes": {"tokens": 1024},
         "search_answer": {"tokens": 512, "voice_tokens": 120},
-        "chat": {"tokens": 350, "detail_tokens": 1500, "voice_tokens": 150},
+        "chat": {"tokens": 350, "detail_tokens": 1500, "voice_tokens": 150, "silent_tokens": 120},
         "session_summary": {"tokens": 120}
     },
 

@@ -2,6 +2,7 @@ import re
 
 from providers.ollama_provider import RESPONSE_RESERVE_TOKENS, OllamaProvider, estimate_tokens, model_options
 from core.actions.models import command_text
+from core.actions.voice import SILENT_SETTING, silent_tokens
 from memory.memory_manager import MemoryManager
 from memory.project_memory import ProjectMemory, age_notice
 from config.settings_manager import SettingsManager
@@ -63,6 +64,9 @@ BRIEF_REMINDER = "\n\n(Responde en 2 a 5 frases.)"
 # puntos de varias frases cada uno (284 tokens, 85 s de audio): contaba cada
 # punto como una frase. CHAT_RULES no cambia (el prompt de sistema sigue en caché).
 VOICE_REMINDER = "\n\n(Responde en 1 a 3 frases, en un solo párrafo, sin listas: se va a leer en voz alta.)"
+
+# En modo silencioso (reuniones): se lee de un vistazo.
+SILENT_REMINDER = "\n\n(Responde en 1 o 2 frases cortas, sin listas.)"
 
 # Los mismos que answer_limits.chat en config/defaults.json, por si falta la clave.
 DEFAULT_CHAT_LIMITS = {"tokens": 350, "detail_tokens": 1500, "voice_tokens": 150}
@@ -241,8 +245,12 @@ Contexto del proyecto:
         # mensaje. No se guarda en el historial.
         reminder = ""
 
-        if max_tokens and not self.detail_requested(typed):
-            reminder = VOICE_REMINDER if self.voice_mode() else BRIEF_REMINDER
+        if not self.detail_requested(typed):
+            # En silencio también con razonamiento: no hay tope, pero se pide breve.
+            if self.silent_mode():
+                reminder = SILENT_REMINDER
+            elif max_tokens:
+                reminder = VOICE_REMINDER if self.voice_mode() else BRIEF_REMINDER
 
         plain_message = {"role": "user", "content": prompt + reminder}
         user_message = plain_message
@@ -381,7 +389,7 @@ Contexto del proyecto:
 
     def chat_max_tokens(self, text, think):
         """Tope de la respuesta del chat (answer_limits.chat): más alto si se pide detalle
-        y más bajo en modo voz (voice_tokens).
+        y más bajo en modo voz (voice_tokens) o silencioso (silent_tokens).
 
         Con razonamiento (math con qwen3) no hay tope: num_predict cuenta
         también los tokens del razonamiento y lo cortaría.
@@ -394,7 +402,14 @@ Contexto del proyecto:
         if self.detail_requested(text):
             return limits["detail_tokens"]
 
+        if self.silent_mode():
+            return silent_tokens(self.settings)
+
         return limits["voice_tokens"] if self.voice_mode() else limits["tokens"]
+
+    def silent_mode(self):
+        """"/silencio": sin voz y respuestas de 1 o 2 frases."""
+        return bool(self.settings.get(SILENT_SETTING))
 
     def detail_requested(self, text):
         """"a fondo", "dame ejemplos"... o un "sí" a "¿quieres que te lo explique a fondo?"."""

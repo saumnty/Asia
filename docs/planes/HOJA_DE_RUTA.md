@@ -83,13 +83,13 @@ ASIA 1.1 · deuda y pulido
  ⬜ Cuaderno de voz: 8 arreglos (checkpoint ald, espeakbridge, max_time,
     Drive durante el entrenamiento, "Ejecutar todas", copia con val_mos,
     mezcla + A/B, inferencia 0.5/1.35/0.6 por defecto)
- ⬜ Z   Modo silencioso (para reuniones y pantalla compartida)  ← nuevo
-        ⬜ Z1 /silencio y /sin silencio: sin voz ni escucha ("Oye Asia"
+ 🔄 Z   Modo silencioso (para reuniones y pantalla compartida)
+        ✅ Z1 /silencio y /sin silencio: sin voz ni escucha ("Oye Asia"
            apagado para que no se active con la reunión), sin avisos con
            voz, solo texto; al salir vuelve todo como estaba
-        ⬜ Z1 respuestas de 1 o 2 frases (tope ~120 tokens); "a fondo" o
+        ✅ Z1 respuestas de 1 o 2 frases (tope ~120 tokens); "a fondo" o
            "con detalle" las amplía solo esa vez
-        ⬜ Z2 ventanita propia de Asia que tú ves y Zoom no (exclusión de
+        ⬜ Z2 ← estás aquí: ventanita propia de Asia que tú ves y Zoom no (exclusión de
            captura de Windows, WDA_EXCLUDEFROMCAPTURE); la terminal normal
            no se puede excluir desde Asia, solo minimizar
         ⬜ Z3 Enter = escucha la reunión: pulsas Enter, Asia oye el audio
@@ -109,7 +109,7 @@ VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  ⬜ palabras que fallen → diccionario de pronunciación
  💡 si quieres más claridad: Piper + RVC con los 747 audios
 
-ASIA 2.0 · núcleo (en main, asia_2_0 apagado)          ← estás aquí
+ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0

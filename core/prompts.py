@@ -138,11 +138,14 @@ Contenido:
 """
 
 
-def voice_brief(task, file_path, content, what="del archivo"):
+def voice_brief(task, file_path, content, what="del archivo", silent=False):
     """Con la voz activa (explain_file, summarize_file, summarize_folder): poco que leer en voz alta.
-    task: "Explica para qué sirve este archivo", "Resume este archivo"; what: "del archivo" o "de la carpeta"."""
+    task: "Explica para qué sirve este archivo", "Resume este archivo"; what: "del archivo" o "de la carpeta".
+    silent: modo silencioso, 1 o 2 frases que se leen en pantalla."""
+    length = "1 o 2 frases" if silent else "1 a 3 frases"
+    reason = "" if silent else ": se va a leer en voz alta"
     return f"""
-{task} en español, en 1 a 3 frases, en un solo párrafo, sin listas ni títulos: se va a leer en voz alta.
+{task} en español, en {length}, en un solo párrafo, sin listas ni títulos{reason}.
 
 Ruta {what}:
 {file_path}
@@ -150,7 +153,7 @@ Ruta {what}:
 Contenido:
 {content}
 
-Responde en 1 a 3 frases, en un solo párrafo, sin listas.
+Responde en {length}, en un solo párrafo, sin listas.
 """
 
 

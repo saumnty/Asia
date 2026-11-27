@@ -146,6 +146,13 @@ COMMANDS = [
     Command("voz", "/sin escucha", "deja de esperar la palabra de activación",
             "/sin escucha", phrase="desactiva la escucha", aliases=("desactiva la escucha",)),
 
+    Command("voz", "/silencio",
+            "modo silencioso para reuniones: apaga la voz y la escucha, y responde en 1 o 2 frases "
+            '(también diciendo "modo silencioso")',
+            "/silencio", phrase="modo silencioso", aliases=("modo silencioso",)),
+    Command("voz", "/sin silencio", "quita el modo silencioso y deja la voz y la escucha como estaban",
+            "/sin silencio", phrase="quita el modo silencioso", aliases=("quita el modo silencioso",)),
+
     Command("afecto", "/afecto on",
             "estima en local cómo te sientes y ajusta el tono (simulación; nunca sale); /afecto off lo apaga",
             "/afecto on", phrase="activa el afecto", aliases=("activa el afecto",)),

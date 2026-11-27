@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: Z1 (modo silencioso) hecho en main: /silencio o "modo
+  silencioso" apaga voz y escucha y deja respuestas de 1 o 2 frases
+  (tope 120 tokens; "a fondo" o "con detalle" amplían esa vez); /sin
+  silencio deja la voz y la escucha como estaban. Sigue Z2. Falta
+  probarlo con micrófono.
 - 27-nov: Asia 1.0 etiquetada (v1.0) y 2.0 fusionada en main
   (2.0-maraton2 y después 2.0-fable, que incluyen 2.0-permisos y
   noche-2026-11-11). Sin push. Respaldo previo: rama pre-merge-2.0.
@@ -238,13 +243,15 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   27-nov: check_voz, prueba de silencio, demo y README.
 
 ### ASIA 1.1 · deuda
+- 🔄 Z (modo silencioso): ✅ Z1; ⬜ Z2 (ventanita que Zoom no ve)
+  ← estás aquí; ⬜ Z3 (escuchar el audio de la reunión).
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
   sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 
 ### VOZ PROPIA
 - ✅ Terminada e instalada (23-nov): es_MX-propia-final.
 
-### ASIA 2.0 · 2027 (en main, flag asia_2_0 apagado) ← estás aquí
+### ASIA 2.0 · 2027 (en main, flag asia_2_0 apagado)
 - ✅ 2.0-maraton2 y 2.0-fable fusionadas en main (27-nov).
 - ✅ Motor de permisos (P): niveles, políticas fijas, modo local,
   desatendido, bitácora enlazada, deshacer, puente de 1.0.

@@ -31,8 +31,8 @@ from config.settings_manager import SettingsManager
 from core.path_completion import make_completer
 from core import timing
 from core.actions.models import command_text
-from core.actions.voice import VOICE_SETTING, WAKE_SETTING
-from core.commands import is_launcher_command, launcher_argument, looks_like_exit, options_text
+from core.actions.voice import SILENT_BLOCKS, SILENT_SETTING, VOICE_SETTING, WAKE_SETTING, voice_command
+from core.commands import is_launcher_command, launcher_argument, looks_like_exit, options_text, resolve
 from core.recent_facts import is_affirmative
 from core.confidential import LOCAL_MODE, OPEN_MODE, current_mode
 from core.model_selection import model_for
@@ -541,6 +541,9 @@ def user_prompt(settings) -> str:
     mode = current_mode(settings)
     marks = [mode] if mode in {OPEN_MODE, LOCAL_MODE} else []
 
+    if settings.get(SILENT_SETTING):
+        marks.append("silencio")
+
     if wake_enabled(settings):
         marks.append(f"esperando «{wake_label(settings)}»")
 
@@ -583,6 +586,13 @@ def stop_wake(listener):
 def voice_enabled(settings) -> bool:
     """Valor de sesión (como --timing): lo activan "/voz" y --voz."""
     return bool(settings.get(VOICE_SETTING))
+
+
+def asks_silence(text) -> bool:
+    """"/silencio" o "modo silencioso": su respuesta ya no se lee en voz alta."""
+    resolved = resolve(text)
+    phrase = resolved.phrase if resolved and resolved.command is not None else None
+    return voice_command(phrase or text) == "silent_on"
 
 
 def enter_pressed() -> bool:
@@ -796,6 +806,11 @@ def interactive_mode(brain=None, read=None, voice=None):
             summarizer.interrupt()
 
             if block is None and is_launcher_command(user, "calibrar"):
+                # Calibrar abre el micrófono.
+                if brain.settings.get(SILENT_SETTING):
+                    print(SILENT_BLOCKS)
+                    continue
+
                 if voice is None:
                     from core.voice.session import VoiceSession
 
@@ -843,7 +858,7 @@ def interactive_mode(brain=None, read=None, voice=None):
             answer = respond(
                 brain, text, prefix="\nAsia: ", attachments=attachments,
                 use_actions=use_actions, text_label=text_label,
-                heard=heard, voice=voice if voice_on else None, cuttable=True
+                heard=heard, voice=voice if voice_on and not asks_silence(text) else None, cuttable=True
             )
 
             # Para el resumen de la sesión; los comandos de sesión no cuentan.
@@ -1120,7 +1135,7 @@ def main(argv=None, stdin=None, brain_factory=Brain):
     speak = None
 
     # asia --voz "mensaje": se lee la respuesta (escuchar es del modo interactivo).
-    if voice_enabled(brain.settings):
+    if voice_enabled(brain.settings) and not asks_silence(text):
         from core.voice.session import VoiceSession
 
         speak = VoiceSession(brain.settings).speak

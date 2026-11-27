@@ -38,7 +38,7 @@ from core.rag.quotes import (
     without_decoration,
 )
 from core.tool_output import clip
-from core.actions.voice import VOICE_SETTING
+from core.actions.voice import SILENT_SETTING, VOICE_SETTING, silent_tokens
 from core.model_selection import model_for
 from providers.provider_router import SYSTEM_PROMPT, wants_detail
 from providers.ollama_provider import estimate_tokens, model_options, without_cut_notice
@@ -94,9 +94,9 @@ class ExploreActions:
         )
         limits = self.answer_limits("summarize_file")
 
-        if self.voice_brief(text):
+        if self.short_answer(text):
             return self.brief_answer(
-                prompts.voice_brief("Resume este archivo", file_path, content), limits,
+                prompts.voice_brief("Resume este archivo", file_path, content, silent=self.silent()), limits,
                 f"Para el resumen completo: resume {file_path} a fondo.",
             )
 
@@ -111,8 +111,8 @@ class ExploreActions:
 
     def handle_summarize_folder(self, text, params):
         folder_path = params.get("folder_path", ".")
-        brief = self.voice_brief(text)
-        # Con voz, el principio de cada archivo: cabe en el contexto del modelo ya cargado.
+        brief = self.short_answer(text)
+        # En breve (voz o silencio), el principio de cada archivo: cabe en el contexto del modelo ya cargado.
         voice_limits = (self.settings.get("context_limits") or {}).get("summarize_folder_voice")
         limits = (voice_limits or DEFAULT_FOLDER_VOICE_LIMITS) if brief else self.limit("summarize_folder")
 
@@ -124,7 +124,8 @@ class ExploreActions:
 
         if brief:
             return self.brief_answer(
-                prompts.voice_brief("Resume de qué trata esta carpeta", folder_path, content, what="de la carpeta"),
+                prompts.voice_brief("Resume de qué trata esta carpeta", folder_path, content, what="de la carpeta",
+                                    silent=self.silent()),
                 self.answer_limits("summarize_file"), f"Para el resumen completo: resume la carpeta {folder_path} a fondo.",
             )
 
@@ -218,12 +219,13 @@ class ExploreActions:
         if not quotes:
             return best_fragments(rag_context)
 
-        # Con voz, 1 o 2 frases y un tope: se lee cuando está entera y verificada.
-        brief = self.voice_brief(text)
+        # Con voz o en silencio, 1 o 2 frases y un tope: con voz se lee cuando está entera y verificada.
+        brief = self.short_answer(text)
         limits = self.answer_limits("search_answer")
+        short_tokens = self.short_tokens(limits)
         answer, cut = without_cut_notice(self.provider_router.ask(
             prompts.answer_from_quotes(question, quotes_text(quotes), brief=brief),
-            max_tokens=limits.get("voice_tokens", limits["tokens"]) if brief else limits["tokens"]
+            max_tokens=short_tokens if brief else limits["tokens"]
         ))
 
         if is_refusal(answer) or is_thin(answer):
@@ -328,9 +330,10 @@ class ExploreActions:
         )
         limits = self.answer_limits("explain_file")
 
-        if self.voice_brief(text):
+        if self.short_answer(text):
             prompt = with_project_notes(
-                prompts.voice_brief("Explica para qué sirve este archivo", file_path, content), file_path, Library().all()
+                prompts.voice_brief("Explica para qué sirve este archivo", file_path, content, silent=self.silent()),
+                file_path, Library().all()
             )
             return self.brief_answer(prompt, limits, f"Para la explicación completa: explica {file_path} a fondo.")
 
@@ -350,6 +353,19 @@ class ExploreActions:
         """Con la voz activa, salvo "a fondo": 1 a 3 frases (sin voz, nada cambia).
         La plantilla larga con 415 tokens tardaba 65 s en empezar a sonar."""
         return bool(self.settings.get(VOICE_SETTING)) and not wants_detail(text)
+
+    def silent(self):
+        """Modo silencioso ("/silencio", core/actions/voice.py)."""
+        return bool(self.settings.get(SILENT_SETTING))
+
+    def short_answer(self, text):
+        """Respuesta breve: con voz o en modo silencioso, salvo "a fondo" o "con detalle"."""
+        return self.voice_brief(text) or self.silent() and not wants_detail(text)
+
+    def short_tokens(self, limits):
+        """El tope de la respuesta breve; en silencio, nunca más que silent_tokens."""
+        tokens = limits.get("voice_tokens", limits["tokens"])
+        return min(tokens, silent_tokens(self.settings)) if self.silent() else tokens
 
     def restoring_chat_model(self, answer, after=None):
         """Con voz, cuando el 7B terminó de escribir: lo descarga y carga qwen3 en un hilo mientras Piper
@@ -389,7 +405,7 @@ class ExploreActions:
     def brief_answer(self, prompt, limits, more):
         """La respuesta corta y, solo en pantalla, cómo pedir la larga: entre corchetes,
         la lectura en voz alta se la salta (core/voice/speakable.py)."""
-        max_tokens = limits.get("voice_tokens", limits["tokens"])
+        max_tokens = self.short_tokens(limits)
         answer = self.ask_streaming(prompt, max_tokens=max_tokens, domain=self.brief_domain(prompt, max_tokens))
         return f"{answer}\n\n[{more}]"
 
