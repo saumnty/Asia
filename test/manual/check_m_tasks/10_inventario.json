@@ -1,0 +1,88 @@
+{
+  "id": "10_inventario",
+  "titulo": "Paquete inventario: modelo, guardado, CLI y README",
+  "prompt": "Crea el paquete inventario/ (en la carpeta de trabajo) con:\n1) inventario/modelo.py: dataclass Articulo(nombre: str, cantidad: int, precio: float = 0.0) con to_dict() y el classmethod from_dict(d); lanza ValueError si el nombre está vacío o la cantidad es negativa.\n2) inventario/almacen.py: guardar(articulos, ruta) escribe una lista JSON de forma atómica (archivo temporal en la misma carpeta y os.replace; no debe quedar ningún temporal) y cargar(ruta) devuelve la lista de Articulo ([] si el archivo no existe).\n3) CLI ejecutable con python -m inventario [--archivo RUTA] (por defecto inventario.json) y subcomandos: agregar NOMBRE CANTIDAD [--precio P] y listar (una línea \"nombre: cantidad\" por artículo, en el orden en que se agregaron).\n4) subcomando quitar NOMBRE; si no existe, mensaje en stderr que contenga \"no existe\" y código de salida 1.\n5) inventario/README.md que explique los comandos agregar, listar y quitar.\nEscribe también tus propios tests en tests_propios/.",
+  "categoria": "larga",
+  "dificultad": "dificil",
+  "archivos_iniciales": {},
+  "archivos_verificacion": {
+    "test_paso1_modelo.py": "import pytest\n\nfrom inventario.modelo import Articulo\n\n\ndef test_crea():\n    a = Articulo(\"tornillo\", 10, 0.5)\n    assert (a.nombre, a.cantidad, a.precio) == (\"tornillo\", 10, 0.5)\n\n\ndef test_precio_por_defecto():\n    assert Articulo(\"tuerca\", 1).precio == 0.0\n\n\ndef test_ida_y_vuelta_dict():\n    a = Articulo(\"tornillo\", 10, 0.5)\n    d = a.to_dict()\n    assert d == {\"nombre\": \"tornillo\", \"cantidad\": 10, \"precio\": 0.5}\n    assert Articulo.from_dict(d) == a\n\n\ndef test_nombre_vacio():\n    with pytest.raises(ValueError):\n        Articulo(\"\", 1)\n\n\ndef test_cantidad_negativa():\n    with pytest.raises(ValueError):\n        Articulo(\"x\", -1)\n",
+    "test_paso2_almacen.py": "import json\n\nfrom inventario.almacen import cargar, guardar\nfrom inventario.modelo import Articulo\n\n\ndef test_ida_y_vuelta(tmp_path):\n    ruta = tmp_path / \"inv.json\"\n    datos = [Articulo(\"tornillo\", 10, 0.5), Articulo(\"tuerca\", 5)]\n    guardar(datos, ruta)\n    assert cargar(ruta) == datos\n\n\ndef test_cargar_inexistente(tmp_path):\n    assert cargar(tmp_path / \"no_existe.json\") == []\n\n\ndef test_json_valido(tmp_path):\n    ruta = tmp_path / \"inv.json\"\n    guardar([Articulo(\"tornillo\", 10)], ruta)\n    contenido = json.loads(ruta.read_text(encoding=\"utf-8\"))\n    assert isinstance(contenido, list) and contenido[0][\"nombre\"] == \"tornillo\"\n\n\ndef test_sin_temporales(tmp_path):\n    ruta = tmp_path / \"inv.json\"\n    guardar([Articulo(\"a\", 1)], ruta)\n    guardar([Articulo(\"b\", 2)], ruta)\n    assert [p.name for p in tmp_path.iterdir()] == [\"inv.json\"]\n    assert cargar(ruta) == [Articulo(\"b\", 2)]\n",
+    "test_paso3_cli.py": "import subprocess\nimport sys\nfrom pathlib import Path\n\nRAIZ = Path(__file__).parent\n\n\ndef _cli(archivo, *args):\n    return subprocess.run(\n        [sys.executable, \"-m\", \"inventario\", \"--archivo\", str(archivo), *args],\n        capture_output=True, text=True, encoding=\"utf-8\", cwd=RAIZ,\n    )\n\n\ndef test_agregar_y_listar(tmp_path):\n    archivo = tmp_path / \"inv.json\"\n    assert _cli(archivo, \"agregar\", \"tornillo\", \"10\", \"--precio\", \"0.5\").returncode == 0\n    assert _cli(archivo, \"agregar\", \"tuerca\", \"5\").returncode == 0\n    r = _cli(archivo, \"listar\")\n    assert r.returncode == 0\n    assert r.stdout.split() == [\"tornillo:\", \"10\", \"tuerca:\", \"5\"]\n    lineas = [l.strip() for l in r.stdout.splitlines() if l.strip()]\n    assert lineas == [\"tornillo: 10\", \"tuerca: 5\"]\n\n\ndef test_los_datos_persisten(tmp_path):\n    archivo = tmp_path / \"inv.json\"\n    _cli(archivo, \"agregar\", \"clavo\", \"3\")\n    assert \"clavo: 3\" in _cli(archivo, \"listar\").stdout\n",
+    "test_paso4_quitar.py": "import subprocess\nimport sys\nfrom pathlib import Path\n\nRAIZ = Path(__file__).parent\n\n\ndef _cli(archivo, *args):\n    return subprocess.run(\n        [sys.executable, \"-m\", \"inventario\", \"--archivo\", str(archivo), *args],\n        capture_output=True, text=True, encoding=\"utf-8\", cwd=RAIZ,\n    )\n\n\ndef test_quitar(tmp_path):\n    archivo = tmp_path / \"inv.json\"\n    _cli(archivo, \"agregar\", \"tornillo\", \"10\")\n    _cli(archivo, \"agregar\", \"tuerca\", \"5\")\n    assert _cli(archivo, \"quitar\", \"tornillo\").returncode == 0\n    salida = _cli(archivo, \"listar\").stdout\n    assert \"tornillo\" not in salida and \"tuerca: 5\" in salida\n\n\ndef test_quitar_inexistente(tmp_path):\n    archivo = tmp_path / \"inv.json\"\n    _cli(archivo, \"agregar\", \"tuerca\", \"5\")\n    r = _cli(archivo, \"quitar\", \"fantasma\")\n    assert r.returncode == 1\n    assert \"no existe\" in r.stderr\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_paso1_modelo.py",
+        "test_paso2_almacen.py",
+        "test_paso3_cli.py",
+        "test_paso4_quitar.py"
+      ]
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "inventario/README.md",
+      "regex": "(?s)(?=.*agregar)(?=.*listar)(?=.*quitar)"
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "inventario/modelo.py con Articulo",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_paso1_modelo.py"
+        ]
+      }
+    },
+    {
+      "descripcion": "guardar/cargar con escritura atómica",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_paso2_almacen.py"
+        ]
+      }
+    },
+    {
+      "descripcion": "CLI agregar/listar",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_paso3_cli.py"
+        ]
+      }
+    },
+    {
+      "descripcion": "quitar con error claro si no existe",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_paso4_quitar.py"
+        ]
+      }
+    },
+    {
+      "descripcion": "README con los tres comandos",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "inventario/README.md",
+        "regex": "(?s)(?=.*agregar)(?=.*listar)(?=.*quitar)"
+      }
+    }
+  ],
+  "tope_pasos": 25,
+  "tope_tokens": 150000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

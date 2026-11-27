@@ -15,6 +15,13 @@ def audit_in_tmp(tmp_path, monkeypatch):
     from core import paths
 
     monkeypatch.setattr(paths, "EXTERNAL_AUDIT_FILE", tmp_path / "logs" / "external_audit.jsonl")
+    monkeypatch.setattr(paths, "PERMISSIONS_AUDIT_FILE", tmp_path / "logs" / "permisos.jsonl")
+    monkeypatch.setattr(paths, "MCP_AUDIT_FILE", tmp_path / "logs" / "mcp.jsonl")
+    monkeypatch.setattr(paths, "SPEND_FILE", tmp_path / "logs" / "gastos.jsonl")
+    monkeypatch.setattr(paths, "SCHEDULE_LOG_FILE", tmp_path / "logs" / "programacion.jsonl")
+    monkeypatch.setattr(paths, "DELEGATE_LOG_FILE", tmp_path / "logs" / "delegaciones.jsonl")
+    monkeypatch.setattr(paths, "SCHEDULE_FILE", tmp_path / "programacion" / "programados.json")
+    monkeypatch.setattr(paths, "PERMISSIONS_FILE", tmp_path / "config" / "permisos.json")
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +35,18 @@ def reflection_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "GLOSSARY_DIR", tmp_path / "biblioteca")
     monkeypatch.setattr(paths, "WIKIPEDIA_CACHE_FILE", tmp_path / "wikipedia" / "embeddings.sqlite3")
     monkeypatch.setattr(paths, "TOOL_OUTPUT_DIR", tmp_path / "salidas")
+    monkeypatch.setattr(paths, "LESSONS_DIR", tmp_path / "lecciones")
+    monkeypatch.setattr(paths, "UNDO_DIR", tmp_path / "deshacer")
+    monkeypatch.setattr(paths, "KNOWLEDGE_FILE", tmp_path / "conocimiento" / "base.sqlite3")
+
+
+@pytest.fixture(autouse=True)
+def m_trusts_guard(monkeypatch):
+    """Las pruebas de M corren desatendidas: confían en la guardia (el usuario lo elige con
+    --confiar-aislamiento). test_aislamiento prueba el camino que pregunta con trust_guard=False."""
+    from core.maraton import runner
+
+    monkeypatch.setattr(runner, "TRUST_GUARD_DEFAULT", True)
 
 
 @pytest.fixture(autouse=True)

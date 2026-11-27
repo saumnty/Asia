@@ -22,6 +22,13 @@
    Cada WAV se escribe a un temporal y se renombra: si se corta (Colab, Ctrl+C), relanzarlo
    con los mismos argumentos sigue donde quedó. Con --zip, además sintetico.zip.
 
+Opciones de 2.0, apagadas por defecto (v0.3, con la que se entrenó el modelo instalado, no cambia):
+- --sin-homofonos: sin los negativos casi homófonos de "oye Asia" ("hoy hacia", "oye así", "hoy así"...).
+  is_wake_homophone() compara cómo suena el principio (sin acentos ni h muda).
+- --positivos-ajustados: tras "oye Asia" sola, 0–0,1 s de silencio (nunca más); los positivos no se cortan
+  (si no caben, se sintetizan más rápido y, si aun así no, se descartan) y lo corto se rellena por delante.
+Las dos quedan en plan.json: no se mezclan con clips de otro plan.
+
 Solo voz sintética; las grabaciones del usuario se empaquetan aparte (empaquetar_mi_voz.py).
 """
 import argparse
@@ -29,11 +36,14 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 import wave
 import zipfile
 from dataclasses import asdict, dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
@@ -54,6 +64,16 @@ SILENCE_AFTER_S = (0.3, 1.0)
 PITCH_SHARE, PITCH_ST = 0.6, 2.0
 # Distancia: paso bajo de DISTANCE_CUTOFF Hz y atenuación de DISTANCE_DB dB.
 DISTANCE_SHARE, DISTANCE_CUTOFF, DISTANCE_DB = 0.3, (2500.0, 6000.0), (-18.0, -6.0)
+# Con --positivos-ajustados, casi nada de silencio: con más, el modelo puede aprender "palabra y silencio"
+# y no "oye Asia" (v0.2 fallido); lo que Piper deja al final también se recorta a este máximo.
+TIGHT_SILENCE_AFTER_S = (0.0, 0.1)
+MAX_TAIL_S = 0.1
+TAIL_THRESHOLD = 0.02          # fracción del pico por debajo de la cual se considera silencio
+RETRIES = 4                    # un positivo que no cabe en MAX_S se vuelve a sintetizar más rápido, no se corta
+RETRY_SPEEDUP = 0.85
+# Negativos casi homófonos de la palabra de activación ("hoy hacia", "oye, así"): con --sin-homofonos se descartan al armar el plan.
+WAKE_PHRASE = "oye Asia"
+HOMOPHONE_RATIO = 0.8
 
 # (voz, hablante): sharvard trae dos (M y F).
 VOICES = [("es_MX-claude-high", None), ("es_MX-ald-medium", None), ("es_ES-sharvard-medium", 0),
@@ -118,6 +138,47 @@ POSITIVE_SHARES = {"sola": 0.50, "detrás": 0.35, "delante": 0.15}
 HARD_SHARE = 0.5
 
 
+def phonetic_key(text) -> str:
+    """Cómo suena el texto en español de México, sin acentos, h muda, puntuación ni espacios:
+    "hoy hacia" -> "oyasia", "oye, así" -> "oyeasi", "¿Oye Asia?" -> "oyeasia"."""
+    text = unicodedata.normalize("NFD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub("[^a-z]", "", text)
+
+    for old, new in (("ch", "#"), ("qu", "k"), ("ll", "y"), ("gue", "ge"), ("gui", "gi"), ("ge", "je"), ("gi", "ji")):
+        text = text.replace(old, new)
+
+    text = re.sub("c(?=[ei])", "s", text)
+    text = text.replace("h", "").replace("c", "k").replace("v", "b").replace("z", "s").replace("w", "u")
+    text = text.replace("#", "ch")
+    return re.sub("(.)@1+".replace("@", chr(92)), lambda m: m.group(1), text)
+
+
+def is_wake_homophone(text, wake=WAKE_PHRASE, ratio=HOMOPHONE_RATIO) -> bool:
+    """True si el principio de text suena como la palabra de activación (con o sin frase detrás). Se prueban
+    el principio del largo de la palabra y sus primeras palabras enteras ("hoy así" en "hoy así no")."""
+    words, target = text.split(), phonetic_key(wake)
+    heads = [phonetic_key(text)] + [phonetic_key(" ".join(words[:n])) for n in range(1, len(words))]
+    return any(SequenceMatcher(None, head[:len(target)], target).ratio() >= ratio for head in heads)
+
+
+def drop_homophones(texts) -> list:
+    return [text for text in texts if not is_wake_homophone(text)]
+
+
+def trim_tail(audio, keep_s=MAX_TAIL_S) -> np.ndarray:
+    """Recorta el silencio del final dejando como mucho keep_s."""
+    if not len(audio):
+        return audio
+
+    loud = np.flatnonzero(np.abs(audio) > TAIL_THRESHOLD * np.abs(audio).max())
+
+    if not len(loud):
+        return audio
+
+    return audio[:min(len(audio), int(loud[-1]) + 1 + int(keep_s * RATE))]
+
+
 @dataclass
 class Clip:
     name: str
@@ -136,6 +197,7 @@ class Clip:
     gain_db: float = 0.0
     seconds: float = 0.0
     trimmed: bool = False
+    dropped: bool = False
 
 
 def positive_groups() -> dict:
@@ -150,8 +212,19 @@ def positive_texts() -> list:
     return [text for texts in positive_groups().values() for text in texts]
 
 
-def negative_texts() -> list:
-    return [text for texts in HARD_NEGATIVES.values() for text in texts] + NEGATIVE_PHRASES + GENERAL_PHRASES
+def hard_negatives() -> dict:
+    """HARD_NEGATIVES sin las frases que suenan como la palabra de activación (y sin las familias que quedan vacías)."""
+    kept = {family: drop_homophones(texts) for family, texts in HARD_NEGATIVES.items()}
+    return {family: texts for family, texts in kept.items() if texts}
+
+
+def negative_texts(sin_homofonos=False) -> list:
+    families, parecidas, general = HARD_NEGATIVES, NEGATIVE_PHRASES, GENERAL_PHRASES
+
+    if sin_homofonos:
+        families, parecidas, general = hard_negatives(), drop_homophones(parecidas), drop_homophones(general)
+
+    return [text for texts in families.values() for text in texts] + parecidas + general
 
 
 def split_count(total, shares) -> list:
@@ -171,16 +244,22 @@ def positive_plan(count) -> list:
     return [(name, groups[name], n) for name, n in zip(POSITIVE_SHARES, counts)]
 
 
-def negative_plan(count, general=0) -> list:
+def negative_plan(count, general=0, sin_homofonos=False) -> list:
     """[(grupo, textos, cuántos)]: de count, HARD_SHARE para los difíciles, a partes iguales, y el resto para
-    las demás parecidas; aparte, general clips de habla general."""
+    las demás parecidas; aparte, general clips de habla general. sin_homofonos quita los que suenan como
+    "oye Asia" (la misma palabra con rótulo "negativo") y las familias que se quedan vacías."""
+    families, parecidas, daily = HARD_NEGATIVES, NEGATIVE_PHRASES, GENERAL_PHRASES
+
+    if sin_homofonos:
+        families, parecidas, daily = hard_negatives(), drop_homophones(parecidas), drop_homophones(daily)
+
     hard, rest = split_count(count, [HARD_SHARE, 1 - HARD_SHARE])
-    per_family = split_count(hard, [1 / len(HARD_NEGATIVES)] * len(HARD_NEGATIVES))
-    plan = [(family, texts, n) for (family, texts), n in zip(HARD_NEGATIVES.items(), per_family)]
-    return plan + [("parecidas", NEGATIVE_PHRASES, rest)] + ([("general", GENERAL_PHRASES, general)] if general else [])
+    per_family = split_count(hard, [1 / len(families)] * len(families))
+    plan = [(family, texts, n) for (family, texts), n in zip(families.items(), per_family)]
+    return plan + [("parecidas", parecidas, rest)] + ([("general", daily, general)] if general else [])
 
 
-def plan(groups, kind, rng, start=0) -> list:
+def plan(groups, kind, rng, start=0, silence_range=SILENCE_AFTER_S) -> list:
     """Los clips de groups, [(grupo, textos, cuántos)], repartidos por igual entre voces y textos,
     con parámetros al azar (semilla fija)."""
     clips, number = [], start
@@ -198,7 +277,7 @@ def plan(groups, kind, rng, start=0) -> list:
             pitch, use_pitch = round(float(rng.uniform(-PITCH_ST, PITCH_ST)), 2), rng.random() < PITCH_SHARE
             cutoff, gain = round(float(rng.uniform(*DISTANCE_CUTOFF))), round(float(rng.uniform(*DISTANCE_DB)), 1)
             use_distance = rng.random() < DISTANCE_SHARE
-            silence = round(float(rng.uniform(*SILENCE_AFTER_S)), 2)
+            silence = round(float(rng.uniform(*silence_range)), 2)
 
             clip.pitch = pitch if use_pitch else 0.0
             clip.cutoff, clip.gain_db = (cutoff, gain) if use_distance else (0.0, 0.0)
@@ -289,9 +368,10 @@ def far_away(audio, cutoff, gain_db) -> np.ndarray:
     return (sosfilt(sos, audio) * 10 ** (gain_db / 20)).astype(np.float32)
 
 
-def fit(audio, keep_end=False) -> tuple:
+def fit(audio, keep_end=False, pad_front=False) -> tuple:
     """(audio de MIN_S a MAX_S, si se cortó). Se corta con un desvanecido: por el final, o por
-    el principio si keep_end (la palabra va al final). Lo corto se rellena con silencio."""
+    el principio si keep_end (la palabra va al final). Lo corto se rellena con silencio, por el final
+    (negativos) o por delante (pad_front, positivos: así no terminan en silencio)."""
     longest, shortest = int(MAX_S * RATE), int(MIN_S * RATE)
     fade = int(FADE_S * RATE)
 
@@ -306,21 +386,41 @@ def fit(audio, keep_end=False) -> tuple:
         return audio, True
 
     if len(audio) < shortest:
-        return np.concatenate([audio, np.zeros(shortest - len(audio), dtype=np.float32)]), False
+        gap = np.zeros(shortest - len(audio), dtype=np.float32)
+        return np.concatenate([gap, audio] if pad_front else [audio, gap]), False
 
     return audio, False
 
 
-def render(voice, clip, synth=synthesize) -> np.ndarray:
-    """El audio final de clip: Piper, 16 kHz, tono, silencio después, distancia y 1–3 s."""
-    audio = shift_pitch(to_16k(*synth(voice, clip)), clip.pitch)
+def render(voice, clip, synth=synthesize, ajustados=False):
+    """El audio final de clip: Piper, 16 kHz, tono, silencio después, distancia y 1–3 s.
 
-    if clip.silence_after:
-        audio = np.concatenate([audio, np.zeros(int(clip.silence_after * RATE), dtype=np.float32)])
+    Con ajustados, un positivo no deja más de MAX_TAIL_S de silencio al final y nunca se corta: si pasa
+    de MAX_S se vuelve a sintetizar más rápido (RETRIES intentos) y, si aun así no cabe, devuelve None."""
+    tight = ajustados and clip.kind == "positivos"
 
-    audio, clip.trimmed = fit(far_away(audio, clip.cutoff, clip.gain_db), clip.keep_end)
-    clip.seconds = round(len(audio) / RATE, 3)
-    return audio
+    for _ in range(RETRIES if tight else 1):
+        audio = to_16k(*synth(voice, clip))
+
+        if tight:
+            # Antes del tono (su remuestreo por FFT ondula sobre los ceros); y solo entonces silence_after (≤ 0,1 s).
+            audio = trim_tail(audio, keep_s=0.0)
+
+        audio = shift_pitch(audio, clip.pitch)
+
+        if clip.silence_after:
+            audio = np.concatenate([audio, np.zeros(int(clip.silence_after * RATE), dtype=np.float32)])
+
+        audio = far_away(audio, clip.cutoff, clip.gain_db)
+
+        if not tight or len(audio) <= int(MAX_S * RATE):
+            audio, clip.trimmed = fit(audio, clip.keep_end, pad_front=tight)
+            clip.seconds = round(len(audio) / RATE, 3)
+            return audio
+
+        clip.length_scale = round(clip.length_scale * RETRY_SPEEDUP, 3)
+
+    return None
 
 
 def wav_bytes(audio, rate=RATE) -> bytes:
@@ -335,18 +435,23 @@ def wav_bytes(audio, rate=RATE) -> bytes:
     return buffer.getvalue()
 
 
-def all_clips(positives, negatives, general=0) -> list:
+def all_clips(positives, negatives, general=0, sin_homofonos=False, ajustados=False) -> list:
     rng = np.random.default_rng(SEED)
-    return plan(positive_plan(positives), "positivos", rng) + plan(negative_plan(negatives, general), "negativos", rng)
+    silence = TIGHT_SILENCE_AFTER_S if ajustados else SILENCE_AFTER_S
+    return (plan(positive_plan(positives), "positivos", rng, silence_range=silence)
+            + plan(negative_plan(negatives, general, sin_homofonos), "negativos", rng, silence_range=silence))
 
 
-def plan_signature(positives, negatives, general=0) -> dict:
-    return {"version": VERSION, "positivos": positives, "negativos": negatives, "general": general, "semilla": SEED,
-            "voces": [f"{voice}:{'' if speaker is None else speaker}" for voice, speaker in VOICES]}
+def plan_signature(positives, negatives, general=0, sin_homofonos=False, ajustados=False) -> dict:
+    signature = {"version": VERSION, "positivos": positives, "negativos": negatives, "general": general, "semilla": SEED,
+                 "voces": [f"{voice}:{'' if speaker is None else speaker}" for voice, speaker in VOICES]}
+    # Solo si se piden: así las carpetas de v0.3 ya empezadas se siguen pudiendo reanudar.
+    signature.update({key: True for key, on in (("sin_homofonos", sin_homofonos), ("positivos_ajustados", ajustados)) if on})
+    return signature
 
 
 def finished(destination) -> dict:
-    """{nombre: (segundos, cortado)} de los clips ya escritos (clips.jsonl); ignora un renglón a medias."""
+    """{nombre: (segundos, cortado, descartado)} de los clips ya resueltos (clips.jsonl); ignora un renglón a medias."""
     done = {}
     log = destination / "clips.jsonl"
 
@@ -357,19 +462,21 @@ def finished(destination) -> dict:
             except json.JSONDecodeError:
                 continue
 
-            if (destination / "sintetico" / row["tipo"] / row["archivo"]).exists():
-                done[row["archivo"]] = (row["segundos"], row["cortado"])
+            dropped = row.get("descartado", False)
+
+            if dropped or (destination / "sintetico" / row["tipo"] / row["archivo"]).exists():
+                done[row["archivo"]] = (row["segundos"], row["cortado"], dropped)
 
     return done
 
 
 def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=None, synth=None,
-             log=print, stop_after=None, general=0) -> list:
+             log=print, stop_after=None, general=0, sin_homofonos=False, ajustados=False) -> list:
     """Escribe los clips en destination/sintetico/, saltando los que ya están; devuelve todos con su duración.
     Si el plan guardado (plan.json) no coincide, se niega a mezclar. stop_after: para tras N clips nuevos (pruebas)."""
     destination = Path(destination)
     load_voice, synth = load_voice or load_piper, synth or synthesize
-    signature = plan_signature(positives, negatives, general)
+    signature = plan_signature(positives, negatives, general, sin_homofonos, ajustados)
     saved = destination / "plan.json"
     destination.mkdir(parents=True, exist_ok=True)
 
@@ -377,13 +484,13 @@ def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=N
         raise ValueError(f"{destination} tiene clips de otro plan (plan.json); usa otra carpeta")
 
     saved.write_text(json.dumps(signature, ensure_ascii=False, indent=1), encoding="utf-8")
-    clips = all_clips(positives, negatives, general)
+    clips = all_clips(positives, negatives, general, sin_homofonos, ajustados)
     done = finished(destination)
     pending = [clip for clip in clips if clip.name not in done]
 
     for clip in clips:
         if clip.name in done:
-            clip.seconds, clip.trimmed = done[clip.name]
+            clip.seconds, clip.trimmed, clip.dropped = done[clip.name]
 
     if done:
         log(f"Reanudando: {len(done)} clips hechos, faltan {len(pending)}.", flush=True)
@@ -401,13 +508,20 @@ def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=N
             if clip.voice not in voices:
                 voices[clip.voice] = load_voice(clip.voice)
 
-            audio = render(voices[clip.voice], clip, synth)
-            target = destination / "sintetico" / clip.kind / clip.name
-            temporary = target.with_suffix(".tmp")
-            temporary.write_bytes(wav_bytes(audio))
-            os.replace(temporary, target)
-            journal.write(json.dumps({"archivo": clip.name, "tipo": clip.kind, "segundos": clip.seconds,
-                                      "cortado": clip.trimmed}) + "\n")
+            audio = render(voices[clip.voice], clip, synth, ajustados)
+            row = {"archivo": clip.name, "tipo": clip.kind}
+
+            if audio is None:
+                clip.seconds, clip.dropped = 0.0, True
+                row["descartado"] = True      # se anota para no reintentarlo en cada relanzamiento
+                log(f"{clip.name}: no cabe en {MAX_S:g} s ni hablando más rápido; no se guarda ({clip.text!r})")
+            else:
+                target = destination / "sintetico" / clip.kind / clip.name
+                temporary = target.with_suffix(".tmp")
+                temporary.write_bytes(wav_bytes(audio))
+                os.replace(temporary, target)
+
+            journal.write(json.dumps({**row, "segundos": clip.seconds, "cortado": clip.trimmed}) + "\n")
             journal.flush()
 
             if number % 500 == 0:
@@ -415,11 +529,12 @@ def generate(destination, positives=POSITIVES, negatives=NEGATIVES, load_voice=N
                 log(f"{len(done) + number}/{len(clips)} clips, {rate:.1f}/s, faltan "
                     f"{(len(pending) - number) / rate / 60:.0f} min", flush=True)
 
+
     return clips
 
 
 def complete(destination, clips) -> bool:
-    return all((Path(destination) / "sintetico" / c.kind / c.name).exists() for c in clips)
+    return all(c.dropped or (Path(destination) / "sintetico" / c.kind / c.name).exists() for c in clips)
 
 
 def write_table(destination, clips):
@@ -429,7 +544,7 @@ def write_table(destination, clips):
                          "tono_st", "paso_bajo_hz", "ganancia_db", "silencio_despues", "segundos", "cortado"])
         writer.writerows([f"{c.kind}/{c.name}", c.kind, c.group, c.voice, "" if c.speaker is None else c.speaker, c.text,
                           c.length_scale, c.noise_scale, c.noise_w, c.pitch, c.cutoff, c.gain_db, c.silence_after,
-                          c.seconds, c.trimmed] for c in clips)
+                          c.seconds, c.trimmed] for c in clips if not c.dropped)
 
 
 def make_zip(destination):
@@ -467,7 +582,10 @@ def count_recordings(archive_path) -> dict:
     return {kind: sum(name.startswith(f"{kind}/") for name in names) for kind in ("positivos", "negativos")}
 
 
-def readme(clips) -> str:
+def readme(clips, ajustados=False) -> str:
+    silence = TIGHT_SILENCE_AFTER_S if ajustados else SILENCE_AFTER_S
+    clips = [clip for clip in clips if not clip.dropped]
+
     def groups(kind):
         totals = {}
 
@@ -489,7 +607,7 @@ def readme(clips) -> str:
 sintetico/ (Piper, voz sintética):
 - positivos/: {count['positivos']} clips. Grupos:
 {groups('positivos')}
-  ("sola": {", ".join(WAKE)}, con {SILENCE_AFTER_S[0]:g}–{SILENCE_AFTER_S[1]:g} s de silencio después;
+  ("sola": {", ".join(WAKE)}, con {silence[0]:g}–{silence[1]:g} s de silencio después;
   "detrás": "oye Asia, <frase corta>"; "delante": "<frase corta>, oye Asia").
 - negativos/: {count['negativos']} clips. Grupos (los que engañaban, las demás parecidas y, en
   "general", habla cotidiana sin "oye" ni "Asia"):
@@ -519,6 +637,10 @@ def main():
     parser.add_argument("--positivos", type=int, default=POSITIVES)
     parser.add_argument("--negativos", type=int, default=NEGATIVES, help="parecidos")
     parser.add_argument("--general", type=int, default=GENERAL, help="negativos de habla general, aparte")
+    parser.add_argument("--sin-homofonos", action="store_true",
+                        help='quita los negativos que suenan como "oye Asia" ("oye así", "hoy hacia"...)')
+    parser.add_argument("--positivos-ajustados", action="store_true",
+                        help="positivos sin cortar y con 0–0,1 s de silencio al final")
     parser.add_argument("--cuda", action="store_true", help="Piper en la GPU (onnxruntime-gpu)")
     parser.add_argument("--zip", action="store_true", help="al terminar, también sintetico.zip")
     parser.add_argument("--hasta", type=int, metavar="N", help="para tras N clips nuevos (código 3 si faltan más)")
@@ -534,6 +656,7 @@ def main():
 
     try:
         clips = generate(args.destino, args.positivos, args.negativos, general=args.general, stop_after=args.hasta,
+                         sin_homofonos=args.sin_homofonos, ajustados=args.positivos_ajustados,
                          load_voice=lambda name: load_piper(name, args.voces, args.cuda))
     except ValueError as error:
         parser.error(str(error))
@@ -548,7 +671,7 @@ def main():
         return 3
 
     write_table(args.destino, clips)
-    text = readme(clips)
+    text = readme(clips, args.positivos_ajustados)
     (args.destino / "LEEME.txt").write_text(text, encoding="utf-8")
 
     if args.zip:

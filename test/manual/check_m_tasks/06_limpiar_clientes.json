@@ -1,0 +1,60 @@
+{
+  "id": "06_limpiar_clientes",
+  "titulo": "Limpiar clientes duplicados y sin email",
+  "prompt": "clientes.csv (nombre,email) tiene emails repetidos (con otras mayúsculas o con espacios) y emails vacíos. Crea limpiar.py que escriba limpio.csv con la misma cabecera, sin filas de email vacío, con el email en minúsculas y sin espacios, y una sola fila por email (la primera que aparezca), en el orden original.",
+  "categoria": "script",
+  "dificultad": "media",
+  "archivos_iniciales": {
+    "clientes.csv": "nombre,email\nAna Pérez,ana@example.com\nLuis Gómez, LUIS@example.com\nAna Perez,ANA@example.com\nMarta Ruiz,\nPedro Soto,pedro@example.com\nLuis G.,luis@example.com\n"
+  },
+  "archivos_verificacion": {
+    "test_limpio_oculto.py": "import csv\nfrom pathlib import Path\n\n\ndef _leer():\n    ruta = Path(__file__).parent / \"limpio.csv\"\n    with open(ruta, encoding=\"utf-8\", newline=\"\") as f:\n        return list(csv.reader(f))\n\n\ndef test_cabecera():\n    assert _leer()[0] == [\"nombre\", \"email\"]\n\n\ndef test_filas_y_orden():\n    assert _leer()[1:] == [\n        [\"Ana Pérez\", \"ana@example.com\"],\n        [\"Luis Gómez\", \"luis@example.com\"],\n        [\"Pedro Soto\", \"pedro@example.com\"],\n    ]\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python",
+        "limpiar.py"
+      ],
+      "codigo": 0
+    },
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_limpio_oculto.py"
+      ]
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Escribir limpiar.py que se ejecuta sin error",
+      "criterio": {
+        "tipo": "comando",
+        "cmd": [
+          "python",
+          "limpiar.py"
+        ],
+        "codigo": 0
+      }
+    },
+    {
+      "descripcion": "limpio.csv tiene las filas correctas y en orden",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_limpio_oculto.py"
+        ]
+      }
+    }
+  ],
+  "tope_pasos": 8,
+  "tope_tokens": 25000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

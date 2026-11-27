@@ -37,3 +37,9 @@ data/zim/
 data/wikipedia/
 # Intentos de check_wake --guardar-audio (fase J3): la voz del usuario, no sale del equipo.
 data/wake/
+# Lecciones de M (resúmenes de tareas; pueden citar el proyecto).
+data/lecciones/
+data/deshacer/
+data/mcp/
+data/programacion/
+data/conocimiento/

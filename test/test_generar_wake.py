@@ -331,3 +331,162 @@ def test_load_piper_le_la_ficha_corregida(tmp_path, monkeypatch):
     assert tool.load_piper("es_AR-daniela-high", tmp_path, cuda=True) == "voz"
     assert seen["model"] == tmp_path / "es_AR-daniela-high.onnx" and seen["cuda"] is True
     assert seen["config"] == tmp_path / "es_AR-daniela-high.piper.json"
+
+
+# --- Negativos casi homófonos de la palabra de activación ---------------------------------
+
+@pytest.mark.parametrize("text", ["hoy hacia", "hoy hacía frío", "oye, así", "o ya sí a", "Hoy hacia el centro, ¿vienes?",
+                                  "¿oye Asia?", "OYE ASIA", "oye así no se hace",
+                                  "hoy así", "hoy así no", "hoy así está bien"])
+def test_los_casi_homofonos_se_detectan(text):
+    assert tool.is_wake_homophone(text)
+
+
+@pytest.mark.parametrize("text", ["oye", "Asia", "oye Alicia", "oye Lucía", "oye tía", "oye, amiga", "Malasia", "fantasía",
+                                  "Anastasia", "hacia allá", "hoy hay sol", "oiga", "así sí", "hay sí", "oye, ¿y ya?"])
+def test_lo_distinto_no_se_descarta(text):
+    assert not tool.is_wake_homophone(text)
+
+
+def test_clave_fonetica_sin_acentos_ni_h_muda():
+    assert tool.phonetic_key("hoy hacia") == "oyasia"
+    assert tool.phonetic_key("¡Oye, ASÍA!") == "oyeasia"
+    assert tool.phonetic_key("hacía") == tool.phonetic_key("asia") == "asia"
+    assert tool.phonetic_key("chico") == "chiko" and tool.phonetic_key("llama") == "yama"
+
+
+def test_sin_homofonos_ningun_negativo_suena_como_la_palabra():
+    clips = tool.all_clips(500, 3000, general=300, sin_homofonos=True)
+    negatives = [c for c in clips if c.kind == "negativos"]
+
+    assert not [c.text for c in negatives if tool.is_wake_homophone(c.text)]
+    # De los difíciles quedan "oye Alicia" y "Asia", a partes iguales; el total no cambia.
+    assert {family: sum(c.group == family for c in negatives) for family in tool.hard_negatives()} == {
+        "oye Alicia": 750, "Asia": 750}
+    assert len(negatives) == 3300 and sum(c.group == "parecidas" for c in negatives) == 1500
+    assert not {"hoy hacia", "oye así", "hoy así", "o ya sí a"} & set(tool.negative_texts(sin_homofonos=True))
+    assert not [c.text for c in clips if c.kind == "positivos"
+                and not tool.is_wake_homophone(c.text.split(", ")[-1] if c.group == "delante" else c.text)]
+
+
+def test_por_defecto_el_plan_sigue_siendo_el_de_v03():
+    clips = tool.all_clips(200, 150)
+
+    assert {"hoy hacia", "oye, así", "hoy así"} <= {c.group for c in clips}
+    assert tool.SILENCE_AFTER_S == (0.3, 1.0)
+    assert all(0.3 <= c.silence_after <= 1.0 for c in clips if c.group == "sola")
+    assert set(tool.plan_signature(200, 150)) == {"version", "positivos", "negativos", "general", "semilla", "voces"}
+
+
+def test_positivos_ajustados_solo_cambia_el_silencio():
+    plain, tight = tool.all_clips(200, 50), tool.all_clips(200, 50, ajustados=True)
+
+    assert all(0.0 <= c.silence_after <= 0.1 for c in tight if c.group == "sola")
+    assert [(c.name, c.text, c.length_scale, c.pitch, c.cutoff) for c in plain] == [
+        (c.name, c.text, c.length_scale, c.pitch, c.cutoff) for c in tight]
+
+
+@pytest.mark.parametrize("option", ["sin_homofonos", "ajustados"])
+def test_las_opciones_no_se_mezclan_con_una_carpeta_de_v03(tmp_path, option):
+    run(tmp_path, stop_after=5)
+
+    with pytest.raises(ValueError, match="otro plan"):
+        run(tmp_path, **{option: True})
+
+
+def test_main_acepta_las_opciones_de_2_0(tmp_path, monkeypatch):
+    fake_cli(monkeypatch, tmp_path, "--sin-homofonos", "--positivos-ajustados")
+
+    assert tool.main() == 0
+
+    out = tmp_path / "out"
+    saved = json.loads((out / "plan.json").read_text(encoding="utf-8"))
+    assert saved["sin_homofonos"] is True and saved["positivos_ajustados"] is True
+    rows = list(csv.DictReader(open(out / "sintetico" / "clips.csv", encoding="utf-8")))
+    assert not {"hoy hacia", "oye, así", "hoy así"} & {row["grupo"] for row in rows}
+    assert "0–0.1 s de silencio" in (out / "LEEME.txt").read_text(encoding="utf-8")
+
+
+# --- Positivos: sin silencio largo al final y sin clips cortados -----------------------------
+
+def voiced(seconds, level=0.3):
+    return np.full(int(seconds * tool.RATE), level, dtype=np.float32)
+
+
+def test_trim_tail_deja_como_mucho_0_1_s():
+    audio = np.concatenate([voiced(0.8), np.zeros(int(0.9 * tool.RATE), dtype=np.float32)])
+
+    assert len(tool.trim_tail(audio)) == int(0.8 * tool.RATE) + int(0.1 * tool.RATE)
+    assert len(tool.trim_tail(voiced(0.5))) == int(0.5 * tool.RATE)           # sin silencio: igual
+    assert len(tool.trim_tail(np.zeros(100, dtype=np.float32))) == 100         # todo silencio: no inventa
+
+
+def test_los_positivos_cortos_se_rellenan_por_delante_y_los_negativos_por_detras():
+    short = voiced(0.4)
+
+    positive, _ = tool.fit(short, pad_front=True)
+    negative, _ = tool.fit(short)
+
+    assert len(positive) == len(negative) == tool.RATE
+    assert positive[-1] == 0.3 and positive[0] == 0.0           # la voz queda al final
+    assert negative[0] == 0.3 and negative[-1] == 0.0
+
+
+def test_los_positivos_no_terminan_en_mas_de_0_1_s_de_silencio(tmp_path):
+    def synth(voice, clip):
+        # Piper deja casi un segundo de silencio al final.
+        return np.concatenate([voiced(0.7), np.zeros(22050, dtype=np.float32)]), 22050
+
+    clips = tool.generate(tmp_path, 40, 10, load_voice=lambda name: name, synth=synth, log=lambda *a, **k: None,
+                          ajustados=True)
+
+    for clip in (c for c in clips if c.kind == "positivos"):
+        raw = (tmp_path / "sintetico" / "positivos" / clip.name).read_bytes()
+        audio = np.frombuffer(raw[44:], dtype="<i2").astype(np.float32) / 32767
+        loud = np.flatnonzero(np.abs(audio) > 0.1 * np.abs(audio).max())   # relativo: la distancia atenúa
+        assert (len(audio) - 1 - loud[-1]) / tool.RATE <= 0.1 + 0.02, clip.name
+
+
+def test_un_positivo_largo_se_vuelve_a_sintetizar_mas_rapido_y_no_se_corta(tmp_path):
+    calls = []
+
+    def synth(voice, clip):
+        calls.append(clip.length_scale)
+        return voiced(3.4 * clip.length_scale), tool.RATE          # a 1,0 mide 3,4 s: no cabe
+
+    clips = tool.generate(tmp_path, 8, 0, load_voice=lambda name: name, synth=synth, log=lambda *a, **k: None,
+                          ajustados=True)
+
+    assert all(not c.dropped and not c.trimmed and c.seconds <= tool.MAX_S for c in clips)
+    assert len(calls) > len(clips)                                   # hubo reintentos
+
+
+def test_un_positivo_que_no_cabe_ni_acelerando_no_se_guarda(tmp_path):
+    messages, calls = [], []
+
+    def synth(voice, clip):
+        calls.append(clip.name)
+        return voiced(30.0), tool.RATE
+
+    def attempt():
+        return tool.generate(tmp_path, 4, 0, load_voice=lambda name: name, synth=synth, ajustados=True,
+                             log=lambda *a, **k: messages.append(a[0]))
+
+    clips = attempt()
+
+    assert all(c.dropped for c in clips) and len(messages) == 4 and len(calls) == 4 * tool.RETRIES
+    assert not list((tmp_path / "sintetico").rglob("*.wav"))
+    # Cuentan como resueltos: no quedan "faltando" para siempre ni se reintentan al relanzar.
+    assert tool.complete(tmp_path, clips)
+    again = attempt()
+    assert len(calls) == 4 * tool.RETRIES and all(c.dropped for c in again)
+    tool.write_table(tmp_path, again)
+    assert not list(csv.DictReader(open(tmp_path / "sintetico" / "clips.csv", encoding="utf-8")))
+    assert "positivos/: 0 clips" in tool.readme(again, ajustados=True)
+
+
+def test_los_negativos_largos_se_siguen_cortando_con_desvanecido(tmp_path):
+    clips = tool.generate(tmp_path, 0, 6, load_voice=lambda name: name, synth=lambda voice, clip: (voiced(5.0), tool.RATE),
+                          log=lambda *a, **k: None)
+
+    assert all(c.trimmed and c.seconds == tool.MAX_S for c in clips)

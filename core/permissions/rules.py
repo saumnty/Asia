@@ -1,0 +1,195 @@
+"""Reglas del motor de permisos: efectos, niveles, solicitudes y coincidencias.
+
+Tres efectos (libre / preguntar / prohibido) y cinco niveles de riesgo (leer,
+escribir, ejecutar, red, dinero; docs/DISENO_PERMISOS.md, sección 3). Una regla
+dice qué efecto tiene una herramienta + acción + objetivo; los patrones son glob
+(fnmatch), sin distinguir mayúsculas. Precedencia: prohibido > preguntar > libre,
+sin importar cuál es más específica (como Claude Code): un prohibido amplio no lo
+abre una excepción.
+"""
+import fnmatch
+import re
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+
+LIBRE, PREGUNTAR, PROHIBIDO = "libre", "preguntar", "prohibido"
+EFFECTS = (LIBRE, PREGUNTAR, PROHIBIDO)
+PRECEDENCE = {PROHIBIDO: 0, PREGUNTAR: 1, LIBRE: 2}
+
+LEER, ESCRIBIR, EJECUTAR, RED, DINERO = "leer", "escribir", "ejecutar", "red", "dinero"
+LEVELS = (LEER, ESCRIBIR, EJECUTAR, RED, DINERO)
+
+# Objetivo especial de una regla: cualquier ruta dentro de las carpetas de trabajo del motor.
+INSIDE = "@dentro"
+
+# Herramientas genéricas (las de M, MCP y los delegados) y la acción → nivel.
+GENERIC_ACTION_LEVELS = {
+    "leer": LEER, "listar": LEER, "buscar": LEER,
+    "crear": ESCRIBIR, "escribir": ESCRIBIR, "anexar": ESCRIBIR, "borrar": ESCRIBIR, "mover": ESCRIBIR,
+    "ejecutar": EJECUTAR, "abrir": EJECUTAR, "abrir_exacta": EJECUTAR, "delegar": EJECUTAR,
+    "enviar": RED, "descargar": RED, "consultar": RED,
+    "pagar": DINERO,
+}
+
+# Acciones de Asia (handlers de core/actions) → nivel (tabla 3.1 del diseño).
+ASIA_ACTION_LEVELS = {
+    **{name: LEER for name in (
+        "read_file", "read_file_preview", "list_folder", "search_files", "search_text", "summarize_file",
+        "explain_file", "review_file", "review_file_deep", "review_project", "review_project_files",
+        "map_project", "find_references", "search_project_rag", "buscar", "recall", "list_tasks",
+        "debug_project", "analyze_static",
+    )},
+    **{name: ESCRIBIR for name in (
+        "create_file", "append_file", "apply_change", "remember", "forget", "add_task", "close_task",
+        "update_project_memory", "summarize_and_save_project", "index_project_rag", "add_source",
+    )},
+    **{name: EJECUTAR for name in ("run_sandbox", "open_app")},
+}
+
+# Lo que se puede deshacer (sección 6): el resto se avisa con "Esto no se puede deshacer."
+REVERSIBLE_ACTIONS = {
+    "crear", "escribir", "anexar", "mover", "create_file", "append_file", "apply_change",
+    "remember", "forget", "add_task", "close_task",
+}
+
+
+URL = re.compile(r"^\s*(?:[a-z][a-z0-9+.-]*://|www\.)", re.I)
+NETWORK_TOOLS = {"web", "red", "proveedor"}
+LOCAL_DELEGATES = {"opencode-local", "opencode:ollama"}
+NETWORK_COMMAND = re.compile(
+    r"(?i)(?:^|[\s/\\\"'])(?:curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm|ssh|scp|ftp|nc|ncat|"
+    r"bitsadmin|certutil)(?:\.exe)?\b|\bpip3?(?:\.exe)?\s+(?:install|download)\b|\bnpm\s+(?:install|i)\b|"
+    r"\bgit(?:\.exe)?\b.*\b(?:clone|fetch|pull|push)\b")
+
+
+def max_level(*levels) -> str:
+    return max(levels, key=LEVELS.index)
+
+
+def level_of(tool: str, action: str, level=None) -> str:
+    if level:
+        if level not in LEVELS:
+            raise ValueError(f"nivel desconocido: {level}")
+        return level
+
+    if tool == "asia" and action in ASIA_ACTION_LEVELS:
+        return ASIA_ACTION_LEVELS[action]
+
+    if action in GENERIC_ACTION_LEVELS:
+        return GENERIC_ACTION_LEVELS[action]
+
+    # Lo desconocido se trata como lo más delicado que no cuesta dinero.
+    return RED
+
+
+@dataclass(frozen=True)
+class Request:
+    """Una acción que alguien quiere hacer. detalle e importe son para la pantalla y la pregunta,
+    nunca para la bitácora (la bitácora solo guarda el objetivo resumido)."""
+    herramienta: str                  # "archivo", "comando", "app", "proveedor", "mcp:<servidor>", "asia"…
+    accion: str                       # "leer", "escribir", "ejecutar", "enviar"… o el handler de Asia
+    objetivo: str = ""                # ruta, comando, proveedor o dominio
+    nivel: str | None = None          # si no, se deduce de la acción
+    origen: str = "asia"              # asia, M, opencode, claude-code, bot:<nombre>
+    etiquetas: frozenset = field(default_factory=frozenset)
+    existe: bool | None = None        # para crear/escribir: si el archivo ya existe
+    detalle: str = ""                 # diff, código o lista: va a la pantalla
+    importe: float | None = None      # nivel dinero
+    sha256: str | None = None         # hash de lo que se escribe o envía
+    deshacer: str | None = None       # id de la copia previa (core/permissions/undo.py) para /deshacer
+
+    def __post_init__(self):
+        # Mayúsculas no cambian nada: "Archivo" es "archivo" y "Emocional" es "emocional".
+        object.__setattr__(self, "herramienta", (self.herramienta or "").strip().lower())
+        object.__setattr__(self, "accion", (self.accion or "").strip().lower())
+        object.__setattr__(self, "etiquetas", frozenset(e.strip().lower() for e in self.etiquetas))
+
+    @property
+    def base_level(self) -> str:
+        """El nivel por la acción y la herramienta, sin mirar el destino."""
+        deduced = level_of(self.herramienta, self.accion)
+        if self.nivel:
+            deduced = max_level(deduced, level_of(self.herramienta, self.accion, self.nivel))
+        return DINERO if self.importe is not None or self.accion in ("pagar", "comprar") else deduced
+
+    @property
+    def level(self) -> str:
+        """El nivel más alto de lo que hace: quien llama puede subirlo, nunca bajarlo; un importe es dinero;
+        una URL, una herramienta web, un comando de red o delegar a un externo es red."""
+        level = self.base_level
+        if level == DINERO:
+            return DINERO
+        if (URL.match(self.objetivo or "") or self.herramienta in NETWORK_TOOLS
+                or (self.accion == "delegar" and self.objetivo.lower() not in LOCAL_DELEGATES)
+                or (level == EJECUTAR and NETWORK_COMMAND.search(self.objetivo or ""))):
+            return max_level(level, RED)
+        return level
+
+    @property
+    def reversible(self) -> bool:
+        return self.accion in REVERSIBLE_ACTIONS and self.level == ESCRIBIR
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    efecto: str
+    herramienta: str = "*"
+    accion: str = "*"
+    objetivo: str = "*"
+    motivo: str = ""
+
+    def __post_init__(self):
+        if self.efecto not in EFFECTS:
+            raise ValueError(f"regla {self.id}: efecto desconocido {self.efecto!r}")
+
+    def matches(self, request: Request, target: str, inside: bool = False) -> bool:
+        """inside: el objetivo es una ruta dentro de las carpetas de trabajo (para el patrón "@dentro")."""
+        if self.objetivo == INSIDE:
+            target_ok = inside
+        else:
+            target_ok = target_matches(self.objetivo, target)
+        return glob(self.herramienta, request.herramienta) and glob(self.accion, request.accion) and target_ok
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Rule":
+        unknown = set(data) - {"id", "efecto", "herramienta", "accion", "objetivo", "motivo"}
+        if unknown:
+            raise ValueError(f"regla con claves desconocidas: {sorted(unknown)}")
+        return cls(**data)
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "efecto": self.efecto, "herramienta": self.herramienta,
+                "accion": self.accion, "objetivo": self.objetivo, "motivo": self.motivo}
+
+
+def glob(pattern: str, value: str) -> bool:
+    return fnmatch.fnmatchcase((value or "").lower(), (pattern or "*").lower())
+
+
+def target_matches(pattern: str, target: str) -> bool:
+    """El objetivo coincide entero o por su nombre (".env" atrapa "a/b/.env");
+    "carpeta/**" atrapa todo lo que hay dentro de carpeta."""
+    if pattern in ("*", "**"):
+        return True
+
+    if not pattern:
+        return False
+
+    target = (target or "").lower()
+    pattern = pattern.lower()
+
+    if pattern.endswith("/**"):
+        base = pattern[:-3]
+        return target == base or target.startswith(base + "/") or fnmatch.fnmatchcase(target, pattern)
+
+    return fnmatch.fnmatchcase(target, pattern) or fnmatch.fnmatchcase(PurePosixPath(target).name, pattern)
+
+
+def strongest(effects) -> str | None:
+    effects = list(effects)
+    return min(effects, key=PRECEDENCE.__getitem__) if effects else None
+
+
+def posix(path) -> str:
+    return Path(path).as_posix()

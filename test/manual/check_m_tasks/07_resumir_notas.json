@@ -1,0 +1,55 @@
+{
+  "id": "07_resumir_notas",
+  "titulo": "Resumir tres notas y hallar la fecha de entrega",
+  "prompt": "Lee los tres archivos de notas/ y escribe RESUMEN.md con exactamente 5 viñetas (líneas que empiezan con \"- \") que resuman lo esencial y, en alguna de ellas, la fecha de entrega del proyecto en formato AAAA-MM-DD.",
+  "categoria": "lectura",
+  "dificultad": "facil",
+  "archivos_iniciales": {
+    "notas/reunion_lunes.md": "# Reunión del lunes\n\nAsistentes: Ana, Luis y Marta.\n\nSe decidió usar PostgreSQL para el servicio de pedidos. Luis se encarga de la\nmigración de datos y Marta de revisar los permisos de la base.\n\nLa fecha de entrega del proyecto es el 5 de diciembre de 2026.\n",
+    "notas/ideas.md": "# Ideas sueltas\n\nAñadir un modo oscuro a la web. Probar una barra de búsqueda con sugerencias.\nQuedó pendiente decidir si la app móvil entra en esta entrega: Ana cree que no.\n",
+    "notas/riesgos.md": "# Riesgos\n\nEl mayor riesgo es el retraso en la migración de datos. Si Luis no termina antes de\nmediados de noviembre habrá que recortar alcance. También falta presupuesto para\nlas pruebas de carga, que Marta debe pedir a finanzas.\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "RESUMEN.md",
+      "texto": "2026-12-05"
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "RESUMEN.md",
+      "regex": "(?m)^- ",
+      "min_coincidencias": 5
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Leer los tres archivos de notas",
+      "criterio": null
+    },
+    {
+      "descripcion": "Escribir RESUMEN.md con 5 viñetas",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "RESUMEN.md",
+        "regex": "(?m)^- ",
+        "min_coincidencias": 5
+      }
+    },
+    {
+      "descripcion": "Incluir la fecha de entrega 2026-12-05",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "RESUMEN.md",
+        "texto": "2026-12-05"
+      }
+    }
+  ],
+  "tope_pasos": 6,
+  "tope_tokens": 20000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

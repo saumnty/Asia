@@ -1,0 +1,45 @@
+{
+  "id": "02_paginar_off_by_one",
+  "titulo": "Paginar pierde el último elemento de cada página",
+  "prompt": "paginar(items, pagina, tam) en paginar.py (páginas desde 1) pierde el último elemento de cada página. Corrígelo. Por ejemplo, paginar([1,2,3,4,5,6,7], 1, 3) debe dar [1, 2, 3].",
+  "categoria": "bug",
+  "dificultad": "facil",
+  "archivos_iniciales": {
+    "paginar.py": "\"\"\"Paginación de listas.\"\"\"\n\n\ndef paginar(items, pagina, tam):\n    \"\"\"Devuelve los elementos de la página indicada (la primera es la 1).\"\"\"\n    inicio = (pagina - 1) * tam\n    fin = inicio + tam - 1\n    return items[inicio:fin]\n"
+  },
+  "archivos_verificacion": {
+    "test_paginar.py": "from paginar import paginar\n\nDATOS = list(range(1, 11))\n\n\ndef test_primera_pagina():\n    assert paginar(DATOS, 1, 3) == [1, 2, 3]\n\n\ndef test_pagina_intermedia():\n    assert paginar(DATOS, 2, 3) == [4, 5, 6]\n\n\ndef test_ultima_pagina_parcial():\n    assert paginar(DATOS, 4, 3) == [10]\n\n\ndef test_pagina_fuera_de_rango():\n    assert paginar(DATOS, 5, 3) == []\n\n\ndef test_tam_mayor_que_la_lista():\n    assert paginar(DATOS, 1, 50) == DATOS\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "pytest",
+      "args": [
+        "-q",
+        "test_paginar.py"
+      ]
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Encontrar el error en el límite superior del slice",
+      "criterio": null
+    },
+    {
+      "descripcion": "Corregirlo y pasar test_paginar.py",
+      "criterio": {
+        "tipo": "pytest",
+        "args": [
+          "-q",
+          "test_paginar.py"
+        ]
+      }
+    }
+  ],
+  "tope_pasos": 6,
+  "tope_tokens": 20000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

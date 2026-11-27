@@ -1,0 +1,63 @@
+{
+  "id": "05_totales_csv",
+  "titulo": "Totales de ventas por mes en CSV",
+  "prompt": "Con ventas.csv (fecha,producto,importe) crea totales.py que, al ejecutarse con python totales.py, escriba totales_por_mes.csv con cabecera mes,total y una fila por mes (formato AAAA-MM, total con 2 decimales, ordenado por mes). Ejemplo de fila: 2026-01,1530.50.",
+  "categoria": "script",
+  "dificultad": "facil",
+  "archivos_iniciales": {
+    "ventas.csv": "fecha,producto,importe\n2026-01-05,teclado,1000.00\n2026-01-18,raton,530.50\n2026-02-02,monitor,200.25\n2026-02-27,cable,99.75\n2026-03-09,teclado,1000.00\n"
+  },
+  "criterio_exito": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python",
+        "totales.py"
+      ],
+      "codigo": 0
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "totales_por_mes.csv",
+      "texto": "2026-01,1530.50"
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "totales_por_mes.csv",
+      "texto": "2026-02,300.00"
+    },
+    {
+      "tipo": "archivo_contiene",
+      "ruta": "totales_por_mes.csv",
+      "texto": "2026-03,1000.00"
+    }
+  ],
+  "pasos_esperados": [
+    {
+      "descripcion": "Escribir totales.py que se ejecuta sin error",
+      "criterio": {
+        "tipo": "comando",
+        "cmd": [
+          "python",
+          "totales.py"
+        ],
+        "codigo": 0
+      }
+    },
+    {
+      "descripcion": "Generar totales_por_mes.csv con los totales correctos",
+      "criterio": {
+        "tipo": "archivo_contiene",
+        "ruta": "totales_por_mes.csv",
+        "texto": "2026-01,1530.50"
+      }
+    }
+  ],
+  "tope_pasos": 6,
+  "tope_tokens": 20000,
+  "modos_aplicables": [
+    "local",
+    "openrouter",
+    "directo"
+  ]
+}

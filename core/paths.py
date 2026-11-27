@@ -31,6 +31,12 @@ CHROMA_DIR = DATA_DIR / "chroma"
 REFLECTION_DIR = DATA_DIR / "reflexion"
 # Salidas completas de herramientas que entraron recortadas al prompt (core/tool_output.py).
 TOOL_OUTPUT_DIR = DATA_DIR / "salidas"
+# Resúmenes de ~20 líneas de cada tarea de M (modo maratón).
+LESSONS_DIR = DATA_DIR / "lecciones"
+UNDO_DIR = DATA_DIR / "deshacer"           # copias previas y diario de /deshacer (2.0)
+# Base de conocimiento local del Knowledge Manager (2.x): SQLite FTS5, aparte de la biblioteca RAG.
+KNOWLEDGE_FILE = DATA_DIR / "conocimiento" / "base.sqlite3"
+SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).
@@ -42,6 +48,17 @@ WIKIPEDIA_CACHE_FILE = DATA_DIR / "wikipedia" / "embeddings.sqlite3"
 LOGS_DIR = PROJECT_ROOT / "logs"
 # Una línea por envío a un proveedor externo, sin el texto (fase G).
 EXTERNAL_AUDIT_FILE = LOGS_DIR / "external_audit.jsonl"
+# Una línea por decisión del motor de permisos (2.0), sin contenido.
+PERMISSIONS_AUDIT_FILE = LOGS_DIR / "permisos.jsonl"
+# Una línea por llamada a una herramienta MCP (fase N), sin argumentos ni resultado.
+MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
+# Una línea por respuesta de proveedor (2.0): fecha, proveedor, tokens, USD y hash; sin texto.
+SPEND_FILE = LOGS_DIR / "gastos.jsonl"
+SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
+# Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
+DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
+# Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
+PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
 
 def has_ignored_part(path: Path, root: Path, ignored: set[str]) -> bool:

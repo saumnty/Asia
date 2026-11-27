@@ -1,0 +1,549 @@
+"""M, el modo maratón: una tarea larga en pasos chicos dentro de un sandbox con git.
+
+Ciclo por paso (ROADMAP, "M modo maratón"):
+
+    constructor propone archivos → el motor de permisos los autoriza → se escriben
+    → pytest → si pasa: PLAN.md marcado y commit (código + PLAN.md juntos)
+             → si falla: se revierte al último commit y se anota en NOTAS.md
+
+Escalera de ayuda cuando un paso falla: reintentar (3 veces) → buscar en la
+biblioteca → dividir el paso (una sola vez) → modelo fuerte (con permiso: es un
+envío externo) → parar con un reporte. El modelo fuerte diseña y revisa
+(planner, strong); el local construye (builder). Todos son funciones que se pasan
+al crear Marathon, así que el ciclo se prueba sin modelo. Un planner externo
+pide el mismo permiso que el modelo fuerte (planner_local=True si es local).
+
+El sandbox es una carpeta propia con su repositorio git: M nunca escribe fuera de
+ella (aunque el usuario dijera que sí) ni hace push; git no sube a repositorios de
+carpetas superiores ni corre hooks. Al terminar con éxito borra PLAN.md y NOTAS.md
+y deja un resumen de ≤ 20 líneas en la biblioteca de lecciones (data/lecciones/).
+"Hasta dónde llegó" (pasos hechos / pasos) es la métrica de check_m.
+
+Las pruebas corren con una guardia (aislamiento.py, decisión 6 del maratón): job
+object de Windows con un solo proceso y timeout, y un audit hook que niega red,
+procesos y escribir fuera del sandbox. La guardia vive en el mismo proceso y no es
+una garantía (residuo conocido en aislamiento.KNOWN_RESIDUAL), así que correrlas
+pregunta, salvo que el usuario haya elegido confiar en ella (trust_guard); sin nadie
+presente y sin esa elección, no corren. Un comando de pruebas propio corre sin
+guardia y siempre pregunta.
+"""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from core import paths
+from core.maraton.plan import HECHO, NOTES_NAME, PARADO, PENDIENTE, PLAN_NAME, Plan, Step, add_note, one_line, read_notes
+from core.maraton import aislamiento
+from core.permissions import LIBRE, PREGUNTAR, PermissionEngine, Request, Rule
+
+RETRIES = 3
+TEST_TIMEOUT_S = 300
+SNAPSHOT_MAX_CHARS = 60_000
+OUTPUT_TAIL = 1500
+LESSON_LINES = 20
+PYTEST_NO_TESTS = 5
+GIT_TOOL = "git-sandbox"   # herramienta propia: estas reglas no valen para los comandos de nadie más
+GUARDED_TESTS_TOOL = "pruebas-aisladas-m"
+TRUST_GUARD_DEFAULT = False   # las pruebas de Asia lo ponen en True (conftest); el usuario, con --confiar-aislamiento
+EXCLUDED = (NOTES_NAME, ".pytest_cache/", "__pycache__/", "REPORTE_M.md")
+# Lo que el constructor no escribe: lo maneja M o cambia cómo se comporta git.
+RESERVED_FILES = {PLAN_NAME.lower(), NOTES_NAME.lower(), "reporte_m.md", ".gitignore", ".gitattributes",
+                  ".gitmodules", ".gitconfig", ".mailmap"}
+WINDOWS_DEVICES = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", re.IGNORECASE)
+BAD_CHARS = set('<>:"|?*') | {chr(c) for c in range(32)}
+
+SANDBOX_RULES = (
+    Rule("m-sandbox-archivos", LIBRE, "archivo", "crear", "@dentro", "M escribe libre dentro de su sandbox"),
+    Rule("m-sandbox-escribir", LIBRE, "archivo", "escribir", "@dentro", "M escribe libre dentro de su sandbox"),
+    Rule("m-sandbox-borrar", LIBRE, "archivo", "borrar", "@dentro", "en el sandbox todo vuelve con git"),
+    Rule("m-git", LIBRE, GIT_TOOL, "ejecutar", "*", "git dentro del sandbox, sin push"),
+    Rule("m-pruebas-aisladas", LIBRE, GUARDED_TESTS_TOOL, "ejecutar", "*",
+         "pruebas aisladas: timeout, sin red y sin escribir fuera (decisión 6)"),
+    Rule("m-pruebas-sin-aislar", PREGUNTAR, "comando", "ejecutar", "*",
+         "sin aislamiento, el código de las pruebas corre con tus permisos"),
+)
+
+
+@dataclass
+class Edit:
+    path: str                  # relativa al sandbox
+    content: str | None        # None = borrar
+
+
+@dataclass
+class Context:
+    """Lo que ve el constructor en cada intento."""
+    tarea: str
+    paso: str
+    numero: int
+    plan: str
+    notas: str
+    archivos: dict             # ruta relativa → contenido (texto, recortado)
+    pistas: list               # de la biblioteca, del modelo fuerte o de los fallos anteriores
+    intento: int
+
+
+@dataclass
+class MarathonResult:
+    exito: bool
+    pasos_ok: int
+    pasos_total: int
+    ultimo_ok: str | None
+    pasos_usados: int
+    motivo_fin: str            # exito | tope_pasos | escalera_agotada | error
+    commits: list = field(default_factory=list)
+    reporte: str = ""
+    leccion: Path | None = None
+    ayudas: list = field(default_factory=list)   # peldaños usados: "reintento", "biblioteca", "dividir", "fuerte"
+
+    @property
+    def fraccion(self) -> float:
+        return self.pasos_ok / self.pasos_total if self.pasos_total else 0.0
+
+
+class StepFailed(Exception):
+    pass
+
+
+class TopeAlcanzado(Exception):
+    pass
+
+
+class Marathon:
+    DEFAULT_TESTS = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+    def __init__(self, sandbox, builder, engine: PermissionEngine | None = None, planner=None, library=None,
+                 splitter=None, strong=None, strong_name="modelo fuerte", ask=None, test_command=None,
+                 max_builder_calls=40, lessons_dir=None, log=print, planner_local=False,
+                 planner_name="planificador externo", trust_guard=None):
+        self.sandbox = Path(sandbox).resolve()
+        self.builder, self.planner, self.library = builder, planner, library
+        self.splitter, self.strong, self.strong_name = splitter, strong, strong_name
+        self.planner_local, self.planner_name = planner_local, planner_name
+        self.ask = ask   # ask(pregunta, detalle) → (texto, via) o None; sin ask, nadie presente
+        self.test_command = test_command   # None: pruebas aisladas (aislamiento.py)
+        # Confiar en la guardia aunque quede el residuo conocido: solo si el usuario lo eligió (pregunta 11).
+        self.trust_guard = TRUST_GUARD_DEFAULT if trust_guard is None else trust_guard
+        self.max_builder_calls = max_builder_calls
+        self.lessons_dir = Path(lessons_dir or paths.LESSONS_DIR)
+        self.log = log
+        # Motor propio, con el sandbox como única carpeta de trabajo: hereda del de Asia el modo, las reglas y
+        # la bitácora, pero no sus permisos dados (mínimo privilegio), y sus reglas de sandbox no salen de aquí.
+        parent = engine
+        self.engine = PermissionEngine(
+            folders=[self.sandbox], mode=parent.mode if parent else "normal",
+            attended=ask is not None and (parent.attended if parent else True), origin="M",
+            rules=[*(parent.rules if parent else []), *SANDBOX_RULES],
+            config_path=parent.config_path if parent else None, audit_path=parent.audit_path if parent else None,
+            project_root=parent.project_root if parent else None,
+        )
+        if parent:
+            self.engine.session = parent.session
+
+        self.no_hooks = Path(tempfile.mkdtemp(prefix="m_sin_hooks_"))
+        self.builder_calls = 0
+        self.commits, self.help_used, self.history = [], [], []
+
+    # ------------------------------------------------------------ sandbox y git
+
+    def prepare(self, files: dict | None = None):
+        """Crea el sandbox con sus archivos iniciales y el primer commit. Si ya existe, no toca nada:
+        retomar nunca pisa el progreso con los archivos iniciales."""
+        self.sandbox.mkdir(parents=True, exist_ok=True)
+
+        if (self.sandbox / ".git").exists():
+            self._check_repo()
+            return
+
+        self._git("init", "-q", repo_check=False)
+        exclude = self.sandbox / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text("\n".join(EXCLUDED) + "\n", encoding="utf-8")
+
+        for name, content in (files or {}).items():
+            self._write(Edit(name, content), check=False)
+
+        if self._git("status", "--porcelain").stdout.strip():
+            self._commit("M: archivos iniciales")
+
+    def _check_repo(self):
+        if not (self.sandbox / ".git").is_dir():
+            raise StepFailed("el sandbox perdió su carpeta .git: paro para no tocar otro repositorio")
+
+    def _git_env(self) -> dict:
+        env = dict(os.environ)
+        # git no busca un repositorio por encima del sandbox (si .git desaparece, falla en lugar de usar el padre).
+        env["GIT_CEILING_DIRECTORIES"] = str(self.sandbox.parent)
+        env["GIT_DIR"] = str(self.sandbox / ".git")
+        env["GIT_WORK_TREE"] = str(self.sandbox)
+        for key in ("GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG", "GIT_CONFIG_GLOBAL"):
+            env.pop(key, None)
+        return env
+
+    def _git(self, *args, check=True, repo_check=True):
+        if repo_check:
+            self._check_repo()
+
+        command = "git " + " ".join(args)
+        result = self.engine.authorize(Request(GIT_TOOL, "ejecutar", command, origen="M"), self.ask)
+
+        if not result.permitido:
+            raise StepFailed(f"permiso negado: {command}")
+
+        identity = ["-c", "user.name=M (Asia)", "-c", "user.email=m@asia.local", "-c", "commit.gpgsign=false",
+                    "-c", f"core.hooksPath={self.no_hooks}", "-c", "core.fsmonitor=false"]
+        done = subprocess.run(["git", *identity, *args], cwd=self.sandbox, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=self._git_env())
+        if check and done.returncode:
+            raise StepFailed(f"git {args[0]} falló: {done.stderr.strip()[:300]}")
+        return done
+
+    def _commit(self, message):
+        self._git("add", "-A")
+        # NOTAS.md nunca entra a un commit (aunque un .gitignore escrito por las pruebas la deje pasar).
+        self._git("rm", "-q", "--cached", "--ignore-unmatch", "--", NOTES_NAME)
+        self._git("commit", "-q", "-m", message)
+        commit = self._git("rev-parse", "--short", "HEAD").stdout.strip()
+        self.commits.append(commit)
+        return commit
+
+    def _revert(self):
+        """Vuelve al último commit sin perder NOTAS.md."""
+        notes = read_notes(self.sandbox)
+        self._git("reset", "-q", "--hard", "HEAD")
+        self._git("clean", "-q", "-fd", "-e", NOTES_NAME)
+        for cache in self.sandbox.rglob("__pycache__"):
+            if ".git" not in cache.relative_to(self.sandbox).parts:
+                shutil.rmtree(cache, ignore_errors=True)
+        if notes:
+            (self.sandbox / NOTES_NAME).write_text(notes, encoding="utf-8", newline="\n")
+
+    # ------------------------------------------------------------ archivos
+
+    def _inside(self, relative: str) -> Path:
+        text = (relative or "").strip()
+        if not text:
+            raise StepFailed("ruta vacía")
+
+        parts = Path(text.replace("\\", "/")).parts
+        for part in parts:
+            name = part.rstrip(". ").casefold()
+            if set(part) & BAD_CHARS and not (part.endswith(":") and part == parts[0]):
+                raise StepFailed(f"{relative}: nombre con caracteres no válidos")
+            if WINDOWS_DEVICES.match(name) or name == ".git" or name.startswith("git~"):
+                raise StepFailed(f"{relative}: nombre reservado")
+
+        path = (self.sandbox / text).resolve()
+        if path == self.sandbox or self.sandbox not in path.parents:
+            raise StepFailed(f"{relative} queda fuera del sandbox: M no escribe fuera")
+        if path.name.casefold() in RESERVED_FILES:
+            raise StepFailed(f"{relative} lo maneja M, no el constructor")
+        if path.is_dir():
+            raise StepFailed(f"{relative} es una carpeta")
+        return path
+
+    def _write(self, edit: Edit, check=True):
+        path = self._inside(edit.path)
+        relative = path.relative_to(self.sandbox).as_posix()
+
+        if check:
+            action = "borrar" if edit.content is None else ("escribir" if path.exists() else "crear")
+            digest = hashlib.sha256(edit.content.encode("utf-8")).hexdigest() if edit.content is not None else None
+            result = self.engine.authorize(Request("archivo", action, relative, origen="M", sha256=digest), self.ask)
+            if not result.permitido:
+                raise StepFailed(f"permiso negado: {action} {relative}")
+
+        try:
+            if edit.content is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(edit.content, encoding="utf-8", newline="\n")
+        except OSError as error:
+            raise StepFailed(f"no se pudo escribir {relative}: {error.strerror or error}")
+
+    def snapshot(self) -> dict:
+        files, total = {}, 0
+
+        for path in sorted(self.sandbox.rglob("*")):
+            relative = path.relative_to(self.sandbox)
+            if not path.is_file() or relative.parts[0] in (".git", ".pytest_cache") or "__pycache__" in relative.parts:
+                continue
+            if path.name in (PLAN_NAME, NOTES_NAME, "REPORTE_M.md"):
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if total + len(text) > SNAPSHOT_MAX_CHARS:
+                continue
+            files[relative.as_posix()] = text
+            total += len(text)
+
+        return files
+
+    # ------------------------------------------------------------ pruebas
+
+    def run_tests(self) -> tuple[bool, str]:
+        """Decisión 6: timeout, sin red y sin escribir fuera; si no se puede garantizar, pregunta.
+
+        Sin comando propio, las pruebas corren siempre con la guardia (aislamiento.py). Sin preguntar solo
+        si la autoprueba pasa entera, o si se aceptó confiar en la guardia (trust_guard) y lo único que
+        escapa es el residuo conocido. Si no, se pregunta; con un sí, corren igual con la guardia."""
+        if self.test_command is None:
+            status = aislamiento.selftest()
+            if status.ok or (self.trust_guard and status.usable):
+                return self._run_guarded_tests()
+            reason = "la guardia no garantiza el aislamiento (" + "; ".join(status.fallos)[:200] + ")"
+            request = Request("comando", "ejecutar", "python -m pytest (con la guardia de M)", origen="M",
+                              detalle=f"pruebas sin aislar del todo: {reason}; el código podría actuar con tus "
+                                      "permisos")
+            if not self.engine.authorize(request, self.ask).permitido:
+                return False, f"permiso negado para las pruebas sin aislar ({reason})"
+            return self._run_guarded_tests(authorized=True)
+
+        reason = "comando de pruebas propio"
+        command_line = self.test_command or self.DEFAULT_TESTS
+        command = " ".join(["python" if i == 0 else part for i, part in enumerate(command_line)])
+        request = Request("comando", "ejecutar", command, origen="M",
+                          detalle=f"pruebas SIN aislar: {reason}; el código corre con tus permisos")
+        result = self.engine.authorize(request, self.ask)
+
+        if not result.permitido:
+            return False, f"permiso negado para las pruebas sin aislar ({reason}): {command}"
+
+        try:
+            # Sin .pyc: un archivo revertido y reescrito en el mismo segundo con el mismo tamaño no debe
+            # cargarse de un bytecode viejo.
+            env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+            done = subprocess.run(command_line, cwd=self.sandbox, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S, env=env)
+        except subprocess.TimeoutExpired:
+            return False, f"las pruebas pasaron de {TEST_TIMEOUT_S} s"
+
+        return self._judge(done.returncode, (done.stdout + done.stderr).strip())
+
+    def _run_guarded_tests(self, authorized=False) -> tuple[bool, str]:
+        request = Request(GUARDED_TESTS_TOOL, "ejecutar", "pytest", origen="M",
+                          detalle="pruebas aisladas: timeout, sin red, sin escribir fuera del sandbox")
+        if not authorized and not self.engine.authorize(request, self.ask).permitido:
+            return False, "permiso negado para las pruebas aisladas"
+        run = aislamiento.run_guarded(self.sandbox, ["-q"], timeout=TEST_TIMEOUT_S)
+        if run.error:
+            return False, f"no pude aislar las pruebas: {run.error}"
+        if run.timed_out:
+            return False, run.output.strip()[-OUTPUT_TAIL:] + f"\nlas pruebas pasaron de {TEST_TIMEOUT_S} s"
+        return self._judge(run.returncode, run.output.strip())
+
+    @staticmethod
+    def _judge(returncode, output) -> tuple[bool, str]:
+        if returncode == PYTEST_NO_TESTS:
+            return False, output[-OUTPUT_TAIL:] + "\nNo hay pruebas: cada paso necesita al menos una prueba que pase."
+        return returncode == 0, output[-OUTPUT_TAIL:]
+
+    # ------------------------------------------------------------ un paso
+
+    def _attempt(self, plan: Plan, index: int, hints: list) -> tuple[bool, str]:
+        if self.builder_calls >= self.max_builder_calls:
+            raise TopeAlcanzado()
+
+        self.builder_calls += 1
+        step = plan.pasos[index]
+        context = Context(plan.tarea, step.texto, index + 1, plan.render(), read_notes(self.sandbox),
+                          self.snapshot(), list(hints), self.builder_calls)
+
+        try:
+            try:
+                edits = self.builder(context) or []
+            except Exception as error:   # el modelo o su adaptador fallaron: es un intento fallido
+                raise StepFailed(f"el constructor falló: {type(error).__name__}: {str(error)[:200]}")
+            if not edits:
+                raise StepFailed("el constructor no propuso ningún cambio")
+            for edit in edits:
+                self._write(edit)
+            ok, output = self.run_tests()
+            if ok:
+                step.estado = HECHO
+                plan.save(self.sandbox)
+                commit = self._commit(f"M paso {index + 1}: {one_line(step.texto)[:60]}")
+        except StepFailed as error:
+            step.estado = PENDIENTE
+            ok, output = False, str(error)
+
+        if ok:
+            self.history.append((index + 1, "hecho", commit))
+            self.log(f"Paso {index + 1} hecho ({commit}).")
+            return True, output
+
+        self._revert()
+        add_note(self.sandbox, f"## Paso {index + 1}, intento {self.builder_calls}: falló\n{output}")
+        self.history.append((index + 1, "falló", output))
+        self.log(f"Paso {index + 1}: falló el intento ({self._last_line(output)}).")
+        return False, output
+
+    def _step(self, plan: Plan, index: int) -> bool:
+        hints, output = [], ""
+
+        for retry in range(RETRIES):
+            if retry:
+                self.help_used.append("reintento")
+            ok, output = self._attempt(plan, index, hints)
+            if ok:
+                return True
+            hints = hints + [f"Falló el intento anterior: {self._last_line(output)}"]
+
+        step = plan.pasos[index]
+
+        if self.library:
+            found = self.library(step.texto, output)
+            if found:
+                self.help_used.append("biblioteca")
+                add_note(self.sandbox, f"## Paso {index + 1}: biblioteca\n{found}")
+                ok, output = self._attempt(plan, index, hints + [f"De la biblioteca: {found}"])
+                if ok:
+                    return True
+
+        if self.splitter and not step.hijo:
+            parts = [p for p in (self.splitter(step.texto, output) or []) if p.strip()]
+            if len(parts) >= 2:
+                self.help_used.append("dividir")
+                plan.pasos[index:index + 1] = [Step(p, hijo=True) for p in parts]
+                plan.save(self.sandbox)
+                add_note(self.sandbox, f"## Paso {index + 1} dividido en {len(parts)}")
+                return self._step(plan, index)
+
+        if self.strong:
+            notes = read_notes(self.sandbox)
+            request = Request("proveedor", "enviar", self.strong_name, origen="M", etiquetas=frozenset({"proyecto"}),
+                              detalle=f"Saldrían el paso, la salida de pytest ({len(output)} caracteres) y "
+                                      f"NOTAS.md ({len(notes)} caracteres).")
+            if self.engine.authorize(request, self.ask).permitido:
+                advice = self.strong(step.texto, output, notes)
+                if advice:
+                    self.help_used.append("fuerte")
+                    add_note(self.sandbox, f"## Paso {index + 1}: {self.strong_name}\n{advice}")
+                    ok, output = self._attempt(plan, index, hints + [f"Del {self.strong_name}: {advice}"])
+                    if ok:
+                        return True
+
+        plan.pasos[index].estado, plan.pasos[index].motivo = PARADO, "escalera agotada"
+        plan.save(self.sandbox)
+        return False
+
+    # ------------------------------------------------------------ la tarea
+
+    def _plan_steps(self, tarea):
+        if not self.planner:
+            return None
+        if not self.planner_local:
+            request = Request("proveedor", "enviar", self.planner_name, origen="M",
+                              etiquetas=frozenset({"proyecto"}), detalle=f"Saldría la tarea ({len(tarea)} caracteres).")
+            if not self.engine.authorize(request, self.ask).permitido:
+                return None
+        return self.planner(tarea)
+
+    def run(self, titulo: str, tarea: str, pasos=None, files=None) -> MarathonResult:
+        plan = Plan(titulo, tarea)
+        try:
+            self.prepare(files)
+            loaded = Plan.load(self.sandbox)
+
+            if loaded is None or not loaded.pasos:
+                steps = pasos or self._plan_steps(tarea)
+                if not steps:
+                    return self._finish(plan, "error", "sin pasos: falta el plan (o el permiso para planear)")
+                plan.pasos = [Step(s) for s in steps]
+                plan.save(self.sandbox)
+                self._commit("M: plan")
+            else:
+                plan = loaded
+                if pasos and [s.texto for s in plan.pasos if not s.hijo] != [one_line(p) for p in pasos]:
+                    self.log("Retomo el PLAN.md que ya estaba; los pasos nuevos no se usan.")
+                for step in plan.pasos:
+                    if step.estado == PARADO:
+                        step.estado, step.motivo = PENDIENTE, ""
+
+            while (index := plan.next_pending()) is not None:
+                if not self._step(plan, index):
+                    return self._finish(plan, "escalera_agotada", f"paré en el paso {index + 1}")
+
+            (self.sandbox / PLAN_NAME).unlink(missing_ok=True)
+            (self.sandbox / NOTES_NAME).unlink(missing_ok=True)
+            self._commit("M: tarea terminada (sin PLAN.md ni NOTAS.md)")
+        except TopeAlcanzado:
+            plan.save(self.sandbox)
+            return self._finish(plan, "tope_pasos", f"llegué al tope de {self.max_builder_calls} intentos")
+        except (StepFailed, ValueError) as error:
+            return self._finish(plan, "error", str(error))
+
+        return self._finish(plan, "exito", "todos los pasos pasan las pruebas")
+
+    def _finish(self, plan: Plan, reason: str, message: str) -> MarathonResult:
+        done = [s.texto for s in plan.pasos if s.estado == HECHO]
+        result = MarathonResult(
+            exito=reason == "exito", pasos_ok=len(done), pasos_total=len(plan.pasos),
+            ultimo_ok=done[-1] if done else None, pasos_usados=self.builder_calls, motivo_fin=reason,
+            commits=list(self.commits), ayudas=list(self.help_used),
+        )
+        result.reporte = self.report(plan, result, message)
+
+        if not result.exito and self.sandbox.is_dir():
+            (self.sandbox / "REPORTE_M.md").write_text(result.reporte, encoding="utf-8", newline="\n")
+
+        result.leccion = self.write_lesson(plan, result)
+        return result
+
+    def report(self, plan: Plan, result: MarathonResult, message: str) -> str:
+        lines = [f"M · {one_line(plan.titulo) or 'tarea'}: {message}.",
+                 f"Hasta dónde llegó: {result.pasos_ok} de {result.pasos_total} pasos "
+                 f"({result.fraccion:.0%}), {result.pasos_usados} intentos, {len(result.commits)} commits."]
+
+        for i, step in enumerate(plan.pasos, 1):
+            mark = {"x": "hecho", "!": "parado", " ": "pendiente"}[step.estado]
+            lines.append(f"- {i}. {one_line(step.texto)} — {mark}")
+
+        if result.ayudas:
+            lines.append("Ayudas usadas: " + ", ".join(sorted(set(result.ayudas))) + ".")
+
+        return "\n".join(lines)
+
+    def write_lesson(self, plan: Plan, result: MarathonResult) -> Path:
+        """Hasta 20 líneas: qué se pidió, cómo terminó, qué falló y qué ayudó. Sin código."""
+        def clean(text, limit):
+            return one_line(text).replace("`", "")[:limit]
+
+        failures = [f"- Paso {n}: {clean(self._last_line(why), 150)}"
+                    for n, state, why in self.history if state == "falló"]
+        head = [
+            f"# Lección M · {clean(plan.titulo, 80) or 'tarea'}",
+            f"Fecha: {datetime.now().isoformat(timespec='minutes')} · resultado: {result.motivo_fin} · "
+            f"{result.pasos_ok}/{result.pasos_total} pasos · {result.pasos_usados} intentos",
+            f"Tarea: {clean(plan.tarea, 200)}",
+            "Pasos:",
+        ]
+        tail = ["Ayudas: " + ", ".join(sorted(set(result.ayudas)))] if result.ayudas else []
+        room = LESSON_LINES - len(head) - len(tail) - 1
+        steps = [f"- [{s.estado}] {clean(s.texto, 100)}" for s in plan.pasos]
+        steps_room = max(1, room // 2 if failures else room)
+        if len(steps) > steps_room:
+            steps = steps[:steps_room - 1] + [f"- … y {len(steps) - steps_room + 1} pasos más"]
+        failure_lines = (["Fallos:", *failures] if failures else ["Sin fallos."])[:max(1, room - len(steps))]
+        lines = [*head, *steps, *failure_lines, *tail][:LESSON_LINES]
+
+        self.lessons_dir.mkdir(parents=True, exist_ok=True)
+        slug = "".join(c if c.isalnum() else "_" for c in clean(plan.titulo, 40).lower()).strip("_")
+        path = self.lessons_dir / f"{datetime.now():%Y%m%d_%H%M%S}_{slug or 'tarea'}.md"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        return path
+
+    @staticmethod
+    def _last_line(text: str) -> str:
+        lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+        return lines[-1][:200] if lines else "sin salida"

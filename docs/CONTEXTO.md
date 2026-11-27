@@ -166,6 +166,45 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   - Para 1.0 solo quedan J3 (17/20 o más y 0,5 o menos falsas por
     hora), check_voz --timing con el micrófono y grabar la demo.
 
+- Noche del 2026-11-11 (rama noche-2026-11-11, sin fusionar ni push;
+  docs/NOCHE_REPORTE.md y docs/NOCHE_PREGUNTAS.md): generar_wake.py
+  sin negativos casi homófonos y con positivos sin silencio largo ni
+  cortados (hay que regenerar sintetico.zip); explorador de modelos
+  de solo lectura (python -m core.model_explorer); esqueleto de
+  check_m con 10 tareas (M aún no existe).
+
+- Maratón del 2026-11-11 (rama 2.0-permisos, sale de
+  noche-2026-11-11; sin fusionar ni push; docs/MARATON_REPORTE.md y
+  docs/MARATON_PREGUNTAS.md): motor de permisos (core/permissions:
+  libre/preguntar/prohibido, políticas fijas, bitácora
+  logs/permisos.jsonl, sí/no por voz o texto); M modo maratón
+  (core/maraton: sandbox con git, prueba y commit por paso, escalera
+  de ayuda, lección); check_m con verificador y --modo local; N sin
+  hardware (core/mcp: cliente MCP por stdio con permisos). Fable
+  revisó el motor y M (27 hallazgos, todos arreglados). Nada
+  conectado a Brain todavía.
+
+- Maratón 2 (rama 2.0-maraton2, sale de 2.0-permisos; sin fusionar
+  ni push; docs/MARATON2_REPORTE.md y docs/MARATON2_PREGUNTAS.md).
+  Todo detrás del flag asia_2_0 (apagado) y sin conectar a Brain:
+  - Pruebas de M con guardia (job object y audit hook). No es una
+    garantía: hay un residuo conocido, así que por defecto pregunta.
+  - /permisos, /deshacer (con copias) y /mcp con un servidor de solo
+    lectura.
+  - Capa de proveedores (providers/capa.py).
+  - Programación y recordatorios (core/programacion.py).
+  - Delegar a OpenCode o Claude Code, solo con un ejecutor falso
+    (core/delegar.py).
+  - Formatos y Knowledge Manager con FTS5 (core/formatos.py,
+    core/conocimiento.py).
+  - Arnés de ediciones verificadas (core/arnes.py).
+  Fable revisó los bloques 1 y 2 (5 hallazgos, todos arreglados) y,
+  después, los bloques 3 a 7 (23 hallazgos, arreglados con su prueba
+  salvo lo que decide el motor; ver el reporte). Decisiones del
+  usuario aplicadas: M no confía en la guardia (pregunta), tope de
+  5 USD al mes en proveedores (tarifas en 0), pypdf instalado y 10 MB
+  para docx/xlsx/pptx/pdf. 2740 pruebas pasan.
+
 ## Hoja de ruta
 
 ### Hecho
@@ -193,12 +232,21 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ### Asia 2.0 · 2027
 - Motor de permisos y M (agente de varios pasos), delegando la
-  programación grande a OpenCode o Claude Code. Diseño escrito en
-  docs/DISENO_PERMISOS.md, con 10 decisiones abiertas y su opción
-  recomendada; sin código.
-- Programación: check_code, arnés (contexto, ediciones pequeñas,
-  ruff, tipos, pytest en el ciclo), ruteo a modelos fuertes.
-- Proveedores: OpenRouter, control de gastos y créditos con avisos.
+  programación grande a OpenCode o Claude Code. Diseño en
+  docs/DISENO_PERMISOS.md. Primera versión en la rama 2.0-permisos
+  (motor, M, check_m --modo local, cliente MCP) y, en 2.0-maraton2,
+  deshacer, comandos, delegación con ejecutor falso, proveedores,
+  programación, formatos, Knowledge Manager y arnés. Falta:
+  - Conectarlo todo a Brain.
+  - Un aislamiento del sistema para M (AppContainer): después de 1.0.
+  - Conectar `tick` de la programación (nadie lo llama aún).
+  - Probar la delegación con las herramientas reales.
+  - Tiempo límite del PDF y proteger programados.json contra escritura.
+  - Correr check_m con un modelo.
+- Programación: check_code y ruteo a modelos fuertes (el arnés ya
+  existe, sin ruff instalado).
+- Proveedores: cliente real de OpenRouter y créditos (la capa y el
+  control de gastos ya existen).
 - ⬜ Explorador de modelos (automejora supervisada): cada semana
   busca en Ollama y Hugging Face los mejores modelos generales que
   quepan en el hardware de cada usuario (p. ej. 4 GB en la laptop,
@@ -226,6 +274,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - L: servidor (decidir hardware con check_code; Jetson para el robot).
 
 ## Pendientes míos
+- Revisar lo que quedó abierto de la revisión de Fable (sección "No
+  arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
+  indexar como "leer", tiempo del PDF) y fusionar la rama
+  2.0-maraton2 (incluye 2.0-permisos y noche-2026-11-11); borrar
+  PLAN.md al fusionar.
 - git push.
 - Validar "Oye Asia" v0.3 en vivo (Asia cerrada): check_wake.py
   --aciertos 20 (≥ 17) y --falsas 30 con habla normal (0 falsas).
