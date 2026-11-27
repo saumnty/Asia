@@ -93,6 +93,29 @@ def test_en_fuente(question, expected):
 
 
 @pytest.mark.parametrize(
+    "question, expected, rest",
+    [
+        ("cómo se crea un nodo en ROS 2", "ros2", "cómo se crea un nodo"),
+        ("how to create a node in ROS 2", "ros2", "how to create a node"),
+        ("how to create a node in ros2", "ros2", "how to create a node"),
+        ("cómo se crea un nodo en ROS2", "ros2", "cómo se crea un nodo"),
+        ("cómo se crea un nodo en ROS 1", None, None),
+        ("cómo se crea un nodo en ROS", None, None),
+        ("qué diferencia ROS 2 de ROS", None, None),
+        ("what is within ros2", None, None),
+    ],
+)
+def test_ros_2_con_espacio_es_la_fuente_ros2(question, expected, rest):
+    ros2 = source("ros2", "documentacion")
+    found = named_in_question(question, [ros2, source("Notas", "notas")])
+
+    assert (found.name if found else None) == expected
+
+    if found:
+        assert without_source(question, found) == rest
+
+
+@pytest.mark.parametrize(
     "spec, expected",
     [
         ("Bolitabot", ("Bolitabot", None, None, "", "", {})),

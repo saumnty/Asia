@@ -101,7 +101,9 @@ class Library:
 
 
 def source_pattern(source) -> str:
-    return rf"\ben\s+(?:la\s+fuente\s+|el\s+proyecto\s+|las\s+notas\s+|el\s+reporte\s+)?{re.escape(source.name)}\b"
+    """"en <fuente>" o "in <fuente>". El número puede ir separado: "ROS 2" es la fuente ros2."""
+    name = re.sub(r"(?<=[A-Za-z])(?=\d)", " ?", re.escape(source.name))
+    return rf"\b(?:en|in)\s+(?:la\s+fuente\s+|el\s+proyecto\s+|las\s+notas\s+|el\s+reporte\s+)?{name}\b"
 
 
 def named_in_question(question: str, sources: list):

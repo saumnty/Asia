@@ -1,0 +1,42 @@
+{
+  "calidad de servicio": ["QoS policies", "History", "Reliability", "Durability"],
+  "_si_la_pregunta_dice": {
+    "nombres": ["ROS 2", "ROS2"],
+    "terminos": {
+      "nodo": ["node"],
+      "nodos": ["node"],
+      "crear": ["create"],
+      "crea": ["create"],
+      "creo": ["create"],
+      "paquete": ["package"],
+      "paquetes": ["package"],
+      "tema": ["topic"],
+      "temas": ["topic"],
+      "tópico": ["topic"],
+      "tópicos": ["topic"],
+      "servicio": ["service"],
+      "servicios": ["service"],
+      "lanzar": ["launch"],
+      "lanza": ["launch"],
+      "lanzo": ["launch"],
+      "archivo de lanzamiento": ["launch file"],
+      "acción": ["action"],
+      "parámetro": ["parameter"],
+      "parámetros": ["parameter"],
+      "mensaje": ["message", "msg"],
+      "mensajes": ["message", "msg"],
+      "publicador": ["publisher"],
+      "publicar": ["publish"],
+      "publico": ["publish"],
+      "suscriptor": ["subscriber"],
+      "suscribir": ["subscribe"],
+      "espacio de trabajo": ["workspace"],
+      "compilar": ["build", "colcon build"],
+      "crear un nodo": ["create a package with a node", "ros2 pkg create", "--node-name"],
+      "crea un nodo": ["create a package with a node", "ros2 pkg create", "--node-name"],
+      "creo un nodo": ["create a package with a node", "ros2 pkg create", "--node-name"],
+      "create a node": ["ros2 pkg create", "--node-name"],
+      "creating a node": ["ros2 pkg create", "--node-name"]
+    }
+  }
+}

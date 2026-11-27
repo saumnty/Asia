@@ -40,9 +40,11 @@ Revisada contra el código del 2026-11-10: los comandos, los mensajes y la confi
 ### 1:10–1:45 · Biblioteca con citas
 - [ ] Teclear `/sin escucha` y luego `/buscar cómo se crea un nodo en ROS 2`.
 - [ ] Decir: "Busca en la documentación que yo le di. Primero copia las líneas que responden, el código comprueba que existen, y solo entonces contesta."
-- [ ] Se ve la respuesta y, debajo, las líneas verificadas con su archivo y número de línea.
+- [ ] Se ven las líneas verificadas con su página de docs.ros.org y, debajo, el resumen del modelo.
+  - El 7B no copia líneas en todas las corridas (3 de 6 medidas). Si sale «No encontré una respuesta directa», repetir la pregunta o la toma.
+  - Hace falta el glosario: copiar `docs/ejemplos/glosario_ros2.json` a `data/biblioteca/` (ya está en la laptop).
 - [ ] Teclear la trampa: `/buscar cómo se configura el firewall de Asia`.
-- [ ] Decir: "Si no está en mis fuentes, me lo dice en vez de inventarlo." Se ve «No lo encontré en la documentación.» o una negativa parecida.
+- [ ] Decir: "Si no está en mis fuentes, me lo dice en vez de inventarlo." Se ve «No encontré una respuesta directa. Esto es lo más relevante:» y los fragmentos, sin líneas verificadas ni respuesta.
 
 ### 1:45–2:15 · Privacidad
 - [ ] Teclear `explica core/brain.py` y luego `/enviar a gemini` (o "envía esto a Gemini").

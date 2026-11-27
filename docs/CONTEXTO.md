@@ -1,4 +1,4 @@
-# Contexto de Asia · 19-nov-2026
+# Contexto de Asia · 27-nov-2026
 
 Respóndeme en español.
 
@@ -146,6 +146,16 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     test_recarga_tras_buscar.py). Segunda /buscar por voz: 19,7 s en total (la primera, 78,2 s). El "total" nunca incluyó la lectura
     (answered se marca antes de leer): los 78,2 s de la primera búsqueda por voz eran tiempo real.
   - docs/DEMO.md es la lista para grabar.
+  - /buscar de la demo (27-nov): "en/in ROS 2" ya nombra la fuente
+    ros2, y su glosario (copia en docs/ejemplos/glosario_ros2.json)
+    traduce ES→EN solo si la pregunta dice ROS 2 y añade el comando
+    "ros2 pkg create --node-name". La recuperación ya trae "Create a
+    package" en los dos idiomas. El 7B sigue irregular: líneas
+    verificadas en 3/6 (español) y 1/6 (inglés); trampa del firewall
+    0/8. check_rag: ranking 20/20 en el top 5, punta a punta 20/24 y
+    0/9 trampas. Descartado: opciones repetibles (siempre NINGUNA) y
+    decidir fragmento por fragmento (citaba ufw de ROS 2 en la trampa
+    del firewall, 2/5).
   - Seguridad (2 arreglos de docs/DISENO_PERMISOS.md, sin el motor):
     forget pregunta "¿Borro «X»? s/N" antes de borrar (lo que se
     borraría va en pantalla entre corchetes; la voz dice solo la
@@ -225,7 +235,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Medición final: check_voz.py (el timing ya va activado, no hay flag
   --timing) con las frases de abajo en el reporte; incluye una prueba
   de silencio ("no te oí").
-- Grabar la demo (docs/DEMO.md).
+- Grabar la demo (docs/DEMO.md). Si /buscar dice "No encontré una
+  respuesta directa" con la pregunta de ROS 2, repetirla.
 - Decidir el alcance de 2.0 (solo el núcleo o la lista completa).
 - Responder las decisiones abiertas de docs/DISENO_PERMISOS.md,
   sección 9 (si no, se usa la recomendada).

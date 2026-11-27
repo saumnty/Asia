@@ -5,8 +5,9 @@ import pytest
 
 from core import paths, prompts
 from core.commands import COMMANDS, options_text
-from core.rag.glossary import expand, glossary_path, read_glossary
-from core.rag.library import Library
+from core.paths import CONFIG_DIR
+from core.rag.glossary import expand, glossary_path, glossary_terms, read_glossary
+from core.rag.library import Library, named_in_question
 from test_confidencial import make_brain
 from test_rag_answer import CONTEXT, brain_with
 
@@ -152,11 +153,85 @@ def test_el_contexto_de_prueba_sigue_valiendo():
 
 
 def test_terminos_del_glosario_aunque_ya_esten_en_la_pregunta(sources):
-    from core.rag.glossary import glossary_terms
-
     write_glossary("Bolitabot", {"punto desplazado": ["x_front", "y_front"]})
     question = expand("cómo se calcula el punto desplazado", sources)
 
     assert question.endswith("(x_front, y_front)")
     assert glossary_terms(question, sources) == ["x_front", "y_front"]
     assert glossary_terms("qué es un nodo", sources) == []
+
+
+# --- Equivalencias que solo valen si la pregunta nombra el tema ----------------
+
+ROS_GLOSSARY = {
+    "punto desplazado": ["x_front"],
+    "_si_la_pregunta_dice": {"nombres": ["ROS 2", "ROS2"], "terminos": {"nodo": ["node"], "servicio": ["service"]}},
+}
+
+
+@pytest.mark.parametrize("said", ["en ROS 2", "con ros2"])
+def test_con_condicion_amplia_si_la_pregunta_dice_el_tema(sources, said):
+    write_glossary("Bolitabot", ROS_GLOSSARY)
+
+    assert expand(f"qué es un nodo {said}", sources) == f"qué es un nodo {said} (node)"
+
+
+def test_con_condicion_no_amplia_una_pregunta_de_otra_cosa(sources):
+    write_glossary("Bolitabot", ROS_GLOSSARY)
+
+    assert expand("cómo reinicio un servicio de Windows", sources) == "cómo reinicio un servicio de Windows"
+    assert glossary_terms("cómo reinicio un servicio de Windows", sources) == []
+    assert expand("el punto desplazado", sources) == "el punto desplazado (x_front)"
+
+
+def test_glosario_muestra_tambien_las_equivalencias_con_condicion(sources):
+    write_glossary("Bolitabot", ROS_GLOSSARY)
+
+    shown = make_brain().process("/glosario Bolitabot")
+
+    assert "- nodo = node" in shown and "- punto desplazado = x_front" in shown
+
+
+@pytest.mark.parametrize("condition", [[], {}, {"nombres": "ROS 2"}, {"nombres": [2]}, {"nombres": ["ROS 2"]}])
+def test_una_condicion_mal_escrita_no_rompe_la_busqueda(sources, condition):
+    write_glossary("Bolitabot", {"_si_la_pregunta_dice": condition})
+
+    assert expand("qué es un nodo en ROS 2", sources) == "qué es un nodo en ROS 2"
+    assert "No puedo leer" in make_brain().process("/glosario Bolitabot")
+
+
+@pytest.fixture
+def ros2_example():
+    """El glosario de ros2 que se copia a data/biblioteca (docs/ejemplos/glosario_ros2.json)."""
+    library = Library()
+    library.save("ros2", "documentacion", "C:/docs", 10, language="en")
+    example = CONFIG_DIR.parent / "docs" / "ejemplos" / "glosario_ros2.json"
+    write_glossary("ros2", example.read_text(encoding="utf-8"))
+    return library.all()
+
+
+@pytest.mark.parametrize("question", ["cómo se crea un nodo en ROS 2", "how to create a node in ROS 2"])
+def test_el_ejemplo_de_ros2_busca_el_comando_que_crea_el_nodo(ros2_example, question):
+    terms = glossary_terms(expand(question, ros2_example), ros2_example)
+
+    assert {"ros2 pkg create", "--node-name"} <= set(terms)
+
+
+@pytest.mark.parametrize(
+    "word, english",
+    [("nodo", "node"), ("crear", "create"), ("paquete", "package"), ("tema", "topic"),
+     ("servicio", "service"), ("lanzar", "launch")],
+)
+def test_el_ejemplo_de_ros2_traduce_las_palabras_comunes(ros2_example, word, english):
+    assert expand(f"{word} en ROS 2", ros2_example) == f"{word} en ROS 2 ({english})"
+
+
+def test_el_ejemplo_de_ros2_no_toca_la_trampa_del_firewall(ros2_example):
+    question = "cómo se configura el firewall de Asia"
+
+    assert expand(question, ros2_example) == question
+    assert named_in_question(question, ros2_example) is None
+
+
+def test_el_ejemplo_de_ros2_conserva_la_calidad_de_servicio_sin_nombrar_ros(ros2_example):
+    assert "QoS policies" in expand("qué es la calidad de servicio", ros2_example)
