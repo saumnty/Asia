@@ -144,6 +144,12 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ modo autónomo con "sí en esta sesión"  (seguridad)
         ⬜ SearXNG local sin el motor de Google; Brave y Wikipedia de
            respaldo; Gemini Grounding (Custom Search se apaga 1-ene-2027)
+        💡 Obscura (Apache-2.0, ~30 MB, MCP propio) para leer páginas con
+           JavaScript. Dos usos: respuestas rápidas y aprendizaje hacia el
+           Knowledge Manager (guardar con fuente y fecha, pasar por el filtro
+           de inyecciones, como dato y nunca como orden; lo importante se me
+           propone antes de guardar). Siempre --obey-robots, nunca --stealth;
+           nivel Red; prohibido en modo confidencial.
         ⬜ prueba con red real; precio de Brave verificado
         ⬜ conectar a Brain
         ⬜ herramienta de estado de red (hoy Asia no sabe si hay WiFi)
@@ -194,6 +200,12 @@ ASIA 2.x · después del núcleo
         compra ni vende
  💡 Autoinstalación de MCP: sola para oficiales/verificados en sandbox; el
     resto, un "sí" y luego recordado
+ 💡 CLI-Anything (HKUDS, Apache-2.0): generar CLIs para apps sin MCP y
+    llamarlos por F2 con "sí". Para CLIs de CLI-Hub, Asia hace una auditoría
+    previa (licencia, actividad, dependencias, lectura del código buscando
+    red/borrado/exfiltración, prueba en sandbox sin red, comparación con MCP
+    u opción generada) y me da un informe; instalar siempre requiere mi
+    "sí". Nunca cli-hub install automático.
  🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
