@@ -199,6 +199,8 @@ ASIA 2.x · después del núcleo
  ⬜ Z4  ← estás aquí: ocultar ventanas ajenas en modo silencioso: minimiza una lista que
         eliges (WhatsApp, navegador personal…) con un "sí" y las restaura
         al salir; va por el motor de permisos (nivel Ejecutar), como P
+        ✅ plan aprobado (decisiones A–E): docs/planes/Z4_PLAN.md
+        ⬜ implementarlo (6 pasos, unas 8 h)
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
         reunión) y muestra subtítulos en español en la ventanita; todo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y

@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: plan de Z4 aprobado con las decisiones recomendadas (A–E),
+  en docs/planes/Z4_PLAN.md. Sin implementar.
 - 27-nov: decisiones de Z3 aplicadas. Lo oído en una reunión lleva la
   etiqueta propia "reunion": sale a un proveedor externo solo si se
   autoriza ese envío, también en modo abierto (un "todos" de
