@@ -242,9 +242,10 @@ Al terminar, `/ocultar nada` vacía la lista si no quieres conservarla.
   puesto `WPF_RESTORETOMAXIMIZED` en una que ya volvió a normal.
 - **Administrador: sin comprobar.** Abrir un programa elevado pide UAC;
   solo está probado con la API falsa (punto 3).
-- Si no hay ventanas de la lista a la vista al entrar en silencio, no
-  pregunta y **tampoco vigila**; lo dice. Si abres una después, hay que
-  escribir `/silencio` otra vez.
+- Si no hay ventanas de la lista a la vista al entrar en silencio,
+  **pregunta igualmente** si minimiza las nuevas mientras dure (cambio
+  del 28-nov; en la bitácora queda como "0 ventanas de tu lista"). Con
+  `vigilar_nuevas` apagado no pregunta: no habría nada que hacer.
 - Si alguna app de la lista está cerrada, la pregunta nombra todas las
   que se vigilarán.
 - La que no se confirma en 1 s queda anotada, marcada, por si se

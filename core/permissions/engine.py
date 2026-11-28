@@ -602,7 +602,8 @@ class PermissionEngine:
         if request.herramienta == "asia" and request.accion == HIDE_WINDOWS:
             # Minimizar se deshace con /mostrar (core/hide_windows.py), no con /deshacer: sin el aviso de
             # "no se puede deshacer" y sin tocar decision.reversible (la bitácora no ofrece nada que deshacer).
-            text = f"¿Minimizo {shown}?"
+            # Sin ninguna a la vista, el "sí" es para vigilar las que se abran.
+            text = "¿Minimizo las ventanas nuevas de tu lista?" if shown.startswith("0 ") else f"¿Minimizo {shown}?"
             return f"{request.origen} pide: {text}" if request.origen != "asia" else text
         elif verb == "sandbox":
             text = "¿Ejecuto el código en el sandbox?"

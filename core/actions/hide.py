@@ -39,6 +39,8 @@ HIDDEN_IN_TERMINAL = (
 )
 NOTHING_TO_SHOW = "No tengo ventanas minimizadas que restaurar."
 LEFT_ALONE = "Vale, no minimizo nada."
+# La misma que hace el motor cuando todavía no hay ninguna a la vista.
+NEW_ONLY_QUESTION = "¿Minimizo las ventanas nuevas de tu lista?"
 STALE = ('Esa pregunta era de antes (cambió la lista, se restauró o saliste del silencio): no minimizo nada. '
          '"/silencio" vuelve a preguntar.')
 KEPT_MINIMIZED = 'Vale, las dejo minimizadas. "/mostrar" las restaura cuando quieras.'
@@ -237,9 +239,10 @@ class HideActions:
             windows, _ = self.list_windows()
             visible = [w for w in hw.targets(session.api, windows, entries) if not w.minimized]
 
-            if not visible:
-                return ('No hay ventanas de tu lista a la vista, así que no pregunto ni vigilo las nuevas. Si '
-                        f'abres una, escribe "/silencio" otra vez. {DO_NOT_DISTURB}')
+            # Sin ventanas a la vista se pregunta igual: el "sí" vale para vigilar las que abras.
+            if not visible and not self.hide_config().get("vigilar_nuevas", True):
+                return ("No hay ventanas de tu lista a la vista y la vigilancia de nuevas está apagada: no hay nada "
+                        f"que preguntar. {DO_NOT_DISTURB}")
 
             return self.hide_question(session, entries, visible)
         except (hw.HideError, OSError) as error:
@@ -275,14 +278,20 @@ class HideActions:
         open_apps = {w.app for w in visible}
         asked = tuple(e for e in entries if vigilant or e.app in open_apps)
         self.pending_hide = PendingHide("minimize", session.generation, asked, target, engine)
-        names = listed_names(session.api, visible)
-        text = f"{question.rstrip('?')} ({names})?"
+        every = ", ".join(self.saved_name(e) for e in entries)
 
-        if vigilant:
-            if all(e.app in open_apps for e in entries):
+        if not visible:
+            if engine is None:
+                question = NEW_ONLY_QUESTION
+
+            text = (f"Ahora no hay ventanas de tu lista a la vista. {question.rstrip('?')} ({every}) mientras dure "
+                    "el silencio?")
+        else:
+            text = f"{question.rstrip('?')} ({listed_names(session.api, visible)})?"
+
+            if vigilant and all(e.app in open_apps for e in entries):
                 text += " También las nuevas de esas apps mientras dure el silencio."
-            else:
-                every = ", ".join(self.saved_name(e) for e in entries)
+            elif vigilant:
                 text += f" También las nuevas de las apps de tu lista ({every}) mientras dure el silencio."
 
         lines = [f"{text} (s/N)"]
@@ -369,9 +378,15 @@ class HideActions:
             visible = [w for w in matching if not w.minimized]
             done, failed = hw.minimize(session.api, visible)
 
-            if self.hide_config().get("vigilar_nuevas", True):
+            vigilant = self.hide_config().get("vigilar_nuevas", True)
+
+            if vigilant:
                 # Vistas, todas las abiertas de esas apps: una que no pasa el filtro no es "nueva" después.
                 session.watch, session.entries = hw.Watch(hw.of_apps(windows, entries)), list(entries)
+
+        if vigilant and not visible:
+            return ('Desde ahora minimizo las ventanas nuevas de tu lista. "/mostrar" o "/sin silencio" dejan de '
+                    "vigilar.")
 
         lines = [f"Minimicé {len(done)} de {count_text(len(visible))}."]
 
@@ -390,11 +405,12 @@ class HideActions:
 
         with session.lock:
             self.expire_hide_question()
+            stopped = " Dejo de vigilar las ventanas nuevas." if session.watch is not None else ""
             session.revoke()
 
             try:
                 if not hw.load_state():
-                    return NOTHING_TO_SHOW
+                    return NOTHING_TO_SHOW + stopped
 
                 if hw.unsupported_reason():
                     return hw.UNSUPPORTED
@@ -404,7 +420,7 @@ class HideActions:
                 return f"No pude restaurar: {error}"
 
         if not any(vars(result).values()):
-            return NOTHING_TO_SHOW
+            return NOTHING_TO_SHOW + stopped
 
         lines = [f"Restauré {count_text(result.restored)}."]
 

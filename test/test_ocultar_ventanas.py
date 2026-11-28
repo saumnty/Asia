@@ -667,11 +667,69 @@ def test_dice_las_que_no_pudo(on_windows):
     assert "Minimicé 1 de 2 ventanas." in answer and "No pude con 1 de WhatsApp" in answer
 
 
-def test_sin_ventanas_a_la_vista_no_pregunta(on_windows):
-    brain, _ = hide_brain()
+@windows_flags
+def test_sin_ninguna_abierta_pregunta_igual_y_tras_el_si_vigila(on_windows, flag):
+    brain, api = hide_brain(flag=flag)
     saved("slack.exe")
 
-    assert "no pregunto ni vigilo" in brain.process("/silencio") and brain.pending_hide is None
+    question = brain.process("/silencio")
+
+    assert ("Ahora no hay ventanas de tu lista a la vista. ¿Minimizo las ventanas nuevas de tu lista (Slack) "
+            "mientras dure el silencio? (s/N)") in question
+    brain.hide_tick()
+    assert api.calls == []
+
+    answer = brain.process("sí")
+
+    assert "Desde ahora minimizo las ventanas nuevas" in answer and "Minimicé" not in answer
+    assert hide_outcomes() == [("preguntar→si", "0 ventanas de tu lista")]
+    api.add(FakeWindow(9, 55, "slack.exe"), top=True)
+    brain.hide_tick()
+    assert api.shown() == [9]
+
+
+@pytest.mark.parametrize("reply", ["no", "hola"])
+def test_sin_ninguna_abierta_y_sin_un_si_no_vigila(on_windows, reply):
+    brain, api = hide_brain()
+    saved("slack.exe")
+    brain.process("/silencio")
+    brain.process(reply)
+    api.add(FakeWindow(9, 55, "slack.exe"), top=True)
+
+    brain.hide_tick()
+
+    assert api.calls == [] and brain.hide_session.watch is None
+
+
+def test_con_todas_ya_minimizadas_pregunta_y_la_que_abras_a_mano_se_queda(on_windows):
+    brain, api = hide_brain()
+    api.windows[1].iconic = True
+    saved("whatsapp.exe")
+
+    assert "las ventanas nuevas de tu lista (Whatsapp)" in brain.process("/silencio")
+    brain.process("sí")
+    api.windows[1].iconic = False
+    brain.hide_tick()
+
+    assert api.calls == []
+
+
+def test_sin_ninguna_abierta_y_sin_vigilancia_no_hay_que_preguntar(on_windows):
+    brain, _ = hide_brain(vigilar_nuevas=False)
+    saved("slack.exe")
+
+    assert "no hay nada que preguntar" in brain.process("/silencio") and brain.pending_hide is None
+
+
+@pytest.mark.parametrize("command", ["/mostrar", "/sin ocultar"])
+def test_mostrar_sin_nada_minimizado_dice_que_deja_de_vigilar(on_windows, command):
+    brain, _ = hide_brain()
+    saved("slack.exe")
+    brain.process("/silencio")
+    brain.process("sí")
+
+    assert brain.process(command) == NOTHING_TO_SHOW + " Dejo de vigilar las ventanas nuevas."
+    assert brain.hide_session.watch is None
 
 
 def test_la_pregunta_nombra_las_cerradas_que_tambien_vigilara(on_windows):

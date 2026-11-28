@@ -1,4 +1,4 @@
-# Contexto de Asia · 27-nov-2026
+# Contexto de Asia · 28-nov-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-nov: Z4, cambio: si al entrar en /silencio no hay ventanas de mi
+  lista a la vista, pregunta igualmente y, con el "sí", vigila las
+  nuevas.
 - 27-nov: Z4 (ocultar ventanas ajenas) implementado en main, pasos 1–5:
   /ocultar guarda la lista de apps; en /silencio pregunta si minimiza sus
   ventanas (y las nuevas, cada 2 s); /mostrar o /sin silencio restauran;
