@@ -62,6 +62,8 @@ y la misma "pregunta pendiente". B6 va tarde porque necesita disco, credenciales
   exige el árbol limpio (`delegar.py:156`).
 - Riesgo: quedarse sin disco a mitad de un commit o de un pytest → no empezar B1 sin el margen.
 - Terminado: `git status` limpio salvo `.claude/` y `.vscode/`; ≥ 10 GB libres.
+- **Hecho (28-nov):** 119 GB libres, árbol limpio, 16 decisiones y la opción A de la 5 respondidas, y pytest completo
+  de partida en verde. La prueba manual de Z4 sigue pendiente (va en paralelo).
 
 ### B1 · Huecos de seguridad (Opus; 4 commits)
 **B1.1 Grep/Glob del delegado** (`core/delegar_hook.py`).
@@ -256,8 +258,8 @@ sin preguntar.
 5. ★ **Qué hace `/m hacer`.** a) `Marathon`: trabaja en sandbox con git y guardia, pregunta antes de las pruebas y
    propone el diff · b) `AgenteM` en tu carpeta, con pytest preguntado en cada paso. **Decidido: a** para `hacer` y
    `AgenteM` solo para `/m plan`: respeta la decisión 11 sin una pregunta por paso.
-   Por confirmar antes de B1.2: "sin una pregunta por paso" admitiría un solo "sí" por corrida. Mientras Santiago no
-   diga eso, vale B1.2 tal como está: se pregunta antes de cada ejecución de pytest.
+   **Confirmado el 28-nov (opción A):** se pregunta antes de cada ejecución de pytest; no vale un "sí" por corrida. Lo
+   de "sin una pregunta por paso" queda sin efecto.
 6. **Delegado.** a) solo Claude Code · b) los dos · c) solo OpenCode con Ollama. **Decidido: a**: ya está en disco;
    el 7B como agente de OpenCode es dudoso y pide otra instalación.
 7. ★ (para B6) **Sesión de Claude Code sin pasarle claves** (pregunta 16). a) copiar solo su archivo de credenciales al

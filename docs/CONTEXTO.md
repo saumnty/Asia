@@ -52,11 +52,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-nov: B0 de 2.0 hecho (119 GB libres, árbol limpio, pytest de
+  partida en verde). Decisión 5: opción A, preguntar antes de cada
+  ejecución de pytest. Sigue B1.
 - 28-nov: aprobé el plan de 2.0 con las recomendadas en las 16
   decisiones (anotadas en 2_0_PLAN.md). B1 exige además que M nunca
   corra pytest sin preguntarme (hay 3 rutas que hoy lo hacen). Ideas
   nuevas en la hoja de ruta: Obscura (F6) y CLI-Anything (2.x).
-  Siguiente: borrar el archivo grande y empezar B1.
 - 28-nov: plan para terminar 2.0 en docs/planes/2_0_PLAN.md (B0–B8,
   unas 40 h de Claude, 16 decisiones); sin implementar.
   Hallazgos a atender antes de encender asia_2_0: el Grep/Glob del
@@ -340,9 +342,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ L: servidor (Jetson para el robot).
 
 ## Pendientes míos
-- Liberar espacio en C: (el plan de 2.0 pide al menos 10 GB).
-- Avisar cuando haya borrado el archivo grande (antes de empezar B1) y
-  decir dónde están los 4 parches de rea (para B7).
+- Decir dónde están los 4 parches de rea (para B7).
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
   mypy, detect-secrets, hypothesis, yamllint, mcp, gitleaks, hadolint).
