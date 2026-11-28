@@ -175,7 +175,7 @@ def test_config_opencode():
     c = delegar.config_opencode("ollama/qwen")
     p = c["permission"]
     assert p["external_directory"] == "deny" and p["webfetch"] == "deny" and p["websearch"] == "deny"
-    assert p["bash"]["*"] == "deny" and p["bash"][".venv/Scripts/python.exe -m py_compile*"] == "allow"
+    assert p["bash"]["*"] == "deny" and p["bash"][".venv/Scripts/python.exe -I -m py_compile*"] == "allow"
     assert p["edit"]["*"] == "allow" and p["edit"]["config/settings.json"] == "deny" and p["edit"][".env"] == "deny"
     assert c["model"] == "ollama/qwen"
     assert "curl*" not in p["bash"]
@@ -193,14 +193,14 @@ def test_pytest_del_delegado_no_es_libre():
     bash = delegar.config_opencode("ollama/qwen")["permission"]["bash"]
     assert not [k for k, v in bash.items() if "pytest" in k and v == "allow"]
     assert bash[".venv/Scripts/python.exe -m pytest*"] == "ask" and bash["pytest*"] == "ask"
-    assert bash["*"] == "deny" and bash[".venv/Scripts/python.exe -m ruff check*"] == "allow"
+    assert bash["*"] == "deny" and bash[".venv/Scripts/python.exe -I -m ruff check*"] == "allow"
 
     for proyecto in (None, "C:/proyecto"):
         c = delegar.config_claude_code(proyecto)["permissions"]
         assert not [p for p in c["allow"] if "pytest" in p]
         assert "Bash(.venv/Scripts/python.exe -m pytest:*)" in c["ask"] and "Bash(pytest:*)" in c["ask"]
         assert c["defaultMode"] == "dontAsk"                    # lo que preguntaría se niega
-        assert "Bash(.venv/Scripts/python.exe -m py_compile:*)" in c["allow"]
+        assert "Bash(.venv/Scripts/python.exe -I -m py_compile:*)" in c["allow"]
 
     assert not [c for c in delegar.COMANDOS_PERMITIDOS if "pytest" in c]
 
@@ -267,10 +267,31 @@ def test_rechaza_protegidos(ruta, repo, engine, activo, tmp_path):
 
 
 def test_rechaza_settings(repo, engine, activo, tmp_path):
+    # settings.json está versionado en el repo de prueba: queda fuera del worktree (sparse-checkout) y un
+    # `git add -A` ya no lo toma; un delegado que quita a mano el skip-worktree igual es rechazado.
     def guion(cwd):
+        (cwd / "config").mkdir(exist_ok=True)
         (cwd / "config" / "settings.json").write_text('{"asia_2_0": true}', encoding="utf-8")
+        g(cwd, "update-index", "--no-skip-worktree", "config/settings.json")
         commit(cwd)
     malo(guion, "config/settings.json", repo, engine, activo, tmp_path)
+
+
+def test_settings_versionado_queda_fuera_y_add_no_lo_toma(repo, engine, activo, tmp_path):
+    vistos = []
+
+    def guion(cwd):
+        vistos.append(sorted(p.relative_to(cwd).as_posix() for p in cwd.rglob("*") if ".git" not in p.parts))
+        (cwd / "config").mkdir(exist_ok=True)
+        (cwd / "config" / "settings.json").write_text('{"asia_2_0": true}', encoding="utf-8")
+        bueno(cwd)
+    inf = correr(Encargo(repo, "x"), engine, activo, Falso(guion), tmp_path)
+    assert vistos[0] == ["app.py"]
+    assert inf.resultado == "aceptable" and inf.excluidos == ["config/settings.json"]
+    assert inf.mensaje.startswith("Aviso: dejé fuera") and "config/settings.json" in inf.mensaje
+    assert [a for a, _, _ in inf.auditoria.archivos] == ["nuevo.py"]
+    assert g(repo, "config", "--get", "core.sparseCheckout") == "" and g(repo, "config", "--get",
+                                                                         "extensions.worktreeConfig") == ""
 
 
 def test_rechaza_escribir_fuera_en_el_original(repo, engine, activo, tmp_path):

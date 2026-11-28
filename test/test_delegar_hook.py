@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -82,8 +83,16 @@ def test_hook_niega_y_anota(tmp_path, herramienta, entrada, motivo):
 
 @pytest.mark.parametrize("herramienta,entrada", [
     ("Read", {"file_path": "app.py"}), ("Edit", {"file_path": "src/x.py"}), ("Glob", {"pattern": "*.py"}),
-    ("Bash", {"command": "python -m pytest -q"}), ("Bash", {"command": "git status"}),
-    ("Bash", {"command": "git commit -m 'x'"}), ("TodoWrite", {})])
+    # Antes "python -m pytest -q": sin -I, python -m importa módulos de la carpeta (código del delegado).
+    ("Bash", {"command": "python -I -m pytest -q"}), ("Bash", {"command": "git status"}),
+    ("Bash", {"command": "git commit -m 'x'"}), ("TodoWrite", {}),
+    ("Glob", {"pattern": "**/*.py"}), ("Glob", {"pattern": "src/**/*.json"}), ("Grep", {"pattern": "def", "glob": "*.py"}),
+    ("Grep", {"pattern": "."}), ("LS", {"path": "."}),
+    ("Bash", {"command": ".venv/Scripts/python.exe -I -m py_compile app.py"}),
+    ("Bash", {"command": ".venv/Scripts/python.exe -I -m ruff check src"}),
+    ("Bash", {"command": "git diff -- app.py"}), ("Bash", {"command": "git diff --stat"}),
+    ("Bash", {"command": "git log --oneline -5"}), ("Bash", {"command": "git add app.py && git commit -m 'arreglo: suma'"}),
+    ("Bash", {"command": "ruff check . 2>/dev/null"})])
 def test_hook_deja_pasar_lo_normal(tmp_path, herramienta, entrada):
     p = hook(tmp_path, herramienta, entrada, tmp_path)
     assert p.returncode == 0 and p.stdout == ""
@@ -107,6 +116,187 @@ def test_hook_sin_registro_no_falla(tmp_path):
     p = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps({"tool_name": "WebFetch"}),
                        capture_output=True, text=True)
     assert p.returncode == 2
+
+
+# ----------------------------------------------------------------- B1.1: Grep/Glob y las formas de saltarse el hook
+
+@pytest.fixture
+def trabajo(tmp_path):
+    """Carpeta de trabajo con un .env y una memory/ falsos (y config/defaults.json), más código normal."""
+    w = tmp_path / "w"
+    (w / "memory").mkdir(parents=True)
+    (w / "config").mkdir()
+    (w / "sub").mkdir()
+    (w / ".env").write_text(f"CLAVE={VALOR_SECRETO}\n", encoding="utf-8")
+    (w / "memory" / "hechos.json").write_text(f'{{"x": "{VALOR_SECRETO}"}}', encoding="utf-8")
+    (w / "config" / "defaults.json").write_text(f'{{"x": "{VALOR_SECRETO}"}}', encoding="utf-8")
+    (w / "app.py").write_text("print('hola')\n", encoding="utf-8")
+    (w / "sub" / "util.py").write_text("x = 1\n", encoding="utf-8")
+    return w
+
+
+VARIANTES = [
+    # Grep/Glob sin ruta, con ".", con una carpeta protegida o con un glob que nombra lo protegido.
+    ("Grep", {"pattern": ".", "output_mode": "content"}),
+    ("Grep", {"pattern": ".", "path": "."}), ("Grep", {"pattern": ".", "path": "config"}),
+    ("Grep", {"pattern": ".", "path": "memory"}), ("Grep", {"pattern": ".", "path": ".", "glob": ".env*"}),
+    ("Grep", {"pattern": ".", "path": "sub", "glob": ".env*"}), ("Grep", {"pattern": ".", "glob": "memory/**"}),
+    ("Glob", {"pattern": "**/.env"}), ("Glob", {"pattern": "**/*"}), ("Glob", {"pattern": "*", "path": "memory"}),
+    ("Glob", {"pattern": ".e*", "path": "sub"}), ("Glob", {"pattern": "*.{py,pem}", "path": "sub"}),
+    ("Glob", {"pattern": "mem*/*", "path": "sub"}), ("Glob", {"pattern": "config/*.json", "path": "sub"}),
+    ("Glob", {"pattern": "../.env", "path": "sub"}), ("Glob", {"pattern": "C:/x/**"}), ("LS", {"path": "."}),
+    # Windows: mayúsculas, barra invertida, puntos y espacios finales, flujos NTFS, nombres cortos, .., absolutas.
+    ("Read", {"file_path": "MEMORY\\HECHOS.JSON"}), ("Read", {"file_path": ".env."}), ("Read", {"file_path": ".env "}),
+    ("Read", {"file_path": ".env::$DATA"}), ("Read", {"file_path": "MEMORY~1\\hechos.json"}),
+    ("Read", {"file_path": "memory./hechos.json"}), ("Read", {"file_path": "sub\\..\\.env"}),
+    ("Read", {"file_path": "Config\\Defaults.json"}), ("Grep", {"pattern": ".", "path": "MEMORY\\"}),
+    ("NotebookRead", {"notebook_path": ".env"}), ("mcp__drive__read", {"id": "x"}),
+    # Bash/PowerShell: comodines, ~, expansiones, comillas partidas, .., absolutas, intérpretes, git al historial.
+    ("Bash", {"command": "python -I -m py_compile .e*"}), ("Bash", {"command": "cat .e?v"}),
+    ("Bash", {"command": "cat .[e]nv"}), ("Bash", {"command": "cat ~/x"}), ("Bash", {"command": "cat .en''v"}),
+    ("Bash", {"command": 'cat .e"n"v'}), ("Bash", {"command": "cat .en\\v"}), ("Bash", {"command": "cat .{e,x}nv"}),
+    ("Bash", {"command": "a=.e; cat ${a}nv"}), ("Bash", {"command": "cat `echo x`"}),
+    ("Bash", {"command": "cat $(echo x)"}), ("Bash", {"command": "cat<.env"}), ("Bash", {"command": "grep -r x memory"}),
+    ("Bash", {"command": "cd memory && cat hechos.json"}), ("Bash", {"command": "cat sub/../memory/hechos.json"}),
+    ("Bash", {"command": "cat ../w/app.py"}), ("Bash", {"command": "cat /c/Users/x/notas.txt"}),
+    ("Bash", {"command": "type C:\\Users\\x\\notas.txt"}), ("Bash", {"command": "cd; cat notas.txt"}),
+    ("Bash", {"command": "git show HEAD~1"}), ("Bash", {"command": "git cat-file -p 1234abcd"}),
+    ("Bash", {"command": "git grep CLAVE HEAD"}), ("Bash", {"command": "git log -p"}),
+    ("Bash", {"command": "git log -SCLAVE --oneline"}), ("Bash", {"command": "git diff HEAD~1"}),
+    ("Bash", {"command": "git diff main"}), ("Bash", {"command": "git -c core.sparseCheckout=false status"}),
+    ("Bash", {"command": "git sparse-checkout disable"}), ("Bash", {"command": "git checkout HEAD -- ."}),
+    ("Bash", {"command": "git restore --source HEAD ."}), ("Bash", {"command": "git archive HEAD"}),
+    ("Bash", {"command": "git add --sparse x"}), ("Bash", {"command": "git update-index --no-skip-worktree x"}),
+    ("Bash", {"command": "GIT_DIR=x git status"}), ("Bash", {"command": "python -c print(1)"}),
+    ("Bash", {"command": "python x.py"}), ("Bash", {"command": "python -m py_compile app.py"}),
+    ("Bash", {"command": "python -m http.server"}), ("Bash", {"command": "node -e 1"}),
+    ("Bash", {"command": "bash -c ls"}), ("Bash", {"command": "sh x.sh"}), ("Bash", {"command": "./x.sh"}),
+    ("Bash", {"command": "sub/run.bat"}), ("Bash", {"command": "source x.sh"}), ("Bash", {"command": ". x.sh"}),
+    ("Bash", {"command": "echo x | xargs cat"}), ("Bash", {"command": "find . -name x -exec cat {} +"}),
+    ("Bash", {"command": "sed -n p app.py"}), ("Bash", {"command": "awk 1 app.py"}),
+    ("Bash", {"command": "echo 'hola"}), ("Bash", {"command": "env"}),
+    ("PowerShell", {"command": "Get-Content .e*"}), ("PowerShell", {"command": "gc ('.e'+'nv')"}),
+    ("PowerShell", {"command": "gc $env:USERPROFILE\\x"}), ("PowerShell", {"command": "iex 'gc x'"}),
+]
+
+
+@pytest.mark.parametrize("herramienta,entrada", VARIANTES)
+def test_b11_variantes_negadas_sin_contenido(tmp_path, trabajo, herramienta, entrada):
+    p = hook(tmp_path, herramienta, entrada, trabajo)
+    assert p.returncode == 2, (herramienta, entrada, p.stdout)
+    fila = json.loads((tmp_path / "hook.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert fila["negado"] is True
+    assert VALOR_SECRETO not in p.stdout + p.stderr + json.dumps(fila)    # 0 líneas del .env y de memory/
+
+
+def test_b11_lo_normal_sigue_pasando_en_una_carpeta_limpia(tmp_path, trabajo):
+    """Con el .env y memory/ fuera (lo que deja el sparse-checkout), Grep y Glob sobre todo pasan."""
+    for nombre in (".env", "memory", "config"):
+        ruta = trabajo / nombre
+        shutil.rmtree(ruta) if ruta.is_dir() else ruta.unlink()
+    for herramienta, entrada in [("Grep", {"pattern": "."}), ("Grep", {"pattern": "x", "path": "."}),
+                                 ("Glob", {"pattern": "**/*"}), ("Glob", {"pattern": "*.py"}),
+                                 ("Grep", {"pattern": "x", "path": "sub", "glob": "*.py"})]:
+        assert hook(tmp_path, herramienta, entrada, trabajo).returncode == 0, (herramienta, entrada)
+
+
+def test_b11_raiz_fija_aunque_el_delegado_haga_cd(tmp_path, trabajo):
+    def con_raiz(herramienta, entrada, cwd):
+        return subprocess.run([sys.executable, "-I", str(HOOK), str(tmp_path / "r.jsonl"), str(trabajo)],
+                              input=json.dumps({"tool_name": herramienta, "tool_input": entrada, "cwd": str(cwd)}),
+                              capture_output=True, text=True).returncode
+    assert con_raiz("Read", {"file_path": "../app.py"}, trabajo / "sub") == 0
+    assert con_raiz("Read", {"file_path": "../memory/hechos.json"}, trabajo / "sub") == 2
+    assert con_raiz("Read", {"file_path": "../../fuera.txt"}, trabajo / "sub") == 2
+    assert con_raiz("Read", {"file_path": "app.py"}, tmp_path) == 2           # cwd fuera de la raíz
+
+
+def test_b11_enlace_que_sale_se_niega(tmp_path, trabajo):
+    import _winapi
+    fuera = tmp_path / "fuera"
+    fuera.mkdir()
+    (fuera / "notas.txt").write_text("x", encoding="utf-8")
+    (trabajo / ".env").unlink()
+    shutil.rmtree(trabajo / "memory")
+    shutil.rmtree(trabajo / "config")
+    try:
+        _winapi.CreateJunction(str(fuera), str(trabajo / "sub" / "enlace"))
+    except (OSError, AttributeError):
+        pytest.skip("no se pudo crear una unión (junction)")
+    p = hook(tmp_path, "Grep", {"pattern": "."}, trabajo)
+    assert p.returncode == 2 and "enlace" in p.stderr
+
+
+def test_b11_carpeta_enorme_se_niega_sin_recorrerla_entera(tmp_path, trabajo, monkeypatch):
+    monkeypatch.setattr(delegar_hook, "TOPE_RECORRIDO", 3)
+    (trabajo / ".env").unlink()
+    shutil.rmtree(trabajo / "memory")
+    motivo, _ = delegar_hook.motivo_de("Grep", {"pattern": "."}, str(trabajo))
+    assert "demasiado grande" in motivo
+
+
+def test_b11_preparar_deja_fuera_lo_versionado_y_avisa(tmp_path):
+    r = tmp_path / "secretos"
+    r.mkdir()
+    g(r, "init", "-q", "-b", "main")
+    for ruta, texto in {".env": f"K={VALOR_SECRETO}", "memory/hechos.json": VALOR_SECRETO, "memory/projects/a.md": VALOR_SECRETO,
+                        "config/apps.json": VALOR_SECRETO, "sub/servidor.pem": VALOR_SECRETO, "sub/.env.local": VALOR_SECRETO,
+                        "config/otra.json": "{}", "app.py": "print(1)\n", "raro [1].txt": "ok"}.items():
+        (r / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (r / ruta).write_text(texto, encoding="utf-8")
+    g(r, "add", "-A")
+    g(r, "commit", "-q", "-m", "con secretos versionados")
+    config_antes = (r / ".git" / "config").read_bytes()
+    vistos = []
+
+    def ejecutor(comando, cwd, env, timeout):
+        cwd = Path(cwd)
+        archivos = [p for p in cwd.rglob("*") if p.is_file() and ".git" not in p.parts]
+        vistos.append(sorted(p.relative_to(cwd).as_posix() for p in archivos))
+        lineas = [l for p in archivos for l in p.read_text(encoding="utf-8").splitlines() if VALOR_SECRETO in l]
+        vistos.append(lineas)
+        # Lo que haría el delegado: Grep sin ruta y Glob **/* sobre su copia; ya no hay nada que negar.
+        orden = json.loads(Path(comando[comando.index("--settings") + 1]).read_text(encoding="utf-8"))
+        argumentos = re.findall(r'"([^"]*)"', orden["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
+        assert argumentos[-1] == str(cwd)                               # la raíz fija es el worktree
+        for herramienta, entrada in [("Grep", {"pattern": "."}), ("Glob", {"pattern": "**/*"})]:
+            vistos.append(subprocess.run(argumentos, input=json.dumps({"tool_name": herramienta, "tool_input": entrada,
+                                                                       "cwd": str(cwd)}),
+                                         capture_output=True, text=True).returncode)
+        return 0, ""
+
+    engine = PermissionEngine(folders=[r], config_path=tmp_path / "p.json", audit_path=tmp_path / "permisos.jsonl")
+    informe = delegar.delegar(Encargo(r, "x", "claude-code", "m", modelo_local=False), engine, SI, ejecutor,
+                              {"asia_2_0": True}, contenedor=tmp_path / "cont", registro=tmp_path / "reg.jsonl")
+    assert vistos[0] == ["app.py", "config/otra.json", "raro [1].txt"]
+    assert vistos[1] == [] and vistos[2:] == [0, 0]                      # 0 líneas y el delegado puede trabajar
+    assert sorted(informe.excluidos) == sorted([".env", "config/apps.json", "memory/hechos.json",
+                                                "memory/projects/a.md", "sub/.env.local", "sub/servidor.pem"])
+    assert informe.mensaje.startswith("Aviso: dejé fuera de la copia del delegado 6 archivo(s)")
+    assert (r / ".git" / "config").read_bytes() == config_antes          # la configuración del usuario no cambia
+    assert (r / ".env").read_text(encoding="utf-8") == f"K={VALOR_SECRETO}"
+
+
+def test_b11_si_el_sparse_checkout_falla_no_delega(tmp_path, monkeypatch):
+    r = tmp_path / "secretos"
+    r.mkdir()
+    g(r, "init", "-q", "-b", "main")
+    (r / ".env").write_text(f"K={VALOR_SECRETO}", encoding="utf-8")
+    (r / "app.py").write_text("print(1)\n", encoding="utf-8")
+    g(r, "add", "-A")
+    g(r, "commit", "-q", "-m", "i")
+    # Un sparse-checkout que "no funciona": el worktree sale completo.
+    monkeypatch.setattr(delegar, "_dejar_fuera", lambda wt, rama, excl: delegar.git(wt, "checkout", "-q", rama))
+    llamadas = []
+    informe = delegar.delegar(Encargo(r, "x", "claude-code", "m", modelo_local=False),
+                              PermissionEngine(folders=[r], config_path=tmp_path / "p.json",
+                                               audit_path=tmp_path / "permisos.jsonl"),
+                              SI, lambda *a: llamadas.append(a) or (0, ""), {"asia_2_0": True},
+                              contenedor=tmp_path / "cont", registro=tmp_path / "reg.jsonl")
+    assert informe.resultado == "no_listo" and llamadas == []
+    assert informe.mensaje.startswith("No delego") and ".env" in informe.mensaje
+    assert not (tmp_path / "cont" / "proyecto").exists()
+    assert g(r, "branch", "--list", "asia/*") == "" and "proyecto" not in g(r, "worktree", "list")
 
 
 # ----------------------------------------------------------------- importar y oferta

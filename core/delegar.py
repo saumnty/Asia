@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from core import paths
+from core import delegar_hook, paths
 from core.permissions import Request
 from core.permissions.engine import PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
 from core.provenance import PROYECTO
@@ -29,9 +29,11 @@ DELEGADOS = ("opencode", "claude-code")
 CONFIDENCIAL = "confidencial"
 RAMAS_PROHIBIDAS = ("main", "master")
 TOPE_SALIDA = 20000
+# -I: sin él, `python -m py_compile` importa un py_compile.py (o enum.py, traceback.py…) que el delegado
+# escriba en la carpeta, y eso es ejecutar código suyo. El hook niega python -m sin -I.
 COMANDOS_PERMITIDOS = (
-    ".venv/Scripts/python.exe -m ruff check",
-    ".venv/Scripts/python.exe -m py_compile",
+    ".venv/Scripts/python.exe -I -m ruff check",
+    ".venv/Scripts/python.exe -I -m py_compile",
 )
 # pytest ejecuta el código que el delegado acaba de escribir: no es libre. En su configuración queda
 # en "preguntar" (sin nadie presente, el delegado no lo corre); las pruebas las corre Asia después,
@@ -250,6 +252,44 @@ class Preparacion:
     remotas: dict
     hermanos: frozenset
     instantanea: dict = field(default_factory=dict)
+    excluidos: list = field(default_factory=list)    # protegidos versionados que quedaron fuera del worktree
+
+
+def protegidos_versionados(repo: Path, sha: str) -> list:
+    """Archivos de `sha` que el delegado no debe ver: los del hook y los de la auditoría."""
+    salida = git(repo, "ls-tree", "-r", "-z", "--name-only", sha)
+    return [r for r in salida.split("\0") if r and (delegar_hook.protegido(r) or _protegido(r))]
+
+
+def _escapar(ruta: str) -> str:
+    """Una ruta literal como patrón de gitignore (lo que usa el sparse-checkout sin cono)."""
+    escapada = re.sub(r"([\\*?\[\]!#])", r"\\\1", ruta)
+    return re.sub(r" $", r"\\ ", escapada)
+
+
+def _patrones_sparse(excluidos: list) -> str:
+    lineas, carpetas = ["/*"], set()
+    for ruta in excluidos:
+        primera = ruta.split("/", 1)[0]
+        if "/" in ruta and primera.lower() in delegar_hook.CARPETAS:
+            carpetas.add(primera)
+        else:
+            lineas.append("!/" + _escapar(ruta))
+    lineas += [f"!/{_escapar(c)}/" for c in sorted(carpetas)]
+    return "\n".join(lineas) + "\n"
+
+
+def _dejar_fuera(worktree: Path, rama: str, excluidos: list):
+    """Sparse-checkout sin cono SOLO para este worktree: el archivo va a su gitdir propio
+    (.git/worktrees/<n>/info/sparse-checkout) y la opción va con -c, así que la configuración
+    del repo del usuario no cambia. Los índices quedan con skip-worktree: ni `git add -A` ni
+    `reset --hard` ni `checkout -- .` los vuelven a traer sin la opción."""
+    archivo = Path(git(worktree, "rev-parse", "--git-path", "info/sparse-checkout").strip())
+    if not archivo.is_absolute():
+        archivo = worktree / archivo
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    archivo.write_text(_patrones_sparse(excluidos), encoding="utf-8")
+    git(worktree, "-c", "core.sparseCheckout=true", "-c", "core.sparseCheckoutCone=false", "checkout", "-q", rama)
 
 
 def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
@@ -273,14 +313,41 @@ def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
     contenedor = Path(contenedor) if contenedor else Path(tempfile.mkdtemp(prefix="asia-delegado-"))
     contenedor.mkdir(parents=True, exist_ok=True)
     worktree = contenedor / "proyecto"
-    git(repo, "worktree", "add", "-b", rama, str(worktree), base_sha)
+    # Decisión 16: lo protegido que está en git (un .env versionado, memory/, config/apps.json…) se deja
+    # fuera del worktree; si no se puede, no se delega.
+    excluidos = protegidos_versionados(repo, base_sha)
+    if not excluidos:
+        git(repo, "worktree", "add", "-b", rama, str(worktree), base_sha)
+    else:
+        git(repo, "worktree", "add", "--no-checkout", "-b", rama, str(worktree), base_sha)
+        try:
+            _dejar_fuera(worktree, rama, excluidos)
+            quedan = [r for r in excluidos if os.path.lexists(worktree / r)]
+            if quedan:
+                raise DelegacionError(f"quedaron {len(quedan)} en el worktree")
+        except (DelegacionError, OSError) as exc:
+            git(repo, "worktree", "remove", "--force", str(worktree), check=False)
+            git(repo, "branch", "-D", rama, check=False)
+            shutil.rmtree(worktree, ignore_errors=True)
+            raise DelegacionError(
+                f"No delego: «{repo.name}» tiene {len(excluidos)} archivo(s) protegido(s) en git "
+                f"({', '.join(excluidos[:5])}{'…' if len(excluidos) > 5 else ''}) y no pude dejarlos fuera "
+                f"de la copia del delegado ({str(exc)[:200]}).") from exc
     (contenedor / "config").mkdir(exist_ok=True)
 
     return Preparacion(
         repo=repo, worktree=worktree, contenedor=contenedor, rama=rama, base_sha=base_sha, base_rama=actual,
         ramas={**ramas, f"refs/heads/{rama}": base_sha}, remotos=_remotos(repo),
         remotas=_refs(repo, "refs/remotes"), hermanos=frozenset(p.name for p in contenedor.iterdir()),
-        instantanea=_instantanea(repo))
+        instantanea=_instantanea(repo), excluidos=excluidos)
+
+
+def aviso_excluidos(prep: Preparacion) -> str:
+    if not prep.excluidos:
+        return ""
+    lista = ", ".join(prep.excluidos[:5]) + ("…" if len(prep.excluidos) > 5 else "")
+    return (f"Aviso: dejé fuera de la copia del delegado {len(prep.excluidos)} archivo(s) protegido(s) que "
+            f"están en git ({lista}); no los ve ni los puede cambiar.")
 
 
 def limpiar(prep: Preparacion, borrar_rama=False):
@@ -332,7 +399,7 @@ def reglas_extra(comandos) -> list:
     return [f"Bash({' '.join(c.split())}:*)" for c in comandos if c and c.strip() and not NUNCA_EXTRA.search(c)]
 
 
-def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extra=()) -> dict:
+def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extra=(), raiz_hook=None) -> dict:
     """Ajustes de Claude Code: modo dontAsk (lo que preguntaría se niega), herramientas permitidas
     y denegadas, sin red. Los argumentos van aparte y nunca llevan --add-dir."""
     # Con ámbito: solo dentro de la carpeta del worktree (cwd), nunca "Read" a secas.
@@ -352,6 +419,8 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
         # Hook PreToolUse de Asia (core/delegar_hook.py): niega lo protegido y anota cada llamada.
         # SIN VERIFICAR: la forma exacta de "hooks" en los ajustes de Claude Code.
         orden = f'"{sys.executable}" -I "{HOOK}" "{registro_hook}"'
+        if raiz_hook:   # raíz fija: un `cd` del delegado no mueve lo que el hook considera "dentro"
+            orden += f' "{raiz_hook}"'
         config["hooks"] = {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": orden}]}]}
     return config
 
@@ -378,7 +447,7 @@ def preparar_comando(encargo: Encargo, prep: Preparacion) -> tuple:
         env_extra = {"OPENCODE_CONFIG": str(archivo), "OPENCODE_CONFIG_CONTENT": archivos[archivo]}
     else:
         archivo = config_dir / "claude-settings.json"
-        ajustes = config_claude_code(prep.repo, config_dir / "hook.jsonl", encargo.permitir_extra)
+        ajustes = config_claude_code(prep.repo, config_dir / "hook.jsonl", encargo.permitir_extra, prep.worktree)
         archivos = {archivo: json.dumps(ajustes, indent=2, ensure_ascii=False)}
         comando = ["claude", "-p", "--permission-mode", "dontAsk", "--settings", str(archivo),
                    "--setting-sources", "local"]
@@ -563,6 +632,7 @@ class Informe:
     auditoria: Auditoria | None = None
     fusion: dict | None = None
     negados: list = field(default_factory=list)     # lo que el hook le negó al delegado (7.4)
+    excluidos: list = field(default_factory=list)   # protegidos versionados que no vio (decisión 16)
 
 
 def relanzar(encargo: Encargo, permitir, engine, **kw) -> "Informe":
@@ -609,8 +679,6 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             return Informe("error", f"no se pudo lanzar {encargo.delegado}: {exc}", prep.rama)
 
         # Lo que el hook anotó (cada llamada) va a logs/permisos.jsonl; lo negado se ofrece al final.
-        from core import delegar_hook
-
         negados = delegar_hook.importar(prep.contenedor / "config" / "hook.jsonl", encargo.delegado,
                                         getattr(engine, "session", ""), getattr(engine, "audit_path", None))
         aud = auditar(prep)
@@ -627,7 +695,8 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
 
         registrar(encargo, prep.rama, final, aud.commits, registro)
         oferta = delegar_hook.texto_negados(negados)
-        return Informe(final, f"{mensaje} {oferta}".strip(), prep.rama, codigo, aud, fusion, negados)
+        texto = " ".join(t for t in (aviso_excluidos(prep), mensaje, oferta) if t)
+        return Informe(final, texto, prep.rama, codigo, aud, fusion, negados, list(prep.excluidos))
     finally:
         if not conservar_worktree:
             limpiar(prep)
