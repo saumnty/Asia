@@ -5,7 +5,7 @@ import sys
 import textwrap
 import threading
 from collections import deque
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 
 # No se cambia de carpeta: los datos internos de Asia usan rutas absolutas
@@ -43,6 +43,8 @@ from core.paths import PROJECT_ROOT
 from core.permissions import puente
 from providers.ollama_models import full_name, installed_models as ollama_installed_models
 from core.session import Session
+from core.window import CaptureWindow, WindowError, WindowOutput
+from core.window_session import window_conversation
 from core.brain import Brain
 from providers.provider_router import ProviderRouter
 
@@ -399,17 +401,23 @@ def make_reader(on_text=None):
 
 # Lo que devuelve la lectura cuando la corta la palabra de activación, no el usuario.
 WAKE_LINE = "\x00palabra de activación"
+# Y cuando la corta la ventanita: llegó un mensaje o se cerró.
+WINDOW_LINE = "\x00ventana"
 
 
 class PromptReader:
-    """session.prompt, con interrupt(): la palabra de activación corta la línea desde otro hilo.
+    """session.prompt, con interrupt(): la palabra de activación o la ventanita cortan la línea
+    desde otro hilo.
 
     Si llega antes de que empiece el prompt, la siguiente lectura la devuelve sin esperar.
+    Con la ventanita, la línea cortada se borra de la terminal y lo escrito a medias vuelve
+    en la lectura siguiente.
     """
 
     def __init__(self, session):
         self.session = session
         self.pending = None
+        self.draft = ""
         self.lock = threading.Lock()
 
     def __call__(self, prompt=""):
@@ -419,7 +427,34 @@ class PromptReader:
         if pending is not None:
             return pending
 
-        return self.session.prompt(prompt)
+        app = getattr(self.session, "app", None)
+
+        if app is not None:
+            app.erase_when_done = False
+
+        draft, self.draft = self.draft, ""
+        return self.session.prompt(prompt, default=draft, pre_run=self.deliver_pending)
+
+    def deliver_pending(self):
+        """Lo que llegó mientras el prompt arrancaba: sin esto esperaría a la siguiente línea."""
+        with self.lock:
+            pending, self.pending = self.pending, None
+
+        if pending is not None:
+            self.leave(pending)
+
+    def leave(self, result):
+        """Cierra la línea que se está leyendo con result (en el hilo del prompt)."""
+        app = self.session.app
+
+        if not app.is_running or app.is_done:
+            return
+
+        if result == WINDOW_LINE:
+            self.draft = app.current_buffer.text
+            app.erase_when_done = True
+
+        app.exit(result=result)
 
     def interrupt(self, result=WAKE_LINE):
         app = self.session.app
@@ -431,7 +466,7 @@ class PromptReader:
 
             return
 
-        loop.call_soon_threadsafe(lambda: app.exit(result=result) if app.is_running else None)
+        loop.call_soon_threadsafe(self.leave, result)
 
 
 class MessageReader:
@@ -506,6 +541,10 @@ class MessageReader:
                 current = self.next_line("... ")
             except EOFError:
                 break
+
+            # La ventanita no escribe en el bloque: su mensaje se atiende después.
+            if current == WINDOW_LINE:
+                continue
 
             if current.strip() == MULTILINE_END:
                 break
@@ -713,8 +752,107 @@ def calibration_message(result) -> str:
     return f"{noise}\nEl umbral de {n(result.threshold)} ya deja fuera ese ruido; no lo cambio."
 
 
-def interactive_mode(brain=None, read=None, voice=None):
-    """voice: la sesión de voz (core/voice/session.py); se crea al primer uso."""
+def ask(read, prompt):
+    """read(prompt) para una pregunta (sí o no, qué borrar): la ventanita no la contesta."""
+    answer = read(prompt)
+
+    while answer == WINDOW_LINE:
+        answer = read(prompt)
+
+    return answer
+
+
+WINDOW_OPENED = (
+    "Ventana abierta: no sale al compartir pantalla ni en grabaciones, y lo que escribas ahí no aparece "
+    'en esta terminal. La terminal sí se ve: minimízala. "/sin ventana" cierra la ventana.\n'
+    "No quedan ocultos los paneles de Windows (emojis, Win+V, sugerencias de teclado) ni las apps que abras."
+)
+WINDOW_NEEDS_SILENCE = "La ventana es del modo silencioso: escribe /silencio y luego /ventana."
+WINDOW_NEEDS_TERMINAL = "La ventana necesita la terminal interactiva (con prompt_toolkit)."
+
+
+def open_window(brain, read, factory):
+    """"/ventana": la abre y la devuelve, o None (con el motivo en pantalla)."""
+    if not brain.settings.get(SILENT_SETTING):
+        print(WINDOW_NEEDS_SILENCE)
+        return None
+
+    if not hasattr(read, "interrupt"):
+        print(WINDOW_NEEDS_TERMINAL)
+        return None
+
+    try:
+        window = factory(lambda: read.interrupt(WINDOW_LINE)).start()
+    except WindowError as e:
+        print(f"No abro la ventana: {e}. La terminal sigue funcionando, pero sí se ve al compartir pantalla.")
+        return None
+
+    print(WINDOW_OPENED)
+    return window
+
+
+@contextmanager
+def no_external_confirm(brain):
+    """Desde la ventana no se confirma un envío externo: la pregunta se haría en la terminal."""
+    router = getattr(brain, "provider_router", None)
+    previous = getattr(router, "confirm", None)
+
+    if previous is None:
+        yield
+        return
+
+    def refuse(summary):
+        print("[Modo confidencial] Los envíos externos se confirman en la terminal: no se envió.")
+        return False
+
+    router.confirm = refuse
+
+    try:
+        yield
+    finally:
+        router.confirm = previous
+
+
+def answer_window(brain, window, text) -> bool:
+    """Un mensaje escrito en la ventanita; la respuesta sale solo ahí. False si pide cerrarla.
+
+    Va con la conversación de la ventana (core/window_session.py) y no entra en el resumen
+    de la sesión, que se guarda y se muestra en la terminal.
+    """
+    if is_launcher_command(text, "sin_ventana") or is_launcher_command(text, "salir"):
+        return False
+
+    out = WindowOutput(window)
+
+    # Mientras dura, nada de lo que se imprima llega a la terminal.
+    with redirect_stdout(out), redirect_stderr(out), no_external_confirm(brain), \
+            window_conversation(brain, window.conversation):
+        try:
+            if is_launcher_command(text, "ventana"):
+                print("La ventana ya está abierta.")
+            elif is_launcher_command(text, "calibrar"):
+                print(SILENT_BLOCKS)
+            elif is_launcher_command(text, "revisar_memoria") or is_launcher_command(text, "revisar_memoria_a_fondo"):
+                print("La revisión de la memoria se hace en la terminal.")
+            else:
+                prepared = prepare_message(brain, text)
+
+                if prepared is not None and prepared[0].strip():
+                    message, attachments, use_actions, text_label = prepared
+                    respond(brain, message, prefix="Asia: ", attachments=attachments,
+                            use_actions=use_actions, text_label=text_label, cuttable=True)
+        except KeyboardInterrupt:
+            # Fuera de la respuesta (p. ej. el OCR de /pegar): se corta esto, no Asia.
+            print(RESPONSE_CUT.strip())
+        except Exception as e:
+            print(f"Error inesperado: {e}")
+
+    return True
+
+
+def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWindow):
+    """voice: la sesión de voz (core/voice/session.py); se crea al primer uso.
+    window_factory(on_activity): la ventanita de "/ventana" (core/window.py)."""
     brain = brain or Brain()
     early = getattr(brain, "early_load", None)
     read = read or make_reader(early.typing if early else None)
@@ -735,6 +873,7 @@ def interactive_mode(brain=None, read=None, voice=None):
     pending = None
     session_log = SessionLog()
     farewell = "Asia apagada."
+    window = None
 
     def busy():
         """El resumen espera si suena una lectura o si el modelo en uso no es el suyo."""
@@ -747,6 +886,29 @@ def interactive_mode(brain=None, read=None, voice=None):
 
     try:
         while True:
+            if window is not None:
+                closing = None
+
+                if not window.alive:
+                    closing = f"Ventana cerrada: {window.error}." if window.error else "Ventana cerrada."
+                elif not brain.settings.get(SILENT_SETTING):
+                    closing = "Ventana cerrada: saliste del modo silencioso."
+                else:
+                    typed = window.next_message()
+
+                    if typed is not None:
+                        summarizer.interrupt()
+
+                        if answer_window(brain, window, typed):
+                            continue
+
+                        closing = "Ventana cerrada."
+
+                if closing:
+                    window.close()
+                    window = None
+                    print(closing)
+
             # Mientras se lee la respuesta, se pone al día el resumen de la sesión.
             summarizer.schedule()
 
@@ -781,6 +943,10 @@ def interactive_mode(brain=None, read=None, voice=None):
                 # El micrófono queda libre para Whisper.
                 stop_wake(wake)
 
+            # Llegó algo de la ventanita (o se cerró): se atiende al empezar la vuelta.
+            if block is None and user == WINDOW_LINE:
+                continue
+
             stop_speaking(voice)
             heard = None
             woken = block is None and user == WAKE_LINE
@@ -797,7 +963,7 @@ def interactive_mode(brain=None, read=None, voice=None):
 
             # "salior": casi salir. Se pregunta en vez de mandarlo al modelo.
             if block is None and looks_like_exit(user):
-                if is_affirmative(read("¿Quieres salir? (s/N): ")):
+                if is_affirmative(ask(read, "¿Quieres salir? (s/N): ")):
                     break
 
                 continue
@@ -819,10 +985,28 @@ def interactive_mode(brain=None, read=None, voice=None):
                 calibrate(voice)
                 continue
 
+            if block is None and is_launcher_command(user, "ventana"):
+                if window is not None and window.alive:
+                    print("La ventana ya está abierta.")
+                else:
+                    window = open_window(brain, read, window_factory)
+
+                continue
+
+            if block is None and is_launcher_command(user, "sin_ventana"):
+                if window is None:
+                    print("No hay ninguna ventana abierta.")
+                else:
+                    window.close()
+                    window = None
+                    print("Ventana cerrada.")
+
+                continue
+
             deep_review = block is None and is_launcher_command(user, "revisar_memoria_a_fondo")
 
             if deep_review or block is None and is_launcher_command(user, "revisar_memoria"):
-                changes = review_memory(brain, read, deep=deep_review)
+                changes = review_memory(brain, lambda prompt: ask(read, prompt), deep=deep_review)
                 session_log.add(user, f"{changes} entradas borradas de la memoria", "revisar_memoria")
                 continue
 
@@ -875,6 +1059,9 @@ def interactive_mode(brain=None, read=None, voice=None):
         farewell = "\nAsia apagada."
     finally:
         stop_speaking(voice)
+
+        if window is not None:
+            window.close()
 
     if session_log:
         summary = close_session(brain, session_log, summarizer)

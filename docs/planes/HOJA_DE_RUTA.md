@@ -89,10 +89,10 @@ ASIA 1.1 · deuda y pulido
            voz, solo texto; al salir vuelve todo como estaba
         ✅ Z1 respuestas de 1 o 2 frases (tope ~120 tokens); "a fondo" o
            "con detalle" las amplía solo esa vez
-        ⬜ Z2 ← estás aquí: ventanita propia de Asia que tú ves y Zoom no (exclusión de
+        ✅ Z2 ventanita propia de Asia que tú ves y Zoom no (exclusión de
            captura de Windows, WDA_EXCLUDEFROMCAPTURE); la terminal normal
            no se puede excluir desde Asia, solo minimizar
-        ⬜ Z3 Enter = escucha la reunión: pulsas Enter, Asia oye el audio
+        ⬜ Z3 ← estás aquí: Enter = escucha la reunión: pulsas Enter, Asia oye el audio
            de la PC (lo que dicen en Zoom, no tu micrófono) hasta un
            silencio u otro Enter, y te responde en texto
            (necesita una librería de captura del audio del sistema:

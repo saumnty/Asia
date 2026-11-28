@@ -55,6 +55,7 @@ MISSING_FILE_MESSAGE = (
 
 # Lo atiende el modo interactivo (launcher): usan el micrófono o preguntan uno por uno.
 CALIBRATE_ONLY_INTERACTIVE = "La calibración de la voz es del modo interactivo: abre Asia y escribe /calibrar voz."
+WINDOW_ONLY_INTERACTIVE = "La ventana es del modo interactivo: abre Asia y escribe /silencio y luego /ventana."
 REVIEW_ONLY_INTERACTIVE = "La revisión de la memoria es del modo interactivo: abre Asia y escribe /revisar memoria."
 
 # Acciones que trabajan sobre un archivo y sin file_path piden la ruta.
@@ -344,6 +345,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
             if slash.command.special == "calibrar":
                 return CALIBRATE_ONLY_INTERACTIVE
+
+            if slash.command.special in ("ventana", "sin_ventana"):
+                return WINDOW_ONLY_INTERACTIVE
 
             if slash.command.special in ("revisar_memoria", "revisar_memoria_a_fondo"):
                 return REVIEW_ONLY_INTERACTIVE

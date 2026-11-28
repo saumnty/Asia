@@ -230,7 +230,7 @@ def test_una_interrupcion_antes_del_prompt_no_se_pierde():
     class Session:
         app = type("App", (), {"loop": None, "is_running": False})()
 
-        def prompt(self, text):
+        def prompt(self, text, **options):
             return "tecleado"
 
     reader = launcher.PromptReader(Session())

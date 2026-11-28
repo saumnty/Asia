@@ -153,6 +153,12 @@ COMMANDS = [
     Command("voz", "/sin silencio", "quita el modo silencioso y deja la voz y la escucha como estaban",
             "/sin silencio", phrase="quita el modo silencioso", aliases=("quita el modo silencioso",)),
 
+    Command("voz", "/ventana",
+            "en modo silencioso, abre una ventanita de Asia, siempre encima, que no sale al compartir "
+            "pantalla ni en grabaciones; lo que escribes ahí no aparece en la terminal (solo Windows)",
+            "/ventana", special="ventana"),
+    Command("voz", "/sin ventana", "cierra la ventanita", "/sin ventana", special="sin_ventana"),
+
     Command("afecto", "/afecto on",
             "estima en local cómo te sientes y ajusta el tono (simulación; nunca sale); /afecto off lo apaga",
             "/afecto on", phrase="activa el afecto", aliases=("activa el afecto",)),

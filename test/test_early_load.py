@@ -121,7 +121,7 @@ def test_el_launcher_le_pasa_lo_que_se_escribe(monkeypatch):
         def __init__(self, **kwargs):
             self.default_buffer = Buffer()
 
-        def prompt(self, text):
+        def prompt(self, text, **options):
             for partial in ("explica", "explica @a.py"):
                 self.default_buffer.text = partial
                 for handler in self.default_buffer.on_text_changed:

@@ -52,6 +52,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: Z2 (ventanita) hecho en main: en modo silencioso, /ventana
+  abre una ventana siempre encima que no sale en capturas (Windows
+  10 2004 o posterior; en Linux y Mac avisa y no la abre). Tiene su
+  propia conversación y no guarda pendientes, memoria, cambios ni
+  ejecuciones. Probado con captura de pantalla real; falta probarlo
+  compartiendo en Zoom. Sigue Z3.
 - 27-nov: Z1 (modo silencioso) hecho en main: /silencio o "modo
   silencioso" apaga voz y escucha y deja respuestas de 1 o 2 frases
   (tope 120 tokens; "a fondo" o "con detalle" amplían esa vez); /sin
@@ -243,8 +249,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   27-nov: check_voz, prueba de silencio, demo y README.
 
 ### ASIA 1.1 · deuda
-- 🔄 Z (modo silencioso): ✅ Z1; ⬜ Z2 (ventanita que Zoom no ve)
-  ← estás aquí; ⬜ Z3 (escuchar el audio de la reunión).
+- 🔄 Z (modo silencioso): ✅ Z1; ✅ Z2 (ventanita que no sale en
+  capturas); ⬜ Z3 (escuchar el audio de la reunión) ← estás aquí.
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
   sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 
