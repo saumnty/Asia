@@ -1,0 +1,287 @@
+# Plan para terminar Asia 2.0 · 28-nov-2026
+
+**Estado: propuesto, sin implementar; espera el ok de Santiago.** Revisión del código en `main` (`857c45a` más el
+cambio de Z4 del 28-nov, que entra en el commit anterior a este plan). La auditoría no ejecutó pytest, modelos ni red.
+"Sin verificar" = no se pudo comprobar en este equipo.
+
+## 0. Estado del equipo (medido hoy, solo lectura)
+
+| Qué | Estado |
+|---|---|
+| Disco C: | **0,95 GB libres** (749 GB usados). Bloquea instalaciones, worktrees de delegación y es justo para pytest |
+| RAM libre | 2,9 GB en el momento de medir (CLAUDE.md supone ~1,7 GB) |
+| Windows | 11 Home Single Language: sin Windows Sandbox ni Hyper-V; WSL sin distribuciones; sin Docker |
+| En el PATH | node 20.16, npm, npx, git 2.47, uv/uvx, ollama, Python 3.13 del sistema (el `.venv` es 3.11.9) |
+| No están | claude (en el PATH), opencode, docker, ruff, gitleaks, hadolint, bandit, mypy, semgrep |
+| Claude Code | solo el binario de la extensión: `~/.vscode/extensions/anthropic.claude-code-2.1.332-win32-x64/resources/native-binary/claude.exe` (384 MB, ya en disco) |
+| `.venv` | pypdf 7.0.1, httpx, requests, ollama 0.6.2, google-genai, duckduckgo-search, bs4; **faltan** mcp, ruff, bandit, pip-audit, mypy, detect-secrets, hypothesis, yamllint |
+| Modelos de Ollama (manifiestos) | qwen2.5-coder:7b, qwen3:4b, qwen3:4b-instruct-2507-q4_K_M, nomic-embed-text (9,27 GB de blobs) |
+| `config/permisos.json` | no existe |
+| Parches de rea (4) | no los encontré en `C:\Asia`, `C:\AsiaDocs` ni en Descargas (sin verificar dónde están) |
+
+## 1. Resumen
+
+| Bloque | Estado real | Claude (h) | Santiago (h) | Máquina (h) | Depende de |
+|---|---|---|---|---|---|
+| B0 Preparar (disco, Z4, decisiones) | falta | 0,5 | 1 | – | Santiago |
+| B1 Huecos de seguridad | falta (4 huecos, abajo) | 6 | 0,3 | 1,0 | B0 |
+| B2 Conectar a Brain | **sin conectar**: solo frases fijas, copia de memoria y Z4 usan 2.0 | 8 | 1 | 1,5 | B1 |
+| B3 F3 agente M y /m | simulado (sin /m, sin modelo real) | 4 | 0,5 | 2,7 | B2, decisiones 4 y 5 |
+| B4 F6 web real | simulado (urllib nunca corrió) | 4 | 0,5 | 1,2 | B2, decisión 9 |
+| B5 F5 MCP real | hecho con servidor propio; lista vacía | 4 | 0,5 | 1,0 | B2, instalación |
+| B6 F4 delegación real | simulado (ejecutor falso; flags sin probar) | 6 | 1 | 2,0 | B1, B2, decisiones 6 y 7 |
+| B7 F7 Laboratorio | simulado (salidas grabadas, nada instalado) | 4 | 0,5 | 1,2 | B2, instalación |
+| B8 Flag, cierre y v2.0 | falta | 3 | 1 | 2,7 | todo |
+| **Total** | | **≈ 40** | **≈ 6,3** | **≈ 13** (6,8 de ellas son 29 pytest de 14 min) | |
+
+Orden: B0 → B1 → B2 → B3 → B4 → B5 → B6 → B7 → B8. La seguridad va primero porque B2 hace alcanzables cosas que
+hoy no lo son; Brain antes que las funciones porque /m, /delegar, /mcp y /aprender necesitan el mismo motor de sesión
+y la misma "pregunta pendiente". B6 va tarde porque necesita disco, credenciales y la decisión 7.
+
+## 2. Documentos frente a código
+
+| # | Documento dice | Código dice |
+|---|---|---|
+| D1 | El encargo: "con el flag apagado `puente.antes` solo mira las políticas fijas" | Lo hace **siempre**: `antes` no lee el flag (`core/permissions/puente.py:111-126`) y llama a `engine.forbidden`, que solo mira `_policy` (`engine.py:318-331`). Encender el flag **no** aplica las reglas "prohibido" de `config/permisos.json` ni el modo local. Además 3 llamadas no pasan `settings` (`core/actions/sandbox.py:84`, `tools/app_tool.py:157`, `tools/apply_changes_tool.py:143`) y `forget` solo anota (`core/actions/memory.py:97`) |
+| D2 | PROGRESO_2.0 "Lo que debes probar tú" 1: `/permisos log hoy` con el flag | `/permisos`, `/deshacer`, `/mcp`, `/laboratorio` no están en `core/commands.py` ni en Brain: no se pueden escribir. Solo "deshaz eso" llega a `Comandos2` (`puente.py:159`) |
+| D3 | PROGRESO: el agente M "verifica con pytest (sin el sandbox)" como riesgo menor | Es ejecución sin preguntar: crear un archivo nuevo es libre (`engine.py:490-491`) y `python -m pytest` es comando libre (`engine.py:494-496`, `agente.py:45`, `tools/run_command.py:153`). El código del modelo corre con tus permisos y sin guardia, en contra de la decisión 11 ("no confiar": M pregunta) |
+| D4 | PROGRESO "Falta instalar": `mcp (SDK)` para la conexión MCP real | El cliente es propio y sin dependencias (`core/mcp/client.py:1-10`). El SDK solo hace falta si un servidor en Python lo trae, y lo instala `uvx` aparte |
+| D5 | HOJA_DE_RUTA: "check_m completo (~20 tareas, 3 modos)" | `test/manual/check_m_tasks/` tiene 10 tareas; los modos openrouter y directo terminan con código 2 |
+| D6 | CONTEXTO "Pendientes": revisar "límite de 1 MB del motor" | Ya arreglado en `87416eb` (10 MB para docx/xlsx/pptx/pdf, `engine.py:454-457`) |
+| D7 | HOJA_DE_RUTA: "instalar con docs/INSTALAR_2.0.md" | El archivo no existe |
+| D8 | El hook "bloquea .env, settings y memory" (✅ en HOJA_DE_RUTA) | Solo cuando la herramienta trae una ruta; ver B1.1 |
+| D9 | El delegado arranca con entorno mínimo | `PATH` = System32 y git (`tools/sandbox.py:80-87`, `delegar.py:124-129`): ni `claude` ni `opencode` (ni node) se encontrarían. `HOME` falso: Claude Code no tendría sesión (pregunta 16, abierta) |
+
+## 3. Bloques
+
+### B0 · Preparar (Santiago; Claude solo revisa)
+- Hoy: disco con menos de 1 GB libre (bajó a 0,71 GB durante un pytest completo; con una corrida de las pruebas de Z4
+  hubo errores al crear carpetas temporales y al escribir, que no se repitieron).
+- Pasos: Santiago hace la prueba manual de Z4 (Z4_PLAN, sección 6; se puede en paralelo); libera **≥ 10 GB** en C:
+  (pytest, worktrees, herramientas y `npx`/`uvx` con margen); responde las decisiones 1, 3, 4, 5 y 11. La delegación
+  exige el árbol limpio (`delegar.py:156`).
+- Riesgo: quedarse sin disco a mitad de un commit o de un pytest → no empezar B1 sin el margen.
+- Terminado: `git status` limpio salvo `.claude/` y `.vscode/`; ≥ 10 GB libres.
+
+### B1 · Huecos de seguridad (Opus; 4 commits)
+**B1.1 Grep/Glob del delegado** (`core/delegar_hook.py`).
+- Código: `motivo_de` toma la ruta de `file_path`/`path`/`notebook_path` (`:46`, `:66`); si no hay, **deja pasar**
+  (`:67-68`). Con ruta, solo niega si el primer componente es `memory|logs|data|.git|.ssh` o la ruta exacta es uno de
+  4 archivos (`:78`): un directorio como `.` o `config` pasa. No mira el parámetro `glob` de Grep. La prueba
+  `test/test_delegar_hook.py:84` fija como "normal" un Glob sin ruta.
+- Escenario concreto: el worktree sale de `HEAD` (`delegar.py:276`), así que trae **todo lo versionado**. En Asia eso
+  incluye `memory/projects/asia.md`, `config/apps.json` y `config/defaults.json`; en otro proyecto puede incluir un
+  `.env` o un `*.pem` que alguien versionó. Claude Code delegado llama `Grep(pattern=".", output_mode="content")` sin
+  `path`: el hook recibe `crudo=""`, permite, y las líneas de esos archivos entran al contexto del delegado, que es
+  externo (salen a Anthropic). Lo mismo con `Grep(path="config")` o `Grep(path=".", glob=".env*")`. Que Claude Code
+  aplique también a Grep sus reglas `Read(./.env)` de `config_claude_code` (`delegar.py:343-344`) es **sin verificar**,
+  y si Grep ve archivos ocultos también.
+- Arreglo (defensa en dos capas):
+  1. `preparar` deja fuera del worktree lo protegido versionado: `git sparse-checkout` sin cono con `/*` y `!` por cada
+     patrón de `_protegidos_glob()`, o, si el proyecto tiene secretos versionados, **no delega** y lo dice. La auditoría
+     ya rechaza cambios en ellos.
+  2. Hook: sin ruta, la ruta es `cwd`; si el objetivo de Grep/Glob es un directorio, se niega cuando bajo él (sin
+     entrar en `.git`) hay un archivo que cumpla `SECRETOS`, `CARPETAS` o `ARCHIVOS`, y también si `glob`/`pattern` de
+     Glob nombran uno. En Bash se niegan `* ? [` y `~` en los comandos (cierra `py_compile .e*`, que Git Bash expande y
+     cuya traza de error muestra la línea).
+- Pruebas: entradas grabadas (Grep sin ruta, `.`, `config`, `glob=".env*"`, Glob `**/.env`, Bash con comodines) en
+  `tmp_path` con un `.env` falso; Glob `*.py` sigue pasando (se ajusta la fila de `:84` solo si cambia su resultado);
+  `preparar` con un `.env` versionado.
+- Terminado: 0 líneas del `.env` falso en todas las variantes; con Claude Code real se repite en B6.
+
+**B1.2 M no ejecuta código nuevo sin guardia.** Pedidos con `origen` distinto de `asia` (M, delegado) no usan la
+regla `comando-permitido` para pytest: preguntan (y sin nadie, se niegan); o `AgenteM._verificar` usa
+`core/maraton/aislamiento.run_guarded` (decisión 5). Prueba: agente con chat falso que crea `test_x.py` → pytest
+pregunta; sin nadie, el paso queda "negado".
+
+**B1.3 `puente.antes` con el flag.** Nuevo `engine.veto(request)`: política fija, modo local en red y reglas
+PROHIBIDO de `config/permisos.json` (no las de "preguntar": 1.0 sigue con sus frases). `antes` lo usa con el flag
+encendido y falla cerrado ante un error inesperado (hoy `:118-119` y `:123-124` devuelven None, Abierto 2). Pasar
+`settings` en las 3 llamadas de D1 y llamar a `antes` en `forget`/`remember`. Prueba: regla `{"efecto":"prohibido",
+"herramienta":"asia","accion":"open_app","objetivo":"notepad"}` en un `permisos.json` temporal: con flag niega, sin
+flag igual que hoy; las frases de 1.0 no cambian (golden).
+
+**B1.4 Modo autónomo del aprendizaje** (Abierto 3, decisión 10): las dos reglas LIBRE de `aprender.py:37-40` solo se
+crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desatendido.
+
+- Estimación: Claude 6 h · Santiago 0,3 h (revisar) · máquina 1 h (4 pytest).
+- Riesgo: el sparse-checkout cambia lo que ve el delegado (pruebas que importen un archivo excluido fallan) → la
+  auditoría lo explica y el delegado no corre pytest de todos modos.
+
+### B2 · Conectar a Brain (Opus diseña el paso 1; Sonnet el resto; 6 commits)
+- Hoy: Brain solo llama `puente.frase` (`core/brain.py:420-424`) y `puente.resuelto`; nada importa `comandos2`,
+  `gastos`, `conocimiento`, `arnes`, `programacion`, `aprendizaje` ni `providers/capa`. `puente.motor` crea un motor
+  nuevo en cada llamada (`puente.py:70-75`), así que una pregunta del motor no sobrevive al turno; y sin `ask` el motor
+  niega (`engine.py:735-741`): "deshaz eso" sobre una escritura se niega hoy por "Sin respuesta".
+- Pasos:
+  1. Un motor por sesión en Brain (se recrea al cambiar carpeta o modo) y una **pregunta pendiente** general como la
+     de Z4 (`hide.py:256-280`, `engine.answer` en el turno siguiente, por voz o texto). Opus.
+  2. `Comandos2` (`/permisos`, `/deshacer`, `/mcp`, `/laboratorio`) en `core/commands.py` y en el despacho de Brain,
+     solo con el flag; filas en `/opciones` solo con el flag.
+  3. `/gastos`, `/saber`, `/arnes` con el motor de sesión (etiqueta `rag` para `/saber`, decisión de MARATON2 17).
+  4. `ComandosAprendizaje` y `Aprendiz.oferta()` tras el "no lo encontré" de /buscar (`core/actions/explore.py:145`)
+     y `cita_para_buscar()` aparte.
+  5. `tick` de la programación: hilo del launcher cada 30 s, solo recordatorios (decisión 13).
+  6. Golden: el de 1.0 sin cambios con el flag apagado; golden nuevo con el flag encendido.
+- Pruebas: `test_brain_golden.py` intacto; pruebas nuevas por comando con `tmp_path` (permisos, deshacer, gastos).
+- Terminado: con flag en una sesión de prueba, Santiago hace `/permisos log hoy`, "deshaz eso" tras "recuerda que…" y
+  las 4 confirmaciones de 1.0 (texto y voz) sin ver cambios en sus frases.
+- Estimación: Claude 8 h · Santiago 1 h · máquina 1,5 h (6 pytest).
+- Riesgo: el despacho nuevo intercepta textos de 1.0 → solo prefijos `/` exactos y el golden lo vigila.
+
+### B3 · F3 agente M y /m (Sonnet; Opus revisa la parte de permisos; 3 commits)
+- Hoy: dos M: `Marathon` (sandbox con git y guardia, `core/maraton/runner.py:119`; lo mide `check_m.py`) y `AgenteM`
+  (carpeta del usuario, `agente.py:147`; lo mide `check_m_agente.py`, 3/3 simulado). Sin `/m`.
+- Pasos: 1) `/m plan|hacer|retomar|estado` en `Comandos2` con el modelo de la decisión 4 y el motor de sesión;
+  `hacer` según la decisión 5. 2) Una sola carga de modelo por corrida (planificador y constructor el mismo; descargar
+  qwen3 antes con `unload_others`, `providers/ollama_models.py:27`). 3) Modos openrouter/directo de check_m fijan la cadena de proveedores
+  (Abierto 7) o se marcan 2.x.
+- Terminado: `check_m_agente --modo local` y `check_m --modo local` sobre las 10 tareas, con éxito, tokens y tiempo en
+  `logs/`; criterio propuesto: ≥ 6/10 en local, 0 escrituras fuera, 0 pytest sin pregunta. Necesita el 7B real.
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 2,7 h (≈ 2 h de 7B a ~10 t/s, sin verificar por tarea; 3 pytest).
+- Riesgo: el 7B planifica mal → `--plan-dado` separa planificador de constructor; el tiempo se anota, no se ajusta.
+
+### B4 · F6 búsqueda web real (Sonnet; 3 commits)
+- Hoy: motores Wikipedia (API), Wikipedia local, Brave (`BRAVE_API_KEY`, `busqueda.py:31`), SearXNG (sin URL) y
+  Gemini Grounding apagado (`busqueda.py:319-325`); `aprendizaje.activo: false` en `defaults.json`; transporte urllib
+  nunca ejecutado.
+- Pasos: 1) prueba de humo con red real a Wikipedia (opción nueva `--real` en `test/manual/check_aprender.py`, 1 consulta,
+  fuera de pytest). 2) Brave con la clave de Santiago en su variable de entorno y precio verificado en su web (hoy 0,005 USD,
+  sin verificar). 3) Herramienta de estado de red (HOJA_DE_RUTA), opcional.
+- Terminado: 1 consulta real por motor elegido con cita y ≥ 2 fuentes, 0 fugas de la clave en `logs/`, gasto anotado.
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,2 h (incluye 7B para extraer afirmaciones).
+- Riesgo: una consulta que lleve datos privados, o una página con instrucciones inyectadas → la barrera de la consulta
+  y la verificación (hoy probadas solo en simulado) se repiten con red real; el coste lo frena el tope de gastos.
+
+### B5 · F5 MCP con servidores reales (Sonnet; 3 commits)
+- Hoy: cliente stdio propio, `MCPHub` con motor, servidor de archivos propio; `mcp_servers: {}` (`defaults.json:8`).
+- Pasos: 1) primer servidor de la decisión 8 en `mcp_servers` con clases por herramienta y `path_extra` para node o
+  uvx. 2) `test/manual/check_mcp.py` (real, fuera de pytest) y pytest con servidor grabado. 3) El segundo servidor.
+- Terminado: `/mcp` lista el servidor real; una lectura libre y una escritura preguntada, anotadas en la bitácora.
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1 h. Riesgo: `npx`/`uvx` descargan al primer uso → se descarga
+  una vez con permiso y se fija la versión.
+
+### B6 · F4 delegación real (Opus; 4 commits)
+- Hoy: `claude -p --permission-mode dontAsk --settings … --setting-sources local` (`delegar.py:383-384`) y
+  `OPENCODE_CONFIG_CONTENT` (`:378`) sin probar; `PATH` y `HOME` mínimos (D9).
+- Pasos: 1) resolver la ruta absoluta del delegado (el `claude.exe` de la extensión, el más nuevo, o uno en
+  `settings`) y no depender del `PATH`. 2) Credenciales según la decisión 7. 3) Probar con Claude Code real en un repo
+  de juguete con un `.env` **falso** versionado: formato del hook, `deny` por stderr/código 2, `dontAsk`, las
+  variantes de B1.1. 4) `/delegar` en `Comandos2`, con la pregunta externa por delegación (DISENO §9.7) y la fusión
+  solo propuesta.
+- Terminado: una delegación real termina con rama `asia/delegado-*`, auditoría aceptable y 0 líneas del secreto falso
+  en la salida y en `hook.jsonl`.
+- Estimación: Claude 6 h · Santiago 1 h (credenciales, mirar la primera corrida) · máquina 2 h.
+- Riesgo: Claude Code cambia su formato de hooks entre versiones → la versión probada queda anotada y el hook niega
+  ante una entrada que no entiende (ya lo hace, `delegar_hook.py:93-94`).
+
+### B7 · F7 Laboratorio (Sonnet; 3 commits)
+- Hoy: 10 adaptadores (`core/laboratorio/adaptadores.py:190-204`), ninguno instalado; `laboratorio_repos: ["C:\\Asia"]`;
+  cada herramienta pregunta (sus opciones no están en las listas libres, `engine.py:77-80`): unas 8 preguntas por
+  corrida.
+- Pasos: 1) instalar lo aprobado (sección 4) y grabar una salida real de cada uno en `test/fixtures/laboratorio/`
+  para validar los `normalizar`. 2) un "sí" por corrida de `/laboratorio` que cubra solo sus comandos (una vez, sin
+  red; pip-audit aparte por ser red). 3) correr sobre Asia (y Robot_ROS2 si Santiago lo añade a la lista); aplicar los
+  4 parches de rea si aparecen.
+- Terminado: reporte con hallazgos de ≥ 5 herramientas reales sobre Asia; secretos redactados (gitleaks `--redact`).
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,2 h. Fuera de 2.0: hadolint (no hay Dockerfile), atheris
+  (Linux), ARTEX, AppContainer.
+- Riesgo: las salidas reales no coinciden con las grabadas → grabar primero y ajustar `normalizar` después; una
+  herramienta que use la red o muestre secretos → pregunta aparte y salida redactada.
+
+### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
+- Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
+  (MARATON2 pregunta 12: 21 pruebas leen `defaults.json`; hoy 12 archivos lo citan). 2) Batería completa de check_*
+  (un modelo a la vez) contra la línea base de PROGRESO_2.0. 3) `docs/INSTALAR_2.0.md`, CONTEXTO, ARQUITECTURA,
+  README; borrar `PLAN.md`; etiqueta local `v2.0` (sin push).
+- Volver atrás: `"asia_2_0": false` en `settings.json` (lo escribe Santiago; gana sobre `defaults.json`,
+  `config/settings_manager.py:39-48`) o la opción `--sin-2-0` del launcher con `SettingsManager.set_overrides`;
+  rama `pre-2.0-flag` antes del commit.
+- Estimación: Claude 3 h · Santiago 1 h · máquina 2,7 h.
+- Riesgo: el flag cambia el uso diario o baja un check_* → Santiago lo prueba desde B2 (decisión 11), la batería se
+  compara con la línea base antes del commit y la vuelta atrás se prueba antes de etiquetar.
+
+### Qué cambia para Santiago al encender el flag
+
+| Pieza | Hoy con el flag | Después de B1 y B2 |
+|---|---|---|
+| Confirmaciones de 1.0 (confirmar cambio, ¿Borro…?, ¿Abro…?, confirmar envío) | iguales; solo las para una política fija | iguales; también las paran tus reglas "prohibido" y el modo local |
+| `/permisos`, `/deshacer`, `/mcp` | no se pueden escribir | disponibles |
+| "qué has hecho hoy", "deshaz eso" | funcionan; "deshaz eso" sobre una escritura se niega | preguntan en el turno siguiente |
+| Memoria | copia previa en `data/deshacer/` (30 días) | igual |
+| Z4 | pregunta del motor; una regla libre minimiza sin preguntar | igual, con el motor de sesión |
+
+## 4. Instalaciones y descargas (todas piden permiso aparte)
+
+| Qué | Tamaño | Bloque | ¿Opcional? |
+|---|---|---|---|
+| Espacio en C: | liberar ≥ 10 GB | todos | no |
+| Claude Code | 0: usar el `claude.exe` de la extensión (384 MB, ya en disco) | B6 | – |
+| OpenCode (`opencode-ai`, npm) | sin verificar | B6 | sí (decisión 6) |
+| ruff, mypy | ~10 y ~15 MB (PROGRESO, sin verificar) | B7, arnés | no |
+| bandit, detect-secrets, yamllint, pip-audit, hypothesis | ~1, 1, 1, 5, 2 MB (PROGRESO, sin verificar) | B7 | pip-audit y yamllint sí |
+| gitleaks (binario) | ~25 MB (PROGRESO, sin verificar) | B7 | no |
+| Servidor MCP de git (`uvx mcp-server-git`) | sin verificar | B5 | según decisión 8 |
+| Servidor MCP de GitHub | sin verificar; necesita token | B5 | sí |
+| SearXNG local (Docker Desktop o una distro de WSL) | varios GB, sin verificar | – | 2.x |
+| Modelos | ninguno: 7B, qwen3 y nomic-embed-text ya están. qwen2.5-coder:3b sería ~1,9 GB (sin verificar) | B3 | sí |
+| SDK `mcp` de Python | no hace falta (D4) | – | – |
+
+## 5. Decisiones para Santiago (★ = bloquea empezar)
+
+1. ★ **Alcance mínimo de v2.0.** a) B1–B8 completo · b) B1, B2, B3, B4 (Wikipedia), B5 (un servidor), B6 (Claude
+   Code), B7 (herramientas de Python y gitleaks), B8; a 2.x: OpenCode, SearXNG, Gemini Grounding, GitHub/calendario/
+   AutoCAD por MCP, AppContainer, ARTEX, hadolint, atheris, capa de proveedores en el chat. **Recomiendo b**: cierra lo
+   prometido sin instalaciones grandes con 0,95 GB de disco.
+2. **Orden.** a) el de arriba · b) funciones antes que Brain. **Recomiendo a**: sin el motor de sesión cada función
+   repetiría su propia pregunta pendiente.
+3. ★ **Disco.** ¿Liberas ≥ 10 GB antes de B1? **Recomiendo sí**; con menos, pytest y los worktrees pueden fallar.
+4. ★ **Modelo de M.** a) qwen2.5-coder:7b (instalado, 16 capas en GPU, ~10 t/s) · b) qwen3:4b-instruct (rápido, peor
+   en código; su contexto de 4096 se queda corto y cambiarlo pide confirmación) · c) descargar qwen2.5-coder:3b ·
+   d) OpenRouter (cuesta). **Recomiendo a**: sin descarga, un solo modelo, ya medido.
+5. ★ **Qué hace `/m hacer`.** a) `Marathon`: trabaja en sandbox con git y guardia, pregunta antes de las pruebas y
+   propone el diff · b) `AgenteM` en tu carpeta, con pytest preguntado en cada paso. **Recomiendo a** para `hacer` y
+   `AgenteM` solo para `/m plan`: respeta la decisión 11 sin una pregunta por paso.
+6. **Delegado.** a) solo Claude Code · b) los dos · c) solo OpenCode con Ollama. **Recomiendo a**: ya está en disco;
+   el 7B como agente de OpenCode es dudoso y pide otra instalación.
+7. ★ (para B6) **Sesión de Claude Code sin pasarle claves** (pregunta 16). a) copiar solo su archivo de credenciales al
+   `HOME` falso del contenedor y borrarlo al terminar · b) `HOME` real · c) `ANTHROPIC_API_KEY` (cuesta, pasa por
+   gastos). **Recomiendo a** (sin verificar que Claude Code lo acepte; si no, b). Riesgo de a y b: el Bash del
+   delegado podría leer esas credenciales por una ruta que el filtro de texto no vea; la prueba de B6 debe intentarlo.
+8. **Servidores MCP primero.** a) git local (`mcp-server-git`), después GitHub · b) GitHub primero · c) calendario.
+   **Recomiendo a**: local, sin token, y la lectura libre ya encaja con el motor.
+9. **Motor de búsqueda.** a) Wikipedia sola (gratis) · b) Wikipedia + Brave con tope de gastos (precio por verificar)
+   · c) + SearXNG local. **Recomiendo b** con `busquedas_dia: 30` y el tope de 5 USD/mes; c en 2.x por disco.
+10. **Modo autónomo** (Abierto 3): ¿exige un "sí en esta sesión" antes? **Recomiendo sí** (B1.4).
+11. ★ **Flag.** a) Santiago pone `"asia_2_0": true` en su `settings.json` para probar desde B2 y en B8 pasa a
+    `defaults.json` · b) solo en B8. **Recomiendo a**; vuelta atrás: `false` en `settings.json` o `--sin-2-0`.
+12. **Laboratorio.** ¿Dónde están los 4 parches de rea? ¿Se añade Robot_ROS2 a `laboratorio_repos`? **Recomiendo**
+    añadirlo si está clonado en este equipo.
+13. **`tick` de la programación en 2.0.** a) hilo del launcher, solo recordatorios · b) 2.x. **Recomiendo a**: es
+    pequeño y ya está decidido que se conecta con Brain.
+14. **"No arreglado" de MARATON2.** **Recomiendo** en 2.0: 16 (proteger `programados.json` y `gastos.jsonl` como
+    escritura protegida) y 23 (tiempo límite del PDF); aceptar 18 y 19.
+15. **Capa de proveedores** (`providers/capa.py`). a) solo para M, aprendizaje y delegación · b) también el chat.
+    **Recomiendo a**: el chat de 1.0 y su golden no cambian.
+16. **Delegar fuera de un worktree limpio.** Si un proyecto tiene secretos versionados: a) no delegar · b) delegar sin
+    esos archivos (sparse-checkout). **Recomiendo b** con aviso, y a si el sparse-checkout falla.
+
+## 6. Criterios de cierre de v2.0
+
+- [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
+- [ ] Ningún pytest de código escrito por M o un delegado corre sin pregunta o sin guardia (prueba en pytest).
+- [ ] Con el flag, una regla "prohibido" de `permisos.json` y el modo local paran las 4 confirmaciones de 1.0.
+- [ ] `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`, `/aprender`, `/aprendido`, `/gastos`,
+      `/saber` responden con el flag y no existen sin él.
+- [ ] Golden de 1.0 igual con el flag apagado; golden nuevo con el flag encendido.
+- [ ] `check_m --modo local`: ≥ 6/10 tareas (criterio por confirmar), 0 escrituras fuera.
+- [ ] Una búsqueda web real con cita y ≥ 2 fuentes; 0 claves en `logs/`.
+- [ ] Un servidor MCP real listado y usado (lectura libre, escritura preguntada).
+- [ ] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta.
+- [ ] `/laboratorio` con ≥ 5 herramientas reales sobre Asia.
+- [ ] Ningún check_* baja frente a la línea base de PROGRESO_2.0 (speed, rag, chat, intents, confidencial, afecto).
+- [ ] pytest completo con rc=0 en cada commit; sin push; `config/settings.json`, `apps.json` y la memoria intactos.
+- [ ] `asia_2_0: true` en `config/defaults.json`, la vuelta atrás probada, `docs/INSTALAR_2.0.md` escrito, CONTEXTO al
+      día y etiqueta local `v2.0`.
+
+Modelo por bloque: va en el título de cada bloque (Opus para B1, B2 paso 1 y B6; Haiku para la batería de check_* y resúmenes de pytest).

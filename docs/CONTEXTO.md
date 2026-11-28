@@ -52,6 +52,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-nov: plan para terminar 2.0 en docs/planes/2_0_PLAN.md (B0–B8,
+  unas 40 h de Claude, 16 decisiones); sin implementar, espera mi ok.
+  Hallazgos a atender antes de encender asia_2_0: el Grep/Glob del
+  delegado sin ruta; encender el flag no aplica las reglas "prohibido"
+  en las confirmaciones de 1.0; y el agente M correría pytest de código
+  suyo sin preguntar. C: tiene menos de 1 GB libre.
 - 28-nov: Z4, cambio: si al entrar en /silencio no hay ventanas de mi
   lista a la vista, pregunta igualmente y, con el "sí", vigila las
   nuevas.
@@ -329,6 +335,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ L: servidor (Jetson para el robot).
 
 ## Pendientes míos
+- Liberar espacio en C: (el plan de 2.0 pide al menos 10 GB).
+- Leer docs/planes/2_0_PLAN.md y responder sus decisiones (bloquean
+  empezar la 1, 3, 4, 5 y 11).
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
   mypy, detect-secrets, hypothesis, yamllint, mcp, gitleaks, hadolint).
