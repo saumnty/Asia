@@ -202,7 +202,7 @@ def test_si_no_se_puede_anotar_no_se_minimiza(monkeypatch, tmp_path):
     assert api.calls == []
 
 
-def test_administrador_y_colgada_se_dicen_y_no_quedan_anotadas():
+def test_administrador_y_colgada_se_dicen_y_la_colgada_ni_se_toca():
     api = desktop()
     api.windows[1].admin = True
     api.windows[2].hung = True
@@ -210,8 +210,13 @@ def test_administrador_y_colgada_se_dicen_y_no_quedan_anotadas():
     done, failed = hw.minimize(api, listed(api, "whatsapp.exe", "chrome.exe"))
 
     assert [w.hwnd for w in done] == [3] and sorted(w.hwnd for w in failed) == [1, 2]
-    assert [r["hwnd"] for r in hw.load_state()] == [3]
+    assert sorted((r["hwnd"], r.get(hw.UNCONFIRMED, False)) for r in hw.load_state()) == [(1, True), (3, False)]
     assert 2 not in api.shown()
+    # La de administrador nunca se minimizó: al restaurar ni se toca ni se cuenta.
+    api.calls.clear()
+    result = hw.restore(api)
+    assert api.shown() == [3] and (result.restored, result.already_open, result.failed) == (1, 0, 0)
+    assert hw.load_state() == []
 
 
 def test_restaura_en_orden_inverso_conservando_maximizado_y_sin_activar():
@@ -484,7 +489,7 @@ def test_flag_encendido_mismo_motor_entre_turnos():
 # ---------------------------------------------------------------- paso 3: comandos, pregunta y silencio
 
 from config.settings_manager import SettingsManager  # noqa: E402
-from core.actions.hide import HIDDEN_IN_TERMINAL, LEFT_ALONE, NOTHING_TO_SHOW, HideSession  # noqa: E402
+from core.actions.hide import HIDDEN_IN_TERMINAL, LEFT_ALONE, NOTHING_TO_SHOW, STALE, HideSession  # noqa: E402
 from core.commands import options_text, resolve  # noqa: E402
 from core.window_session import window_conversation  # noqa: E402
 from test_confidencial import interactive, make_brain  # noqa: E402
@@ -566,7 +571,7 @@ def test_ambiguo_en_la_terminal_en_silencio_no_dice_las_candidatas(on_windows):
 
     answer = brain.process("/ocultar o")
 
-    assert "varias apps" in answer and "Spotify" not in answer and hw.load_list() == []
+    assert "solo vale el nombre completo" in answer and "Spotify" not in answer and hw.load_list() == []
 
 
 def test_elegir_fuera_del_silencio_guarda_y_no_pregunta(on_windows):
@@ -754,7 +759,7 @@ def test_una_pregunta_de_un_silencio_anterior_no_vale(on_windows, flag):
         brain.process("/sin silencio")
         brain.process("/silencio")
 
-    assert "de antes" in brain.process("sí") and api.calls == []
+    assert brain.process("sí") == STALE and api.calls == []
 
 
 @pytest.mark.parametrize("between", ["/ventana", "", "/calibrar voz"])
@@ -956,3 +961,93 @@ def test_la_vigilancia_se_puede_apagar():
     brain = SimpleNamespace(settings={"ocultar_ventanas": {"vigilar_nuevas": False}}, hide_tick=lambda: None)
 
     assert launcher.start_hide_watcher(brain) is None
+
+
+# ---------------------------------------------------------------- hallazgos de la revisión
+
+@windows_flags
+@pytest.mark.parametrize("meanwhile", ["/ocultar whatsapp", "/mostrar", "/ocultar nada"])
+def test_si_desde_la_ventana_cambia_algo_el_si_de_la_terminal_no_vale(on_windows, flag, meanwhile):
+    brain, api = hide_brain(flag=flag)
+    saved("spotify.exe")
+    brain.process("/silencio")
+
+    with window_conversation(brain, {}):
+        brain.process(meanwhile)
+
+    assert brain.process("sí") == STALE
+    assert api.calls == [] and brain.hide_session.watch is None
+    assert all(outcome != "preguntar→si" for outcome, _ in hide_outcomes())
+
+
+def test_el_si_no_minimiza_una_app_que_la_pregunta_no_nombraba(on_windows):
+    brain, api = hide_brain()
+    saved("spotify.exe")
+    brain.process("/silencio")
+    saved("spotify.exe", "whatsapp.exe")          # la lista cambia en disco sin pasar por /ocultar
+
+    brain.process("sí")
+
+    assert api.shown() == [4]
+
+
+def test_la_que_se_minimiza_tarde_se_puede_restaurar():
+    api = desktop()
+    late = []
+    real_show = api.show_async
+    api.show_async = lambda hwnd, cmd: late.append(hwnd) if cmd == hw.SW_SHOWMINNOACTIVE else real_show(hwnd, cmd)
+
+    done, failed = hw.minimize(api, listed(api, "whatsapp.exe"))
+    assert done == [] and [w.hwnd for w in failed] == [1]
+    api.windows[1].iconic = True                  # al final obedeció
+
+    assert hw.pending_restore(api) == 1
+    assert hw.restore(api).restored == 1 and not api.windows[1].iconic
+
+
+def test_con_filtro_la_que_ya_estaba_abierta_no_se_minimiza_al_cambiar_de_pestana(on_windows):
+    brain, api = hide_brain()
+    hw.save_list([hw.Entry("chrome.exe", "personal")])
+    brain.process("/silencio")
+    brain.process("sí")
+    api.calls.clear()
+    api.windows[3].title = "Cuenta personal - Google Chrome"      # la que estás presentando
+
+    brain.hide_tick()
+
+    assert api.calls == []
+
+
+def test_con_filtro_la_nueva_se_minimiza_cuando_carga_su_titulo(on_windows):
+    brain, api = hide_brain()
+    hw.save_list([hw.Entry("chrome.exe", "personal")])
+    brain.process("/silencio")
+    brain.process("sí")
+    api.calls.clear()
+    api.add(FakeWindow(9, 22, "chrome.exe", title="Nueva pestaña"), top=True)
+    brain.hide_tick()
+    assert api.calls == []
+
+    api.windows[9].title = "Banco personal"
+    brain.hide_tick()
+
+    assert api.shown() == [9]
+
+
+@pytest.mark.parametrize("text", ["/ocultar what", "/ocultar o", "/ocultar 3"])
+def test_en_la_terminal_en_silencio_ni_partes_ni_numeros(on_windows, text):
+    brain, api = hide_brain()
+    brain.process("/ocultar")                     # la lista numerada de antes de compartir
+    brain.process("/silencio")
+
+    answer = brain.process(text)
+
+    assert "solo vale el nombre completo" in answer and "WhatsApp" not in answer
+    assert hw.load_list() == [] and api.calls == []
+
+
+def test_en_la_terminal_en_silencio_el_nombre_completo_si_vale(on_windows):
+    brain, _ = hide_brain()
+    brain.process("/silencio")
+
+    assert "¿Minimizo 1 ventana de tu lista (WhatsApp)?" in brain.process("/ocultar whatsapp")

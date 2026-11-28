@@ -39,6 +39,8 @@ HIDDEN_IN_TERMINAL = (
 )
 NOTHING_TO_SHOW = "No tengo ventanas minimizadas que restaurar."
 LEFT_ALONE = "Vale, no minimizo nada."
+STALE = ('Esa pregunta era de antes (cambió la lista, se restauró o saliste del silencio): no minimizo nada. '
+         '"/silencio" vuelve a preguntar.')
 KEPT_MINIMIZED = 'Vale, las dejo minimizadas. "/mostrar" las restaura cuando quieras.'
 DO_NOT_DISTURB = 'Z4 no tapa las notificaciones: activa "No molestar" en Windows.'
 
@@ -46,7 +48,8 @@ DO_NOT_DISTURB = 'Z4 no tapa las notificaciones: activa "No molestar" en Windows
 @dataclass
 class PendingHide:
     kind: str                 # "minimize" o "restore" (al arrancar)
-    silence: int = 0          # de qué rato de silencio es: la de uno anterior ya no vale
+    generation: int = 0       # si desde la pregunta cambió la lista, se restauró o se salió del silencio, no vale
+    entries: tuple = ()       # lo que nombraba la pregunta: el "sí" no minimiza nada más
     target: str = ""          # lo que ve el motor y la bitácora: "4 ventanas de tu lista"
     engine: object = None     # con asia_2_0, el motor que preguntó: la respuesta va a ese mismo
 
@@ -59,7 +62,7 @@ class HideSession:
         self._api = None
         self.watch = None
         self.entries = []
-        self.silence = 0          # sube al salir del silencio
+        self.generation = 0       # sube cada vez que se retira el permiso
         self.notice = None        # aviso de la vigilancia, para mostrarlo en el turno siguiente
         self.lock = threading.RLock()
 
@@ -70,9 +73,11 @@ class HideSession:
 
         return self._api
 
-    def stop_watching(self):
+    def revoke(self):
+        """Se acaba el permiso: ni vigilancia ni preguntas anteriores, sean de la conversación que sean."""
         with self.lock:
             self.watch, self.entries = None, []
+            self.generation += 1
 
 
 def count_text(number: int) -> str:
@@ -160,7 +165,7 @@ class HideActions:
 
     def empty_list(self) -> str:
         self.expire_hide_question()
-        self.hiding().stop_watching()
+        self.hiding().revoke()
         hw.save_list([])
         rest = ' Lo que ya minimicé sigue así: "/mostrar" lo restaura.' if hw.load_state() else ""
         return f"Tu lista quedó vacía.{rest}"
@@ -172,7 +177,10 @@ class HideActions:
         # Una app de tu lista que ahora está cerrada también se puede volver a elegir.
         open_apps = {g.app for g in groups}
         groups += [hw.AppGroup(e.app, hw.name_from_key(e.app), 0) for e in saved if e.app not in open_apps]
-        chosen, problems = hw.choose(argument, groups, getattr(self, "hide_listing", None) or ())
+        # En la terminal en silencio, una parte del nombre o un número enseñaría una app que no escribiste.
+        hidden = self.silent_in_terminal()
+        listing = () if hidden else getattr(self, "hide_listing", None) or ()
+        chosen, problems = hw.choose(argument, groups, listing, exact_only=hidden)
 
         if problems or not chosen:
             return self.choose_problem(problems)
@@ -180,7 +188,7 @@ class HideActions:
         entries = [hw.Entry(group.app, title) for group, title in chosen]
         hw.save_list(entries)
         # El "sí" valía para la lista de antes: con otra, se pregunta otra vez.
-        self.hiding().stop_watching()
+        self.hiding().revoke()
         names = ", ".join(group.name + (" (con filtro de título)" if title else "") for group, title in chosen)
         saved_line = f"Guardé tu lista: {names}."
 
@@ -194,7 +202,10 @@ class HideActions:
         lines = []
 
         for kind, word, found in problems:
-            if kind == "numero":
+            if kind != "varias" and self.silent_in_terminal():
+                lines.append(f"Aquí, en silencio, solo vale el nombre completo (no «{word}»); o elige con /ventana "
+                             "abierta.")
+            elif kind == "numero":
                 lines.append(f'No hay una app {word} en la última lista: escribe "/ocultar" para verla.')
             elif kind == "ninguna":
                 lines.append(f"No encuentro una app abierta que se llame «{word}».")
@@ -260,13 +271,14 @@ class HideActions:
             if forbidden:
                 return forbidden
 
-        self.pending_hide = PendingHide("minimize", session.silence, target, engine)
+        vigilant = self.hide_config().get("vigilar_nuevas", True)
+        open_apps = {w.app for w in visible}
+        asked = tuple(e for e in entries if vigilant or e.app in open_apps)
+        self.pending_hide = PendingHide("minimize", session.generation, asked, target, engine)
         names = listed_names(session.api, visible)
         text = f"{question.rstrip('?')} ({names})?"
 
-        if self.hide_config().get("vigilar_nuevas", True):
-            open_apps = {w.app for w in visible}
-
+        if vigilant:
             if all(e.app in open_apps for e in entries):
                 text += " También las nuevas de esas apps mientras dure el silencio."
             else:
@@ -294,6 +306,12 @@ class HideActions:
 
             return self.show_windows() if wanted else KEPT_MINIMIZED
 
+        if pending.generation != self.hiding().generation or not self.settings.get(SILENT_SETTING):
+            # Antes de contestar al motor: no queda anotado un "sí" que no minimiza nada.
+            parse = parse_answer if pending.engine is not None else confirmation
+            self.discard_question(pending)
+            return None if parse(text) is None else STALE
+
         if pending.engine is not None:
             is_answer = parse_answer(text) is not None
             # El motor anota la respuesta; lo que no es sí ni no, como no.
@@ -319,12 +337,8 @@ class HideActions:
 
             note = ""
 
-        # La pregunta era de un rato de silencio que ya terminó (p. ej. se quitó desde la ventanita).
-        if not self.settings.get(SILENT_SETTING) or pending.silence != self.hiding().silence:
-            return "Esa pregunta era de antes: no minimizo nada."
-
         try:
-            answer = self.hide_now(hw.load_list())
+            answer = self.hide_now(pending.entries)
         except (hw.HideError, OSError) as error:
             return f"No puedo ocultar ventanas: {error}"
 
@@ -334,9 +348,10 @@ class HideActions:
         """Olvida la pregunta sin respuesta (queda anotada como no)."""
         pending, self.pending_hide = getattr(self, "pending_hide", None), None
 
-        if pending is None or pending.kind != "minimize":
-            return
+        if pending is not None and pending.kind == "minimize":
+            self.discard_question(pending)
 
+    def discard_question(self, pending):
         if pending.engine is not None:
             pending.engine.expire_pending()
         else:
@@ -355,7 +370,8 @@ class HideActions:
             done, failed = hw.minimize(session.api, visible)
 
             if self.hide_config().get("vigilar_nuevas", True):
-                session.watch, session.entries = hw.Watch(matching), list(entries)
+                # Vistas, todas las abiertas de esas apps: una que no pasa el filtro no es "nueva" después.
+                session.watch, session.entries = hw.Watch(hw.of_apps(windows, entries)), list(entries)
 
         lines = [f"Minimicé {len(done)} de {count_text(len(visible))}."]
 
@@ -374,7 +390,7 @@ class HideActions:
 
         with session.lock:
             self.expire_hide_question()
-            session.stop_watching()
+            session.revoke()
 
             try:
                 if not hw.load_state():
@@ -386,6 +402,9 @@ class HideActions:
                 result = hw.restore(session.api)
             except (hw.HideError, OSError) as error:
                 return f"No pude restaurar: {error}"
+
+        if not any(vars(result).values()):
+            return NOTHING_TO_SHOW
 
         lines = [f"Restauré {count_text(result.restored)}."]
 
@@ -410,8 +429,7 @@ class HideActions:
         self.expire_hide_question()
 
         if session is not None:
-            session.stop_watching()
-            session.silence += 1
+            session.revoke()
 
         try:
             pending = bool(hw.load_state())
@@ -471,12 +489,14 @@ class HideActions:
 
             try:
                 windows, _ = self.list_windows()
-                new = session.watch.new_windows(session.api, hw.targets(session.api, windows, session.entries))
+                new = session.watch.new_windows(
+                    session.api, hw.of_apps(windows, session.entries),
+                    lambda window: bool(hw.targets(session.api, [window], session.entries)))
 
                 if new:
                     hw.minimize(session.api, new)
             except Exception as error:
-                session.stop_watching()
+                session.revoke()
                 session.notice = (f"Dejé de vigilar las ventanas nuevas ({type(error).__name__}). "
                                   '"/silencio" vuelve a preguntar.')
 

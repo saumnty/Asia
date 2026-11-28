@@ -36,6 +36,7 @@ WPF_RESTORETOMAXIMIZED = 0x0002
 WPF_ASYNCWINDOWPLACEMENT = 0x0004
 # Lo que se espera a que Windows confirme: tramos de POLL_S, mínimo MIN_POLLS y máximo MAX_POLLS.
 POLL_S = 0.1
+UNCONFIRMED = "sin_confirmar"
 MIN_POLLS = 3
 MAX_POLLS = 10
 
@@ -437,7 +438,7 @@ def parse_choices(text: str):
     return choices
 
 
-def _matches(word, groups):
+def _matches(word, groups, exact_only=False):
     """Las apps que se llaman así: primero por nombre exacto (visible o del .exe) y luego por parte de él."""
     word = plain(word)
 
@@ -445,11 +446,15 @@ def _matches(word, groups):
         return plain(group.name), plain(name_from_key(group.app)), plain(group.app)
 
     exact = [g for g in groups if word in names(g)]
+
+    if exact_only:
+        return exact
+
     # La parte no mira el ".exe": "exe" coincidiría con todas.
     return exact or [g for g in groups if any(word in name for name in names(g)[:2])]
 
 
-def choose(text: str, groups, listing=()):
+def choose(text: str, groups, listing=(), exact_only=False):
     """(elegidas [(AppGroup, filtro)], problemas [(clase, lo escrito, candidatas)]).
 
     groups: las apps que hay ahora. listing: las de la última lista numerada que se mostró, en su orden
@@ -477,7 +482,7 @@ def choose(text: str, groups, listing=()):
 
             found = [listing[number - 1]]
         else:
-            found = _matches(word, groups)
+            found = _matches(word, groups, exact_only)
 
         if not found:
             problems.append(("ninguna", word, []))
@@ -531,6 +536,12 @@ def load_list(path=None):
 def save_list(entries, path=None):
     items = [{"app": e.app, **({"titulo": e.title} if e.title else {})} for e in entries]
     _write_json(Path(path or paths.HIDE_LIST_FILE), {"apps": items})
+
+
+def of_apps(windows, entries):
+    """Las ventanas de las apps de la lista, sin mirar los filtros de título."""
+    apps = {e.app for e in entries}
+    return [w for w in windows if w.app in apps]
 
 
 def targets(api, windows, entries):
@@ -613,7 +624,8 @@ def minimize(api, windows, state_path=None):
     """Minimiza sin robar el foco. Devuelve (las que quedaron minimizadas, las que no).
 
     Lo que se va a minimizar se escribe en disco antes; si no se puede escribir, no se minimiza
-    nada. Las que no se pudieron (colgada, de administrador) no quedan anotadas.
+    nada. La que no se confirma a tiempo (de administrador o muy ocupada) sigue anotada, marcada:
+    si al final se minimiza, se puede restaurar. Las colgadas no se tocan ni se anotan.
     """
     old = load_state(state_path)
     batch = max((r["lote"] for r in old), default=0) + 1
@@ -646,7 +658,11 @@ def minimize(api, windows, state_path=None):
     _wait(api, [w.hwnd for w in sent], api.is_iconic)
     done = [w for w in sent if api.is_iconic(w.hwnd)]
     failed += [w for w in sent if w not in done]
-    save_state(kept + [records[w.hwnd] for w in done], state_path)
+    for window in sent:
+        if window not in done:
+            records[window.hwnd][UNCONFIRMED] = True
+
+    save_state(kept + list(records.values()), state_path)
     return done, failed
 
 
@@ -675,7 +691,12 @@ def restore(api, state_path=None) -> Restored:
     for record in sorted(records, key=lambda r: (r["lote"], -r["z"])):
         hwnd = record["hwnd"]
 
-        if not same_window(api, record):
+        same = same_window(api, record)
+
+        if record.get(UNCONFIRMED) and not (same and api.is_iconic(hwnd)):
+            continue              # nunca llegó a minimizarse: no hay nada que contar
+
+        if not same:
             result.closed += 1
         elif not api.is_iconic(hwnd):
             result.already_open += 1
@@ -733,13 +754,14 @@ class Watch:
     def __init__(self, seen=()):
         self.seen = {w.key for w in seen}
 
-    def new_windows(self, api, windows):
-        """De windows (las de la lista), las nuevas que están a la vista; quedan como vistas.
+    def new_windows(self, api, windows, wanted=lambda window: True):
+        """De windows (todas las de las apps de la lista), las nuevas que cumplen wanted y están a la
+        vista; quedan como vistas. Una nueva que aún no cumple (su título no cargó) se vuelve a mirar.
 
         Se olvidan las cerradas y las que la app escondió (al volver a mostrarlas cuentan como nuevas),
         no las de otro escritorio virtual.
         """
         self.seen = {key for key in self.seen if api.is_window(key[0]) and api.is_visible(key[0])}
-        new = [w for w in windows if w.key not in self.seen]
+        new = [w for w in windows if w.key not in self.seen and wanted(w)]
         self.seen.update(w.key for w in new)
         return [w for w in new if not w.minimized]
