@@ -340,8 +340,37 @@ def _comando(cmd):
     return [sys.executable if i == 0 and c in ("python", "python3") else c for i, c in enumerate(cmd)]
 
 
-def verificar_criterio(criterio, carpeta):
-    """(cumple, detalle) de un criterio en la carpeta. Sin modelo: lo decide el código."""
+def preguntar_consola():
+    """ask para la terminal: Santiago responde cada pregunta a mano. Sin terminal (desatendido), None:
+    lo que pregunta (las pruebas de M y los criterios que ejecutan su código) se niega."""
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        return None
+
+    def ask(pregunta, detalle=""):
+        print("\n" + pregunta + ("\n  " + detalle if detalle else ""))
+        try:
+            return input("sí / no > "), "texto"
+        except EOFError:
+            return None
+    return ask
+
+
+def _permiso_ejecutar(cmd, carpeta, ask):
+    """B1.2: un criterio pytest o comando ejecuta el código que escribió M: pregunta cada vez (motor de
+    permisos con origen M); sin ask, se niega. Devuelve "" si se permite o el motivo."""
+    from core.permissions import PermissionEngine, Request
+
+    engine = PermissionEngine(folders=[Path(carpeta)], attended=ask is not None, origin="M")
+    texto = " ".join("python" if i == 0 and c == sys.executable else str(c) for i, c in enumerate(cmd))
+    resultado = engine.authorize(Request("comando", "ejecutar", texto, origen="M",
+                                         detalle=f"criterio de check_m: ejecuta el código que escribió M en {carpeta}"),
+                                 ask)
+    return "" if resultado.permitido else (resultado.mensaje or "negado")
+
+
+def verificar_criterio(criterio, carpeta, ask=None):
+    """(cumple, detalle) de un criterio en la carpeta. Sin modelo: lo decide el código. Los que ejecutan
+    algo (pytest, comando) preguntan antes cada vez; sin ask, no corren y no se cumplen."""
     carpeta = Path(carpeta)
     tipo = criterio["tipo"]
 
@@ -363,6 +392,9 @@ def verificar_criterio(criterio, carpeta):
     else:
         cmd, esperado, contiene = _comando(criterio["cmd"]), criterio["codigo"], criterio.get("salida_contiene")
 
+    negado = _permiso_ejecutar(cmd, carpeta, ask)
+    if negado:
+        return False, f"no se ejecutó (sin permiso: {negado})"
     try:
         r = subprocess.run(cmd, cwd=carpeta, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=TIEMPO_CRITERIO_S)
@@ -380,13 +412,13 @@ def verificar_criterio(criterio, carpeta):
     return True, f"código {r.returncode}"
 
 
-def verificar_exito(tarea, carpeta):
+def verificar_exito(tarea, carpeta, ask=None):
     """(todos los criterios de criterio_exito se cumplen, detalles)."""
-    detalles = [verificar_criterio(c, carpeta) for c in tarea["criterio_exito"]]
+    detalles = [verificar_criterio(c, carpeta, ask) for c in tarea["criterio_exito"]]
     return all(ok for ok, _ in detalles), [d for _, d in detalles]
 
 
-def hasta_donde_llego(tarea, carpeta):
+def hasta_donde_llego(tarea, carpeta, ask=None):
     """(pasos_ok, pasos_total, ultimo_ok): pasos seguidos desde el primero cuyo criterio se cumple;
     los pasos con criterio null cuentan si el siguiente con criterio se cumple."""
     pasos = tarea["pasos_esperados"]
@@ -395,7 +427,7 @@ def hasta_donde_llego(tarea, carpeta):
         if paso["criterio"] is None:
             sin_criterio += 1
             continue
-        cumple, _ = verificar_criterio(paso["criterio"], carpeta)
+        cumple, _ = verificar_criterio(paso["criterio"], carpeta, ask)
         if not cumple:
             fallo = True
             break
@@ -406,15 +438,15 @@ def hasta_donde_llego(tarea, carpeta):
     return ok, len(pasos), ultimo
 
 
-def evaluar(tarea, carpeta):
+def evaluar(tarea, carpeta, ask=None):
     """ResultadoTarea con éxito y "hasta dónde llegó" de lo que haya en carpeta (sin el consumo).
     Copia antes archivos_verificacion (los tests ocultos), como al final de una corrida."""
     ocultos = tarea.get("archivos_verificacion", {})
     previos = {r: (Path(carpeta) / r).read_text(encoding="utf-8") for r in ocultos if (Path(carpeta) / r).is_file()}
     materializar(ocultos, carpeta)
     try:
-        exito, _ = verificar_exito(tarea, carpeta)
-        ok, total, ultimo = hasta_donde_llego(tarea, carpeta)
+        exito, _ = verificar_exito(tarea, carpeta, ask)
+        ok, total, ultimo = hasta_donde_llego(tarea, carpeta, ask)
     finally:
         # Los tests ocultos no se quedan en el sandbox: al retomar, el modelo no debe verlos.
         for ruta in ocultos:
@@ -430,11 +462,10 @@ def evaluar(tarea, carpeta):
                           motivo_fin="exito" if exito else "error")
 
 
-def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitter=None, log=print,
-                 trust_guard=None):
+def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitter=None, log=print, ask=None):
     """Corre una tarea con M (core.maraton) en carpeta y la evalúa. builder/planner/splitter son las
     funciones de M (core.maraton.llm las arma sobre un modelo). Sin nadie presente: lo que M
-    preguntaría (red, escribir fuera del sandbox) se niega."""
+    preguntaría (red, escribir fuera del sandbox, cada ejecución de pruebas) se niega."""
     import time
 
     from core.maraton import Marathon
@@ -442,9 +473,9 @@ def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitte
     inicio = time.monotonic()
     pasos = [p["descripcion"] for p in tarea["pasos_esperados"]] if plan_dado else None
     m = Marathon(Path(carpeta), builder, planner=planner, splitter=splitter, planner_local=True,
-                 max_builder_calls=tarea["tope_pasos"], log=log, trust_guard=trust_guard)
+                 max_builder_calls=tarea["tope_pasos"], log=log, ask=ask)
     corrida = m.run(tarea["titulo"], tarea["prompt"], pasos=pasos, files=tarea["archivos_iniciales"])
-    resultado = evaluar(tarea, carpeta)
+    resultado = evaluar(tarea, carpeta, ask)
     resultado.pasos_usados = corrida.pasos_usados
     resultado.tiempo_s = round(time.monotonic() - inicio, 1)
     if not resultado.exito:
@@ -492,7 +523,7 @@ def _listar(tareas):
     print(f"\n{len(tareas)} tareas ({resumen})")
 
 
-def _correr(tareas, args, chat):
+def _correr(tareas, args, chat, ask=None):
     from core.maraton import llm
 
     trabajo = Path(args.trabajo or tempfile.mkdtemp(prefix="check_m_"))
@@ -502,7 +533,7 @@ def _correr(tareas, args, chat):
         print(f"== {t['id']}: {t['titulo']}")
         r = correr_tarea(t, trabajo / t["id"], builder, planner=None if args.plan_dado else planner,
                          plan_dado=args.plan_dado, splitter=splitter, log=lambda m: print("   " + m),
-                         trust_guard=True if args.confiar_aislamiento else None)
+                         ask=ask)
         resultados.append(r)
         marca = "OK " if r.exito else "-- "
         print(f"{marca}{t['id']}: {r.pasos_ok}/{r.pasos_total} pasos ({r.fraccion:.0%}), "
@@ -519,7 +550,11 @@ def _correr(tareas, args, chat):
     return 0 if res["exitos"] == res["de"] else 1
 
 
-def main(argv=None, chat=None):
+_CONSOLA = object()
+
+
+def main(argv=None, chat=None, ask=_CONSOLA):
+    """`ask`: por defecto, la terminal (cada ejecución de pruebas se pregunta; sin terminal, se niega)."""
     parser = argparse.ArgumentParser(description="Tareas de prueba para M (el modo maratón de 2.0)")
     grupo = parser.add_mutually_exclusive_group()
     grupo.add_argument("--listar", action="store_true", help="tabla de tareas (por defecto)")
@@ -532,9 +567,6 @@ def main(argv=None, chat=None):
                         help="usar pasos_esperados como plan (mide solo al constructor)")
     parser.add_argument("--trabajo", help="carpeta donde se crean los sandboxes (por defecto, una temporal)")
     parser.add_argument("--out", help="guardar el resultado en este JSON")
-    parser.add_argument("--confiar-aislamiento", action="store_true",
-                        help="correr las pruebas de M sin preguntar con la guardia (no es una garantía: "
-                             "docs/MARATON2_PREGUNTAS.md, pregunta 11); sin esto, no corren desatendidas")
     args = parser.parse_args(argv)
 
     tareas, errores = cargar_tareas(args.carpeta)
@@ -558,7 +590,8 @@ def main(argv=None, chat=None):
             return 2
         seleccion = [t for t in tareas if args.modo in t["modos_aplicables"]
                      and (not args.tarea or t["id"] == args.tarea)]
-        return _correr(seleccion, args, chat or chat_local(args.modelo))
+        return _correr(seleccion, args, chat or chat_local(args.modelo),
+                       preguntar_consola() if ask is _CONSOLA else ask)
     _listar(tareas)
     return 0
 

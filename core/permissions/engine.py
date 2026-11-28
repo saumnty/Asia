@@ -63,7 +63,8 @@ PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/permisos.
                    "logs/external_audit.jsonl")
 PROTECTED_READ = ("config/settings.json",)
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
-AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth",
+AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth", "mypy.ini",
+                  ".mypy.ini",
                   "sitecustomize.py", "usercustomize.py", "*.bat", "*.cmd", "*.ps1", "*.exe")
 AUTOEXEC_DIRS = (".venv", "venv", ".claude", ".vscode", ".github")
 MEMORY_ACTIONS = {"remember", "forget", "recall", "update_project_memory", "summarize_and_save_project"}
@@ -78,6 +79,15 @@ PYTEST_FLAGS = {"-q", "-x", "-v", "-s", "-qq", "-vv", "--tb=short", "--tb=line",
 PYTEST_PAIRS = {"-p": {"no:cacheprovider"}, "-k": None}   # None: cualquier valor (expresión de pytest)
 RUFF_FLAGS = {"-q", "--quiet", "--no-cache"}
 FORBIDDEN_CHARS = set(";&|<>`$%^()\"'\r\n!*?")
+# B1.2: lo que pide un agente (M, un delegado, un bot o un origen desconocido) y ejecuta código de la carpeta
+# (pytest en cualquier forma, un comando de pruebas propio, las pruebas aisladas de M, python x.py…) pregunta
+# SIEMPRE, cada vez: ninguna regla libre (tampoco de config/permisos.json) ni permiso dado lo abre, y sin
+# nadie presente se niega. Solo quedan libres `python -I -m py_compile <rutas>` (-I: sin la carpeta en
+# sys.path, un py_compile.py del agente no se importa) y `ruff check` (binario, sin plugins de Python).
+USER_ORIGINS = {"asia", "laboratorio"}
+NO_CODE_TOOLS = {"git-sandbox"}      # git de M: sin hooks ni fsmonitor (core/maraton/runner.py, _git)
+CODE_ACTIONS = {"ejecutar", "run_sandbox"}
+AGENT_CODE_MARK = "Pregunto cada vez."    # está en la pregunta: un ask grabado nunca la contesta solo
 INTERPRETERS = {"python", "python.exe", "python3", "python3.exe"}
 
 MODES = ("normal", "local", "abierto")
@@ -366,6 +376,11 @@ class PermissionEngine:
         rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules) if r.matches(request, target, inside)]
         effect = strongest(r.efecto for r in rules)
 
+        if effect != PROHIBIDO and self.agent_runs_code(request):
+            # Ni reglas libres ni permisos dados: cada ejecución pregunta (sin nadie presente, check la niega).
+            return make(PREGUNTAR, "codigo-de-agente",
+                        f"ejecuta código que escribió {self._agent(request)}: se pregunta cada vez")
+
         if effect == LIBRE and (level == DINERO or self._carries_local(request, level)):
             effect = PREGUNTAR
             rules = [Rule("contenido-local", PREGUNTAR, motivo="una regla libre no saca contenido local ni paga")]
@@ -527,18 +542,47 @@ class PermissionEngine:
             return bool(labels & ONE_SEND_ONLY) or MEMORIA in labels and not self.allow_memory
         return bool(labels & (LOCAL_LABELS | {MEMORIA, EMOCIONAL}))
 
-    def _allowed_command(self, command: str) -> bool:
+    def _agent(self, request: Request) -> str:
+        """El origen que no es del usuario (el de la petición o el del motor), o ""."""
+        for origin in (request.origen, self.origin):
+            if str(origin or "").strip().lower() not in USER_ORIGINS:
+                return str(origin or "?").strip() or "?"
+        return ""
+
+    def agent_runs_code(self, request: Request) -> bool:
+        """B1.2: un agente pide ejecutar algo que no es py_compile con -I ni ruff check."""
+        if not self._agent(request) or request.herramienta in NO_CODE_TOOLS:
+            return False
+        if request.accion not in CODE_ACTIONS or request.herramienta in ("app", "delegado"):
+            return False
+        return not (request.herramienta == "comando" and self._safe_agent_command(request.objetivo))
+
+    def _safe_agent_command(self, command: str) -> bool:
+        tokens = self._command_tokens(command)
+        if not tokens or not self._allowed_command(command):
+            return False
+        if PurePosixPath(tokens[0]).name.lower() in INTERPRETERS:
+            return tokens[1:4] == ["-I", "-m", "py_compile"]
+        return tokens[0] == "ruff"
+
+    @staticmethod
+    def _command_tokens(command: str):
         if not command or set(command) & FORBIDDEN_CHARS:
-            return False
+            return None
         try:
-            tokens = shlex.split(command.replace(BS, "/"), posix=True)
+            return shlex.split(command.replace(BS, "/"), posix=True) or None
         except ValueError:
-            return False
+            return None
+
+    def _allowed_command(self, command: str) -> bool:
+        tokens = self._command_tokens(command)
         if not tokens:
             return False
 
         head = tokens[0]
         if PurePosixPath(head).name.lower() in INTERPRETERS:
+            if len(tokens) > 1 and tokens[1] == "-I":
+                tokens = [head, *tokens[2:]]
             if not self._trusted_interpreter(head) or len(tokens) < 3 or tokens[1] != "-m":
                 return False
             module, args = tokens[2], tokens[3:]
@@ -609,6 +653,9 @@ class PermissionEngine:
             text = "¿Ejecuto el código en el sandbox?"
         elif decision.nivel == DINERO:
             text = f"¿Pago {request.importe:g} USD en {name}?"
+        elif decision.regla == "codigo-de-agente":
+            text = (f"¿Ejecuto «{' '.join(shown.split())[:200]}»? Corre el código que escribió {self._agent(request)}, "
+                    f"con tus permisos. {AGENT_CODE_MARK}")
         elif request.herramienta == "comando":
             text = f"¿Ejecuto {' '.join(shown.split()[:3])}?"
         elif verb in ("abrir", "abrir_exacta"):

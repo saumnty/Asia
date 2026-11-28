@@ -407,7 +407,7 @@ def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout
     py = [a for a in archivos if a.suffix == ".py" and a.exists()]
 
     if py:
-        pasos.append(_correr("py_compile", [python, "-m", "py_compile", *map(str, py)], proyecto, engine, ask, timeout))
+        pasos.append(_correr("py_compile", [python, "-I", "-m", "py_compile", *map(str, py)], proyecto, engine, ask, timeout))
         if not pasos[-1].ok:
             return pasos        # con un error de sintaxis lo demás no dice nada nuevo
         ruff = _ejecutable("ruff")
@@ -417,7 +417,7 @@ def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout
         else:
             pasos.append(Paso("ruff", True, "ruff no está instalado: se salta", omitido=True))
         if _hay_modulo("mypy"):
-            pasos.append(_correr("mypy", [python, "-m", "mypy", *map(str, py)], proyecto, engine, ask, timeout,
+            pasos.append(_correr("mypy", [python, "-I", "-m", "mypy", *map(str, py)], proyecto, engine, ask, timeout,
                                  aviso=True))
         else:
             pasos.append(Paso("mypy", True, "mypy no está instalado: se salta", omitido=True, aviso=True))

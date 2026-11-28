@@ -22,10 +22,10 @@ y deja un resumen de ≤ 20 líneas en la biblioteca de lecciones (data/leccione
 Las pruebas corren con una guardia (aislamiento.py, decisión 6 del maratón): job
 object de Windows con un solo proceso y timeout, y un audit hook que niega red,
 procesos y escribir fuera del sandbox. La guardia vive en el mismo proceso y no es
-una garantía (residuo conocido en aislamiento.KNOWN_RESIDUAL), así que correrlas
-pregunta, salvo que el usuario haya elegido confiar en ella (trust_guard); sin nadie
-presente y sin esa elección, no corren. Un comando de pruebas propio corre sin
-guardia y siempre pregunta.
+una garantía (residuo conocido en aislamiento.KNOWN_RESIDUAL). B1.2: correrlas
+pregunta SIEMPRE, antes de cada ejecución, aunque la autoprueba de la guardia pase
+entera; sin nadie presente, no corren. Un comando de pruebas propio corre sin guardia
+y también pregunta cada vez.
 """
 import hashlib
 import os
@@ -51,7 +51,6 @@ LESSON_LINES = 20
 PYTEST_NO_TESTS = 5
 GIT_TOOL = "git-sandbox"   # herramienta propia: estas reglas no valen para los comandos de nadie más
 GUARDED_TESTS_TOOL = "pruebas-aisladas-m"
-TRUST_GUARD_DEFAULT = False   # las pruebas de Asia lo ponen en True (conftest); el usuario, con --confiar-aislamiento
 EXCLUDED = (NOTES_NAME, ".pytest_cache/", "__pycache__/", "REPORTE_M.md")
 # Lo que el constructor no escribe: lo maneja M o cambia cómo se comporta git.
 RESERVED_FILES = {PLAN_NAME.lower(), NOTES_NAME.lower(), "reporte_m.md", ".gitignore", ".gitattributes",
@@ -64,8 +63,9 @@ SANDBOX_RULES = (
     Rule("m-sandbox-escribir", LIBRE, "archivo", "escribir", "@dentro", "M escribe libre dentro de su sandbox"),
     Rule("m-sandbox-borrar", LIBRE, "archivo", "borrar", "@dentro", "en el sandbox todo vuelve con git"),
     Rule("m-git", LIBRE, GIT_TOOL, "ejecutar", "*", "git dentro del sandbox, sin push"),
-    Rule("m-pruebas-aisladas", LIBRE, GUARDED_TESTS_TOOL, "ejecutar", "*",
-         "pruebas aisladas: timeout, sin red y sin escribir fuera (decisión 6)"),
+    # B1.2: la guardia se usa, pero no sustituye a la pregunta (el motor pregunta igual: codigo-de-agente).
+    Rule("m-pruebas-aisladas", PREGUNTAR, GUARDED_TESTS_TOOL, "ejecutar", "*",
+         "las pruebas ejecutan el código de M: se pregunta cada vez, también con la guardia"),
     Rule("m-pruebas-sin-aislar", PREGUNTAR, "comando", "ejecutar", "*",
          "sin aislamiento, el código de las pruebas corre con tus permisos"),
 )
@@ -122,15 +122,13 @@ class Marathon:
     def __init__(self, sandbox, builder, engine: PermissionEngine | None = None, planner=None, library=None,
                  splitter=None, strong=None, strong_name="modelo fuerte", ask=None, test_command=None,
                  max_builder_calls=40, lessons_dir=None, log=print, planner_local=False,
-                 planner_name="planificador externo", trust_guard=None):
+                 planner_name="planificador externo"):
         self.sandbox = Path(sandbox).resolve()
         self.builder, self.planner, self.library = builder, planner, library
         self.splitter, self.strong, self.strong_name = splitter, strong, strong_name
         self.planner_local, self.planner_name = planner_local, planner_name
         self.ask = ask   # ask(pregunta, detalle) → (texto, via) o None; sin ask, nadie presente
         self.test_command = test_command   # None: pruebas aisladas (aislamiento.py)
-        # Confiar en la guardia aunque quede el residuo conocido: solo si el usuario lo eligió (pregunta 11).
-        self.trust_guard = TRUST_GUARD_DEFAULT if trust_guard is None else trust_guard
         self.max_builder_calls = max_builder_calls
         self.lessons_dir = Path(lessons_dir or paths.LESSONS_DIR)
         self.log = log
@@ -292,28 +290,25 @@ class Marathon:
     # ------------------------------------------------------------ pruebas
 
     def run_tests(self) -> tuple[bool, str]:
-        """Decisión 6: timeout, sin red y sin escribir fuera; si no se puede garantizar, pregunta.
-
-        Sin comando propio, las pruebas corren siempre con la guardia (aislamiento.py). Sin preguntar solo
-        si la autoprueba pasa entera, o si se aceptó confiar en la guardia (trust_guard) y lo único que
-        escapa es el residuo conocido. Si no, se pregunta; con un sí, corren igual con la guardia."""
+        """Decisión 6 + B1.2: las pruebas ejecutan el código que escribió M, así que preguntan antes de
+        CADA ejecución (sin nadie presente, se niegan). Sin comando propio corren con la guardia
+        (aislamiento.py: timeout, sin red, sin escribir fuera), que se usa pero no sustituye a la pregunta."""
         if self.test_command is None:
             status = aislamiento.selftest()
-            if status.ok or (self.trust_guard and status.usable):
-                return self._run_guarded_tests()
-            reason = "la guardia no garantiza el aislamiento (" + "; ".join(status.fallos)[:200] + ")"
-            request = Request("comando", "ejecutar", "python -m pytest (con la guardia de M)", origen="M",
-                              detalle=f"pruebas sin aislar del todo: {reason}; el código podría actuar con tus "
-                                      "permisos")
+            garantia = ("la autoprueba de la guardia pasó" if status.ok else
+                        "la guardia no aísla del todo (" + "; ".join(status.fallos)[:200] + ")")
+            request = Request(GUARDED_TESTS_TOOL, "ejecutar", f"python -m pytest -q en el sandbox de M ({self.sandbox.name})",
+                              origen="M", detalle=f"ejecuta las pruebas y el código que escribió M en {self.sandbox}, "
+                                                  f"con la guardia: timeout, sin red, sin escribir fuera; {garantia}")
             if not self.engine.authorize(request, self.ask).permitido:
-                return False, f"permiso negado para las pruebas sin aislar ({reason})"
-            return self._run_guarded_tests(authorized=True)
+                return False, "permiso negado para las pruebas (cada ejecución se pregunta)"
+            return self._run_guarded_tests()
 
         reason = "comando de pruebas propio"
         command_line = self.test_command or self.DEFAULT_TESTS
         command = " ".join(["python" if i == 0 else part for i, part in enumerate(command_line)])
         request = Request("comando", "ejecutar", command, origen="M",
-                          detalle=f"pruebas SIN aislar: {reason}; el código corre con tus permisos")
+                          detalle=f"pruebas SIN aislar: {reason}; el código de M corre con tus permisos")
         result = self.engine.authorize(request, self.ask)
 
         if not result.permitido:
@@ -330,11 +325,8 @@ class Marathon:
 
         return self._judge(done.returncode, (done.stdout + done.stderr).strip())
 
-    def _run_guarded_tests(self, authorized=False) -> tuple[bool, str]:
-        request = Request(GUARDED_TESTS_TOOL, "ejecutar", "pytest", origen="M",
-                          detalle="pruebas aisladas: timeout, sin red, sin escribir fuera del sandbox")
-        if not authorized and not self.engine.authorize(request, self.ask).permitido:
-            return False, "permiso negado para las pruebas aisladas"
+    def _run_guarded_tests(self) -> tuple[bool, str]:
+        """Solo después de un sí a la pregunta de run_tests."""
         run = aislamiento.run_guarded(self.sandbox, ["-q"], timeout=TEST_TIMEOUT_S)
         if run.error:
             return False, f"no pude aislar las pruebas: {run.error}"

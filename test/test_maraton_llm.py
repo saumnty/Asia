@@ -1,6 +1,9 @@
 from core.maraton import Context, Edit, Marathon
 from core.maraton import llm
 
+# B1.2: las pruebas de M preguntan cada vez; este ask falso dice sí SOLO a ejecutar pruebas (lo demás, sin respuesta).
+SI_PRUEBAS = lambda pregunta, detalle="": ("sí", "texto") if "Pregunto cada vez." in pregunta else None
+
 RESPUESTA = """Aquí va:
 === ARCHIVO: calc.py ===
 def suma(a, b):
@@ -66,6 +69,6 @@ def test_m_con_el_adaptador_y_un_modelo_falso(tmp_path):
         "=== FIN ===\n",
     ])
     chat = lambda prompt: next(respuestas)
-    m = Marathon(tmp_path / "sb", llm.builder(chat), planner=llm.planner(chat), planner_local=True, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", llm.builder(chat), planner=llm.planner(chat), planner_local=True, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     result = m.run("Calc", "Una función suma con prueba.")
     assert result.exito and result.pasos_total == 1

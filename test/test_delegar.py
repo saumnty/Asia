@@ -192,13 +192,15 @@ def test_pytest_del_delegado_no_es_libre():
     """Ejecutar pytest corre código del delegado: en ninguna configuración queda permitido sin preguntar."""
     bash = delegar.config_opencode("ollama/qwen")["permission"]["bash"]
     assert not [k for k, v in bash.items() if "pytest" in k and v == "allow"]
-    assert bash[".venv/Scripts/python.exe -m pytest*"] == "ask" and bash["pytest*"] == "ask"
+    assert bash[".venv/Scripts/python.exe -m pytest*"] == "deny" and bash["pytest*"] == "deny"     # B1.2
+    assert bash["py -m pytest*"] == "deny" and bash["python -I -m pytest*"] == "deny"
     assert bash["*"] == "deny" and bash[".venv/Scripts/python.exe -I -m ruff check*"] == "allow"
 
     for proyecto in (None, "C:/proyecto"):
         c = delegar.config_claude_code(proyecto)["permissions"]
         assert not [p for p in c["allow"] if "pytest" in p]
-        assert "Bash(.venv/Scripts/python.exe -m pytest:*)" in c["ask"] and "Bash(pytest:*)" in c["ask"]
+        assert "Bash(.venv/Scripts/python.exe -m pytest:*)" in c["deny"] and "Bash(pytest:*)" in c["deny"]
+        assert c["ask"] == []
         assert c["defaultMode"] == "dontAsk"                    # lo que preguntaría se niega
         assert "Bash(.venv/Scripts/python.exe -I -m py_compile:*)" in c["allow"]
 

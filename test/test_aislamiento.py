@@ -2,6 +2,7 @@
 
 Cada prueba intenta escaparse de verdad desde dentro del proceso aislado; el aislamiento solo existe
 en Windows (job object), en otro sistema M pregunta (ver test_sin_aislamiento_pregunta)."""
+import json
 import os
 import socket
 import sys
@@ -10,6 +11,10 @@ import pytest
 
 from core.maraton import Edit, Marathon, aislamiento
 from core.maraton.aislamiento import GuardStatus, run_guarded
+from core.permissions import PermissionEngine
+
+# B1.2: las pruebas de M preguntan cada vez; este ask falso dice sí SOLO a ejecutar pruebas (lo demás, sin respuesta).
+SI_PRUEBAS = lambda pregunta, detalle="": ("sí", "texto") if "Pregunto cada vez." in pregunta else None
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="el job object solo existe en Windows")
 
@@ -229,8 +234,8 @@ def builder_of(*answers):
     return lambda context: queue.pop(0) if queue else []
 
 
-def test_m_sin_nadie_presente_corre_aisladas(tmp_path):
-    result = Marathon(tmp_path / "sb", builder_of(GOOD), lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+def test_m_con_un_si_corre_aisladas(tmp_path):
+    result = Marathon(tmp_path / "sb", builder_of(GOOD), lessons_dir=tmp_path / "l", ask=SI_PRUEBAS).run("x", "x", pasos=["suma"])
     assert result.exito
 
 
@@ -238,56 +243,98 @@ def test_m_una_prueba_que_escribe_fuera_falla_y_no_escribe(tmp_path):
     target = tmp_path / "fuga.txt"
     escape = [Edit("test_fuga.py", ESCAPE[0].content.format(target))]
     result = Marathon(tmp_path / "sb", builder_of(escape, escape, escape), splitter=None,
-                      lessons_dir=tmp_path / "l").run("x", "x", pasos=["fuga"])
+                      lessons_dir=tmp_path / "l", ask=SI_PRUEBAS).run("x", "x", pasos=["fuga"])
     assert not result.exito and not target.exists()
     assert "[guardia de M]" in (tmp_path / "sb" / "NOTAS.md").read_text(encoding="utf-8")
 
 
-def test_sin_confiar_pregunta_y_con_si_corre_con_la_guardia(tmp_path):
-    said = []
-    result = Marathon(tmp_path / "a", builder_of(GOOD, GOOD, GOOD), log=said.append, trust_guard=False,
-                      lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
-    assert not result.exito
-    assert any("permiso negado para las pruebas sin aislar" in s for s in said)
+# ---- B1.2: cada ejecución de pruebas de M pregunta (ruta 2: run_tests; ruta 3: regla m-pruebas-aisladas)
 
-    target = tmp_path / "fuga.txt"
-    escape = [Edit("test_fuga.py", ESCAPE[0].content.format(target))]
-    questions = []
-    ask = lambda question, detail: questions.append(detail) or ("sí", "texto")
-    result = Marathon(tmp_path / "b", builder_of(escape, escape, escape), ask=ask, trust_guard=False,
-                      splitter=None, lessons_dir=tmp_path / "l").run("x", "x", pasos=["fuga"])
-    assert questions and "sin aislar del todo" in str(questions[0])
-    assert not result.exito and not target.exists()   # con el sí, la guardia sigue puesta
-
-    result = Marathon(tmp_path / "c", builder_of(GOOD), ask=ask, trust_guard=False,
-                      lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
-    assert result.exito
+VERDE = GuardStatus(True, [])
 
 
-def test_sin_aislamiento_pregunta(tmp_path, monkeypatch):
-    monkeypatch.setattr(aislamiento, "selftest", lambda force=False: GuardStatus(False, ["escapa: red"]))
+def _contar(respuesta):
+    preguntas = []
+    return preguntas, lambda pregunta, detalle="": preguntas.append((pregunta, detalle)) or (respuesta, "texto")
+
+
+@pytest.mark.parametrize("estado", [VERDE, GuardStatus(False, ["escapa: modulo_c_nuevo"]), GuardStatus(False, ["escapa: red"])],
+                         ids=["autoprueba-verde", "residuo-conocido", "sin-aislar"])
+def test_b12_desatendido_nunca_corre_las_pruebas(tmp_path, monkeypatch, estado):
+    monkeypatch.setattr(aislamiento, "selftest", lambda force=False: estado)
+    corridas = []
+    monkeypatch.setattr(aislamiento, "run_guarded", lambda *a, **k: corridas.append(a) or None)
     said = []
     result = Marathon(tmp_path / "a", builder_of(GOOD, GOOD, GOOD), log=said.append,
                       lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
-    assert not result.exito
-    assert any("permiso negado para las pruebas sin aislar" in s for s in said)
+    assert not result.exito and corridas == []
+    assert any("permiso negado para las pruebas" in s for s in said)
 
-    questions = []
-    ask = lambda question, detail: questions.append(detail) or ("sí", "texto")
-    result = Marathon(tmp_path / "b", builder_of(GOOD), ask=ask, lessons_dir=tmp_path / "l").run(
-        "x", "x", pasos=["suma"])
+
+def test_b12_con_la_autoprueba_en_verde_pregunta_antes_de_cada_ejecucion(tmp_path, monkeypatch):
+    monkeypatch.setattr(aislamiento, "selftest", lambda force=False: VERDE)
+    preguntas, ask = _contar("sí, siempre")          # "siempre" no vale: la siguiente vuelve a preguntar
+    result = Marathon(tmp_path / "a", builder_of(GOOD, GOOD), ask=ask, lessons_dir=tmp_path / "l").run(
+        "x", "x", pasos=["suma", "otra vez"])
     assert result.exito
-    assert any("sin aislar del todo" in str(q) for q in questions)
+    de_pruebas = [p for p in preguntas if "pytest" in p[0]]
+    assert len(de_pruebas) == 2                         # una por ejecución
+    pregunta, detalle = de_pruebas[0]
+    assert "M pide: ¿Ejecuto «" in pregunta and "Pregunto cada vez." in pregunta and "sandbox de M" in pregunta
+    assert "código que escribió M" in detalle and "autoprueba de la guardia pasó" in detalle
+
+
+def test_b12_con_un_no_no_corre(tmp_path, monkeypatch):
+    monkeypatch.setattr(aislamiento, "selftest", lambda force=False: VERDE)
+    corridas = []
+    monkeypatch.setattr(aislamiento, "run_guarded", lambda *a, **k: corridas.append(a) or None)
+    _, ask = _contar("no")
+    result = Marathon(tmp_path / "a", builder_of(GOOD), ask=ask, lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    assert not result.exito and corridas == []
+
+
+def test_b12_una_regla_libre_del_usuario_no_abre_las_pruebas(tmp_path, monkeypatch):
+    monkeypatch.setattr(aislamiento, "selftest", lambda force=False: VERDE)
+    config = tmp_path / "permisos.json"
+    config.write_text(json.dumps({"reglas": [
+        {"id": "todo-libre", "efecto": "libre", "herramienta": "*", "accion": "*", "objetivo": "*"},
+        {"id": "pruebas-libres", "efecto": "libre", "herramienta": "pruebas-aisladas-m", "accion": "ejecutar"},
+        {"id": "comandos-libres", "efecto": "libre", "herramienta": "comando", "accion": "ejecutar"}]}),
+        encoding="utf-8")
+    padre = PermissionEngine(folders=[tmp_path], config_path=config, audit_path=tmp_path / "p.jsonl")
+    sin_nadie = Marathon(tmp_path / "a", builder_of(GOOD, GOOD, GOOD), engine=padre,
+                         lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    assert not sin_nadie.exito
+    preguntas, ask = _contar("sí")
+    con = Marathon(tmp_path / "b", builder_of(GOOD), engine=padre, ask=ask, lessons_dir=tmp_path / "l").run(
+        "x", "x", pasos=["suma"])
+    assert con.exito and [p for p in preguntas if "pytest" in p[0]]
+    propio = Marathon(tmp_path / "c", builder_of(GOOD, GOOD, GOOD), engine=padre,
+                      test_command=[sys.executable, "-m", "pytest"], lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    assert not propio.exito                             # el comando de pruebas propio tampoco corre solo
+
+
+def test_b12_ya_no_hay_trust_guard():
+    from core.maraton import runner
+    assert not hasattr(runner, "TRUST_GUARD_DEFAULT")
+    regla = next(r for r in runner.SANDBOX_RULES if r.id == "m-pruebas-aisladas")
+    assert regla.efecto == "preguntar"
+    with pytest.raises(TypeError):
+        Marathon("x", builder_of(), trust_guard=True)
 
 
 def test_comando_propio_pregunta(tmp_path):
     result = Marathon(tmp_path / "sb", builder_of(GOOD, GOOD, GOOD), test_command=[sys.executable, "-m", "pytest"],
                       lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
     assert not result.exito
+    preguntas, ask = _contar("sí")
+    result = Marathon(tmp_path / "sb2", builder_of(GOOD), test_command=[sys.executable, "-m", "pytest"], ask=ask,
+                      lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    assert result.exito and any("pytest" in p[0] and "Pregunto cada vez." in p[0] for p in preguntas)
 
 
 def test_pruebas_aisladas_quedan_en_la_bitacora(tmp_path):
     from core import paths
-    Marathon(tmp_path / "sb", builder_of(GOOD), lessons_dir=tmp_path / "l").run("x", "x", pasos=["suma"])
+    Marathon(tmp_path / "sb", builder_of(GOOD), lessons_dir=tmp_path / "l", ask=SI_PRUEBAS).run("x", "x", pasos=["suma"])
     log = paths.PERMISSIONS_AUDIT_FILE.read_text(encoding="utf-8")
-    assert "pruebas-aisladas-m" in log and "m-pruebas-aisladas" in log
+    assert "pruebas-aisladas-m" in log and "codigo-de-agente" in log and "preguntar→si" in log   # B1.2

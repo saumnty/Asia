@@ -7,6 +7,9 @@ from core.maraton.plan import HECHO, PARADO, PENDIENTE, Step, add_note, read_not
 from core.permissions import PermissionEngine, Request
 from core.permissions import audit
 
+# B1.2: las pruebas de M preguntan cada vez; este ask falso dice sí SOLO a ejecutar pruebas (lo demás, sin respuesta).
+SI_PRUEBAS = lambda pregunta, detalle="": ("sí", "texto") if "Pregunto cada vez." in pregunta else None
+
 TEST_SUMA = "from calc import suma\n\n\ndef test_suma():\n    assert suma(2, 3) == 5\n"
 TEST_RESTA = "from calc import resta\n\n\ndef test_resta():\n    assert resta(5, 3) == 2\n"
 CALC_SUMA = "def suma(a, b):\n    return a + b\n"
@@ -66,7 +69,7 @@ def test_notas(tmp_path):
 def test_tarea_completa_con_commits_y_leccion(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)],
                        [Edit("calc.py", CALC_AMBAS), Edit("test_resta.py", TEST_RESTA)])
-    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "lecciones")
+    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "lecciones", ask=SI_PRUEBAS)
     result = m.run("Calculadora", "Suma y resta.", pasos=["suma", "resta"])
 
     assert result.exito and result.motivo_fin == "exito"
@@ -84,7 +87,7 @@ def test_tarea_completa_con_commits_y_leccion(tmp_path):
 
 def test_plan_va_en_el_mismo_commit_que_el_codigo(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)], [])
-    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     m.run("Calc", "x", pasos=["suma", "resta"])
     files = subprocess.run(["git", "show", "--name-only", "--format=", "HEAD~0"], cwd=tmp_path / "sb",
                            capture_output=True, text=True).stdout.split()
@@ -98,7 +101,7 @@ def test_plan_va_en_el_mismo_commit_que_el_codigo(tmp_path):
 def test_fallo_se_revierte_y_se_anota(tmp_path):
     builder = scripted([Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)],
                        [Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
-    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     result = m.run("Calc", "x", pasos=["suma"])
 
     assert result.exito and result.pasos_usados == 2 and result.ayudas == ["reintento"]
@@ -120,7 +123,7 @@ def test_escalera_completa_y_parar_con_reporte(tmp_path):
 
     builder = scripted(*[[Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)]] * 10)
     m = Marathon(tmp_path / "sb", builder, library=library, splitter=splitter, strong=lambda *a: "x",
-                 lessons_dir=tmp_path / "l")
+                 lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     result = m.run("Calc", "x", pasos=["suma", "resta"])
 
     assert not result.exito and result.motivo_fin == "escalera_agotada"
@@ -137,7 +140,7 @@ def test_modelo_fuerte_sin_nadie_presente_se_niega(tmp_path):
     strong_calls = []
     builder = scripted(*[[Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)]] * 5)
     m = Marathon(tmp_path / "sb", builder, strong=lambda *a: strong_calls.append(a) or "pista",
-                 strong_name="Claude", lessons_dir=tmp_path / "l")
+                 strong_name="Claude", lessons_dir=tmp_path / "l")      # de verdad sin nadie: tampoco corren las pruebas
     m.run("Calc", "x", pasos=["suma"])
 
     assert strong_calls == []
@@ -159,7 +162,8 @@ def test_modelo_fuerte_con_permiso(tmp_path):
     result = m.run("Calc", "x", pasos=["suma"])
 
     assert result.exito and "fuerte" in result.ayudas
-    assert asked == ["Esto no se puede deshacer. M pide: ¿Lo envío a Claude?"]
+    assert [q for q in asked if "Pregunto cada vez." not in q] == ["Esto no se puede deshacer. M pide: ¿Lo envío a Claude?"]
+    assert len([q for q in asked if "Pregunto cada vez." in q]) == 4      # B1.2: una pregunta por cada corrida de pruebas
     assert "Del Claude: suma, no restes" in builder.calls[-1].pistas
 
 
@@ -168,37 +172,37 @@ def test_dividir_un_paso(tmp_path):
                        [Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)],
                        [Edit("calc.py", CALC_AMBAS), Edit("test_resta.py", TEST_RESTA)])
     m = Marathon(tmp_path / "sb", builder, splitter=lambda s, e: ["solo suma", "solo resta"],
-                 lessons_dir=tmp_path / "l")
+                 lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     result = m.run("Calc", "x", pasos=["suma y resta"])
     assert result.exito and result.pasos_total == 2 and "dividir" in result.ayudas
 
 
 def test_tope_de_intentos(tmp_path):
     builder = scripted(*[[Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)]] * 5)
-    m = Marathon(tmp_path / "sb", builder, max_builder_calls=2, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", builder, max_builder_calls=2, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     result = m.run("Calc", "x", pasos=["suma"])
     assert result.motivo_fin == "tope_pasos" and result.pasos_usados == 2
 
 
 def test_retomar_desde_el_plan(tmp_path):
     first = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
-    m = Marathon(tmp_path / "sb", first, max_builder_calls=1, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", first, max_builder_calls=1, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     assert m.run("Calc", "x", pasos=["suma", "resta"]).motivo_fin == "tope_pasos"
 
     second = scripted([Edit("calc.py", CALC_AMBAS), Edit("test_resta.py", TEST_RESTA)])
-    result = Marathon(tmp_path / "sb", second, lessons_dir=tmp_path / "l").run("Calc", "x")
+    result = Marathon(tmp_path / "sb", second, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS).run("Calc", "x")
     assert result.exito and result.pasos_ok == 2 and len(second.calls) == 1
 
 
 def test_planner_da_los_pasos(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
     m = Marathon(tmp_path / "sb", builder, planner=lambda task: ["suma"], planner_local=True,
-                 lessons_dir=tmp_path / "l")
+                 lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     assert m.run("Calc", "x").exito
 
 
 def test_sin_pasos(tmp_path):
-    result = Marathon(tmp_path / "sb", scripted(), lessons_dir=tmp_path / "l").run("Calc", "x")
+    result = Marathon(tmp_path / "sb", scripted(), lessons_dir=tmp_path / "l", ask=SI_PRUEBAS).run("Calc", "x")
     assert result.motivo_fin == "error" and "sin pasos" in result.reporte
 
 
@@ -207,7 +211,7 @@ def test_sin_pasos(tmp_path):
 @pytest.mark.parametrize("path", ["../fuera.py", "PLAN.md", "NOTAS.md", ".git/config"])
 def test_no_escribe_fuera_ni_lo_de_m(tmp_path, path):
     builder = scripted(*[[Edit(path, "x = 1\n")]] * 3)
-    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     result = m.run("Calc", "x", pasos=["algo"])
     assert not result.exito
     assert not (tmp_path / "fuera.py").exists()
@@ -222,7 +226,7 @@ def test_no_escribe_fuera_aunque_digan_que_si(tmp_path):
 
 def test_politica_del_motor_gana_dentro_del_sandbox(tmp_path):
     builder = scripted(*[[Edit(".env", "CLAVE=1\n")]] * 3)
-    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l")
+    m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     m.run("Calc", "x", pasos=["algo"])
     assert not (tmp_path / "sb" / ".env").exists()
     assert any(e["regla"] == "secretos" for e in audit.recent_entries(limit=0))
@@ -240,7 +244,8 @@ def test_reglas_del_sandbox_no_salen_al_motor_de_asia(tmp_path):
 
 def test_bitacora_marca_origen_m(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
-    Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l").run("Calc", "x", pasos=["suma"])
+    Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS).run("Calc", "x", pasos=["suma"])
     entries = audit.recent_entries(limit=0)
     assert entries and all(e["origen"] == "M" for e in entries)
-    assert {e["decision"] for e in entries} == {"permitir"}
+    assert {e["decision"] for e in entries} == {"permitir", "preguntar→si"}          # B1.2: las pruebas preguntan
+    assert [e["herramienta"] for e in entries if e["decision"] == "preguntar→si"] == ["pruebas-aisladas-m"]

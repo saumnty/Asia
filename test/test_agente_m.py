@@ -245,15 +245,71 @@ def test_archivos_ocultos_y_protegidos_no_entran_al_contexto(entorno):
 
 # ----------------------------------------------------------------- check simulado
 
-def test_check_m_agente_simulado_pasa(capsys):
+def test_check_m_agente_simulado_pasa(capsys, monkeypatch):
+    preguntas = []
+    monkeypatch.setattr(check_m_agente, "preguntar", lambda p, d: preguntas.append(p) or ("sí", "texto"))
     assert check_m_agente.main(["--simulado"]) == 0
     assert "Éxito: 3/3" in capsys.readouterr().out
+    assert preguntas and all("pytest" in p and "Pregunto cada vez." in p for p in preguntas)   # solo ejecutar
+
+
+def test_b12_check_m_agente_simulado_sin_terminal_no_corre_pytest(capsys, monkeypatch):
+    monkeypatch.setattr(check_m_agente.sys, "stdin", None)
+    assert check_m_agente.main(["--simulado"]) == 1                  # --simulado no contesta solo a ejecutar
+    assert "Éxito: 0/3" in capsys.readouterr().out
 
 
 def test_check_m_agente_simulado_no_toca_el_diario_real(tmp_path, monkeypatch):
     from core import paths
 
     real = tmp_path / "real"
+    monkeypatch.setattr(check_m_agente, "preguntar", lambda p, d: ("sí", "texto"))
     monkeypatch.setattr(paths, "UNDO_DIR", real)
     assert check_m_agente.main(["--simulado"]) == 0
     assert not real.exists()
+
+
+# ----------------------------------------------------------------- B1.2, ruta 1: _verificar → run_command
+
+PYTEST_VARIANTES = ["python -m pytest -q -p no:cacheprovider", "pytest -q", "PYTHON -m pytest", "py -m pytest",
+                    "python -I -m pytest -q", f"{sys.executable} -m pytest -q", "python3 -m pytest",
+                    "python -m py_compile calc.py", "python -m mypy calc.py", "python calc.py"]
+
+
+@pytest.mark.parametrize("verificar", PYTEST_VARIANTES)
+def test_b12_verificar_pregunta_cada_vez_con_cualquier_forma(entorno, verificar):
+    preguntas = []
+    ask = lambda p, d: preguntas.append(p) or ("sí, siempre", "texto")
+    engine = entorno.engine()
+    chat = Chat(pasos=[bloque("calc.py", "x = 1\n") + bloque("test_calc.py", TEST_OK)] * 2,
+                plan="1. Uno\n2. Dos")
+    entorno.agente(chat, ask=ask, engine=engine, verificar=verificar).correr("x")
+    de_ejecutar = [p for p in preguntas if "Pregunto cada vez." in p]
+    assert len(de_ejecutar) >= 2, preguntas      # cada ejecución (también reparaciones) pregunta: "siempre" no vale
+    assert "M pide: ¿Ejecuto «" in de_ejecutar[0] and verificar.split()[-1] in de_ejecutar[0]
+
+
+def test_b12_verificar_con_regla_libre_del_usuario_sigue_preguntando_y_desatendido_niega(entorno):
+    (entorno.tmp / "permisos.json").write_text(json.dumps({"reglas": [
+        {"id": "todo", "efecto": "libre", "herramienta": "comando", "accion": "ejecutar", "objetivo": "*"}]}),
+        encoding="utf-8")
+    preguntas = []
+    ask = lambda p, d: preguntas.append(p) or ("sí", "texto")
+    chat = Chat(pasos=[bloque("calc.py", "x = 1\n") + bloque("test_calc.py", TEST_OK)])
+    assert entorno.agente(chat, ask=ask).correr("x").exito
+    assert any("Pregunto cada vez." in p for p in preguntas)
+    chat = Chat(pasos=[bloque("calc.py", "x = 1\n") + bloque("test_calc.py", TEST_OK)])
+    desatendido = entorno.agente(chat, ask=SI, engine=entorno.engine(attended=False)).correr("x")
+    assert not desatendido.exito
+
+
+def test_b12_solo_py_compile_con_menos_i_y_ruff_quedan_libres_para_m(entorno):
+    from core.permissions import Request
+    engine = entorno.engine()
+    (entorno.carpeta / "a.py").write_text("x = 1\n", encoding="utf-8")
+    libre = lambda c, origen="M": engine.check(Request("comando", "ejecutar", c, origen=origen)).efecto == "libre"
+    assert libre("python -I -m py_compile a.py") and libre("ruff check a.py")
+    assert not libre("python -m py_compile a.py") and not libre("python -m mypy a.py")
+    for origen in ("M", "opencode", "claude-code", "bot:x", "desconocido"):
+        assert not libre("python -m pytest -q", origen)
+    assert libre("python -m pytest -q", "asia") and libre("python -m py_compile a.py", "asia")   # 1.0 igual

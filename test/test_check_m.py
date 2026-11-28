@@ -15,6 +15,7 @@ sys.modules["check_m"] = check_m  # los dataclass lo necesitan antes de exec_mod
 spec.loader.exec_module(check_m)
 
 CARPETA_REAL = RAIZ / "test" / "manual" / "check_m_tasks"
+SI = lambda pregunta, detalle="": ("sí", "texto")        # B1.2: ejecutar el código de M pregunta; aquí, un ask falso
 
 MINIMA = {
     "id": "01_minima",
@@ -259,7 +260,7 @@ def _todas():
 @pytest.mark.parametrize("tarea", _todas(), ids=lambda t: t["id"])
 def test_ninguna_tarea_se_cumple_con_los_archivos_iniciales(tmp_path, tarea):
     check_m.materializar(tarea["archivos_iniciales"], tmp_path)
-    resultado = check_m.evaluar(tarea, tmp_path)
+    resultado = check_m.evaluar(tarea, tmp_path, SI)
     assert not resultado.exito
     assert resultado.pasos_total == len(tarea["pasos_esperados"])
 
@@ -268,7 +269,7 @@ def test_ninguna_tarea_se_cumple_con_los_archivos_iniciales(tmp_path, tarea):
 def test_con_la_solucion_se_cumple_y_llega_al_final(tmp_path, id_):
     tarea = json.loads((CARPETA_REAL / f"{id_}.json").read_text(encoding="utf-8"))
     check_m.materializar({**tarea["archivos_iniciales"], **SOLUCIONES[id_]}, tmp_path)
-    resultado = check_m.evaluar(tarea, tmp_path)
+    resultado = check_m.evaluar(tarea, tmp_path, SI)
     assert resultado.exito and resultado.motivo_fin == "exito"
     assert resultado.pasos_ok == resultado.pasos_total and resultado.fraccion == 1.0
 
@@ -282,10 +283,10 @@ def test_criterios_comando_y_archivo(tmp_path):
     assert not check_m.verificar_criterio({"tipo": "archivo_contiene", "ruta": "b.txt", "texto": "x"},
                                           tmp_path)[0]
     ok, _ = check_m.verificar_criterio({"tipo": "comando", "cmd": ["python", "-c", "print('listo')"],
-                                        "codigo": 0, "salida_contiene": "listo"}, tmp_path)
+                                        "codigo": 0, "salida_contiene": "listo"}, tmp_path, SI)
     assert ok
     ok, detalle = check_m.verificar_criterio({"tipo": "comando", "cmd": ["python", "-c", "import sys; sys.exit(3)"],
-                                              "codigo": 0}, tmp_path)
+                                              "codigo": 0}, tmp_path, SI)
     assert not ok and "código 3" in detalle
 
 
@@ -313,7 +314,7 @@ def test_correr_tarea_con_m_y_un_constructor_falso(tmp_path):
         vistos.append(contexto.paso)
         return [Edit("calc.py", solucion)]
 
-    resultado = check_m.correr_tarea(tarea, tmp_path / "sb", builder, plan_dado=True, log=lambda m: None)
+    resultado = check_m.correr_tarea(tarea, tmp_path / "sb", builder, plan_dado=True, log=lambda m: None, ask=SI)
     assert resultado.exito and resultado.fraccion == 1.0
     assert vistos == [p["descripcion"] for p in tarea["pasos_esperados"]]
     assert resultado.pasos_usados == 2 and resultado.tiempo_s >= 0
@@ -326,7 +327,7 @@ def test_main_modo_local_con_chat_falso(tmp_path, capsys):
     chat = lambda prompt: respuestas.pop(0) if len(respuestas) > 1 else respuestas[0]
     out = tmp_path / "resultado.json"
     codigo = check_m.main(["--modo", "local", "--tarea", "01_division_cero", "--trabajo", str(tmp_path / "t"),
-                           "--out", str(out)], chat=chat)
+                           "--out", str(out)], chat=chat, ask=SI)
     assert codigo == 0
     assert "1 de 1 con éxito" in capsys.readouterr().out
     datos = json.loads(out.read_text(encoding="utf-8"))
@@ -353,7 +354,7 @@ def test_hasta_donde_llego_nulls_finales_y_exito(tmp_path):
                                                           {"descripcion": "fin", "criterio": None}]},
                                      tmp_path) == (2, 2, "uno")
     tarea = {"id": "x", "criterio_exito": [tiene], "pasos_esperados": [{"descripcion": "p", "criterio": None}]}
-    resultado = check_m.evaluar(tarea, tmp_path)
+    resultado = check_m.evaluar(tarea, tmp_path, SI)
     assert resultado.exito and resultado.fraccion == 1.0
 
 
@@ -361,7 +362,7 @@ def test_evaluar_no_deja_los_tests_ocultos(tmp_path):
     tarea = json.loads((CARPETA_REAL / "01_division_cero.json").read_text(encoding="utf-8"))
     tarea["archivos_verificacion"] = {"test_oculto.py": "def test_x():\n    assert True\n"}
     check_m.materializar(tarea["archivos_iniciales"], tmp_path)
-    check_m.evaluar(tarea, tmp_path)
+    check_m.evaluar(tarea, tmp_path, SI)
     assert not (tmp_path / "test_oculto.py").exists()
 
 
@@ -404,3 +405,35 @@ def test_chat_local_sin_host_mira_ollama_host_y_rechaza_cloud(monkeypatch):
     monkeypatch.delenv("OLLAMA_HOST")
     with pytest.raises(SystemExit):
         check_m.chat_local("gpt-oss:120b-cloud")
+
+
+# 8. B1.2: check_m nunca ejecuta el código de M sin preguntar ----------------------
+
+def test_b12_criterios_que_ejecutan_preguntan_cada_vez_y_desatendido_se_niegan(tmp_path):
+    marca = tmp_path / "ejecutado.txt"
+    criterio = {"tipo": "comando", "cmd": ["python", "-c", f"open(r'{marca}', 'w').write('x')"], "codigo": 0}
+    ok, detalle = check_m.verificar_criterio(criterio, tmp_path)            # sin ask: nadie presente
+    assert not ok and "sin permiso" in detalle and not marca.exists()
+    preguntas = []
+    ask = lambda pregunta, detalle="": preguntas.append(pregunta) or ("sí, siempre", "texto")
+    assert check_m.verificar_criterio(criterio, tmp_path, ask)[0] and marca.exists()
+    assert check_m.verificar_criterio(criterio, tmp_path, ask)[0]
+    assert len(preguntas) == 2 and all("M pide: ¿Ejecuto «" in p and "Pregunto cada vez." in p for p in preguntas)
+    marca.unlink()
+    no = lambda pregunta, detalle="": ("no", "texto")
+    assert not check_m.verificar_criterio(criterio, tmp_path, no)[0] and not marca.exists()
+
+
+def test_b12_pytest_de_check_m_desatendido_no_corre(tmp_path):
+    tarea = json.loads((CARPETA_REAL / "01_division_cero.json").read_text(encoding="utf-8"))
+    check_m.materializar({**tarea["archivos_iniciales"], **SOLUCIONES["01_division_cero"]}, tmp_path)
+    assert not check_m.evaluar(tarea, tmp_path).exito                   # la solución está, pero no se ejecuta
+    assert check_m.evaluar(tarea, tmp_path, SI).exito
+
+
+def test_b12_main_sin_terminal_no_contesta_solo(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_m.sys, "stdin", None)
+    assert check_m.preguntar_consola() is None
+    assert "--confiar-aislamiento" not in Path(check_m.__file__).read_text(encoding="utf-8")
+    import inspect
+    assert "trust_guard" not in inspect.signature(check_m.correr_tarea).parameters

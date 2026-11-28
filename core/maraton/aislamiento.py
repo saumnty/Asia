@@ -113,7 +113,7 @@ class GuardStatus:
 
     @property
     def usable(self) -> bool:
-        """Todo bloqueado salvo el residuo conocido: vale solo si el usuario aceptó confiar (trust_guard)."""
+        """Todo bloqueado salvo el residuo conocido. Solo informa: las pruebas preguntan siempre (B1.2)."""
         return set(self.fallos) <= KNOWN_RESIDUAL
 
 

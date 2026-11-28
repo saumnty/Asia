@@ -8,7 +8,7 @@ Dos usos:
    memory/, logs/, data/, rutas fuera de la carpeta) y anota cada llamada en <registro.jsonl>.
    Grep, Glob y LS sin ruta miran `cwd`; sobre una carpeta se niegan si debajo hay algo protegido, y
    se revisan el `glob` de Grep y el `pattern` de Glob. En Bash/PowerShell se niegan comodines, ~,
-   expansiones, rutas absolutas o con .., intérpretes (salvo python -I -m py_compile|ruff|pytest) y
+   expansiones, rutas absolutas o con .., intérpretes (salvo python -I -m py_compile|ruff; pytest nunca: B1.2) y
    los git que leen del historial (show, cat-file, grep, diff <rev>, log -p…). Es una heurística: el
    cierre de fondo es dontAsk + la lista allow de Claude Code y el sparse-checkout del worktree
    (herramienta, objetivo resumido, negado, motivo; nunca contenido). Solo biblioteca estándar: corre
@@ -78,7 +78,7 @@ EJECUTORES = {
 ENVOLTORIOS = {"command", "builtin", "exec", "nohup", "time", "nice", "stdbuf", "timeout", "sudo", "doas", "winpty",
                "then", "do", "else", "elif", "if", "while", "until", "!", "{", "&"}
 PYTHON = re.compile(r"^(?:python[\d.]*w?|py|pyw)$")
-MODULOS_PY = {"py_compile", "ruff", "pytest", "compileall"}
+MODULOS_PY = {"py_compile", "ruff"}      # pytest NO: ejecuta el código del delegado (B1.2)
 GIT_SUB = {"status", "add", "commit", "rm", "mv", "diff", "log", "rev-parse", "ls-files", "version", "help"}
 GIT_GLOBAL = {"--no-pager", "-P", "--no-optional-locks", "-C"}
 DIFF_OPC = re.compile(r"^(?:--cached|--staged|--stat|--numstat|--shortstat|--name-only|--name-status|--check|"
@@ -278,9 +278,9 @@ def _python(args: list) -> str:
         elif a in ("-X", "-W"):
             i += 1
         elif not re.fullmatch(r"-[BEsSuOqbdv]+", a):
-            return "python ejecutaría código (solo python -I -m py_compile, ruff o pytest)"
+            return "python ejecutaría código (solo python -I -m py_compile o ruff)"
         i += 1
-    return "python ejecutaría código (solo python -I -m py_compile, ruff o pytest)"
+    return "python ejecutaría código (solo python -I -m py_compile o ruff)"
 
 
 def _segmento(palabras: list, cwd: Path) -> str:
@@ -297,7 +297,9 @@ def _segmento(palabras: list, cwd: Path) -> str:
         return _python(args)
     if nombre == "git":
         return _git(args, cwd)
-    if nombre not in ("ruff", "pytest") and ("/" in orden or "\\" in orden or re.search(
+    if nombre in ("pytest", "py.test"):
+        return "pytest ejecuta el código del delegado: no se corre sin preguntarte (B1.2)"
+    if nombre != "ruff" and ("/" in orden or "\\" in orden or re.search(
             r"(?i)\.(?:sh|bat|cmd|ps1|psm1|py|pyw|vbs|js|jse|wsf|msi|com|scr)$", orden)):
         return "ejecuta un archivo de la carpeta"
     return ""

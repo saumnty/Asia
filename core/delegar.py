@@ -35,13 +35,12 @@ COMANDOS_PERMITIDOS = (
     ".venv/Scripts/python.exe -I -m ruff check",
     ".venv/Scripts/python.exe -I -m py_compile",
 )
-# pytest ejecuta el código que el delegado acaba de escribir: no es libre. En su configuración queda
-# en "preguntar" (sin nadie presente, el delegado no lo corre); las pruebas las corre Asia después,
-# pasando por el motor de permisos.
-COMANDOS_PREGUNTAR = (
-    ".venv/Scripts/python.exe -m pytest",
-    "python -m pytest",
-    "pytest",
+# B1.2: pytest ejecuta el código que el delegado acaba de escribir y el delegado no puede preguntarle al
+# usuario por Asia (su "ask" no llega aquí; con dontAsk se niega igual): queda NEGADO en su configuración y
+# en el hook. Las pruebas de lo delegado las corre el usuario, o Asia preguntando antes cada vez.
+COMANDOS_PRUEBAS = (
+    ".venv/Scripts/python.exe -m pytest", ".venv/Scripts/python.exe -I -m pytest", "python -m pytest",
+    "python -I -m pytest", "python3 -m pytest", "py -m pytest", "pytest", "py.test",
 )
 # Lo que el delegado no debe tocar ni leer (además de SECRET_NAMES y PROTECTED_WRITE del motor).
 PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
@@ -368,7 +367,7 @@ def _protegidos_glob() -> list:
 def config_opencode(modelo="") -> dict:
     """opencode.json de permisos: nada fuera, sin red, bash solo la lista, editar dentro."""
     bash = {"*": "deny", **{f"{c}*": "allow" for c in COMANDOS_PERMITIDOS},
-            **{f"{c}*": "ask" for c in COMANDOS_PREGUNTAR}}
+            **{f"{c}*": "deny" for c in COMANDOS_PRUEBAS}}
     edit = {"*": "allow", **{p: "deny" for p in _protegidos_glob()}}
     config = {
         "$schema": "https://opencode.ai/config.json",
@@ -390,7 +389,9 @@ def config_opencode(modelo="") -> dict:
 
 
 HOOK = Path(__file__).with_name("delegar_hook.py")
-NUNCA_EXTRA = re.compile(r"(?i)\bgit\b.*\bpush\b|[;&|<>`$]")
+# Ni push, ni encadenados, ni nada que ejecute el código del delegado (pytest, intérpretes): B1.2.
+NUNCA_EXTRA = re.compile(r"(?i)\bgit\b.*\bpush\b|[;&|<>`$]|py\.?test|(?:^|[\s/\\])(?:python[\d.]*w?|py|pyw|node|"
+                         r"bash|sh|cmd|powershell|pwsh|make|npx)(?:\.exe)?(?:\s|$)")
 
 
 def reglas_extra(comandos) -> list:
@@ -412,9 +413,9 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
     if proyecto_original:   # el proyecto original (ruta absoluta, prefijo "//") queda fuera de alcance
         raiz = "//" + Path(proyecto_original).resolve().as_posix().lstrip("/")
         negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
-    preguntar = [f"Bash({c}:*)" for c in COMANDOS_PREGUNTAR]
+    negadas += [f"Bash({c}:*)" for c in COMANDOS_PRUEBAS]
     permitidas += reglas_extra(permitir_extra)
-    config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": preguntar, "deny": negadas}}
+    config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": [], "deny": negadas}}
     if registro_hook:
         # Hook PreToolUse de Asia (core/delegar_hook.py): niega lo protegido y anota cada llamada.
         # SIN VERIFICAR: la forma exacta de "hooks" en los ajustes de Claude Code.

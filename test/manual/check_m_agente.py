@@ -6,7 +6,8 @@
     python test/manual/check_m_agente.py --modo openrouter   cadena de calidad (pregunta: cuesta dinero)
     python test/manual/check_m_agente.py --modo directo      Gemini directo (pregunta: sale de la máquina)
 
-Cada tarea corre en una carpeta temporal propia; nada toca el repositorio. En los modos reales el
+Cada tarea corre en una carpeta temporal propia; nada toca el repositorio. Ejecutar el código de M
+(pytest) siempre se pregunta por la terminal, también con --simulado (B1.2). En los modos reales el
 motor pregunta por la terminal (escribir, verificar, enviar a un externo).
 
 Estado: [sin probar]. TODO(opus): correr --simulado y ajustar; los modos reales dependen de
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core.maraton.agente import AgenteM  # noqa: E402
 from core.permissions import PermissionEngine  # noqa: E402
+from core.permissions.engine import AGENT_CODE_MARK  # noqa: E402
 from core.permissions.undo import UndoJournal  # noqa: E402
 
 PRUEBA_SUMA = "from calc import suma\n\n\ndef test_suma():\n    assert suma(2, 3) == 5\n"
@@ -98,12 +100,26 @@ class ChatCapa:
 
 
 def preguntar(pregunta, detalle):
+    """La terminal; sin ella (desatendido), None: lo que pregunta se niega."""
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        return None
     if detalle:
         print(detalle)
-    return input(f"{pregunta} ").strip(), "texto"
+    try:
+        return input(f"{pregunta} ").strip(), "texto"
+    except EOFError:
+        return None
 
 
-def medir(tarea, modo, simulado):
+def simulado(pregunta, detalle):
+    """--simulado contesta sí a escribir y a la red falsa, pero NUNCA a ejecutar el código de M (B1.2):
+    eso va siempre a la terminal, cada vez."""
+    if AGENT_CODE_MARK in pregunta:
+        return preguntar(pregunta, detalle)
+    return "sí", "texto"
+
+
+def medir(tarea, modo, es_simulado):
     with tempfile.TemporaryDirectory(prefix="check_m_") as tmp:
         carpeta = Path(tmp) / "trabajo"
         carpeta.mkdir()
@@ -111,8 +127,8 @@ def medir(tarea, modo, simulado):
             (carpeta / nombre).write_text(contenido, encoding="utf-8")
         engine = PermissionEngine(folders=[carpeta], mode="local" if modo == "local" else "normal",
                                   config_path=Path(tmp) / "permisos.json", audit_path=Path(tmp) / "permisos.jsonl")
-        ask = (lambda pregunta, detalle: ("sí", "texto")) if simulado else preguntar
-        chat = ChatSimulado(tarea) if simulado else ChatCapa(modo, engine, ask)
+        ask = simulado if es_simulado else preguntar
+        chat = ChatSimulado(tarea) if es_simulado else ChatCapa(modo, engine, ask)
         agente = AgenteM(chat, engine, carpeta, ask=ask, modo="hacer", base=Path(tmp) / "m",
                          journal=UndoJournal(folder=Path(tmp) / "deshacer", session=engine.session))
         inicio = time.monotonic()

@@ -83,8 +83,7 @@ def test_hook_niega_y_anota(tmp_path, herramienta, entrada, motivo):
 
 @pytest.mark.parametrize("herramienta,entrada", [
     ("Read", {"file_path": "app.py"}), ("Edit", {"file_path": "src/x.py"}), ("Glob", {"pattern": "*.py"}),
-    # Antes "python -m pytest -q": sin -I, python -m importa módulos de la carpeta (código del delegado).
-    ("Bash", {"command": "python -I -m pytest -q"}), ("Bash", {"command": "git status"}),
+    ("Bash", {"command": "git status"}),
     ("Bash", {"command": "git commit -m 'x'"}), ("TodoWrite", {}),
     ("Glob", {"pattern": "**/*.py"}), ("Glob", {"pattern": "src/**/*.json"}), ("Grep", {"pattern": "def", "glob": "*.py"}),
     ("Grep", {"pattern": "."}), ("LS", {"path": "."}),
@@ -168,6 +167,11 @@ VARIANTES = [
     ("Bash", {"command": "git restore --source HEAD ."}), ("Bash", {"command": "git archive HEAD"}),
     ("Bash", {"command": "git add --sparse x"}), ("Bash", {"command": "git update-index --no-skip-worktree x"}),
     ("Bash", {"command": "GIT_DIR=x git status"}), ("Bash", {"command": "python -c print(1)"}),
+    # B1.2: pytest en cualquier forma ejecuta el código del delegado; nunca sin preguntar (y el delegado no puede).
+    ("Bash", {"command": "python -I -m pytest -q"}), ("Bash", {"command": "pytest -q"}),
+    ("Bash", {"command": "PYTEST.EXE"}), ("Bash", {"command": "py -m pytest"}), ("Bash", {"command": "py.test"}),
+    ("Bash", {"command": ".venv/Scripts/python.exe -I -m pytest test"}), ("Bash", {"command": "python3 -m pytest"}),
+    ("Bash", {"command": "python -m mypy app.py"}),
     ("Bash", {"command": "python x.py"}), ("Bash", {"command": "python -m py_compile app.py"}),
     ("Bash", {"command": "python -m http.server"}), ("Bash", {"command": "node -e 1"}),
     ("Bash", {"command": "bash -c ls"}), ("Bash", {"command": "sh x.sh"}), ("Bash", {"command": "./x.sh"}),
@@ -410,7 +414,8 @@ def test_sin_negaciones_no_hay_oferta(repo, tmp_path):
 # ----------------------------------------------------------------- relanzar
 
 def test_reglas_extra_nunca_git_push_ni_encadenados():
-    assert delegar.reglas_extra(["pip install  numpy", "git push origin main", "ls; rm -rf /", "a && b", "x | y",
+    assert delegar.reglas_extra(["pip install  numpy", "git push origin main", "pytest -q", "python -m pytest", "py -m pytest", "python app.py",
+                                 ".venv/Scripts/python.exe -I -m pytest", "ls; rm -rf /", "a && b", "x | y",
                                  "echo `id`", "echo $(id)", "", "  "]) == ["Bash(pip install numpy:*)"]
 
 
