@@ -961,6 +961,18 @@ def in_window(brain, window):
             print(f"Error inesperado: {e}")
 
 
+@contextmanager
+def one_message(brain):
+    """Z4: una pregunta de /ocultar vale solo para el mensaje siguiente; si este no llega a Brain, se olvida."""
+    asked = getattr(brain, "pending_hide", None)
+
+    try:
+        yield
+    finally:
+        if asked is not None and brain.pending_hide is asked:
+            brain.expire_hide_question()
+
+
 def answer_window(brain, window, text) -> bool:
     """Un mensaje escrito en la ventanita; la respuesta sale solo ahí. False si pide cerrarla.
 
@@ -970,7 +982,7 @@ def answer_window(brain, window, text) -> bool:
     if is_launcher_command(text, "sin_ventana") or is_launcher_command(text, "salir"):
         return False
 
-    with in_window(brain, window):
+    with in_window(brain, window), one_message(brain):
         if is_launcher_command(text, "ventana"):
             print("La ventana ya está abierta.")
         elif is_launcher_command(text, "calibrar"):
@@ -1037,8 +1049,17 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
         idle=(brain.settings.get("reflection") or {}).get("summary_idle_s", DEFAULT_SUMMARY_IDLE),
     )
 
+    # Z4: la pregunta de /ocultar que había al leer la última línea de la terminal.
+    hide_asked = None
+
     try:
         while True:
+            # Si esa línea no llegó a Brain (/ventana, Enter vacío, "salior"...), la pregunta ya no vale.
+            if hide_asked is not None and brain.pending_hide is hide_asked:
+                brain.expire_hide_question()
+
+            hide_asked = None
+
             if window is not None:
                 closing = None
 
@@ -1054,6 +1075,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                         # Enter con el campo vacío: oír la reunión, si está activada.
                         if not typed:
+                            with window_conversation(brain, window.conversation), one_message(brain):
+                                pass
+
                             if meeting_enabled(brain.settings):
                                 meeting = window_meeting(brain, window, meeting, voice)
 
@@ -1115,6 +1139,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             if block is None and user == WINDOW_LINE:
                 continue
 
+            hide_asked = getattr(brain, "pending_hide", None)
             stop_speaking(voice)
             heard = None
             woken = block is None and user == WAKE_LINE

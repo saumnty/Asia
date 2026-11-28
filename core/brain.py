@@ -6,6 +6,7 @@ from memory.project_memory import ProjectMemory
 from config.settings_manager import SettingsManager
 from core.actions.code import CodeActions
 from core.actions.explore import ExploreActions
+from core.actions.hide import HideActions
 from core.actions.library import LibraryActions
 from core.actions.memory import MemoryActions, whole_memory_text
 from core.actions.models import ModelActions, command_text, model_command
@@ -189,7 +190,7 @@ def app_confirmation(text, pending, app_tool):
 
 
 class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxActions, ModelActions, ConfidentialActions,
-            TimingActions, VoiceActions, TaskActions, LibraryActions, AffectActions):
+            TimingActions, VoiceActions, TaskActions, LibraryActions, AffectActions, HideActions):
     # Acción del IntentEngine -> método que la atiende (ver core/actions).
     HANDLERS = {
         **MemoryActions.HANDLERS,
@@ -218,6 +219,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         self.pending_forget = None
         # True si "confirmar cambio" no escribió porque el archivo cambió y espera un sí para volver a proponer.
         self.pending_repropose = None
+        # Z4: la pregunta "¿Minimizo…?" o "¿Restauro?" sin responder, y la última lista numerada de /ocultar.
+        self.pending_hide = None
+        self.hide_listing = None
         # Qué hizo el último mensaje (resumen de la sesión): una acción, "chat" o
         # None si fue un comando de sesión.
         self.last_action = None
@@ -282,6 +286,15 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
     def process_labeled(self, text):
         self.last_action = None
+        # "¿Minimizo N ventanas de tu lista?" (core/actions/hide.py): vale solo para este mensaje.
+        pending_hide, self.pending_hide = getattr(self, "pending_hide", None), None
+
+        if pending_hide:
+            answer = self.hide_confirmation(text, pending_hide)
+
+            if answer:
+                return answer
+
         # "¿Abro Outlook? s/N" (tools/app_tool.py): vale solo para este mensaje.
         app_tool = getattr(getattr(self, "tool_registry", None), "app_tool", None)
         pending_app = app_tool.take_pending() if hasattr(app_tool, "take_pending") else None
@@ -348,6 +361,13 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
             if slash.command.special in ("ventana", "sin_ventana"):
                 return WINDOW_ONLY_INTERACTIVE
+
+            # Z4: sin last_action, la lista de apps no entra en el historial ni en el resumen de la sesión.
+            if slash.command.special == "ocultar":
+                return self.handle_hide(slash.arg)
+
+            if slash.command.special in ("mostrar", "sin_ocultar"):
+                return self.show_windows()
 
             if slash.command.special in ("revisar_memoria", "revisar_memoria_a_fondo"):
                 return REVIEW_ONLY_INTERACTIVE

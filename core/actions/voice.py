@@ -101,10 +101,13 @@ class VoiceActions:
             set_session(**{SILENT_SETTING: True, SILENT_PREVIOUS_SETTING: previous,
                            VOICE_SETTING: None, WAKE_SETTING: None})
 
-        return (
+        text = (
             "Modo silencioso: sin voz ni micrófono, y respuestas de 1 o 2 frases "
             '("a fondo" o "con detalle" amplían esa vez). "/sin silencio" lo quita.'
         )
+        # Z4 (core/actions/hide.py): con una lista de /ocultar, pregunta si la minimiza.
+        question = self.ask_to_hide()
+        return "\n".join(part for part in (text, question) if part)
 
     def silent_off(self):
         if not self.settings.get(SILENT_SETTING):
@@ -115,7 +118,10 @@ class VoiceActions:
         set_session(**{SILENT_SETTING: None, SILENT_PREVIOUS_SETTING: None, MEETING_SETTING: None,
                        VOICE_SETTING: voice, WAKE_SETTING: wake})
         restored = "la voz y la escucha" if voice and wake else "la voz" if voice else None
-        return "Modo silencioso desactivado." + (f" Vuelvo a activar {restored}." if restored else "")
+        text = "Modo silencioso desactivado." + (f" Vuelvo a activar {restored}." if restored else "")
+        # Z4: restaura lo que Asia minimizó.
+        shown = self.leave_silence()
+        return "\n".join(part for part in (text, shown) if part)
 
     def voice_command_while_silent(self, name):
         """Encender la voz se rechaza; "/escucha" es la de la reunión. Apagar vale también para lo que

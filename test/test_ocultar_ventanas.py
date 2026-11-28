@@ -476,3 +476,328 @@ def test_flag_encendido_mismo_motor_entre_turnos():
     assert decision.pregunta == "¿Minimizo 2 ventanas de tu lista?"
     assert engine.answer("sí", via="texto").permitido is True
     assert puente.motor(None).answer("sí", via="texto") is None   # otro motor no tiene la pregunta
+
+
+# ---------------------------------------------------------------- paso 3: comandos, pregunta y silencio
+
+from config.settings_manager import SettingsManager  # noqa: E402
+from core.actions.hide import HIDDEN_IN_TERMINAL, LEFT_ALONE, NOTHING_TO_SHOW, HideSession  # noqa: E402
+from core.commands import options_text, resolve  # noqa: E402
+from core.window_session import window_conversation  # noqa: E402
+from test_confidencial import interactive, make_brain  # noqa: E402
+
+
+def hide_brain(api=None, flag=False, **config):
+    api = api or desktop()
+    brain = make_brain()
+    SettingsManager.overrides = {"asia_2_0": flag, "ocultar_ventanas": config}
+    brain.hide_session = HideSession(lambda: api)
+    return brain, api
+
+
+def hide_outcomes():
+    return [(e["decision"], e["parametros"]["objetivo"]) for e in audit_lines() if e["accion"] == "hide_windows"]
+
+
+def saved(*apps):
+    hw.save_list([hw.Entry(a) for a in apps])
+
+
+def free_or_forbidden(effect, reason=""):
+    paths.PERMISSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    paths.PERMISSIONS_FILE.write_text(json.dumps(
+        {"reglas": [{"id": "ocultar", "efecto": effect, "accion": "hide_windows", "motivo": reason}]}),
+        encoding="utf-8")
+
+
+windows_flags = pytest.mark.parametrize("flag", [False, True], ids=["puente", "motor"])
+
+
+@pytest.fixture
+def on_windows(monkeypatch):
+    monkeypatch.setattr(hw, "unsupported_reason", lambda platform=None: None)
+
+
+@pytest.mark.parametrize("command", ["/ocultar", "/ocultar whatsapp", "/mostrar", "/sin ocultar"])
+def test_comandos_en_la_tabla_y_ayuda_con_limites(command):
+    assert resolve(command).command.special in ("ocultar", "mostrar", "sin_ocultar")
+    assert "miniaturas, Alt+Tab" in options_text()
+
+
+def test_ocultar_sin_apps_lista_numerada_marcando_las_tuyas(on_windows):
+    brain, api = hide_brain()
+    saved("whatsapp.exe", "slack.exe")
+
+    answer = brain.process("/ocultar")
+
+    assert "1 Google Chrome (2)" in answer and "3 WhatsApp · en tu lista" in answer
+    assert "En tu lista y sin ventanas ahora: Slack." in answer
+    assert PRIVATE not in answer and api.titles_read == [] and brain.last_action is None
+
+
+def test_en_silencio_en_la_terminal_no_muestra_las_apps_abiertas(on_windows):
+    brain, _ = hide_brain()
+    saved("whatsapp.exe")
+    brain.process("/silencio")
+
+    answer = brain.process("/ocultar")
+
+    assert HIDDEN_IN_TERMINAL in answer and "Whatsapp" in answer
+    assert "Spotify" not in answer and "Chrome" not in answer
+
+
+def test_en_la_ventanita_si_las_muestra(on_windows):
+    brain, _ = hide_brain()
+    brain.process("/silencio")
+
+    with window_conversation(brain, {}):
+        assert "Spotify" in brain.process("/ocultar")
+
+    # Al volver a la terminal no quedan ni la marca de ventana ni su lista numerada.
+    assert not hasattr(brain, "in_window") and getattr(brain, "hide_listing", None) is None
+
+
+def test_ambiguo_en_la_terminal_en_silencio_no_dice_las_candidatas(on_windows):
+    brain, _ = hide_brain()
+    brain.process("/silencio")
+
+    answer = brain.process("/ocultar o")
+
+    assert "varias apps" in answer and "Spotify" not in answer and hw.load_list() == []
+
+
+def test_elegir_fuera_del_silencio_guarda_y_no_pregunta(on_windows):
+    brain, api = hide_brain()
+    brain.process("/ocultar")
+
+    answer = brain.process("/ocultar 3 spotify")
+
+    assert [e.app for e in hw.load_list()] == ["whatsapp.exe", "spotify.exe"]
+    assert "al entrar en /silencio" in answer and api.calls == [] and brain.pending_hide is None
+
+
+def test_nada_vacia_la_lista(on_windows):
+    brain, _ = hide_brain()
+    saved("whatsapp.exe")
+
+    assert "vacía" in brain.process("/ocultar nada") and hw.load_list() == []
+
+
+def test_silencio_sin_lista_responde_como_siempre_y_no_mira_ventanas():
+    brain = make_brain()          # sin API falsa: usar la real haría fallar la prueba
+
+    assert brain.process("/silencio").endswith('"/sin silencio" lo quita.')
+
+
+@windows_flags
+def test_silencio_pregunta_y_un_si_minimiza(on_windows, flag):
+    brain, api = hide_brain(flag=flag)
+    saved("whatsapp.exe", "chrome.exe")
+
+    question = brain.process("/silencio")
+
+    assert "¿Minimizo 3 ventanas de tu lista (Google Chrome, WhatsApp)?" in question
+    assert "También las nuevas de esas apps mientras dure el silencio. (s/N)" in question
+    assert "Meet" in question and "No molestar" in question
+    assert "no se puede deshacer" not in question and api.calls == []
+
+    answer = brain.process("sí")
+
+    assert "Minimicé 3 de 3 ventanas." in answer and api.shown() == [1, 2, 3]
+    assert hide_outcomes() == [("preguntar→si", "3 ventanas de tu lista")]
+    assert brain.last_action is None
+
+
+@windows_flags
+@pytest.mark.parametrize("reply", ["no", "n"])
+def test_un_no_no_minimiza(on_windows, flag, reply):
+    brain, api = hide_brain(flag=flag)
+    saved("whatsapp.exe")
+    brain.process("/silencio")
+
+    assert brain.process(reply) == LEFT_ALONE and api.calls == []
+    assert hide_outcomes() == [("preguntar→no", "1 ventana de tu lista")]
+
+
+@windows_flags
+def test_otra_respuesta_olvida_la_pregunta_y_el_si_posterior_no_vale(on_windows, flag):
+    brain, api = hide_brain(flag=flag)
+    saved("whatsapp.exe")
+    brain.process("/silencio")
+
+    assert brain.process("hola") is None
+    brain.process("sí")
+
+    assert api.calls == [] and hide_outcomes() == [("preguntar→no", "1 ventana de tu lista")]
+
+
+def test_regla_prohibida_no_pregunta(on_windows):
+    brain, api = hide_brain(flag=True)
+    saved("whatsapp.exe")
+    free_or_forbidden("prohibido", "así lo pediste")
+
+    assert "No minimizo nada: así lo pediste." in brain.process("/silencio")
+    assert brain.pending_hide is None and api.calls == []
+
+
+def test_regla_libre_tuya_minimiza_sin_preguntar(on_windows):
+    brain, api = hide_brain(flag=True)
+    saved("whatsapp.exe")
+    free_or_forbidden("libre")
+
+    assert "Minimicé 1 de 1 ventana." in brain.process("/silencio") and api.shown() == [1]
+
+
+def test_dice_las_que_no_pudo(on_windows):
+    brain, api = hide_brain()
+    api.windows[1].admin = True
+    saved("whatsapp.exe", "spotify.exe")
+    brain.process("/silencio")
+
+    answer = brain.process("sí")
+
+    assert "Minimicé 1 de 2 ventanas." in answer and "No pude con 1 de WhatsApp" in answer
+
+
+def test_sin_ventanas_a_la_vista_no_pregunta(on_windows):
+    brain, _ = hide_brain()
+    saved("slack.exe")
+
+    assert "no pregunto ni vigilo" in brain.process("/silencio") and brain.pending_hide is None
+
+
+def test_la_pregunta_nombra_las_cerradas_que_tambien_vigilara(on_windows):
+    brain, _ = hide_brain()
+    saved("whatsapp.exe", "slack.exe")
+
+    assert "las nuevas de las apps de tu lista (Whatsapp, Slack)" in brain.process("/silencio")
+
+
+def test_sin_vigilancia_la_pregunta_no_la_menciona_ni_vigila(on_windows):
+    brain, _ = hide_brain(vigilar_nuevas=False)
+    saved("whatsapp.exe")
+
+    assert "nuevas" not in brain.process("/silencio")
+    brain.process("sí")
+    assert brain.hide_session.watch is None
+
+
+@pytest.mark.parametrize("command", ["/sin silencio", "/mostrar", "/sin ocultar"])
+def test_restaurar(on_windows, command):
+    brain, api = hide_brain()
+    saved("whatsapp.exe", "chrome.exe")
+    brain.process("/silencio")
+    brain.process("sí")
+    api.windows[1].iconic = False           # esta la abriste tú
+
+    answer = brain.process(command)
+
+    assert "Restauré 2 ventanas. 1 ya las habías abierto tú." in answer
+    assert brain.hide_session.watch is None and not paths.HIDE_STATE_FILE.exists()
+
+
+def test_mostrar_sin_nada_minimizado():
+    assert make_brain().process("/mostrar") == NOTHING_TO_SHOW
+
+
+def test_cambiar_la_lista_en_silencio_vuelve_a_preguntar(on_windows):
+    brain, _ = hide_brain()
+    saved("whatsapp.exe")
+    brain.process("/silencio")
+    brain.process("sí")
+
+    with window_conversation(brain, {}):
+        answer = brain.process("/ocultar spotify")
+
+    assert brain.hide_session.watch is None and "¿Minimizo 1 ventana de tu lista (Spotify)?" in answer
+
+
+@windows_flags
+def test_el_si_de_la_terminal_no_contesta_la_pregunta_de_la_ventana(on_windows, flag):
+    brain, api = hide_brain(flag=flag)
+    saved("whatsapp.exe")
+    brain.process("modo silencioso")
+    brain.process("hola")                   # la de la terminal queda sin pregunta
+    state = {}
+
+    with window_conversation(brain, state):
+        assert "¿Minimizo" in brain.process("/silencio")
+
+    brain.process("sí")
+    assert api.calls == []
+
+    with window_conversation(brain, state):
+        assert "Minimicé 1 de 1 ventana." in brain.process("sí")
+
+
+def test_el_si_de_la_ventana_no_contesta_la_pregunta_de_la_terminal(on_windows):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+    brain.process("/silencio")
+
+    with window_conversation(brain, {}):
+        brain.process("sí")
+
+    assert api.calls == []
+
+
+@windows_flags
+def test_una_pregunta_de_un_silencio_anterior_no_vale(on_windows, flag):
+    brain, api = hide_brain(flag=flag)
+    saved("whatsapp.exe")
+    brain.process("/silencio")
+
+    with window_conversation(brain, {}):
+        brain.process("/sin silencio")
+        brain.process("/silencio")
+
+    assert "de antes" in brain.process("sí") and api.calls == []
+
+
+@pytest.mark.parametrize("between", ["/ventana", "", "/calibrar voz"])
+def test_lo_que_no_llega_a_brain_olvida_la_pregunta(on_windows, capsys, between):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+
+    interactive(brain, ["/silencio", between, "sí", "/salir"], capsys)
+
+    assert api.calls == []
+
+
+def test_en_el_modo_interactivo_el_si_siguiente_minimiza(on_windows, capsys):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+
+    out = interactive(brain, ["/silencio", "s"], capsys)
+
+    assert "Minimicé 1 de 1 ventana." in out and api.shown() == [1]
+
+
+def test_fuera_de_windows_los_comandos_avisan(monkeypatch):
+    monkeypatch.setattr(hw, "unsupported_reason", lambda platform=None: hw.UNSUPPORTED)
+    brain = make_brain()
+
+    assert brain.process("/ocultar") == hw.UNSUPPORTED
+    saved("whatsapp.exe")
+    assert hw.UNSUPPORTED in brain.process("/silencio")
+
+
+def test_la_lista_rota_no_rompe_el_silencio(on_windows):
+    paths.HIDE_LIST_FILE.parent.mkdir(parents=True)
+    paths.HIDE_LIST_FILE.write_text("{", encoding="utf-8")
+
+    answer = make_brain().process("/silencio")
+
+    assert "Modo silencioso" in answer and "No puedo ocultar ventanas" in answer
+
+
+def test_el_titulo_privado_no_aparece_en_ningun_lado(on_windows):
+    brain, api = hide_brain(flag=True)
+    outputs = [brain.process(t) for t in ("/ocultar", "/ocultar whatsapp:chat", "/silencio", "sí")]
+
+    assert api.shown() == [1]
+    files = [p.read_text(encoding="utf-8") for p in (paths.HIDE_STATE_FILE, paths.HIDE_LIST_FILE,
+                                                     paths.PERMISSIONS_AUDIT_FILE)]
+    assert all(PRIVATE not in text and "Mamá" not in text for text in [*outputs, *files])
+    assert "whatsapp" not in files[2].lower()
+    assert brain.provider_router.history == []

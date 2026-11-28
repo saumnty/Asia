@@ -87,6 +87,11 @@ def entrada(via):
     _via = via if via in USER_VIAS else "texto"
 
 
+def via_actual() -> str:
+    """"voz" o "texto": cómo llegó el mensaje en curso."""
+    return _via
+
+
 def pedido(accion, objetivo="", etiquetas=(), sha256=None) -> Request:
     """La acción de 1.0 como la ve el motor."""
     etiquetas = frozenset(str(e) for e in etiquetas or ())

@@ -43,7 +43,7 @@ def conversation_parts(brain):
     nothing = type(None)
     parts = [(brain, dict.fromkeys(
         ("pending_forget", "pending_repropose", "pending_file", "offered_search", "last_debug_report",
-         "last_action"), nothing))]
+         "last_action", "pending_hide", "hide_listing"), nothing))]
     router = getattr(brain, "provider_router", None)
 
     if router is not None:
@@ -71,6 +71,9 @@ def window_conversation(brain, state: dict):
     missing = object()
     swapped = []
     blocked = []
+    # Para /ocultar: lo escrito en la ventana no se ve al compartir pantalla.
+    was_in_window = vars(brain).get("in_window", missing)
+    brain.in_window = True
 
     try:
         for target, attributes in conversation_parts(brain):
@@ -86,6 +89,11 @@ def window_conversation(brain, state: dict):
 
         yield
     finally:
+        if was_in_window is missing:
+            del brain.in_window
+        else:
+            brain.in_window = was_in_window
+
         for name, previous in blocked:
             if previous is missing:
                 delattr(brain, name)

@@ -160,6 +160,17 @@ COMMANDS = [
             "/ventana", special="ventana"),
     Command("voz", "/sin ventana", "cierra la ventanita", "/sin ventana", special="sin_ventana"),
 
+    Command("voz", "/ocultar <apps>",
+            "sin apps, las lista; con números o nombres, guarda tu lista, y en /silencio pregunta si minimiza "
+            "sus ventanas (solo Windows). Minimizar no oculta el icono de la barra de tareas, su globo, las "
+            "miniaturas, Alt+Tab ni las notificaciones; una ventana nueva puede verse unos 2 s (y se minimiza "
+            "aunque la abras tú); puede no poder con programas de administrador. Compartir una sola ventana "
+            "sigue siendo más seguro",
+            "/ocultar  ·  /ocultar whatsapp chrome", special="ocultar"),
+    Command("voz", "/mostrar", "restaura las ventanas que Asia minimizó y deja de vigilar las nuevas",
+            "/mostrar", special="mostrar"),
+    Command("voz", "/sin ocultar", "lo mismo que /mostrar", "/sin ocultar", special="sin_ocultar"),
+
     Command("afecto", "/afecto on",
             "estima en local cómo te sientes y ajusta el tono (simulación; nunca sale); /afecto off lo apaga",
             "/afecto on", phrase="activa el afecto", aliases=("activa el afecto",)),
