@@ -1,7 +1,8 @@
 # Z4 · Ocultar ventanas ajenas en modo silencioso
 
-**Estado (27-nov-2026): plan aprobado, con las decisiones recomendadas
-(A–E). Sin implementar.**
+**Estado (27-nov-2026): pasos 1–5 hechos en main. Falta el paso 6, la
+prueba manual (sección 6). Lo que cambió respecto al plan está en la
+sección 7.**
 
 Objetivo: en modo silencioso, minimizar una lista de apps que el usuario
 elige (WhatsApp, navegador personal…) con un "sí", y restaurarlas
@@ -187,3 +188,69 @@ Van, resumidos, en el texto de ayuda de `/ocultar`:
   lista y los datos técnicos de lo que minimizó.
 - Compartir una sola ventana sigue siendo más seguro que compartir toda
   la pantalla; en ese caso Z4 no hace falta.
+
+## 6. Prueba manual (pendiente)
+
+Unos 20 minutos, en tu PC y fuera de una reunión real. Anota ✅ o ❌ en
+cada punto.
+
+**Preparación.** Abre el Bloc de notas **maximizado**, WhatsApp y el
+Administrador de tareas (corre como administrador). Abre `asia` en una
+terminal y deja el foco ahí.
+
+1. `/ocultar`: salen las tres por nombre, sin títulos de ventanas. Anota
+   si el Administrador de tareas aparece, falta o cuenta como
+   "(protegida)".
+2. `/ocultar 1 3 5` con los números que te hayan salido para las tres.
+3. `/silencio`: pregunta con el número de ventanas y los nombres.
+   Responde `s`.
+   - El Bloc de notas y WhatsApp se minimizan.
+   - El foco **sigue en la terminal**: escribe sin hacer clic.
+   - Del Administrador de tareas: o se minimiza, o dice "No pude con 1
+     de…". Falla si dice que lo minimizó y sigue a la vista.
+4. En el Bloc de notas abre otra ventana (Ctrl+Mayús+N): se minimiza en
+   unos 2 s. Restaura a mano la primera: debe quedarse abierta.
+5. Vuelve a la terminal y escribe `/sin silencio`.
+   - Las minimizadas vuelven; el Bloc de notas que estaba maximizado
+     vuelve **maximizado** (si es el que abriste a mano, no se toca).
+   - El foco sigue en la terminal.
+   - Dice cuántas restauró y cuántas ya habías abierto tú.
+6. Repite 3 y 5 **sin** tocar nada en medio, para ver la maximizada
+   volver sola.
+7. Ventanita: abre `/ventana`, escribe ahí `/silencio` y luego `s`.
+   En la terminal no debe aparecer ningún nombre, y el foco debe seguir
+   en la ventanita.
+8. Caída: `/silencio`, `s`, y cierra la terminal con la X. Abre `asia`
+   otra vez: pregunta "¿Restauro?". Responde `s`.
+9. Salida: `/silencio`, `s`, `/salir`: no restaura y lo avisa. Al volver
+   a abrir, pregunta.
+10. Si usas el mismo navegador para lo personal y la reunión:
+    `/ocultar chrome:"texto del título"` y repite 3.
+11. Opcional: compartiendo pantalla en una reunión de prueba, mira desde
+    otro dispositivo qué se ve (barra de tareas, Alt+Tab,
+    notificaciones: Z4 no los tapa).
+
+Al terminar, `/ocultar nada` vacía la lista si no quieres conservarla.
+
+## 7. Cambios respecto al plan
+
+- **Maximizada y foco.** Medido con ventanas propias de prueba (no con
+  apps ajenas): la maximizada vuelve maximizada, la normal vuelve normal
+  y la ventana que tenía el foco no cambió. No hizo falta
+  `SW_SHOWMAXIMIZED`. Falta verlo con apps reales (puntos 3, 5 y 6).
+- Una ventana se da por maximizada solo por `showCmd`: Windows deja
+  puesto `WPF_RESTORETOMAXIMIZED` en una que ya volvió a normal.
+- **Administrador: sin comprobar.** Abrir un programa elevado pide UAC;
+  solo está probado con la API falsa (punto 3).
+- Si no hay ventanas de la lista a la vista al entrar en silencio, no
+  pregunta y **tampoco vigila**; lo dice. Si abres una después, hay que
+  escribir `/silencio` otra vez.
+- Si alguna app de la lista está cerrada, la pregunta nombra todas las
+  que se vigilarán.
+- La que no se confirma en 1 s queda anotada, marcada, por si se
+  minimiza tarde.
+- Un "sí" no vale si desde la pregunta cambió la lista, se restauró o se
+  salió del silencio.
+- Con filtro de título, las ventanas abiertas al "sí" que no coincidían
+  no se minimizan después; una nueva sí, en cuanto su título coincida.
+- En la terminal en silencio, `/ocultar` solo acepta el nombre completo.

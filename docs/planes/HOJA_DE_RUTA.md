@@ -196,11 +196,15 @@ ASIA 2.x · después del núcleo
  🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
- ⬜ Z4  ← estás aquí: ocultar ventanas ajenas en modo silencioso: minimiza una lista que
-        eliges (WhatsApp, navegador personal…) con un "sí" y las restaura
-        al salir; va por el motor de permisos (nivel Ejecutar), como P
+ 🔄 Z4  ← estás aquí: ocultar ventanas ajenas en modo silencioso: /ocultar
+        guarda la lista, /silencio pregunta si la minimiza, y /mostrar o
+        /sin silencio restauran; /salir en silencio no restaura y al
+        volver a abrir pregunta; motor de permisos (nivel Ejecutar)
         ✅ plan aprobado (decisiones A–E): docs/planes/Z4_PLAN.md
-        ⬜ implementarlo (6 pasos, unas 8 h)
+        ✅ pasos 1–5 y 4 arreglos de la revisión de permisos y privacidad
+        ⬜ prueba manual (Z4_PLAN, sección 6): programa de administrador
+           sin comprobar; maximizada y foco medidos solo con ventanas
+           propias
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
         reunión) y muestra subtítulos en español en la ventanita; todo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
@@ -263,6 +267,8 @@ PENDIENTES TUYOS
  ⬜ Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
     /ventana, /escucha, video en español, Enter en la ventana; luego en
     una reunión de prueba compartiendo pantalla
+ ⬜ Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas
+    maximizado, WhatsApp y un programa de administrador
  ⬜ responder las 8 decisiones de la Parte 2 (o quedan las recomendadas)
  ⬜ instalar las herramientas con docs/INSTALAR_2.0.md (lo escribe la Fase 1)
  ⬜ poner las claves que quieras usar como variables de entorno

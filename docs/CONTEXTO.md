@@ -52,8 +52,17 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: Z4 (ocultar ventanas ajenas) implementado en main, pasos 1–5:
+  /ocultar guarda la lista de apps; en /silencio pregunta si minimiza sus
+  ventanas (y las nuevas, cada 2 s); /mostrar o /sin silencio restauran;
+  /salir en silencio no restaura y al volver a abrir pregunta. Nivel
+  Ejecutar (motor con asia_2_0, puente con él apagado). Una revisión de
+  Opus halló 4 fallos de consentimiento, registro y privacidad, ya
+  arreglados. Falta la prueba manual (Z4_PLAN.md, sección 6): programa de
+  administrador sin comprobar; maximizada y foco medidos solo con
+  ventanas propias.
 - 27-nov: plan de Z4 aprobado con las decisiones recomendadas (A–E),
-  en docs/planes/Z4_PLAN.md. Sin implementar.
+  en docs/planes/Z4_PLAN.md.
 - 27-nov: decisiones de Z3 aplicadas. Lo oído en una reunión lleva la
   etiqueta propia "reunion": sale a un proveedor externo solo si se
   autoriza ese envío, también en modo abierto (un "todos" de
@@ -272,7 +281,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ### ASIA 1.1 · deuda
 - 🔄 Z (modo silencioso): ✅ Z1; ✅ Z2 (ventanita que no sale en
   capturas); ✅ Z3 (escuchar el audio de la reunión; falta probarlo en
-  una reunión real); ⬜ Z4 (ocultar ventanas ajenas) ← estás aquí.
+  una reunión real); 🔄 Z4 (ocultar ventanas ajenas; falta la prueba
+  manual) ← estás aquí.
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
   sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 
@@ -326,6 +336,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - git push de main (con la 2.0 fusionada).
 - Si vuelves a generar clips de "Oye Asia", decidir si se usan
   --sin-homofonos y --positivos-ajustados.
+- Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas
+  maximizado, WhatsApp y el Administrador de tareas.
 - Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
   /ventana, /escucha, video en español, Enter en la ventana; luego en
   una reunión de prueba compartiendo pantalla.

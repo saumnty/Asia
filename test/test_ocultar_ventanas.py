@@ -1051,3 +1051,12 @@ def test_en_la_terminal_en_silencio_el_nombre_completo_si_vale(on_windows):
     brain.process("/silencio")
 
     assert "¿Minimizo 1 ventana de tu lista (WhatsApp)?" in brain.process("/ocultar whatsapp")
+
+
+# ---------------------------------------------------------------- paso 5: valores por defecto
+
+def test_defaults_tiene_la_clave():
+    config = json.loads(paths.DEFAULTS_FILE.read_text(encoding="utf-8"))["ocultar_ventanas"]
+
+    assert set(config["excluir"]) == hw.ALWAYS_EXCLUDED
+    assert config["vigilar_nuevas"] is True and config["intervalo_s"] == 2

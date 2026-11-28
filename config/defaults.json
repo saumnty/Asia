@@ -108,6 +108,15 @@
         "vida_media_horas": 3
     },
 
+    "ocultar_ventanas": {
+        "excluir": [
+            "windowsterminal.exe", "openconsole.exe", "conhost.exe", "python.exe", "pythonw.exe", "explorer.exe",
+            "zoom.exe", "ms-teams.exe", "teams.exe"
+        ],
+        "vigilar_nuevas": true,
+        "intervalo_s": 2
+    },
+
     "rag": {
         "min_coverage": 0.3,
         "max_distance": 392.0,
