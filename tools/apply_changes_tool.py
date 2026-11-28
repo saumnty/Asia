@@ -26,10 +26,25 @@ class ApplyChangesTool:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         # True si el último "confirmar cambio" no escribió porque el archivo había cambiado.
         self.stale = False
+        # Los de Brain, si los pone; sin ellos, puente usa los de Asia (settings.json y los de la sesión).
+        self.settings = None
+
+    def vetoed(self, path, file_path=""):
+        """Solo con el flag asia_2_0: el motivo si el motor lo prohíbe (core/permissions/puente.py), o None."""
+        from core.permissions import puente
+
+        return puente.vetado("apply_change", str(Path(path).resolve()), settings=getattr(self, "settings", None),
+                             alias=(str(file_path),) if file_path else ())
 
     def propose_change(self, file_path: str, new_content: str, target=None):
         # target: dónde está el archivo, si no es file_path (volver a proponer desde otra carpeta).
         path = Path(target or file_path)
+
+        # Con el flag asia_2_0, lo prohibido ni se propone: no queda un "confirmar cambio" pendiente.
+        vetoed = self.vetoed(path, file_path)
+
+        if vetoed:
+            return vetoed
 
         if not path.exists():
             old_content = ""
@@ -125,6 +140,15 @@ cancelar cambio
         new_content = pending_change["new_content"]
 
         path = self.pending_path(pending_change)
+        self.stale = False
+
+        # Con el flag asia_2_0 (B1.3): lo prohibido se descarta antes de mirar nada más, y no queda pendiente
+        # (ni "confirmar cambio" ni "¿Vuelvo a proponer?" lo harían después).
+        vetoed = self.vetoed(path, file_path)
+
+        if vetoed:
+            self.pending_file.unlink(missing_ok=True)
+            return vetoed
 
         # Si el archivo cambió desde la propuesta, no se escribe encima: se pierde lo que se le añadió.
         self.stale = self.changed_since_proposal(pending_change)
@@ -140,7 +164,7 @@ cancelar cambio
         # archivos protegidos); la confirmación sigue siendo "confirmar cambio" y queda anotada.
         from core.permissions import puente
 
-        forbidden = puente.antes("apply_change", str(path))
+        forbidden = puente.antes("apply_change", str(path), settings=getattr(self, "settings", None))
 
         if forbidden:
             return forbidden
@@ -171,6 +195,13 @@ cancelar cambio
 
         if not pending_change:
             return "No hay ningún cambio pendiente que volver a proponer."
+
+        # Con el flag asia_2_0, un cambio que ahora está prohibido se descarta en vez de volver a proponerse.
+        vetoed = self.vetoed(self.pending_path(pending_change), pending_change.get("file_path", ""))
+
+        if vetoed:
+            self.pending_file.unlink(missing_ok=True)
+            return vetoed
 
         return self.propose_change(
             pending_change["file_path"], pending_change["new_content"], target=self.pending_path(pending_change)

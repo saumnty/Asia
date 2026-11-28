@@ -16,6 +16,14 @@ class FileTool:
     def is_inside_base_dir(self, path: Path) -> bool:
         return path.resolve().is_relative_to(self.base_dir.resolve())
 
+    def vetoed(self, action, path: Path, said=""):
+        """Crear o anexar dentro de la carpeta no pregunta: solo con el flag asia_2_0, una política fija o una
+        regla prohibido lo para (core/permissions/puente.py)."""
+        from core.permissions import puente
+
+        return puente.vetado(action, str(path.resolve()), settings=getattr(self, "settings", None),
+                             alias=(str(said),) if said else ())
+
     def propose_write(self, path: Path, new_content: str, reason: str):
         """Deja la escritura como cambio pendiente ("confirmar cambio")."""
         diff_message = self.apply_changes_tool.propose_change(
@@ -47,6 +55,11 @@ class FileTool:
                 content,
                 f"{path} ya existe. No lo sobrescribiré sin confirmación."
             )
+
+        vetoed = self.vetoed("create_file", path, file_path)
+
+        if vetoed:
+            return vetoed
 
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
@@ -99,6 +112,11 @@ class FileTool:
                 f"{path.resolve()} está fuera de la carpeta actual "
                 f"({self.base_dir}). No lo modificaré sin confirmación."
             )
+
+        vetoed = self.vetoed("append_file", path, file_path)
+
+        if vetoed:
+            return vetoed
 
         with open(path, "a", encoding="utf-8") as f:
             f.write("\n" + content)

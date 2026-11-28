@@ -52,7 +52,13 @@ class MemoryActions:
         if not value:
             return f"¿Qué quieres que recuerde sobre «{key}»? Ej.: recuerda que {possessive(key)} es …"
 
-        # Con el flag asia_2_0, copia previa de la memoria para /deshacer (core/permissions/puente.py).
+        # Con el flag asia_2_0, una regla prohibido lo para (la clave se compara, pero no va a la bitácora)
+        # y queda una copia previa de la memoria para /deshacer (core/permissions/puente.py).
+        vetoed = puente.vetado("remember", key, settings=getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
+
         with puente.reversible("remember", self.memory, getattr(self, "settings", None)):
             self.memory.remember(key, value)
 
@@ -82,6 +88,12 @@ class MemoryActions:
         if value is None:
             return f"No tenía guardado ningún dato para: {key}."
 
+        # Con el flag asia_2_0, una regla prohibido lo para sin preguntar: no queda un "¿Borro…?" pendiente.
+        vetoed = puente.vetado("forget", key, settings=getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
+
         # Nunca se borra a la primera: "¿Borro «color»? s/N" y la respuesta, en el mensaje siguiente
         # (core/brain.py, process_labeled). Lo que se borraría va entre corchetes: se ve en pantalla
         # y la voz se lo salta (core/voice/speakable.py), que solo dice "¿Borro «color»?".
@@ -93,6 +105,12 @@ class MemoryActions:
         """Respuesta a "¿Borro «X»? s/N": con un sí lo borra, con un no lo deja; None si el mensaje
         es otra cosa (y entonces la pregunta se olvida y el dato se queda)."""
         answer = confirmation(text, FORGET_IT)
+        # Con el flag asia_2_0, una regla prohibido escrita después de la pregunta también lo para.
+        vetoed = puente.vetado("forget", key, settings=getattr(self, "settings", None)) if answer else None
+
+        if vetoed:
+            return vetoed
+
         # La respuesta queda en logs/permisos.jsonl (core/permissions/puente.py); sin el dato.
         puente.resuelto("forget", key, bool(answer), puente.ACTUAL if answer is not None else None)
 

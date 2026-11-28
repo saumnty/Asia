@@ -394,6 +394,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         if offered:
             wanted = is_affirmative(text)
+            # Con el flag asia_2_0, una regla prohibido (o el modo local, si tocara la red) lo para.
+            vetoed = puente.vetado("wikipedia", settings=getattr(self, "settings", None)) if wanted else None
+
+            if vetoed:
+                return vetoed
+
             puente.resuelto("wikipedia", permitido=wanted, via=puente.ACTUAL if wanted else None)
 
         if offered and is_affirmative(text):

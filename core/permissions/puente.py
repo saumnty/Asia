@@ -6,7 +6,10 @@ siendo las de 1.0. Este módulo es lo poco que las une con 2.0, sin cambiar lo q
 - `antes(accion, objetivo, etiquetas=…)`: consulta el motor antes de una acción confirmable de 1.0
   y devuelve un motivo solo si una política fija la PROHÍBE (archivo protegido, .env, claves, lo
   emocional hacia fuera…). Si no, 1.0 sigue con su confirmación de siempre: mismas frases, mismos
-  pendientes, mismos textos.
+  pendientes, mismos textos. Con el flag `asia_2_0` (B1.3) usa `engine.veto`: además el modo local en
+  lo que toca la red y las reglas PROHIBIDO de config/permisos.json, y falla cerrado ante un error.
+- `vetado(…)`: lo mismo para los caminos de 1.0 que no preguntan (app por nombre exacto, crear o anexar
+  un archivo, remember, add_task…), solo con el flag; sin él, None sin consultar nada.
 - `resuelto(accion, objetivo, permitido, via)`: anota en logs/permisos.jsonl lo que respondió el
   usuario (preguntar→si / preguntar→no, decidió usuario:texto o usuario:voz).
 - `entrada(via)`: el launcher dice si el mensaje en curso llegó por voz o por texto.
@@ -17,8 +20,8 @@ siendo las de 1.0. Este módulo es lo poco que las une con 2.0, sin cambiar lo q
   el flag: sin él nada podría restaurarla y no se guardan copias de la memoria.
 
 Nada de aquí rompe a quien llama: sin flag o sin ajustes, `frase` devuelve None y `reversible`
-no copia nada; si la copia o la bitácora fallan, la acción sigue igual. `antes` y `resuelto` no
-dependen del flag: no cambian lo que se ve, salvo que una política fija prohíba la acción. Un
+no copia nada; si la copia o la bitácora fallan, la acción sigue igual. Sin el flag, `antes` y
+`resuelto` no cambian lo que se ve, salvo que una política fija prohíba la acción. Un
 config/permisos.json roto sí la detiene (ignorarlo podría abrir lo que una regla prohíbe).
 """
 import uuid
@@ -45,6 +48,7 @@ MEMORIA = {"remember", "forget", "add_task", "close_task"}
 ACTUAL = "actual"                # via por defecto de resuelto(): la del mensaje en curso
 _via = "texto"
 CONFIG_ROTA = "No lo hago: config/permisos.json no se puede leer ({error}). Corrígelo o bórralo."
+ERROR = "No lo hago: no pude comprobar los permisos ({error})."
 
 
 def activo(settings) -> bool:
@@ -108,9 +112,29 @@ def pedido(accion, objetivo="", etiquetas=(), sha256=None) -> Request:
     return Request("asia", accion, str(objetivo or ""), etiquetas=etiquetas, sha256=sha256)
 
 
-def antes(accion, objetivo="", etiquetas=(), settings=None) -> str | None:
-    """El motivo, ya anotado en la bitácora, si una política fija del motor prohíbe la acción; None si
-    1.0 puede seguir con su confirmación de siempre."""
+def ajustes(settings=None):
+    """Los ajustes de quien llama o, si no trae (las tools de 1.0), los de Asia: settings.json y los de la
+    sesión (SettingsManager.overrides), que es donde se enciende el flag. None si no se pueden crear."""
+    if settings is not None:
+        return settings
+
+    try:
+        from config.settings_manager import SettingsManager
+
+        return SettingsManager()
+    except Exception:
+        return None
+
+
+def antes(accion, objetivo="", etiquetas=(), settings=None, alias=()) -> str | None:
+    """El motivo, ya anotado en la bitácora, si el motor prohíbe la acción; None si 1.0 puede seguir con su
+    confirmación de siempre. Sin el flag asia_2_0, solo las políticas fijas. Con el flag (B1.3), también el
+    modo local en lo que toca la red y las reglas PROHIBIDO de config/permisos.json, comparadas con el
+    objetivo y con `alias` (otros nombres del mismo objetivo; no van a la bitácora), y un error inesperado
+    también lo detiene (falla cerrado)."""
+    if activo(ajustes(settings)):
+        return _veto(accion, objetivo, etiquetas, ajustes(settings), alias)
+
     try:
         engine = motor(settings)
     except (ValueError, KeyError, TypeError) as error:
@@ -124,6 +148,50 @@ def antes(accion, objetivo="", etiquetas=(), settings=None) -> str | None:
         return None
 
     return f"No lo hago: {decision.motivo}." if decision else None
+
+
+def vetado(accion, objetivo="", etiquetas=(), settings=None, alias=()) -> str | None:
+    """Para los caminos de 1.0 que no preguntan (abrir una app por su nombre exacto, crear o anexar un
+    archivo, remember, add_task…): sin el flag, None (como hoy, sin consultar nada); con él, `antes`."""
+    return antes(accion, objetivo, etiquetas, settings, alias) if activo(ajustes(settings)) else None
+
+
+def _veto(accion, objetivo, etiquetas, settings, alias) -> str | None:
+    request = pedido(accion, objetivo, etiquetas)
+
+    try:
+        engine = motor(settings)
+    except (ValueError, KeyError, TypeError) as error:
+        return CONFIG_ROTA.format(error=type(error).__name__)
+    except Exception as error:
+        return _fallo(request, error)
+
+    try:
+        decision = engine.veto(request, also=tuple(alias or ()) + _clave(accion, objetivo))
+    except Exception as error:
+        return _fallo(request, error)
+
+    return f"No lo hago: {decision.motivo}." if decision else None
+
+
+def _clave(accion, objetivo) -> tuple:
+    """La clave de una acción de memoria, para compararla con las reglas (pedido no la pasa al motor)."""
+    return (str(objetivo),) if accion in MEMORIA and objetivo else ()
+
+
+def _fallo(request, error) -> str:
+    """Falla cerrado: no se hace y, si se puede, queda anotado (sin el dato de las acciones de memoria)."""
+    try:
+        objetivo = "" if request.accion in MEMORIA else Path(str(request.objetivo).replace("\\", "/")).name
+        audit.log_decision({"sesion": SESION, "origen": request.origen, "herramienta": request.herramienta,
+                            "accion": request.accion, "parametros": {"objetivo": audit.clean_target(objetivo)},
+                            "nivel": request.level, "etiquetas": sorted(request.etiquetas), "decision": "negar",
+                            "decidio": "regla:error", "regla": "error", "alcance": None, "deshacer": None,
+                            "sha256": None})
+    except Exception:
+        pass
+
+    return ERROR.format(error=type(error).__name__)
 
 
 def resuelto(accion, objetivo="", permitido=True, via=ACTUAL, etiquetas=(), sha256=None, settings=None) -> None:

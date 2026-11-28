@@ -648,6 +648,26 @@ def test_regla_prohibida_no_pregunta(on_windows):
     assert brain.pending_hide is None and api.calls == []
 
 
+@windows_flags
+def test_regla_prohibida_por_su_verbo_minimizar(on_windows, flag):
+    """B1.3: con el flag, una regla PROHIBIDO para "minimizar" también la para; sin él, 1.0 pregunta igual."""
+    brain, api = hide_brain(flag=flag)
+    saved("whatsapp.exe")
+    paths.PERMISSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    paths.PERMISSIONS_FILE.write_text(json.dumps(
+        {"reglas": [{"id": "nada", "efecto": "prohibido", "herramienta": "asia", "accion": "minimizar"}]}),
+        encoding="utf-8")
+
+    answer = brain.process("/silencio")
+
+    if flag:
+        assert "No minimizo nada:" in answer and brain.pending_hide is None
+        brain.process("sí")
+        assert api.calls == [] and hide_outcomes() == [("negar", "1 ventana de tu lista")]
+    else:
+        assert "¿Minimizo 1 ventana de tu lista" in answer
+
+
 def test_regla_libre_tuya_minimiza_sin_preguntar(on_windows):
     brain, api = hide_brain(flag=True)
     saved("whatsapp.exe")

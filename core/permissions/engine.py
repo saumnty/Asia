@@ -35,7 +35,7 @@ import os
 import shlex
 import sys
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -99,6 +99,17 @@ ASIA_VERBS = {
     "hide_windows": "minimizar",
 }
 HIDE_WINDOWS = "hide_windows"
+# B1.3: una regla PROHIBIDO escrita para la herramienta genérica también para la acción de 1.0 equivalente
+# (solo en veto: "prohibido app abrir notepad" para abrir el bloc de notas desde Asia 1.0).
+VETO_EQUIVALENTS = {
+    ("asia", "open_app"): (("asia", "abrir"), ("app", "abrir"), ("app", "abrir_exacta")),
+    ("asia", "create_file"): (("asia", "crear"), ("archivo", "crear")),
+    ("asia", "append_file"): (("asia", "anexar"), ("archivo", "anexar")),
+    ("asia", "apply_change"): (("asia", "escribir"), ("archivo", "escribir")),
+    ("asia", "run_sandbox"): (("asia", "sandbox"), ("comando", "ejecutar"), ("sandbox", "ejecutar")),
+    ("asia", "forget"): (("asia", "borrar"),),
+    ("asia", "hide_windows"): (("asia", "minimizar"),),
+}
 
 
 def hide_windows_target(objetivo: str) -> str:
@@ -339,6 +350,62 @@ class PermissionEngine:
         decision = Decision(PROHIBIDO, level, *policy, request, target, key, inside, reversible=request.reversible)
         self._log(decision, "negar", f"regla:{decision.regla}")
         return decision
+
+    def veto(self, request: Request, also=()) -> Decision | None:
+        """B1.3, para las confirmaciones de 1.0 con el flag asia_2_0: lo que ninguna confirmación abre. Política
+        fija, modo local en lo que toca la red y reglas PROHIBIDO (del código, de config/permisos.json y del
+        motor); las de preguntar no cuentan (1.0 pregunta con sus frases). La regla se compara con el objetivo
+        en todas sus formas (relativa, absoluta, con / o con \\), con los objetivos equivalentes `also` (alias de
+        la app, su comando, la clave de memoria…: solo para comparar, nunca a la bitácora) y con la acción
+        genérica equivalente (open_app = app abrir, apply_change = archivo escribir…). Sin pregunta pendiente:
+        la decisión PROHIBIDO, ya anotada, o None."""
+        level = request.level
+        target, key, inside = self._targets(request)
+
+        def make(rule, reason):
+            return Decision(PROHIBIDO, level, rule, reason, request, target, key, inside, reversible=request.reversible)
+
+        policy = self._policy(request, level)
+
+        if policy:
+            decision = make(*policy)
+        elif self.mode == "local" and (level == RED or request.network):
+            decision = make("modo-local", "en modo local no sale nada")
+        else:
+            rule = self._forbidding_rule(request, target, inside, also)
+            if rule is None:
+                return None
+            decision = make(rule.id, rule.motivo or f"lo prohíbe tu regla «{rule.id}»")
+
+        self._log(decision, "negar", f"regla:{decision.regla}")
+        return decision
+
+    def _forbidding_rule(self, request: Request, target: str, inside: bool, also=()) -> Rule | None:
+        targets = {target, *self._forms(request.objetivo if self._is_path(request) else "")}
+        for text in also or ():
+            text = " ".join(str(text or "").split())
+            if text:
+                targets.add(text)
+                targets.update(self._forms(text) if looks_like_path(text) else ())
+
+        requests = [request, *(replace(request, herramienta=tool, accion=action)
+                               for tool, action in VETO_EQUIVALENTS.get((request.herramienta, request.accion), ()))]
+        rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules) if r.efecto == PROHIBIDO]
+        return next((r for r in rules for req in requests for t in targets if r.matches(req, t, inside)), None)
+
+    def _forms(self, text: str) -> set:
+        """Una ruta como la puede escribir una regla: tal cual, absoluta con / y con \\, y relativa a su carpeta."""
+        if not self._raw(text):
+            return set()
+        try:
+            path = self._absolute(text).resolve()
+        except (OSError, ValueError, RuntimeError):
+            return {text}
+        forms = {text, text.replace(BS, "/"), path.as_posix(), str(path)}
+        folder = self._inside(path)
+        if folder is not None and not self._same(path, folder):
+            forms.add(path.relative_to(folder).as_posix())
+        return forms
 
     def record_answer(self, request: Request, allowed: bool, via: str | None = None) -> Decision:
         """Anota la respuesta del usuario a una pregunta que no hizo el motor (las confirmaciones de 1.0):

@@ -34,6 +34,15 @@ def code_preview(code: str) -> str:
     return "Código que se ejecutará:\n" + "\n".join(shown)
 
 
+PENDING_CHANGE_LABEL = "cambio pendiente para "
+
+
+def sandbox_target(label) -> str:
+    """La ruta del script, para compararla con las reglas: el label es la ruta o "cambio pendiente para <ruta>"."""
+    label = str(label or "")
+    return label[len(PENDING_CHANGE_LABEL):] if label.startswith(PENDING_CHANGE_LABEL) else label
+
+
 class SandboxActions:
     HANDLERS = {
         "run_sandbox": "handle_run_sandbox",
@@ -60,6 +69,13 @@ class SandboxActions:
                 "Fallaría con ModuleNotFoundError. Asia no instala paquetes en el sandbox."
             )
 
+        # Con el flag asia_2_0, una regla prohibido lo para ya: no se ofrece "confirmar ejecución".
+        vetoed = puente.vetado("run_sandbox", script_name, settings=getattr(self, "settings", None),
+                               alias=(sandbox_target(label),))
+
+        if vetoed:
+            return vetoed
+
         self.pending_run.save(label, script_name, code)
         lines = len(code.splitlines())
 
@@ -80,10 +96,15 @@ class SandboxActions:
         if not pending:
             return "No hay ninguna ejecución pendiente."
 
-        # El motor de permisos (core/permissions/puente.py): solo lo para una política fija; el sí queda anotado.
-        forbidden = puente.antes("run_sandbox", pending.get("script_name", ""))
+        # El motor de permisos (core/permissions/puente.py): sin el flag asia_2_0 solo lo para una política
+        # fija; con él, también una regla prohibido (y entonces no queda pendiente). El sí queda anotado.
+        settings = getattr(self, "settings", None)
+        forbidden = puente.antes("run_sandbox", pending.get("script_name", ""), settings=settings,
+                                 alias=(sandbox_target(pending.get("label", "")),))
 
         if forbidden:
+            if puente.activo(puente.ajustes(settings)):
+                self.pending_run.clear()
             return forbidden
 
         puente.resuelto("run_sandbox", pending.get("script_name", ""), True)
@@ -125,5 +146,5 @@ class SandboxActions:
 
         target = pending_change["file_path"]
         return self.prepare_run(
-            f"cambio pendiente para {target}", Path(target).name, pending_change["new_content"]
+            f"{PENDING_CHANGE_LABEL}{target}", Path(target).name, pending_change["new_content"]
         )

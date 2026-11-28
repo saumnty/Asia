@@ -45,6 +45,8 @@ class AppTool:
         self.learned_file = Path(learned_file) if learned_file else self.config_file.with_name(APPS_LEARNED_NAME)
         # La app aproximada que espera un "sí" ("¿Abro Outlook? s/N"): (nombre, comando, claves que aprender).
         self.pending = None
+        # Los de Brain, si los pone; sin ellos, puente usa los de Asia (settings.json y los de la sesión).
+        self.settings = None
 
     def load_apps(self):
         if not self.config_file.exists():
@@ -93,6 +95,11 @@ class AppTool:
 
     def open_pending(self, pending):
         shown, command, keys = pending
+        # Con el flag asia_2_0, una regla prohibido escrita después de la pregunta también lo para.
+        vetoed = self.vetoed(shown, command, keys)
+
+        if vetoed:
+            return vetoed
 
         for key in keys:
             self.learn(key, command)
@@ -126,7 +133,8 @@ class AppTool:
 
         # Exacta o variante conocida: se abre. Se dice qué app es ("bloc de notas", no "notepad").
         if known:
-            return self.start(self.display_name(known, apps), apps[known])
+            shown = self.display_name(known, apps)
+            return self.vetoed(shown, apps[known], [app_name, known]) or self.start(shown, apps[known])
 
         found = find_start_app(app_key)
 
@@ -135,26 +143,50 @@ class AppTool:
             name = found.get("name") or app_name
 
             if normalize(name) == normalize(app_name):
+                vetoed = self.vetoed(name, command, [app_name])
+
+                if vetoed:
+                    return vetoed
+
                 self.learn(app_key, command)
                 return self.start(name, command)
 
             # "look" está dentro de "Outlook": se pregunta, y si se confirma se aprende
             # "outlook", no "look" (abría Outlook al decir "el look de notas").
-            return self.ask(name, command, [normalize(name), *self.alias(app_key, name)])
+            return self.ask(name, command, [normalize(name), *self.alias(app_key, name)], said=app_name)
 
         close = close_app(app_name, apps)
 
         if close:
-            return self.ask(self.display_name(close, apps), apps[close], self.alias(app_key, close))
+            return self.ask(self.display_name(close, apps), apps[close], [*self.alias(app_key, close)],
+                            said=app_name, also=[close])
 
         return clarification(app_name, apps)
 
-    def ask(self, shown, command, keys):
-        """Una coincidencia aproximada no se abre sin un "sí": "¿Abro Outlook? s/N"."""
-        # El motor de permisos (core/permissions/puente.py): solo lo para una política fija.
+    @staticmethod
+    def names_for_rules(shown, command, names):
+        """Todo lo que nombra a la app, para compararlo con una regla prohibido (flag asia_2_0): lo dicho, la
+        clave de apps.json, el nombre mostrado, el comando y su programa ("notepad" de "notepad.exe")."""
+        program = re.split(r"[\\/]", str(command or "").split()[0] if str(command or "").split() else "")[-1]
+        stem = program[:-4] if program.lower().endswith(".exe") else program
+        return [n for n in dict.fromkeys([*names, shown, command, program, stem, stem and stem + ".exe"]) if n]
+
+    def vetoed(self, shown, command, names):
+        """Abrir sin preguntar (nombre exacto): solo con el flag asia_2_0, una regla prohibido lo para."""
         from core.permissions import puente
 
-        forbidden = puente.antes("open_app", shown)
+        return puente.vetado("open_app", shown, settings=getattr(self, "settings", None),
+                             alias=self.names_for_rules(shown, command, names))
+
+    def ask(self, shown, command, keys, said=None, also=()):
+        """Una coincidencia aproximada no se abre sin un "sí": "¿Abro Outlook? s/N"."""
+        # El motor de permisos (core/permissions/puente.py): sin el flag asia_2_0 solo lo para una política
+        # fija; con él, también una regla prohibido que nombre la app por cualquiera de sus nombres.
+        from core.permissions import puente
+
+        names = [n for n in (said, *also, *keys) if n]
+        forbidden = puente.antes("open_app", shown, settings=getattr(self, "settings", None),
+                                 alias=self.names_for_rules(shown, command, names))
 
         if forbidden:
             return forbidden

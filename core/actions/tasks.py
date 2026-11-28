@@ -18,6 +18,12 @@ class TaskActions:
         if not task:
             return "Escribe el pendiente: /pendiente <texto>."
 
+        # Con el flag asia_2_0, una regla prohibido lo para (el texto se compara, pero no va a la bitácora).
+        vetoed = puente.vetado("add_task", task, settings=getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
+
         try:
             tasks = TaskList()
 
@@ -41,6 +47,11 @@ class TaskActions:
 
         if not number.isdigit():
             return "Di qué número: /hecho <n> (los números salen en /pendientes)."
+
+        vetoed = puente.vetado("close_task", settings=getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
 
         try:
             tasks = TaskList()

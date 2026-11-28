@@ -259,7 +259,15 @@ class HideActions:
             except (ValueError, KeyError, TypeError) as error:
                 return puente.CONFIG_ROTA.format(error=type(error).__name__)
 
-            decision = engine.check(Request("asia", ACTION, target))
+            # B1.3: una regla prohibido para "minimizar" también lo para; check ya ve las de hide_windows.
+            try:
+                vetoed = engine.veto(Request("asia", ACTION, target))
+                decision = None if vetoed else engine.check(Request("asia", ACTION, target))
+            except Exception as error:                        # falla cerrado
+                return puente.ERROR.format(error=type(error).__name__)
+
+            if vetoed:
+                return f"No minimizo nada: {vetoed.motivo}."
 
             if decision.efecto == LIBRE:                      # una regla tuya en config/permisos.json
                 return self.hide_now(entries)
