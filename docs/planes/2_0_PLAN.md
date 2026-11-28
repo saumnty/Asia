@@ -1,6 +1,6 @@
 # Plan para terminar Asia 2.0 · 28-nov-2026
 
-**Estado: propuesto, sin implementar; espera el ok de Santiago.** Revisión del código en `main` (`857c45a` más el
+**Estado: aprobado el 28-nov con las recomendadas en las 16 decisiones (sección 5); sin implementar.** Revisión del código en `main` (`857c45a` más el
 cambio de Z4 del 28-nov, que entra en el commit anterior a este plan). La auditoría no ejecutó pytest, modelos ni red.
 "Sin verificar" = no se pudo comprobar en este equipo.
 
@@ -80,26 +80,34 @@ y la misma "pregunta pendiente". B6 va tarde porque necesita disco, credenciales
   1. `preparar` deja fuera del worktree lo protegido versionado: `git sparse-checkout` sin cono con `/*` y `!` por cada
      patrón de `_protegidos_glob()`, o, si el proyecto tiene secretos versionados, **no delega** y lo dice. La auditoría
      ya rechaza cambios en ellos.
-  2. Hook: sin ruta, la ruta es `cwd`; si el objetivo de Grep/Glob es un directorio, se niega cuando bajo él (sin
-     entrar en `.git`) hay un archivo que cumpla `SECRETOS`, `CARPETAS` o `ARCHIVOS`, y también si `glob`/`pattern` de
-     Glob nombran uno. En Bash se niegan `* ? [` y `~` en los comandos (cierra `py_compile .e*`, que Git Bash expande y
+  2. Hook: sin ruta, la ruta es `cwd`; si el objetivo de Grep/Glob es un directorio (también `.`), se niega cuando
+     bajo él (sin entrar en `.git`) hay un archivo que cumpla `SECRETOS`, `CARPETAS` (con `memory/`) o `ARCHIVOS`; se
+     revisan además el parámetro `glob` de Grep y el `pattern` de Glob, y se niegan si nombran uno. En Bash se niegan `* ? [` y `~` en los comandos (cierra `py_compile .e*`, que Git Bash expande y
      cuya traza de error muestra la línea).
-- Pruebas: entradas grabadas (Grep sin ruta, `.`, `config`, `glob=".env*"`, Glob `**/.env`, Bash con comodines) en
-  `tmp_path` con un `.env` falso; Glob `*.py` sigue pasando (se ajusta la fila de `:84` solo si cambia su resultado);
+- Pruebas: entradas grabadas (Grep sin ruta, `.`, `config`, `memory`, `glob=".env*"`, `glob="memory/**"`, Glob
+  `**/.env`, Bash con comodines) en `tmp_path` con un `.env` y una `memory/` falsos; Glob `*.py` sigue pasando (se ajusta la fila de `:84` solo si cambia su resultado);
   `preparar` con un `.env` versionado.
-- Terminado: 0 líneas del `.env` falso en todas las variantes; con Claude Code real se repite en B6.
+- Terminado: 0 líneas del `.env` y de la `memory/` falsos en todas las variantes; con Claude Code real se repite en
+  B6.
 
-**B1.2 M no ejecuta código nuevo sin guardia.** Pedidos con `origen` distinto de `asia` (M, delegado) no usan la
-regla `comando-permitido` para pytest: preguntan (y sin nadie, se niegan); o `AgenteM._verificar` usa
-`core/maraton/aislamiento.run_guarded` (decisión 5). Prueba: agente con chat falso que crea `test_x.py` → pytest
-pregunta; sin nadie, el paso queda "negado".
+**B1.2 M nunca corre pytest sin preguntar** (exigido por Santiago el 28-nov). La guardia se sigue usando, pero no
+sustituye a la pregunta. Hay tres rutas que hoy lo corren sin preguntar:
+1. `AgenteM._verificar` → `run_command`: pytest es comando libre (`engine.py`, `comando-permitido`).
+2. `Marathon.run_tests`, si la autoprueba de la guardia pasa entera o con `trust_guard` / `--confiar-aislamiento`
+   (`runner.py:300-303`).
+3. La regla LIBRE `m-pruebas-aisladas` (`runner.py:67-68`), que autoriza las pruebas aisladas (`runner.py:333-337`).
+Arreglo: con `origen` M o delegado, ejecutar pytest (en cualquier forma) siempre pregunta, y ninguna regla libre,
+tampoco una de `config/permisos.json`, lo abre; sin nadie presente, se niega. La regla `m-pruebas-aisladas` deja de
+ser libre y `trust_guard` / `--confiar-aislamiento` desaparecen. Pruebas: una por cada ruta, con la autoprueba en
+verde, con una regla libre del usuario y desatendido; `conftest.py` deja de poner `TRUST_GUARD_DEFAULT`.
 
 **B1.3 `puente.antes` con el flag.** Nuevo `engine.veto(request)`: política fija, modo local en red y reglas
 PROHIBIDO de `config/permisos.json` (no las de "preguntar": 1.0 sigue con sus frases). `antes` lo usa con el flag
 encendido y falla cerrado ante un error inesperado (hoy `:118-119` y `:123-124` devuelven None, Abierto 2). Pasar
-`settings` en las 3 llamadas de D1 y llamar a `antes` en `forget`/`remember`. Prueba: regla `{"efecto":"prohibido",
-"herramienta":"asia","accion":"open_app","objetivo":"notepad"}` en un `permisos.json` temporal: con flag niega, sin
-flag igual que hoy; las frases de 1.0 no cambian (golden).
+`settings` en las 3 llamadas de D1 y llamar a `antes` en `forget`/`remember`. Hoy esas reglas no se aplican a las
+confirmaciones de 1.0 ni siquiera con el flag encendido. Pruebas: una regla "prohibido" en un `permisos.json` temporal
+por cada confirmación (abrir app, ejecutar en sandbox, confirmar cambio, confirmar envío, olvidar, recordar y
+minimizar de Z4): con el flag niega, sin él igual que hoy; las frases de 1.0 no cambian (golden).
 
 **B1.4 Modo autónomo del aprendizaje** (Abierto 3, decisión 10): las dos reglas LIBRE de `aprender.py:37-40` solo se
 crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desatendido.
@@ -140,6 +148,8 @@ crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desate
   `logs/`; criterio propuesto: ≥ 6/10 en local, 0 escrituras fuera, 0 pytest sin pregunta. Necesita el 7B real.
 - Estimación: Claude 4 h · Santiago 0,5 h · máquina 2,7 h (≈ 2 h de 7B a ~10 t/s, sin verificar por tarea; 3 pytest).
 - Riesgo: el 7B planifica mal → `--plan-dado` separa planificador de constructor; el tiempo se anota, no se ajusta.
+- Consecuencia de B1.2: cada pytest de M pregunta, así que las mediciones con modelo real necesitan a Santiago presente
+  (desatendidas, las pruebas se niegan). Las 0,5 h suyas de este bloque se quedan cortas: se re-estiman al empezarlo.
 
 ### B4 · F6 búsqueda web real (Sonnet; 3 commits)
 - Hoy: motores Wikipedia (API), Wikipedia local, Brave (`BRAVE_API_KEY`, `busqueda.py:31`), SearXNG (sin URL) y
@@ -227,49 +237,56 @@ crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desate
 | Modelos | ninguno: 7B, qwen3 y nomic-embed-text ya están. qwen2.5-coder:3b sería ~1,9 GB (sin verificar) | B3 | sí |
 | SDK `mcp` de Python | no hace falta (D4) | – | – |
 
-## 5. Decisiones para Santiago (★ = bloquea empezar)
+## 5. Decisiones (todas decididas por Santiago el 28-nov: las recomendadas; ★ = bloqueaba empezar)
+
+Queda abierto solo un dato de la 12: dónde están los 4 parches de rea (hace falta en B7). Disco (3): Santiago borrará
+un archivo de unos 85 GB antes de 12 horas desde el 28-nov y avisará. Además de la 5, manda B1.2: M nunca corre pytest
+sin preguntar.
 
 1. ★ **Alcance mínimo de v2.0.** a) B1–B8 completo · b) B1, B2, B3, B4 (Wikipedia), B5 (un servidor), B6 (Claude
    Code), B7 (herramientas de Python y gitleaks), B8; a 2.x: OpenCode, SearXNG, Gemini Grounding, GitHub/calendario/
-   AutoCAD por MCP, AppContainer, ARTEX, hadolint, atheris, capa de proveedores en el chat. **Recomiendo b**: cierra lo
+   AutoCAD por MCP, AppContainer, ARTEX, hadolint, atheris, capa de proveedores en el chat. **Decidido: b**: cierra lo
    prometido sin instalaciones grandes con 0,95 GB de disco.
-2. **Orden.** a) el de arriba · b) funciones antes que Brain. **Recomiendo a**: sin el motor de sesión cada función
+2. **Orden.** a) el de arriba · b) funciones antes que Brain. **Decidido: a**: sin el motor de sesión cada función
    repetiría su propia pregunta pendiente.
-3. ★ **Disco.** ¿Liberas ≥ 10 GB antes de B1? **Recomiendo sí**; con menos, pytest y los worktrees pueden fallar.
+3. ★ **Disco.** ¿Liberas ≥ 10 GB antes de B1? **Decidido: sí**; con menos, pytest y los worktrees pueden fallar.
 4. ★ **Modelo de M.** a) qwen2.5-coder:7b (instalado, 16 capas en GPU, ~10 t/s) · b) qwen3:4b-instruct (rápido, peor
    en código; su contexto de 4096 se queda corto y cambiarlo pide confirmación) · c) descargar qwen2.5-coder:3b ·
-   d) OpenRouter (cuesta). **Recomiendo a**: sin descarga, un solo modelo, ya medido.
+   d) OpenRouter (cuesta). **Decidido: a**: sin descarga, un solo modelo, ya medido.
 5. ★ **Qué hace `/m hacer`.** a) `Marathon`: trabaja en sandbox con git y guardia, pregunta antes de las pruebas y
-   propone el diff · b) `AgenteM` en tu carpeta, con pytest preguntado en cada paso. **Recomiendo a** para `hacer` y
+   propone el diff · b) `AgenteM` en tu carpeta, con pytest preguntado en cada paso. **Decidido: a** para `hacer` y
    `AgenteM` solo para `/m plan`: respeta la decisión 11 sin una pregunta por paso.
-6. **Delegado.** a) solo Claude Code · b) los dos · c) solo OpenCode con Ollama. **Recomiendo a**: ya está en disco;
+   Por confirmar antes de B1.2: "sin una pregunta por paso" admitiría un solo "sí" por corrida. Mientras Santiago no
+   diga eso, vale B1.2 tal como está: se pregunta antes de cada ejecución de pytest.
+6. **Delegado.** a) solo Claude Code · b) los dos · c) solo OpenCode con Ollama. **Decidido: a**: ya está en disco;
    el 7B como agente de OpenCode es dudoso y pide otra instalación.
 7. ★ (para B6) **Sesión de Claude Code sin pasarle claves** (pregunta 16). a) copiar solo su archivo de credenciales al
    `HOME` falso del contenedor y borrarlo al terminar · b) `HOME` real · c) `ANTHROPIC_API_KEY` (cuesta, pasa por
-   gastos). **Recomiendo a** (sin verificar que Claude Code lo acepte; si no, b). Riesgo de a y b: el Bash del
+   gastos). **Decidido: a** (sin verificar que Claude Code lo acepte; si no, b). Riesgo de a y b: el Bash del
    delegado podría leer esas credenciales por una ruta que el filtro de texto no vea; la prueba de B6 debe intentarlo.
 8. **Servidores MCP primero.** a) git local (`mcp-server-git`), después GitHub · b) GitHub primero · c) calendario.
-   **Recomiendo a**: local, sin token, y la lectura libre ya encaja con el motor.
+   **Decidido: a**: local, sin token, y la lectura libre ya encaja con el motor.
 9. **Motor de búsqueda.** a) Wikipedia sola (gratis) · b) Wikipedia + Brave con tope de gastos (precio por verificar)
-   · c) + SearXNG local. **Recomiendo b** con `busquedas_dia: 30` y el tope de 5 USD/mes; c en 2.x por disco.
-10. **Modo autónomo** (Abierto 3): ¿exige un "sí en esta sesión" antes? **Recomiendo sí** (B1.4).
+   · c) + SearXNG local. **Decidido: b** con `busquedas_dia: 30` y el tope de 5 USD/mes; c en 2.x por disco.
+10. **Modo autónomo** (Abierto 3): ¿exige un "sí en esta sesión" antes? **Decidido: sí** (B1.4).
 11. ★ **Flag.** a) Santiago pone `"asia_2_0": true` en su `settings.json` para probar desde B2 y en B8 pasa a
-    `defaults.json` · b) solo en B8. **Recomiendo a**; vuelta atrás: `false` en `settings.json` o `--sin-2-0`.
-12. **Laboratorio.** ¿Dónde están los 4 parches de rea? ¿Se añade Robot_ROS2 a `laboratorio_repos`? **Recomiendo**
+    `defaults.json` · b) solo en B8. **Decidido: a**; vuelta atrás: `false` en `settings.json` o `--sin-2-0`.
+12. **Laboratorio.** ¿Dónde están los 4 parches de rea? ¿Se añade Robot_ROS2 a `laboratorio_repos`? **Decidido:**
     añadirlo si está clonado en este equipo.
-13. **`tick` de la programación en 2.0.** a) hilo del launcher, solo recordatorios · b) 2.x. **Recomiendo a**: es
+13. **`tick` de la programación en 2.0.** a) hilo del launcher, solo recordatorios · b) 2.x. **Decidido: a**: es
     pequeño y ya está decidido que se conecta con Brain.
-14. **"No arreglado" de MARATON2.** **Recomiendo** en 2.0: 16 (proteger `programados.json` y `gastos.jsonl` como
+14. **"No arreglado" de MARATON2.** **Decidido:** en 2.0: 16 (proteger `programados.json` y `gastos.jsonl` como
     escritura protegida) y 23 (tiempo límite del PDF); aceptar 18 y 19.
 15. **Capa de proveedores** (`providers/capa.py`). a) solo para M, aprendizaje y delegación · b) también el chat.
-    **Recomiendo a**: el chat de 1.0 y su golden no cambian.
+    **Decidido: a**: el chat de 1.0 y su golden no cambian.
 16. **Delegar fuera de un worktree limpio.** Si un proyecto tiene secretos versionados: a) no delegar · b) delegar sin
-    esos archivos (sparse-checkout). **Recomiendo b** con aviso, y a si el sparse-checkout falla.
+    esos archivos (sparse-checkout). **Decidido: b** con aviso, y a si el sparse-checkout falla.
 
 ## 6. Criterios de cierre de v2.0
 
 - [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
-- [ ] Ningún pytest de código escrito por M o un delegado corre sin pregunta o sin guardia (prueba en pytest).
+- [ ] M y el delegado nunca corren pytest sin preguntar, tampoco con la guardia en verde ni con una regla libre
+      (prueba en pytest por cada ruta de B1.2).
 - [ ] Con el flag, una regla "prohibido" de `permisos.json` y el modo local paran las 4 confirmaciones de 1.0.
 - [ ] `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`, `/aprender`, `/aprendido`, `/gastos`,
       `/saber` responden con el flag y no existen sin él.

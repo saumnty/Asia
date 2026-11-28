@@ -118,7 +118,7 @@ VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  💡 si quieres más claridad: Piper + RVC con los 747 audios
 
 ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
- 📄 Plan para terminarla: docs/planes/2_0_PLAN.md (28-nov; espera tu ok)
+ 📄 Plan para terminarla: docs/planes/2_0_PLAN.md (28-nov; aprobado con las recomendadas)
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
