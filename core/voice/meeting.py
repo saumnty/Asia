@@ -6,15 +6,16 @@ vacía graba el audio de la PC (core/voice/loopback.py) hasta un silencio, otro
 Enter o el tope, lo transcribe con Whisper y Asia da una respuesta corta.
 
 Lo que se oye es de otras personas: va al prompt como dato (como_dato), con
-etiqueta local, y nunca como orden: no pasa por las acciones ni por los
+la etiqueta "reunion", y nunca como orden: no pasa por las acciones ni por los
 comandos ("salir", "/borra…" dichos en la reunión no hacen nada). El audio
-no se guarda en disco.
+no se guarda en disco. A un proveedor externo sale solo si se autoriza ese
+envío, también en modo abierto; en el historial no vuelve a salir (core/provenance.py).
 
 La respuesta sale con la marca 🎧. Con la ventanita de Z2 abierta
 ("/ventana"), todo sale solo en ella (launcher.window_meeting); si no, en la
 terminal.
 """
-from core.provenance import ADJUNTO, como_dato
+from core.provenance import REUNION, como_dato
 
 MEETING_SETTING = "meeting_mode"
 MEETING_MARK = "🎧"
@@ -24,7 +25,7 @@ MEETING_DEFAULTS = {
     "meeting_max_seconds": 60,
     "meeting_start_timeout_s": 15,
 }
-MEETING_LABEL = ADJUNTO
+MEETING_LABEL = REUNION
 LISTENING_NOTICE = f"[{MEETING_MARK} Escuchando la reunión: termino con un silencio o con Enter]"
 LISTENING_CUT = "(Escucha cortada.)"
 NOTHING_HEARD = f"({MEETING_MARK} No oí nada en la reunión. Pulsa Enter otra vez cuando hablen.)"

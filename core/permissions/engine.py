@@ -46,7 +46,7 @@ from core.permissions import audit
 from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, parse_answer
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
                                     Request, Rule, glob, strongest)
-from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA
+from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
 MAX_READ_BYTES = 1_000_000
@@ -506,13 +506,13 @@ class PermissionEngine:
         return not any(part.lower() in AUTOEXEC_DIRS for part in path.parts)
 
     def _carries_local(self, request: Request, level: str) -> bool:
-        """Saca contenido que no es del usuario ni público (en modo abierto, solo memoria sin permiso).
-        Lo que llega sin etiqueta cuenta como desconocido, que no sale."""
+        """Saca contenido que no es del usuario ni público (en modo abierto, solo memoria sin permiso y lo
+        oído en una reunión). Lo que llega sin etiqueta cuenta como desconocido, que no sale."""
         if level != RED:
             return False
         labels = set(request.etiquetas) or {DESCONOCIDO}
         if self.mode == "abierto":
-            return MEMORIA in labels and not self.allow_memory
+            return bool(labels & ONE_SEND_ONLY) or MEMORIA in labels and not self.allow_memory
         return bool(labels & (LOCAL_LABELS | {MEMORIA, EMOCIONAL}))
 
     def _allowed_command(self, command: str) -> bool:

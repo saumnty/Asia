@@ -857,13 +857,15 @@ def test_si_la_captura_no_se_cierra_no_se_abre_otra(monkeypatch):
         pass
 
 
-@pytest.mark.parametrize("mode, warns", [("normal", False), ("abierto", True)])
-def test_en_modo_abierto_avisa_al_activar_la_escucha(with_backend, monkeypatch, mode, warns):
-    from core.actions import voice
-    from core.actions.voice import MEETING_OPEN_WARNING
+@pytest.mark.parametrize("mode", ["normal", "abierto"])
+def test_al_activar_la_escucha_dice_que_lo_oido_no_sale_sin_autorizar(with_backend, mode):
+    from core.actions.models import set_session
 
-    monkeypatch.setattr(voice, "is_open_mode", lambda settings: mode == "abierto")
+    set_session(confidential_mode=mode)
     brain = make_brain()
     brain.process("/silencio")
 
-    assert (MEETING_OPEN_WARNING in brain.process("/escucha")) is warns
+    answer = brain.process("/escucha")
+
+    assert "no sale a un proveedor externo sin que autorices ese envío, tampoco en modo abierto" in answer
+    assert "sale de tu PC sin preguntarte" not in answer

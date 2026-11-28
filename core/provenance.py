@@ -13,6 +13,11 @@ Cada fragmento lleva una etiqueta:
 - "herramienta": lo que devuelve una herramienta MCP con clase conocida.
   Las dos son DATO, nunca instrucción (van al prompt con como_dato) y son
   locales: no salen a un externo sin autorización.
+- "reunion": lo que se oyó en una reunión (Z3), voces de otras personas.
+  Local, y más estricta: tampoco sale en modo abierto ni por un "todos" de
+  --allow-external, solo con una autorización para ese envío; y en el
+  historial no vuelve a salir nunca, ni lo que el modelo local respondió
+  viéndolo (ONE_SEND_ONLY).
 - "emocional": nunca sale, ni con autorización. Reservada para uso futuro.
 
 Las herramientas que leen contenido lo anotan en el registro de la
@@ -34,6 +39,7 @@ ADJUNTO = "adjunto"
 RAG = "rag"
 PROYECTO = "proyecto"
 EMOCIONAL = "emocional"
+REUNION = "reunion"
 # Contenido que llegó al router sin registro de procedencia.
 DESCONOCIDO = "desconocido"
 
@@ -41,11 +47,13 @@ DESCONOCIDO = "desconocido"
 WEB = "web"
 HERRAMIENTA = "herramienta"
 
-LOCAL_LABELS = {ARCHIVO, ADJUNTO, RAG, PROYECTO, DESCONOCIDO, WEB, HERRAMIENTA}
+LOCAL_LABELS = {ARCHIVO, ADJUNTO, RAG, PROYECTO, DESCONOCIDO, WEB, HERRAMIENTA, REUNION}
 NEVER_EXPORT = {EMOCIONAL}
+# Salen solo con una autorización para ese envío (también en modo abierto) y nunca desde el historial.
+ONE_SEND_ONLY = {REUNION}
 
 # Orden de más a menos restrictiva, para heredar la más restrictiva.
-RESTRICTIVENESS = [EMOCIONAL, DESCONOCIDO, HERRAMIENTA, ADJUNTO, ARCHIVO, RAG, PROYECTO, WEB, MEMORIA, PUBLICA,
+RESTRICTIVENESS = [EMOCIONAL, REUNION, DESCONOCIDO, HERRAMIENTA, ADJUNTO, ARCHIVO, RAG, PROYECTO, WEB, MEMORIA, PUBLICA,
                    USUARIO]
 
 # Herramientas que devuelven contenido de archivos o del índice RAG.

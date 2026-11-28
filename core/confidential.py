@@ -17,6 +17,10 @@ Antes de un envío externo:
 - En modo abierto ("modo abierto") sale todo lo que entra al prompt, con
   el contexto de fondo y las rutas, sin pedir autorización. Siguen el
   filtro de secretos y la bitácora; lo "emocional" nunca sale.
+- Lo oído en una reunión ("reunion") sale solo con una autorización para
+  ese envío, en cualquier modo salvo el local, y entonces solo lo de ese
+  mensaje, como en modo normal. Los turnos de reunión del historial no
+  salen nunca (ver ProviderRouter.external_chat_request).
 - Las rutas absolutas se reemplazan por el nombre del archivo, solo en lo
   que sale (salvo en modo abierto).
 
@@ -29,6 +33,7 @@ from urllib.parse import urlparse
 
 from core.provenance import (
     NEVER_EXPORT,
+    ONE_SEND_ONLY,
     USUARIO,
     Fragment,
     chars_by_label,
@@ -95,6 +100,8 @@ class OutgoingRequest:
     open_labels: list = field(default_factory=list)
     # Tope de tokens de la respuesta (num_predict en Ollama); None, sin tope.
     max_tokens: int = None
+    # True si la respuesta la dio un proveedor externo: solo vio lo que salió, no messages.
+    sent_outside: bool = False
 
     def limits(self) -> dict:
         """Argumentos para provider.complete: solo si hay tope."""
@@ -125,6 +132,15 @@ def check(request: OutgoingRequest, settings, authorized=False) -> Decision:
 
     if never:
         return Decision(False, f"lleva contenido {describe_labels(never)}, que nunca sale", never)
+
+    # Ni el modo abierto la deja salir sin preguntar.
+    once = labels & ONE_SEND_ONLY
+
+    if once and not authorized:
+        return Decision(
+            False, f"lleva lo que se oyó en la reunión ({describe_chars(request.turn, once)}), que solo sale "
+                   "si autorizas ese envío, también en modo abierto", local_labels(labels, settings),
+        )
 
     if is_open_mode(settings):
         return Decision(True)

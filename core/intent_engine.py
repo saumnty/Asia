@@ -6,7 +6,7 @@ from config.settings_manager import SettingsManager
 from core import timing
 from core.confidential import is_local_mode, is_open_mode, ollama_is_external, only_user
 from core.interruptible import call as interruptible_call
-from core.provenance import NEVER_EXPORT, current_fragments, labels_of, local_labels
+from core.provenance import NEVER_EXPORT, ONE_SEND_ONLY, current_fragments, labels_of, local_labels
 from core.audit import log_external_send
 from core.secrets_filter import redact_messages
 from providers.ollama_models import drop_client, strip_think, think_kwargs, unload_others
@@ -333,7 +333,7 @@ class IntentEngine:
             labels = labels_of(current_fragments() or only_user(text))
 
             open_mode = is_open_mode(self.settings)
-            blocked = labels & NEVER_EXPORT or local_labels(labels, self.settings) and not open_mode
+            blocked = labels & (NEVER_EXPORT | ONE_SEND_ONLY) or local_labels(labels, self.settings) and not open_mode
 
             if is_local_mode(self.settings) or blocked:
                 return {"action": "chat", "params": {}}

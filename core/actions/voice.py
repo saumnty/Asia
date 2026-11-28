@@ -15,7 +15,6 @@ la escucha de la reunión (Z3, core/voice/meeting.py), el audio de la PC y no
 el micrófono; "/sin escucha" la quita, y quitar el silencio también.
 """
 from core.actions.models import command_text, set_session
-from core.confidential import is_open_mode
 from core.voice.meeting import MEETING_SETTING
 
 VOICE_SETTING = "voice_mode"
@@ -35,11 +34,9 @@ MEETING_ON = (
     "Escucha de la reunión activada: oigo el audio de la PC (no tu micrófono). Cuando hablen, pulsa "
     "Enter en una línea vacía (aquí o en la ventana de /ventana); termino con un silencio o con otro "
     "Enter y te respondo en texto, sin voz: en la ventana si está abierta; si no, en la terminal, que "
-    'se ve al compartir pantalla. No guardo el audio. "/sin escucha" la quita.'
-)
-MEETING_OPEN_WARNING = (
-    "\nOjo: estás en modo abierto. Si el proveedor es externo, lo que se oiga en la reunión sale "
-    "de tu PC sin preguntarte."
+    'se ve al compartir pantalla. No guardo el audio. Lo que se oiga no sale a un proveedor externo '
+    "sin que autorices ese envío, tampoco en modo abierto, y no se reenvía en mensajes posteriores. "
+    '"/sin escucha" la quita.'
 )
 MEETING_OFF = "Escucha de la reunión desactivada."
 
@@ -155,7 +152,7 @@ class VoiceActions:
             return f"No puedo escuchar la reunión. {problem}"
 
         set_session(**{MEETING_SETTING: True})
-        return MEETING_ON + (MEETING_OPEN_WARNING if is_open_mode(self.settings) else "")
+        return MEETING_ON
 
     def wake_on(self):
         """La palabra de activación necesita la voz: "/escucha" la activa también."""

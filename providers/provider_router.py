@@ -28,6 +28,7 @@ from core.provenance import (
     EMOCIONAL,
     MEMORIA,
     NEVER_EXPORT,
+    ONE_SEND_ONLY,
     PROYECTO,
     Fragment,
     current_fragments,
@@ -106,6 +107,9 @@ ACTION_RESULT_CHARS = 1500
 
 # Proveedor al que va una autorización de una sola vez ("envía esto a Gemini").
 AUTHORIZED_PROVIDER = "gemini"
+
+# Al confirmar con --allow-external un envío con lo oído en una reunión.
+MEETING_CONFIRM_NOTE = ' Es lo que se oyó en la reunión: el sí ("s" o "t") vale solo para este envío.'
 
 
 class ProviderError(Exception):
@@ -313,10 +317,13 @@ Contexto del proyecto:
         # El turno (pregunta y respuesta) hereda la etiqueta más restrictiva
         # de lo que lo originó: una respuesta sobre un adjunto queda local.
         label = most_restrictive(labels_of(turn) | labels_of(ambient))
+        # Si la respuesta la dio el modelo local viendo turnos de reunión, puede repetirlos: queda como ellos.
+        heard = set(history_labels) & ONE_SEND_ONLY
+        answer_label = most_restrictive({label} | heard) if heard and not request.sent_outside else label
 
         self.history.append(user_message)
         self.history.append({"role": "assistant", "content": answer})
-        self.history_labels += [label, label]
+        self.history_labels += [label, answer_label]
         self.history = self.history[-MAX_HISTORY_MESSAGES:]
         self.history_labels = self.history_labels[-MAX_HISTORY_MESSAGES:]
 
@@ -426,6 +433,8 @@ Contexto del proyecto:
         """El chat completo y su versión para fuera, sin el contexto de fondo local.
 
         Sin permiso para la memoria, afuera va el mensaje sin la nota de memoria.
+        Los turnos de reunión del historial no van en ninguna de las dos
+        versiones para fuera, ni con este envío autorizado ni en modo abierto.
         """
         exportable = exportable_labels(self.settings)
         memory_ok = MEMORIA in exportable and bool(note)
@@ -450,9 +459,10 @@ Contexto del proyecto:
         external = [{"role": "system", "content": system}, *exportable_history, user_message if memory_ok else plain_message]
 
         # Modo abierto: todo el chat (memoria, proyecto, historial) menos los
-        # turnos que nunca salen.
-        open_history = [m for m, label in zip(history, history_labels) if label not in NEVER_EXPORT]
-        open_labels = {label for label in history_labels if label not in NEVER_EXPORT}
+        # turnos que nunca salen y los de reunión.
+        kept_out = NEVER_EXPORT | ONE_SEND_ONLY
+        open_history = [m for m, label in zip(history, history_labels) if label not in kept_out]
+        open_labels = {label for label in history_labels if label not in kept_out}
 
         if note:
             open_labels.add(MEMORIA)
@@ -487,7 +497,8 @@ Contexto del proyecto:
             return self._call(name, provider, request.messages, on_chunk=on_chunk, review=review, model=model, think=think, **request.limits())
 
         decision = check(request, self.settings, authorized)
-        open_mode = is_open_mode(self.settings)
+        # Lo oído en una reunión, aun autorizado, sale solo con lo de ese mensaje: lo que se describió al confirmar.
+        open_mode = is_open_mode(self.settings) and not labels_of(request.turn) & ONE_SEND_ONLY
         authorization = "modo abierto" if open_mode else "una vez" if authorized else "exportable"
 
         if not decision.allowed and self._confirmed_by_flag(name, request, decision):
@@ -527,6 +538,7 @@ Contexto del proyecto:
 
         # La entrada (con su sha256) queda a mano para enlazarla con logs/permisos.jsonl.
         self.last_external_send = log_external_send(name, model, labels, messages, authorization, len(secrets))
+        request.sent_outside = True
         return notice + answer
 
     @staticmethod
@@ -545,22 +557,29 @@ Contexto del proyecto:
         return timed(name, options.get("model"), lambda: interruptible_call(complete, on_chunk, cancel))
 
     def _confirmed_by_flag(self, name, request, decision) -> bool:
-        """--allow-external: se confirma cada envío (o "todos en esta ejecución")."""
+        """--allow-external: se confirma cada envío (o "todos en esta ejecución").
+
+        Lo oído en una reunión se pregunta siempre: un "todos" ya contestado no
+        vale, y contestado a este envío vale solo para él.
+        """
         if not self.settings.get("allow_external") or is_local_mode(self.settings):
             return False
 
         if labels_of(request.turn) & NEVER_EXPORT:
             return False
 
-        if self.allow_all_this_run:
+        heard = labels_of(request.turn) & ONE_SEND_ONLY
+
+        if self.allow_all_this_run and not heard:
             return True
 
         if not self.confirm:
             return False
 
-        answer = self.confirm(self.describe_outgoing(request, name))
+        summary = self.describe_outgoing(request, name)
+        answer = self.confirm(f"{summary}{MEETING_CONFIRM_NOTE}" if heard else summary)
 
-        if answer == "all":
+        if answer == "all" and not heard:
             self.allow_all_this_run = True
 
         return bool(answer)

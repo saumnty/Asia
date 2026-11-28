@@ -691,7 +691,8 @@ def overridden(target, **values):
 @contextmanager
 def not_my_words(brain):
     """Lo de la reunión son voces de otras personas: no entra en un "todos" ya contestado a
-    --allow-external ni se usa para estimar el ánimo del usuario."""
+    --allow-external (el router tampoco lo deja, por su etiqueta) ni se usa para estimar el
+    ánimo del usuario."""
     router = getattr(brain, "provider_router", None)
 
     if router is None:

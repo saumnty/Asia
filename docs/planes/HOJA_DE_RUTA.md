@@ -69,7 +69,7 @@ ASIA 1.1 · deuda y pulido
         ✅ docs/J3_INSTALAR.md y check_wake --tramos
         🔄 en pruebas en el worktree (faltan ahí data\models\openwakeword
            y el l32; correr con C:\Asia\.venv\Scripts\python.exe)
-        ⬜ check_wake --aciertos 20 (≥ 17) y --falsas 60 (≤ 0,5/h)
+        ✅ check_wake --aciertos 20 (≥ 17) y --falsas 60 (≤ 0,5/h)
         ✅ wake-v03 fusionada en main e instalada (3c72b48, 08e82e3)
         ⬜ unos días de uso real vigilando falsas
         💡 v0.4 solo si se dispara en uso real
@@ -102,7 +102,9 @@ ASIA 1.1 · deuda y pulido
            "Loopback"; si no, soundcard (WASAPI en Windows, monitor en
            Linux); en Mac pide BlackHole
            ⬜ probarlo en una reunión real
-           ⬜ soundcard: sin instalar, pendiente de tu "sí"
+           ✅ lo oído no sale a un proveedor externo sin autorizar ese
+              envío, tampoco en modo abierto, y no se reenvía después
+           ⬜ soundcard: sin instalar; se decide tras la prueba real
 
 VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  ✅ dataset final: 747 frases, 52,2 min, 22 050 Hz (343987e)
@@ -255,7 +257,10 @@ PENDIENTES TUYOS
  ✅ de 1.0: repetición de check_voz, silencio, demo, README (27-nov)
  ✅ git tag v1.0 y push de main
  ⬜ push de main con la 2.0 y de las ramas (respaldo antes del mes)
- ⬜ check_wake --aciertos 20 y --falsas 60 en C:\asia-wake
+ ✅ check_wake --aciertos 20 y --falsas 60 en C:\asia-wake
+ ⬜ Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
+    /ventana, /escucha, video en español, Enter en la ventana; luego en
+    una reunión de prueba compartiendo pantalla
  ⬜ responder las 8 decisiones de la Parte 2 (o quedan las recomendadas)
  ⬜ instalar las herramientas con docs/INSTALAR_2.0.md (lo escribe la Fase 1)
  ⬜ poner las claves que quieras usar como variables de entorno

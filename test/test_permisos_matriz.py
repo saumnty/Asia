@@ -10,7 +10,7 @@ from core.permissions import PermissionEngine, Request, Rule
 from core.permissions.answers import CARPETA, SESION, SIEMPRE
 from core.permissions.engine import MODES, Grant
 from core.permissions.rules import DINERO, LEVELS, LIBRE, PREGUNTAR, PROHIBIDO, RED
-from core.provenance import EMOCIONAL, HERRAMIENTA, MEMORIA, RESTRICTIVENESS, WEB
+from core.provenance import EMOCIONAL, HERRAMIENTA, MEMORIA, RESTRICTIVENESS, REUNION, WEB
 
 ETIQUETAS = list(RESTRICTIVENESS)                 # de la más a la menos restrictiva; incluye web y herramienta
 PERMISIVIDAD = {PROHIBIDO: 0, PREGUNTAR: 1, LIBRE: 2}
@@ -44,7 +44,7 @@ def bitacora():
 
 def test_la_matriz_cubre_todo():
     assert set(LEVELS) == {"leer", "escribir", "ejecutar", "red", "dinero"} and len(LEVELS) == 5
-    assert {WEB, HERRAMIENTA, EMOCIONAL, MEMORIA} <= set(ETIQUETAS) and len(ETIQUETAS) == 11
+    assert {WEB, HERRAMIENTA, EMOCIONAL, MEMORIA, REUNION} <= set(ETIQUETAS) and len(ETIQUETAS) == 12
     assert set(MODES) == {"local", "normal", "abierto"}
 
 

@@ -52,6 +52,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: decisiones de Z3 aplicadas. Lo oído en una reunión lleva la
+  etiqueta propia "reunion": sale a un proveedor externo solo si se
+  autoriza ese envío, también en modo abierto (un "todos" de
+  --allow-external no vale); en el historial no vuelve a salir, ni lo
+  que el modelo local responda viéndolo. En local la conversación sigue
+  pudiendo referirse a lo oído. soundcard no se instala por ahora: se
+  decide tras la prueba con audio real.
 - 27-nov: Z3 hecho en main: en modo silencioso, "/escucha" activa la
   escucha de la reunión (no la palabra de activación) y Enter en una
   línea vacía (terminal o ventanita) oye el audio de la PC por loopback
@@ -103,8 +110,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   - v0.3 elegido e instalado en main (19-nov): l32, umbral 0,75,
     wake_min_chunks 5 (19/20, 0 falsas en 30 min). Rama wake-v03
     fusionada; modelo en data/models/openwakeword.
-  - Falta: validar en vivo con check_wake --aciertos 20 y --falsas 30
-    (docs/J3_INSTALAR.md, paso 3).
+  - Hechas las pruebas en vivo con check_wake (--aciertos 20 y
+    --falsas 60).
 - Voz propia:
   - 19 audios de una persona que dio permiso (uso privado), 750
     frases transcritas con small y turbo; revisadas a mano: 747
@@ -317,8 +324,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - git push de main (con la 2.0 fusionada).
 - Si vuelves a generar clips de "Oye Asia", decidir si se usan
   --sin-homofonos y --positivos-ajustados.
-- Validar "Oye Asia" v0.3 en vivo (Asia cerrada): check_wake.py
-  --aciertos 20 (≥ 17) y --falsas 30 con habla normal (0 falsas).
+- Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
+  /ventana, /escucha, video en español, Enter en la ventana; luego en
+  una reunión de prueba compartiendo pantalla.
 - Con el micrófono, confirmar que la intención tras una pausa ya no paga ~2 s (127.0.0.1 aplicado).
 - Deuda 1.1: la primera /buscar por voz tardó 78,2 s (7B cargando a la vez que la búsqueda en frío); medir con micrófono y, si se repite, ver qué espera.
 - Con el micrófono, repetir "a fondo" y luego "Resume el archivo contexto": la intención ya no debe pagar ~7 s de carga (el resumen de sesión usaba el 7B en segundo plano y descargaba qwen3; ahora espera si hay otro modelo cargado o la recarga sigue).
