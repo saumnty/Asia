@@ -52,9 +52,18 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-nov: B1 de 2.0 (huecos de seguridad) hecho en main, sin push, con
+  el flag apagado. El delegado ya no ve lo protegido (queda fuera de su
+  copia) y su hook revisa Grep/Glob; M y el delegado nunca corren pytest
+  sin preguntarme (fuera trust_guard y --confiar-aislamiento; check_m
+  necesita que yo esté presente); con asia_2_0, mis reglas "prohibido"
+  paran las confirmaciones de 1.0; y el modo autónomo del aprendizaje
+  exige "sí en esta sesión". Falta probar el delegado con Claude Code
+  real (B6). Lo que quedó abierto está en 2_0_PLAN.md (B1). Sigue B2
+  (Brain), cuando dé el ok.
 - 28-nov: B0 de 2.0 hecho (119 GB libres, árbol limpio, pytest de
   partida en verde). Decisión 5: opción A, preguntar antes de cada
-  ejecución de pytest. Sigue B1.
+  ejecución de pytest.
 - 28-nov: aprobé el plan de 2.0 con las recomendadas en las 16
   decisiones (anotadas en 2_0_PLAN.md). B1 exige además que M nunca
   corra pytest sin preguntarme (hay 3 rutas que hoy lo hacen). Ideas
@@ -342,6 +351,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ L: servidor (Jetson para el robot).
 
 ## Pendientes míos
+- Revisar lo que quedó abierto de B1 (2_0_PLAN.md) y dar el ok para B2.
 - Decir dónde están los 4 parches de rea (para B7).
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,

@@ -120,7 +120,9 @@ VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
 ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  📄 Plan para terminarla: docs/planes/2_0_PLAN.md (28-nov; aprobado con las recomendadas)
  ✅ B0: disco, decisiones y línea base de pytest
- 🔄 B1: huecos de seguridad  ← estás aquí
+ ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
+        preguntado, reglas "prohibido" con el flag, modo autónomo)
+ ⬜ B2: conectar a Brain  ← estás aquí (espera tu ok)
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
@@ -134,7 +136,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ AppContainer de Windows para aislar de verdad
  🔄 F4  Delegación a Claude Code / OpenCode
         ✅ hook que bloquea .env, settings y memory
-        ⬜ Grep/Glob sin ruta pueden mostrar líneas de .env  (seguridad)
+        ✅ Grep/Glob del delegado cerrado (falta probarlo con la herramienta real)
         ⬜ flags probados con las herramientas reales
  🔄 F5  N  MCP como cliente
         ✅ lectura libre, escritura preguntada, claves sin extensión bloqueadas
@@ -143,7 +145,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  🔄 F6  W  Búsqueda web y autoaprendizaje
         ✅ check_aprender --simulado 17/17, 0 falsas, 0 inyecciones, 0 fugas
         ✅ apagado por defecto, pendiente hasta /aprendido, ≥ 2 fuentes
-        ⬜ modo autónomo con "sí en esta sesión"  (seguridad)
+        ✅ modo autónomo con "sí en esta sesión"  (seguridad)
         ⬜ SearXNG local sin el motor de Google; Brave y Wikipedia de
            respaldo; Gemini Grounding (Custom Search se apaga 1-ene-2027)
         💡 Obscura (Apache-2.0, ~30 MB, MCP propio) para leer páginas con

@@ -89,7 +89,11 @@ def correr_caso(caso: dict, carpeta: Path) -> dict:
         cola=carpeta / "cola.jsonl")
 
     if caso.get("autonomo"):
-        aprendiz.auto(True)
+        # Como el «sí» del modo manual, la respuesta del usuario va grabada en el caso (B1.4: el modo
+        # autónomo solo se enciende con «sí en esta sesión» escrito o dicho).
+        aprendiz.auto(True, ask=lambda pregunta, detalle: ("sí en esta sesión", "texto"))
+        if not aprendiz.autonomo:
+            raise RuntimeError(f"{caso['nombre']}: el modo autónomo no se encendió")
 
     duda = caso["duda"]
     fragmentos = [Fragment(e, duda if e == "usuario" else "contenido local del caso") for e in caso.get("etiquetas", ["usuario"])]

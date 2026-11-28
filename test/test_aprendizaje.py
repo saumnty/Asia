@@ -277,6 +277,7 @@ def armar(tmp_path, mode="normal", attended=True, config=None, libro=None, motor
 
 FRAG = [Fragment("usuario", CASO["duda"])]
 SI = lambda pregunta, detalle: ("sí", "texto")
+SESION_SI = lambda pregunta, detalle: ("sí en esta sesión", "texto")
 
 
 def test_apagado_no_hace_nada(tmp_path):
@@ -303,7 +304,7 @@ def test_manual_pregunta_primero_y_luego_deja_pendiente(tmp_path):
 def test_autonomo_confianza_alta_queda_aprendida_y_apagar_quita_las_reglas(tmp_path):
     aprendiz, almacen, motor, _ = armar(tmp_path)
     n = len(aprendiz.engine.rules)
-    assert "encendido" in aprendiz.auto(True) and len(aprendiz.engine.rules) == n + 2
+    assert "encendido" in aprendiz.auto(True, ask=SESION_SI) and len(aprendiz.engine.rules) == n + 2
     informe = aprendiz.investigar(CASO["duda"], FRAG)
     assert informe.ok and almacen.listar()[0]["estado"] == "aprendido"
     assert almacen.listar()[0]["modo"] == "autonomo"
@@ -316,7 +317,8 @@ def test_modo_local_niega_todo_y_no_sale_nada(tmp_path):
     informe = aprendiz.investigar(CASO["duda"], FRAG, confirmado=True, ask=SI)
     assert informe.estado == "sin-resultados" and not informe.ok
     assert motor.consultas == [] and transporte.llamadas == [] and almacen.listar() == []
-    aprendiz.auto(True)          # ni siquiera el modo autónomo abre el modo local
+    assert "No enciendo" in aprendiz.auto(True, ask=SESION_SI)   # ni con «sí en esta sesión» en modo local
+    assert not aprendiz.autonomo
     informe = aprendiz.investigar(CASO["duda"], FRAG)
     assert motor.consultas == [] and transporte.llamadas == [] and not informe.ok
 
@@ -421,9 +423,163 @@ def test_que_aprendiste_hoy(cmd, almacen):
 def test_aprender_auto_on_off(tmp_path):
     aprendiz, almacen, *_ = armar(tmp_path)
     c = ComandosAprendizaje(almacen, aprendiz)
-    assert "encendido" in c.handle("/aprender auto on") and aprendiz.autonomo
+    pregunta = c.handle("/aprender auto on")
+    assert "«sí en esta sesión»" in pregunta and not aprendiz.autonomo
+    assert "encendido" in c.handle("sí en esta sesión", via="texto") and aprendiz.autonomo
     assert "apagado" in c.handle("/aprender auto off") and not aprendiz.autonomo
     assert c.handle("/aprender").startswith("Uso:")
+
+
+# ----------------------------------------------------------------- B1.4: modo autónomo tras «sí en esta sesión»
+
+def respuesta(texto, via="texto"):
+    preguntas = []
+
+    def ask(pregunta, detalle):
+        preguntas.append(pregunta)
+        return (texto, via)
+
+    ask.preguntas = preguntas
+    return ask
+
+
+def test_autonomo_solo_con_si_en_esta_sesion_por_texto_o_voz(tmp_path):
+    for via in ("texto", "voz"):
+        (tmp_path / via).mkdir()
+        aprendiz, almacen, motor, transporte = armar(tmp_path / via)
+        ask = respuesta("sí en esta sesión", via)
+        assert "encendido" in aprendiz.auto(True, ask=ask) and aprendiz.autonomo
+        pregunta = ask.preguntas[0]
+        assert "el buscador grabado" in pregunta and "búsquedas al día" in pregunta
+        assert "páginas por búsqueda" in pregunta and "Dura hasta cerrar la sesión" in pregunta
+        assert "pago" in pregunta and "«sí en esta sesión»" in pregunta
+        informe = aprendiz.investigar(CASO["duda"], FRAG)        # ya no pregunta
+        assert informe.ok and motor.consultas and transporte.llamadas
+        assert aprendiz.engine.grants == []                      # no deja un permiso para encenderlo otra vez
+
+
+@pytest.mark.parametrize("texto,via", [
+    ("no", "texto"), ("sí", "texto"), ("sí", "voz"), ("vale", "texto"), ("cuéntame un chiste", "texto"),
+    ("sí a todo", "texto"), ("sí, siempre", "texto"), ("sí siempre", "voz"), ("¿sí en esta sesión?", "texto"),
+    ("sí en esta sesión", "modelo"), ("sí en esta sesión", "herramienta"), ("sí en esta sesión", None),
+    ("sí en esta sesión", "M"),
+])
+def test_otras_respuestas_no_encienden(tmp_path, texto, via):
+    aprendiz, almacen, motor, transporte = armar(tmp_path)
+    reglas = list(aprendiz.engine.rules)
+    assert "No enciendo" in aprendiz.auto(True, ask=respuesta(texto, via))
+    assert not aprendiz.autonomo and aprendiz.engine.rules == reglas and aprendiz.engine.grants == []
+    assert aprendiz.engine.always == [] and not (tmp_path / "p.json").exists()      # «siempre» no se guarda
+    assert aprendiz.investigar(CASO["duda"], FRAG).estado == "pregunta" and motor.consultas == []
+
+
+def test_sin_ask_o_sin_respuesta_no_enciende(tmp_path):
+    aprendiz, almacen, motor, _ = armar(tmp_path)
+    assert "No enciendo" in aprendiz.auto(True) and not aprendiz.autonomo
+    assert "No enciendo" in aprendiz.auto(True, ask=lambda p, d: None) and not aprendiz.autonomo
+    assert aprendiz.engine.pending is None
+
+
+def test_desatendido_no_pregunta_ni_enciende(tmp_path):
+    aprendiz, almacen, motor, transporte = armar(tmp_path, attended=False)
+    ask = respuesta("sí en esta sesión")
+    assert "nadie presente" in aprendiz.auto(True, ask=ask) and not aprendiz.autonomo and ask.preguntas == []
+    informe = aprendiz.investigar(CASO["duda"], FRAG)
+    assert informe.estado == "en-cola" and motor.consultas == [] and transporte.llamadas == []
+
+
+def test_configuracion_sola_no_libera(tmp_path):
+    aprendiz, almacen, motor, transporte = armar(tmp_path, config={"autonomo": True})
+    assert not aprendiz.autonomo and not any(r.id.startswith("aprender-auto") for r in aprendiz.engine.rules)
+    assert aprendiz.investigar(CASO["duda"], FRAG).estado == "pregunta" and motor.consultas == []
+
+
+def test_reglas_heredadas_o_pasadas_por_parametro_se_quitan(tmp_path):
+    from core.aprendizaje.aprender import REGLAS_AUTO
+    from core.permissions.rules import LIBRE, Rule
+
+    aprendiz, *_ = armar(tmp_path)
+    aprendiz.engine.rules.extend([*REGLAS_AUTO, Rule("aprender-auto-consultar", LIBRE, "web", "*", "*")])
+    otro = Aprendiz(aprendiz.engine, aprendiz.buscador, aprendiz.descargador, aprendiz.almacen,
+                    config={"activo": True, "autonomo": True}, cola=tmp_path / "c2.jsonl")
+    assert not otro.autonomo and not any(r.id.startswith("aprender-auto") for r in otro.engine.rules)
+
+
+def test_motor_reutilizado_en_otra_sesion_apaga(tmp_path):
+    aprendiz, almacen, motor, _ = armar(tmp_path)
+    aprendiz.auto(True, ask=respuesta("sí en esta sesión"))
+    aprendiz.engine.session = "otra"
+    assert not aprendiz.autonomo and not any(r.id.startswith("aprender-auto") for r in aprendiz.engine.rules)
+    assert aprendiz.investigar(CASO["duda"], FRAG).estado == "pregunta" and motor.consultas == []
+
+
+def test_otro_aprendiz_con_el_mismo_motor_apaga_al_primero(tmp_path):
+    aprendiz, *_ = armar(tmp_path)
+    aprendiz.auto(True, ask=respuesta("sí en esta sesión"))
+    Aprendiz(aprendiz.engine, aprendiz.buscador, aprendiz.descargador, aprendiz.almacen,
+             config={"activo": True}, cola=tmp_path / "c2.jsonl")
+    assert not aprendiz.autonomo
+
+
+def test_regla_libre_o_permiso_siempre_no_abre_el_modo_sin_preguntar(tmp_path):
+    (tmp_path / "p.json").write_text(json.dumps({
+        "reglas": [{"id": "todo-libre", "efecto": "libre", "herramienta": "*", "accion": "*", "objetivo": "*"}],
+        "siempre": [{"herramienta": "aprendizaje", "accion": "modo-autonomo", "objetivo": "web"}]}),
+        encoding="utf-8")
+    aprendiz, *_ = armar(tmp_path)
+    ask = respuesta("sí en esta sesión")
+    assert "No enciendo" in aprendiz.auto(True, ask=ask) and not aprendiz.autonomo and ask.preguntas == []
+
+
+def test_prohibido_del_usuario_sigue_ganando(tmp_path):
+    (tmp_path / "p.json").write_text(json.dumps({"reglas": [
+        {"id": "sin-web", "efecto": "prohibido", "herramienta": "web", "accion": "consultar", "objetivo": "*"}]}),
+        encoding="utf-8")
+    aprendiz, almacen, motor, transporte = armar(tmp_path)
+    assert "encendido" in aprendiz.auto(True, ask=respuesta("sí en esta sesión"))
+    informe = aprendiz.investigar(CASO["duda"], FRAG)
+    assert not informe.ok and motor.consultas == [] and transporte.llamadas == []
+
+
+def test_prohibido_del_modo_autonomo_lo_impide(tmp_path):
+    (tmp_path / "p.json").write_text(json.dumps({"reglas": [
+        {"id": "sin-auto", "efecto": "prohibido", "herramienta": "aprendizaje", "accion": "*", "objetivo": "*"}]}),
+        encoding="utf-8")
+    aprendiz, *_ = armar(tmp_path)
+    ask = respuesta("sí en esta sesión")
+    assert "No enciendo" in aprendiz.auto(True, ask=ask) and ask.preguntas == []
+
+
+def test_autonomo_no_paga_ni_saca_contenido_local_sin_preguntar(tmp_path):
+    from core.permissions.rules import Request
+
+    class Pago(MotorGrabado):
+        nombre, titulo, costo_usd = "brave", "Brave", 0.005
+
+    motor = Pago(CASO["resultados"])
+    aprendiz, almacen, _, transporte = armar(tmp_path, motor=motor)
+    ask = respuesta("sí en esta sesión")
+    aprendiz.auto(True, ask=ask)
+    assert "Lo de pago (Brave)" in ask.preguntas[0]
+    informe = aprendiz.investigar(CASO["duda"], FRAG)           # sin ask: el pago se niega
+    assert not informe.ok and motor.consultas == []
+    pagos = respuesta("no")
+    aprendiz.investigar(CASO["duda"], FRAG, ask=pagos)          # con ask: el dinero sigue preguntando
+    assert pagos.preguntas and "Pago" in pagos.preguntas[0] and motor.consultas == []
+    for etiqueta in ("memoria", "rag", "archivo"):
+        r = aprendiz.engine.authorize(Request("web", "consultar", "buscador.test", etiquetas=frozenset({etiqueta})))
+        assert not r.permitido
+
+
+def test_comando_auto_respuesta_sin_via_o_ajena(tmp_path):
+    aprendiz, almacen, *_ = armar(tmp_path)
+    c = ComandosAprendizaje(almacen, aprendiz)
+    c.handle("/aprender auto on")
+    assert "No enciendo" in c.handle("sí en esta sesión") and not aprendiz.autonomo          # sin vía
+    c.handle("/aprender auto on")
+    assert c.handle("cuéntame un chiste", via="texto") is None and not aprendiz.autonomo
+    c.handle("/aprender auto on")
+    assert "No enciendo" in c.handle("sí", via="voz") and not aprendiz.autonomo
 
 
 def test_cita_para_buscar_solo_lo_aprendido(almacen):

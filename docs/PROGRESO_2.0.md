@@ -57,6 +57,8 @@ Por pedido tuyo (23:50), Fable implementó desde F1-D sin pruebas; Opus y Sonnet
 
 ## Abierto (riesgos que no cambié)
 
+> 28-nov: el 1 y el 3 se cerraron en B1 (docs/planes/2_0_PLAN.md, sección B1, que lista lo que queda).
+
 1. Hook del delegado: Grep y Glob sin `path` no pasan por el filtro de rutas (podrían mostrar líneas de `.env`); el filtro de Bash es por texto (no ve `'.'+'env'`); su registro vive en la carpeta del delegado.
 2. `puente.antes` falla abierto ante un error inesperado: 1.0 sigue con su propia confirmación, pero esa acción no se anota.
 3. Modo autónomo del aprendizaje: son dos reglas libres de sesión (consultar y descargar web); no abren dinero ni el modo local. ¿Exigir antes un «sí en esta sesión»?

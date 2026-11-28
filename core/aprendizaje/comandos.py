@@ -1,6 +1,6 @@
 """Comandos del autoaprendizaje: devuelven el texto de la respuesta, o None si no son suyos.
 
-    /aprender auto on|off        modo autónomo en esta sesión
+    /aprender auto on|off        modo autónomo en esta sesión (on pregunta; solo «sí en esta sesión» lo enciende)
     /aprendido                   lista lo pendiente y lo aprendido
     /aprendido ver N             una entrada con su cita y sus fuentes
     /aprendido aceptar N | rechazar N
@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from core import paths
+from core.permissions.answers import parse_answer
 from core.rag.tokens import without_accents
 
 TITULO_BUSCAR = "Aprendido de la web (sin revisar a mano)"
@@ -32,19 +33,27 @@ class ComandosAprendizaje:
         self.exportar_a = Path(exportar_a) if exportar_a else paths.DATA_DIR / "aprendizaje" / "exportado.json"
         self.pendiente = None        # ("borrar", id) o ("borrar", "todo"): espera el s/N
 
-    def handle(self, texto: str):
+    def handle(self, texto: str, via=None):
+        """via: por dónde llegó el mensaje ("texto" o "voz" si es del usuario). Solo cuenta para responder a
+        la pregunta del modo autónomo: sin una vía del usuario, esa respuesta es un no."""
         texto = (texto or "").strip()
         plano = without_accents(texto.lower())
 
         if self.pendiente is not None:
-            _, que = self.pendiente
+            tipo, que = self.pendiente
             self.pendiente = None
 
-            if plano in SI:
+            if tipo == "auto":
+                respondido = parse_answer(texto) is not None
+                mensaje = self.aprendiz.responder_auto(texto, via)
+                if respondido:
+                    return mensaje
+                # Otra cosa no es una respuesta: no se enciende y el mensaje sigue su camino.
+            elif plano in SI:
                 if que == "todo":
                     return f"Borré {self.almacen.borrar_todo()} entradas."
                 return f"Borré la entrada {que}." if self.almacen.borrar(que) else f"No hay entrada {que}."
-            if plano in ("n", "no", ""):
+            elif plano in ("n", "no", ""):
                 return "No borro nada."
             # Cualquier otra cosa no es una respuesta: no se borra y el mensaje sigue su camino.
 
@@ -62,8 +71,13 @@ class ComandosAprendizaje:
         if partes[0] == "/aprender":
             if self.aprendiz is None:
                 return "El aprendizaje no está disponible."
-            if partes[1:2] == ["auto"] and partes[2:3] in (["on"], ["off"]):
-                return self.aprendiz.auto(partes[2] == "on")
+            if partes[1:2] == ["auto"] and partes[2:3] == ["off"]:
+                return self.aprendiz.auto(False)
+            if partes[1:2] == ["auto"] and partes[2:3] == ["on"]:
+                texto, preguntar = self.aprendiz.pedir_auto()
+                if preguntar:
+                    self.pendiente = ("auto", None)
+                return texto
             return "Uso: /aprender auto on|off"
 
         orden, numero = (partes[1] if len(partes) > 1 else ""), (partes[2] if len(partes) > 2 else "")

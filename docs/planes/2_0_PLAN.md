@@ -118,6 +118,23 @@ crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desate
 - Riesgo: el sparse-checkout cambia lo que ve el delegado (pruebas que importen un archivo excluido fallan) → la
   auditoría lo explica y el delegado no corre pytest de todos modos.
 
+**Hecho (28-nov), un commit por paso con pytest completo:** B1.1 `7a0a93d`, B1.2 `ecdcdc3`, B1.3 `44a6b19` y B1.4
+(el commit que añade esta nota). Quedó abierto:
+- B6, con Claude Code u OpenCode reales (sin verificar): formato del hook, si Grep ve archivos ocultos, si los
+  subagentes pasan por el hook y si un comando permitido con `*` deja encadenar `; pytest`. El filtro de Bash es una
+  heurística y no detecta enlaces duros; el historial de git es compartido, así que un código que llegue a ejecutarse
+  podría leer lo excluido. En el worktree no existe `.venv/Scripts/python.exe`.
+- B7: el Laboratorio cuenta como origen del usuario y corre pytest y mypy sin preguntar.
+- `core/arnes.py` (origen del usuario): una regla libre tuya abriría su pytest, y mypy corre antes de la pregunta con
+  los plugins que haya en la configuración del proyecto.
+- Sin veto, con o sin flag: `set_active_project` (escribe `config/settings.json` sin pasar por el motor),
+  `update_project_memory`, `summarize_and_save_project`, `index_project_rag` y `add_source`. "Envía esto a Gemini" se
+  veta al confirmar, no al prepararlo.
+- Z4: una regla no puede nombrar una app (el motor solo ve el número de ventanas) y la vigilancia no vuelve a
+  consultar tras el "sí".
+- Modo autónomo del aprendizaje: una vez encendido sigue libre aunque te vayas (la pregunta lo avisa); el dinero y el
+  contenido local siguen preguntando.
+
 ### B2 · Conectar a Brain (Opus diseña el paso 1; Sonnet el resto; 6 commits)
 - Hoy: Brain solo llama `puente.frase` (`core/brain.py:420-424`) y `puente.resuelto`; nada importa `comandos2`,
   `gastos`, `conocimiento`, `arnes`, `programacion`, `aprendizaje` ni `providers/capa`. `puente.motor` crea un motor
