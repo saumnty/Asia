@@ -34,6 +34,9 @@ TOOL_OUTPUT_DIR = DATA_DIR / "salidas"
 # Resúmenes de ~20 líneas de cada tarea de M (modo maratón).
 LESSONS_DIR = DATA_DIR / "lecciones"
 UNDO_DIR = DATA_DIR / "deshacer"           # copias previas y diario de /deshacer (2.0)
+# Z4 (core/hide_windows.py): tu lista de apps y lo que Asia minimizó y aún no restauró (no versionados).
+HIDE_LIST_FILE = DATA_DIR / "ventanas" / "lista.json"
+HIDE_STATE_FILE = DATA_DIR / "ventanas" / "minimizadas.json"
 # Base de conocimiento local del Knowledge Manager (2.x): SQLite FTS5, aparte de la biblioteca RAG.
 KNOWLEDGE_FILE = DATA_DIR / "conocimiento" / "base.sqlite3"
 SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)

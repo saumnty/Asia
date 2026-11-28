@@ -53,6 +53,19 @@ def reflection_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_windows(tmp_path, monkeypatch):
+    """Z4: ninguna prueba toca ventanas reales ni data/ventanas/; la que lo necesite pone su API falsa."""
+    from core import hide_windows, paths
+
+    def forbidden():
+        raise AssertionError("una prueba intentó usar las ventanas reales")
+
+    monkeypatch.setattr(hide_windows, "default_api", forbidden)
+    monkeypatch.setattr(paths, "HIDE_LIST_FILE", tmp_path / "ventanas" / "lista.json")
+    monkeypatch.setattr(paths, "HIDE_STATE_FILE", tmp_path / "ventanas" / "minimizadas.json")
+
+
+@pytest.fixture(autouse=True)
 def m_trusts_guard(monkeypatch):
     """Las pruebas de M corren desatendidas: confían en la guardia (el usuario lo elige con
     --confiar-aislamiento). test_aislamiento prueba el camino que pregunta con trust_guard=False."""
