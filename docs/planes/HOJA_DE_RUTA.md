@@ -155,6 +155,26 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
 ASIA 2.x · después del núcleo
  ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
+        💡 ARTEX: pentesting autónomo con agentes (planner + workers),
+           https://github.com/BaaRai/ARTEX (Go + Next.js, un binario +
+           PostgreSQL; con API de Anthropic/OpenAI, o con Ollama local sin
+           clave). Servicio aparte que el Laboratorio invoca por el motor
+           de permisos; su código no se mezcla en Asia porque es AGPL-3.0
+           (contagiaría la licencia). Solo contra objetivos propios o con
+           permiso escrito
+           Nota de diseño: debe correr aislado (contenedor o VM), con la
+           red limitada desde fuera a los objetivos autorizados, porque
+           el "sí" de Asia solo controla la llamada y no lo que hagan
+           sus agentes; si usa una API externa (Anthropic/OpenAI), la
+           red debe permitir solo ese dominio además de los objetivos
+           autorizados
+           ⬜ pendiente medir la RAM con todo corriendo junto: ARTEX,
+              PostgreSQL y un modelo local
+        💡 Modelo local sin censura (tipo abliterated) para el
+           Laboratorio, para que no se niegue a tareas legítimas de
+           seguridad; no cambia el "sí" ni el sandbox que protegen la PC
+        💡 Ingeniería inversa y análisis de binarios (Ghidra, Frida…),
+           por el motor de permisos y en sandbox
  💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);

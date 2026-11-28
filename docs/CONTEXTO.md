@@ -282,6 +282,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     fuentes, almacén aparte y /aprendido. Hecho con simulación;
     falta conectarlo a /buscar y una prueba real con red.
 - ⬜ Explorador de modelos y especialistas destilados.
+- 💡 Laboratorio (S+): ARTEX como servicio aparte (AGPL-3.0, sin
+  mezclar su código; solo objetivos propios o con permiso escrito),
+  aislado en contenedor o VM con la red limitada desde fuera (el "sí" de
+  Asia solo controla la llamada); un modelo local sin censura solo para
+  el Laboratorio; ingeniería inversa y análisis de binarios con el motor
+  de permisos y sandbox. ⬜ Falta medir la RAM de ARTEX, PostgreSQL y un
+  modelo local corriendo juntos.
 - ⬜ J4 (voz en segundo plano), conversación seguida, bots, V (visión),
   K (avatar bóxer), afecto completo, confidencialidad avanzada.
 - ⬜ L: servidor (Jetson para el robot).
