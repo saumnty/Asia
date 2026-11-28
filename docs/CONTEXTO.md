@@ -52,6 +52,18 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 27-nov: Z3 hecho en main: en modo silencioso, "/escucha" activa la
+  escucha de la reunión (no la palabra de activación) y Enter en una
+  línea vacía (terminal o ventanita) oye el audio de la PC por loopback
+  (core/voice/loopback.py), lo transcribe con Whisper y responde corto
+  en texto con la marca 🎧 (core/voice/meeting.py); "/sin escucha" o
+  "/sin silencio" la quitan. Lo oído va al chat como dato con etiqueta
+  local, sin acciones ni comandos, y no entra al resumen de la sesión.
+  El audio no se guarda en disco. Con la ventanita abierta, todo sale
+  solo en ella, y al cerrarla la escucha se apaga; sin ventana, sale en
+  la terminal. En esta PC usaría "Mezcla
+  estéreo" (WDM-KS), que solo oye la salida Realtek; soundcard sigue sin
+  instalar. Falta probarlo en una reunión real. Sigue Z4.
 - 27-nov: Z2 (ventanita) hecho en main: en modo silencioso, /ventana
   abre una ventana siempre encima que no sale en capturas (Windows
   10 2004 o posterior; en Linux y Mac avisa y no la abre). Tiene su
@@ -250,7 +262,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ### ASIA 1.1 · deuda
 - 🔄 Z (modo silencioso): ✅ Z1; ✅ Z2 (ventanita que no sale en
-  capturas); ⬜ Z3 (escuchar el audio de la reunión) ← estás aquí.
+  capturas); ✅ Z3 (escuchar el audio de la reunión; falta probarlo en
+  una reunión real); ⬜ Z4 (ocultar ventanas ajenas) ← estás aquí.
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
   sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 

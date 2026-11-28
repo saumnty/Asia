@@ -30,8 +30,9 @@ from core.attachments import (
 from config.settings_manager import SettingsManager
 from core.path_completion import make_completer
 from core import timing
-from core.actions.models import command_text
+from core.actions.models import command_text, set_session
 from core.actions.voice import SILENT_BLOCKS, SILENT_SETTING, VOICE_SETTING, WAKE_SETTING, voice_command
+from core.voice import meeting as z3
 from core.commands import is_launcher_command, launcher_argument, looks_like_exit, options_text, resolve
 from core.recent_facts import is_affirmative
 from core.confidential import LOCAL_MODE, OPEN_MODE, current_mode
@@ -583,6 +584,9 @@ def user_prompt(settings) -> str:
     if settings.get(SILENT_SETTING):
         marks.append("silencio")
 
+    if meeting_enabled(settings):
+        marks.append(f"{z3.MEETING_MARK} reunión")
+
     if wake_enabled(settings):
         marks.append(f"esperando «{wake_label(settings)}»")
 
@@ -613,6 +617,135 @@ def start_wake(voice, read, settings):
     except Exception as e:
         print(f"No puedo escuchar la palabra de activación: {e}", file=sys.stderr)
         return None
+
+
+def meeting_enabled(settings) -> bool:
+    """Z3: "/escucha" en modo silencioso (core/voice/meeting.py)."""
+    return bool(settings.get(SILENT_SETTING) and settings.get(z3.MEETING_SETTING))
+
+
+def open_meeting(settings, voice=None):
+    """La sesión que oye el audio de la PC; None (con aviso) si no se puede. Reusa el Whisper de voice."""
+    from core.voice import loopback
+
+    backend, problem = loopback.find_backend()
+
+    if backend is None:
+        print(f"No puedo escuchar la reunión. {problem}", file=sys.stderr)
+        return None
+
+    return z3.meeting_session(settings, loopback.LoopbackSource(backend), stt=getattr(voice, "_stt", None))
+
+
+def listen_meeting(meeting, stop_requested=None):
+    """Graba la reunión hasta un silencio, Enter o el tope; lo oído o None."""
+    print(z3.LISTENING_NOTICE, file=sys.stderr, flush=True)
+
+    try:
+        heard = meeting.listen(stop_requested or enter_pressed)
+    except KeyboardInterrupt:
+        # Corta la escucha, no Asia.
+        print(z3.LISTENING_CUT, file=sys.stderr)
+        return None
+    except Exception as e:
+        print(f"No pude escuchar la reunión: {e}", file=sys.stderr)
+        return None
+
+    if not heard.text:
+        print(z3.NOTHING_HEARD, file=sys.stderr)
+        return None
+
+    return heard
+
+
+def answer_meeting(brain, heard):
+    """Lo oído va como dato al chat, sin acciones ni comandos, y la respuesta sale en texto (sin voz)."""
+    z3.show_meeting(heard.text)
+
+    with not_my_words(brain):
+        return respond(
+            brain, z3.meeting_prompt(heard.text), prefix=f"\n{z3.MEETING_MARK} Asia: ", use_actions=False,
+            text_label=z3.MEETING_LABEL, cuttable=True,
+        )
+
+
+@contextmanager
+def overridden(target, **values):
+    """Atributos de target cambiados mientras dura; después quedan como estaban."""
+    missing = object()
+    previous = {name: vars(target).get(name, missing) for name in values}
+
+    for name, value in values.items():
+        setattr(target, name, value)
+
+    try:
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is missing:
+                delattr(target, name)
+            else:
+                setattr(target, name, value)
+
+
+@contextmanager
+def not_my_words(brain):
+    """Lo de la reunión son voces de otras personas: no entra en un "todos" ya contestado a
+    --allow-external ni se usa para estimar el ánimo del usuario."""
+    router = getattr(brain, "provider_router", None)
+
+    if router is None:
+        yield
+        return
+
+    with overridden(router, allow_all_this_run=False, affect_tone=lambda *args, **kwargs: None):
+        yield
+
+
+def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lambda: True):
+    """Un turno de reunión: oye y responde. Devuelve la sesión (para reusarla), o None si no se pudo abrir.
+    still_open: si deja de cumplirse mientras se oye, ya no se responde."""
+    if meeting is None:
+        meeting = open_meeting(brain.settings, voice)
+
+    if meeting is None:
+        return None
+
+    heard = listen_meeting(meeting, stop_requested)
+
+    if heard is not None and still_open():
+        answer_meeting(brain, heard)
+
+    drop_enters()
+    return meeting
+
+
+def drop_enters():
+    """Un Enter pulsado en la terminal mientras se transcribía o respondía no abre otra captura."""
+    while enter_pressed():
+        pass
+
+
+def window_meeting(brain, window, meeting, voice=None):
+    """El turno de reunión con la ventanita abierta: lo oído, la respuesta y los avisos salen solo ahí.
+
+    Deja de oír con otro Enter (en la ventana o en la terminal) o si la ventana se cierra. Con
+    la ventana cerrada no se oye nada.
+    """
+    if not window.alive:
+        return meeting
+
+    def stop_requested():
+        return not window.alive or window.take_enter() or enter_pressed()
+
+    with in_window(brain, window):
+        meeting = hear_meeting(brain, meeting, voice, stop_requested, still_open=lambda: window.alive)
+
+    # Un Enter que sobró (pulsado mientras respondía) no vuelve a abrir la captura solo.
+    while window.take_enter():
+        pass
+
+    return meeting
 
 
 def stop_wake(listener):
@@ -795,9 +928,8 @@ def open_window(brain, read, factory):
 def no_external_confirm(brain):
     """Desde la ventana no se confirma un envío externo: la pregunta se haría en la terminal."""
     router = getattr(brain, "provider_router", None)
-    previous = getattr(router, "confirm", None)
 
-    if previous is None:
+    if getattr(router, "confirm", None) is None:
         yield
         return
 
@@ -805,12 +937,27 @@ def no_external_confirm(brain):
         print("[Modo confidencial] Los envíos externos se confirman en la terminal: no se envió.")
         return False
 
-    router.confirm = refuse
-
-    try:
+    # Un "todos" contestado en la terminal tampoco vale aquí: sin esto no se preguntaría.
+    with overridden(router, confirm=refuse, allow_all_this_run=False):
         yield
-    finally:
-        router.confirm = previous
+
+
+@contextmanager
+def in_window(brain, window):
+    """Dentro, todo va a la ventanita: lo que se imprima, su conversación (core/window_session.py)
+    y sin confirmar envíos externos. Un error o Ctrl+C se quedan ahí y no cierran Asia."""
+    out = WindowOutput(window)
+
+    # Mientras dura, nada de lo que se imprima llega a la terminal.
+    with redirect_stdout(out), redirect_stderr(out), no_external_confirm(brain), \
+            window_conversation(brain, window.conversation):
+        try:
+            yield
+        except KeyboardInterrupt:
+            # Fuera de la respuesta (p. ej. el OCR de /pegar): se corta esto, no Asia.
+            print(RESPONSE_CUT.strip())
+        except Exception as e:
+            print(f"Error inesperado: {e}")
 
 
 def answer_window(brain, window, text) -> bool:
@@ -822,32 +969,35 @@ def answer_window(brain, window, text) -> bool:
     if is_launcher_command(text, "sin_ventana") or is_launcher_command(text, "salir"):
         return False
 
-    out = WindowOutput(window)
+    with in_window(brain, window):
+        if is_launcher_command(text, "ventana"):
+            print("La ventana ya está abierta.")
+        elif is_launcher_command(text, "calibrar"):
+            print(SILENT_BLOCKS)
+        elif is_launcher_command(text, "revisar_memoria") or is_launcher_command(text, "revisar_memoria_a_fondo"):
+            print("La revisión de la memoria se hace en la terminal.")
+        else:
+            prepared = prepare_message(brain, text)
 
-    # Mientras dura, nada de lo que se imprima llega a la terminal.
-    with redirect_stdout(out), redirect_stderr(out), no_external_confirm(brain), \
-            window_conversation(brain, window.conversation):
-        try:
-            if is_launcher_command(text, "ventana"):
-                print("La ventana ya está abierta.")
-            elif is_launcher_command(text, "calibrar"):
-                print(SILENT_BLOCKS)
-            elif is_launcher_command(text, "revisar_memoria") or is_launcher_command(text, "revisar_memoria_a_fondo"):
-                print("La revisión de la memoria se hace en la terminal.")
-            else:
-                prepared = prepare_message(brain, text)
-
-                if prepared is not None and prepared[0].strip():
-                    message, attachments, use_actions, text_label = prepared
-                    respond(brain, message, prefix="Asia: ", attachments=attachments,
-                            use_actions=use_actions, text_label=text_label, cuttable=True)
-        except KeyboardInterrupt:
-            # Fuera de la respuesta (p. ej. el OCR de /pegar): se corta esto, no Asia.
-            print(RESPONSE_CUT.strip())
-        except Exception as e:
-            print(f"Error inesperado: {e}")
+            if prepared is not None and prepared[0].strip():
+                message, attachments, use_actions, text_label = prepared
+                respond(brain, message, prefix="Asia: ", attachments=attachments,
+                        use_actions=use_actions, text_label=text_label, cuttable=True)
 
     return True
+
+
+MEETING_STOPPED_WITH_WINDOW = (
+    "La escucha de la reunión también se desactivó, para que no salga en esta terminal. "
+    'Si la quieres, escribe /ventana y /escucha.'
+)
+
+
+def stop_meeting_with_window(brain):
+    """Al cerrarse la ventanita (como sea), la escucha se apaga: el siguiente Enter la mostraría aquí."""
+    if meeting_enabled(brain.settings):
+        set_session(**{z3.MEETING_SETTING: None})
+        print(MEETING_STOPPED_WITH_WINDOW)
 
 
 def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWindow):
@@ -871,6 +1021,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
     messages = MessageReader(read, prompt=lambda: user_prompt(brain.settings))
     pending = None
+    # Z3: la sesión que oye la reunión; se crea al primer Enter y se libera con "/sin escucha".
+    meeting = None
     session_log = SessionLog()
     farewell = "Asia apagada."
     window = None
@@ -899,6 +1051,13 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                     if typed is not None:
                         summarizer.interrupt()
 
+                        # Enter con el campo vacío: oír la reunión, si está activada.
+                        if not typed:
+                            if meeting_enabled(brain.settings):
+                                meeting = window_meeting(brain, window, meeting, voice)
+
+                            continue
+
                         if answer_window(brain, window, typed):
                             continue
 
@@ -908,6 +1067,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                     window.close()
                     window = None
                     print(closing)
+                    stop_meeting_with_window(brain)
 
             # Mientras se lee la respuesta, se pone al día el resumen de la sesión.
             summarizer.schedule()
@@ -924,6 +1084,13 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 if hasattr(voice, "preload_stt"):
                     voice.preload_stt()
+
+            # "/sin escucha" o "/sin silencio": se libera el Whisper de la reunión (si no es el de la voz).
+            if meeting is not None and not meeting_enabled(brain.settings):
+                if meeting._stt is not getattr(voice, "_stt", None):
+                    meeting.unload()
+
+                meeting = None
 
             # Con "/escucha", la palabra de activación se espera mientras se escribe
             # (no mientras suena la respuesta: el listener se pausa solo).
@@ -950,6 +1117,19 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             stop_speaking(voice)
             heard = None
             woken = block is None and user == WAKE_LINE
+
+            # Z3: en modo silencioso con "/escucha", Enter en una línea vacía oye la reunión.
+            # Lo que se oye no es una orden: no pasa por "salir" ni por los comandos.
+            if block is None and not user.strip() and meeting_enabled(brain.settings):
+                summarizer.interrupt()
+
+                # Con la ventanita abierta, la terminal (que se ve al compartir) no muestra nada.
+                if window is not None:
+                    meeting = window_meeting(brain, window, meeting, voice)
+                else:
+                    meeting = hear_meeting(brain, meeting, voice)
+
+                continue
 
             # Modo voz: Enter en una línea vacía (o la palabra de activación) escucha;
             # lo dictado es "usuario", igual que lo tecleado.
@@ -1000,6 +1180,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                     window.close()
                     window = None
                     print("Ventana cerrada.")
+                    stop_meeting_with_window(brain)
 
                 continue
 

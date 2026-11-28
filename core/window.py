@@ -125,6 +125,17 @@ class CaptureWindow:
         except queue.Empty:
             return None
 
+    def take_enter(self) -> bool:
+        """True si en la ventana se pulsó Enter con el campo vacío, y lo quita de la cola (así se deja
+        de oír la reunión). Lo escrito sigue en la cola."""
+        with self.messages.mutex:
+            if "" not in self.messages.queue:
+                return False
+
+            self.messages.queue.remove("")
+
+        return True
+
     def write(self, text: str):
         if text and self.alive:
             self.send({"type": "append", "text": text})

@@ -92,11 +92,17 @@ ASIA 1.1 · deuda y pulido
         ✅ Z2 ventanita propia de Asia que tú ves y Zoom no (exclusión de
            captura de Windows, WDA_EXCLUDEFROMCAPTURE); la terminal normal
            no se puede excluir desde Asia, solo minimizar
-        ⬜ Z3 ← estás aquí: Enter = escucha la reunión: pulsas Enter, Asia oye el audio
-           de la PC (lo que dicen en Zoom, no tu micrófono) hasta un
-           silencio u otro Enter, y te responde en texto
-           (necesita una librería de captura del audio del sistema:
-           se pide permiso antes de instalar)
+        ✅ Z3 Enter = escucha la reunión: en silencio, "/escucha" y Enter
+           (en la terminal o en la ventanita); Asia oye el audio de la PC
+           (no tu micrófono) hasta 1,5 s de silencio, otro Enter o 60 s,
+           lo transcribe y responde corto en texto (🎧), sin voz; "/sin
+           escucha" la quita. Lo oído va como dato, nunca como orden. Sin
+           audio en disco. Con la ventanita abierta, todo sale solo en
+           ella, y al cerrarla la escucha se apaga. Loopback: sounddevice si ya ve "Mezcla estéreo" o
+           "Loopback"; si no, soundcard (WASAPI en Windows, monitor en
+           Linux); en Mac pide BlackHole
+           ⬜ probarlo en una reunión real
+           ⬜ soundcard: sin instalar, pendiente de tu "sí"
 
 VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  ✅ dataset final: 747 frases, 52,2 min, 22 050 Hz (343987e)
@@ -188,7 +194,7 @@ ASIA 2.x · después del núcleo
  🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
- ⬜ Z4  Ocultar ventanas ajenas en modo silencioso: minimiza una lista que
+ ⬜ Z4  ← estás aquí: ocultar ventanas ajenas en modo silencioso: minimiza una lista que
         eliges (WhatsApp, navegador personal…) con un "sí" y las restaura
         al salir; va por el motor de permisos (nivel Ejecutar), como P
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la

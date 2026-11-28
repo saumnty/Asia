@@ -141,9 +141,10 @@ COMMANDS = [
             "mide 3 s el ruido del cuarto (quédate en silencio) y ajusta el umbral de voz para la sesión",
             "/calibrar voz", special="calibrar", aliases=("calibra la voz", "calibrar voz")),
     Command("voz", "/escucha",
-            "espera la palabra de activación (voice.wake_label) y luego escucha la frase; activa también la voz",
+            "espera la palabra de activación (voice.wake_label) y luego escucha la frase; activa también la voz. "
+            "En modo silencioso: Enter oye la reunión (el audio de la PC) y responde en texto",
             "/escucha", phrase="activa la escucha", aliases=("activa la escucha",)),
-    Command("voz", "/sin escucha", "deja de esperar la palabra de activación",
+    Command("voz", "/sin escucha", "deja de esperar la palabra de activación (o de oír la reunión)",
             "/sin escucha", phrase="desactiva la escucha", aliases=("desactiva la escucha",)),
 
     Command("voz", "/silencio",

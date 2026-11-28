@@ -170,10 +170,13 @@ class AsiaWindow:
 
         message = self.entry.get().strip()
 
+        self.entry.delete(0, "end")
+
         if message:
-            self.entry.delete(0, "end")
             self.append(f"\nTú: {message}\n")
-            self.send({"type": "message", "text": message})
+
+        # Vacío también se manda: con la escucha de la reunión (Z3), Enter oye o deja de oír.
+        self.send({"type": "message", "text": message})
 
         return "break"
 

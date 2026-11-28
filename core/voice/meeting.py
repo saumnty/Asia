@@ -1,0 +1,64 @@
+"""Z3: en modo silencioso, Enter escucha la reunión (el audio de la PC) y Asia responde en texto.
+
+"/escucha" en modo silencioso la activa (no la palabra de activación ni el
+micrófono) y "/sin escucha" la quita. Con ella activa, Enter en una línea
+vacía graba el audio de la PC (core/voice/loopback.py) hasta un silencio, otro
+Enter o el tope, lo transcribe con Whisper y Asia da una respuesta corta.
+
+Lo que se oye es de otras personas: va al prompt como dato (como_dato), con
+etiqueta local, y nunca como orden: no pasa por las acciones ni por los
+comandos ("salir", "/borra…" dichos en la reunión no hacen nada). El audio
+no se guarda en disco.
+
+La respuesta sale con la marca 🎧. Con la ventanita de Z2 abierta
+("/ventana"), todo sale solo en ella (launcher.window_meeting); si no, en la
+terminal.
+"""
+from core.provenance import ADJUNTO, como_dato
+
+MEETING_SETTING = "meeting_mode"
+MEETING_MARK = "🎧"
+# En una reunión hay pausas más largas que al dictar: más espera y más silencio antes de cortar.
+MEETING_DEFAULTS = {
+    "meeting_silence_ms": 1500,
+    "meeting_max_seconds": 60,
+    "meeting_start_timeout_s": 15,
+}
+MEETING_LABEL = ADJUNTO
+LISTENING_NOTICE = f"[{MEETING_MARK} Escuchando la reunión: termino con un silencio o con Enter]"
+LISTENING_CUT = "(Escucha cortada.)"
+NOTHING_HEARD = f"({MEETING_MARK} No oí nada en la reunión. Pulsa Enter otra vez cuando hablen.)"
+
+
+def meeting_config(config) -> dict:
+    """La config de voz con los tiempos de reunión (claves meeting_* de "voice")."""
+    values = {**MEETING_DEFAULTS, **{k: v for k, v in config.items() if k in MEETING_DEFAULTS}}
+    return {
+        **config,
+        "silence_ms": values["meeting_silence_ms"],
+        "max_seconds": values["meeting_max_seconds"],
+        "start_timeout_s": values["meeting_start_timeout_s"],
+    }
+
+
+def meeting_session(settings, source, stt=None, vad=None):
+    """Una VoiceSession que oye el audio de la PC en vez del micrófono (stt: reusar el Whisper ya cargado)."""
+    from core.voice.session import VoiceSession
+
+    session = VoiceSession(settings, stt=stt, microphone=source, vad=vad)
+    session.config = meeting_config(session.config)
+    return session
+
+
+def meeting_prompt(heard: str) -> str:
+    """El mensaje para el chat: lo oído como dato, y lo que se pide, de parte del usuario."""
+    return (
+        "Estoy en una reunión. Esto es lo que acaban de decir:\n"
+        + como_dato(heard, MEETING_LABEL, titulo="lo que se oyó en la reunión")
+        + "\nDime en 1 o 2 frases qué responder o lo clave, sin repetir lo que dijeron."
+    )
+
+
+def show_meeting(heard: str, out=print):
+    """Muestra lo que se oyó (con la ventanita abierta, print va a ella)."""
+    out(f"\n{MEETING_MARK} Reunión: «{heard}»")

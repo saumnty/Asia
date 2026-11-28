@@ -91,13 +91,19 @@ def test_quitarlo_sin_estar_no_toca_la_voz():
     assert SettingsManager.overrides == {VOICE_SETTING: True}
 
 
+# "/escucha" en silencio es la de la reunión (Z3, test/test_z3_reunion.py): no enciende la palabra.
 @pytest.mark.parametrize("command", ["/voz", "/escucha"])
-def test_en_silencio_no_se_enciende_la_voz_ni_la_escucha(command):
+def test_en_silencio_no_se_enciende_la_voz_ni_la_escucha(command, monkeypatch):
+    from core.voice import loopback
+
+    monkeypatch.setattr(loopback, "find_backend", lambda: (None, "sin audio de la PC"))
     brain = make_brain()
     SettingsManager.set_overrides({})
     brain.process("/silencio")
 
-    assert brain.process(command) == SILENT_BLOCKS
+    answer = brain.process(command)
+
+    assert answer == SILENT_BLOCKS if command == "/voz" else "No puedo escuchar la reunión" in answer
     assert VOICE_SETTING not in SettingsManager.overrides
     assert WAKE_SETTING not in SettingsManager.overrides
 
