@@ -5,9 +5,12 @@ ninguna prueba toca ventanas reales.
 """
 import json
 import sys
+import threading
+from types import SimpleNamespace
 
 import pytest
 
+import launcher
 from core import hide_windows as hw
 from core import paths
 from ventanas_falsas import FakeApi, FakeWindow
@@ -692,7 +695,7 @@ def test_restaurar(on_windows, command):
 
     answer = brain.process(command)
 
-    assert "Restauré 2 ventanas. 1 ya las habías abierto tú." in answer
+    assert "Restauré 2 ventanas. Ya abiertas por ti: 1." in answer
     assert brain.hide_session.watch is None and not paths.HIDE_STATE_FILE.exists()
 
 
@@ -801,3 +804,155 @@ def test_el_titulo_privado_no_aparece_en_ningun_lado(on_windows):
     assert all(PRIVATE not in text and "Mamá" not in text for text in [*outputs, *files])
     assert "whatsapp" not in files[2].lower()
     assert brain.provider_router.history == []
+
+
+# ---------------------------------------------------------------- paso 4: arranque, salida y vigilancia
+
+def left_minimized(api, *apps):
+    """Como queda tras salir en silencio o tras una caída."""
+    hw.minimize(api, listed(api, *apps))
+    api.calls.clear()
+
+
+def test_al_arrancar_pregunta_y_un_si_restaura(on_windows, capsys):
+    brain, api = hide_brain()
+    left_minimized(api, "whatsapp.exe", "chrome.exe")
+
+    out = interactive(brain, ["s", "/salir"], capsys)
+
+    assert "dejé 3 ventanas sin restaurar. ¿Restauro? (s/N)" in out
+    assert "Restauré 3 ventanas." in out and api.shown(hw.SW_SHOWNOACTIVATE) == [3, 2, 1]
+    assert hide_outcomes() == []          # restaurar no pasa por permisos
+
+
+@pytest.mark.parametrize("lines", [["n"], ["hola", "s"], ["", "s"], []])
+def test_al_arrancar_sin_un_si_inmediato_no_restaura(on_windows, capsys, lines):
+    brain, api = hide_brain()
+    left_minimized(api, "whatsapp.exe")
+
+    interactive(brain, [*lines, "/salir"], capsys)
+
+    assert api.calls == [] and len(hw.load_state()) == 1
+
+
+def test_al_arrancar_sin_nada_que_restaurar_no_pregunta_ni_mira_ventanas(capsys):
+    assert "¿Restauro?" not in interactive(make_brain(), ["/salir"], capsys)
+
+
+@pytest.mark.parametrize("ending", [["/salir"], [], ["salir"]], ids=["salir", "fin-de-entrada", "alias"])
+def test_salir_en_silencio_no_restaura_y_avisa(on_windows, capsys, ending):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+
+    out = interactive(brain, ["/silencio", "s", *ending], capsys)
+
+    assert "Dejo 1 ventana sin restaurar" in out
+    assert api.shown(hw.SW_SHOWNOACTIVATE) == [] and api.windows[1].iconic
+
+
+def test_ctrl_c_en_silencio_no_restaura_y_avisa(on_windows, capsys):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+    lines = iter(["/silencio", "s"])
+
+    def read(prompt):
+        try:
+            return next(lines)
+        except StopIteration:
+            raise KeyboardInterrupt
+
+    launcher.interactive_mode(brain, read=read)
+
+    assert "sin restaurar" in capsys.readouterr().out and api.windows[1].iconic
+
+
+def test_sin_silencio_antes_de_salir_no_avisa(on_windows, capsys):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+
+    out = interactive(brain, ["/silencio", "s", "/sin silencio", "/salir"], capsys)
+
+    assert "sin restaurar" not in out and not api.windows[1].iconic
+
+
+def watching(on_silence="s", **config):
+    brain, api = hide_brain(**config)
+    saved("chrome.exe")
+    brain.process("/silencio")
+    brain.process(on_silence)
+    api.calls.clear()
+    return brain, api
+
+
+def test_la_vigilancia_minimiza_las_nuevas_de_la_lista(on_windows):
+    brain, api = watching()
+    api.add(FakeWindow(9, 22, "chrome.exe"), top=True)
+    api.add(FakeWindow(10, 44, "notas.exe"), top=True)
+
+    brain.hide_tick()
+    brain.hide_tick()
+
+    assert api.shown() == [9] and 9 in [r["hwnd"] for r in hw.load_state()]
+
+
+def test_la_vigilancia_no_vuelve_a_minimizar_la_restaurada_a_mano(on_windows):
+    brain, api = watching()
+    api.windows[2].iconic = False
+
+    brain.hide_tick()
+
+    assert api.calls == []
+
+
+@pytest.mark.parametrize("stop", ["no", "/mostrar", "/sin silencio", "/ocultar nada"])
+def test_sin_si_o_al_quitarlo_no_se_vigila(on_windows, stop):
+    brain, api = watching("no" if stop == "no" else "s")
+
+    if stop != "no":
+        brain.process(stop)
+
+    api.calls.clear()
+    api.add(FakeWindow(9, 22, "chrome.exe"), top=True)
+    brain.hide_tick()
+
+    assert api.calls == []
+
+
+def test_antes_del_si_no_se_vigila(on_windows):
+    brain, api = hide_brain()
+    saved("chrome.exe")
+    brain.process("/silencio")
+    api.add(FakeWindow(9, 22, "chrome.exe"), top=True)
+
+    brain.hide_tick()
+
+    assert api.calls == []
+
+
+def test_si_la_vigilancia_falla_se_apaga_y_lo_dice_sin_nombres(on_windows):
+    brain, api = watching()
+    api.enum_windows = lambda: (_ for _ in ()).throw(OSError("chrome.exe"))
+
+    brain.hide_tick()
+    notice = brain.take_hide_notice()
+
+    assert brain.hide_session.watch is None and "Dejé de vigilar" in notice and "chrome" not in notice
+    assert brain.take_hide_notice() is None
+
+
+def test_el_hilo_da_vueltas_y_se_para():
+    turns = threading.Event()
+    brain = SimpleNamespace(settings={"ocultar_ventanas": {"intervalo_s": 0}}, hide_tick=turns.set)
+
+    watcher = launcher.start_hide_watcher(brain)
+    watcher.interval = 0.01
+
+    assert turns.wait(3)
+    watcher.stop()
+    assert not watcher.thread.is_alive()
+
+
+def test_la_vigilancia_se_puede_apagar():
+    brain = SimpleNamespace(settings={"ocultar_ventanas": {"vigilar_nuevas": False}}, hide_tick=lambda: None)
+
+    assert launcher.start_hide_watcher(brain) is None

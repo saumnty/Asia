@@ -390,17 +390,17 @@ class HideActions:
         lines = [f"Restauré {count_text(result.restored)}."]
 
         if result.already_open:
-            lines.append(f"{result.already_open} ya las habías abierto tú.")
+            lines.append(f"Ya abiertas por ti: {result.already_open}.")
 
         if result.closed:
-            lines.append(f"{result.closed} ya estaban cerradas.")
+            lines.append(f"Ya cerradas: {result.closed}.")
 
         if result.failed:
-            lines.append(f'{result.failed} no respondieron y siguen minimizadas: prueba "/mostrar" otra vez o '
-                         "ábrelas desde la barra de tareas.")
+            lines.append(f'Sin respuesta y aún minimizadas: {result.failed} (prueba "/mostrar" otra vez o usa la '
+                         "barra de tareas).")
 
         if result.unmaximized:
-            lines.append(f"{result.unmaximized} no volvieron maximizadas.")
+            lines.append(f"Que no volvieron maximizadas: {result.unmaximized}.")
 
         return " ".join(lines)
 
@@ -436,7 +436,7 @@ class HideActions:
             return ""
 
         self.pending_hide = PendingHide("restore")
-        return f"La última vez dejé minimizadas {count_text(count)}. ¿Restauro? (s/N)"
+        return f"La última vez dejé {count_text(count)} sin restaurar. ¿Restauro? (s/N)"
 
     def hidden_warning(self) -> str:
         """Al salir de Asia en silencio: no se restaura (la reunión puede seguir); se avisa."""
@@ -454,8 +454,8 @@ class HideActions:
         if not count:
             return ""
 
-        return (f"Dejo minimizadas {count_text(count)}: no las restauro por si la reunión sigue. Al volver a abrir "
-                "Asia te pregunto, o ábrelas desde la barra de tareas.")
+        return (f"Dejo {count_text(count)} sin restaurar, por si la reunión sigue. Al volver a abrir Asia te "
+                "pregunto; también puedes usar la barra de tareas.")
 
     def hide_tick(self):
         """Una vuelta de la vigilancia (otro hilo): minimiza las ventanas nuevas de la lista. No imprime."""

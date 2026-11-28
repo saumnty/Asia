@@ -1013,6 +1013,55 @@ def stop_meeting_with_window(brain):
         print(MEETING_STOPPED_WITH_WINDOW)
 
 
+class HideWatcher:
+    """Z4: cada intervalo_s, la vuelta de la vigilancia de ventanas nuevas (brain.hide_tick), en su
+    hilo para que siga mientras se espera lo que escribes. Sin un "sí" no hace nada, y no imprime."""
+
+    def __init__(self, brain, interval):
+        self.brain, self.interval = brain, interval
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self.run, name="asia-ocultar", daemon=True)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def run(self):
+        while not self.stopping.wait(self.interval):
+            try:
+                self.brain.hide_tick()
+            except Exception:
+                pass
+
+    def stop(self):
+        self.stopping.set()
+        self.thread.join(timeout=HIDE_STOP_TIMEOUT)
+
+
+HIDE_STOP_TIMEOUT = 3
+MIN_HIDE_INTERVAL = 0.5
+
+
+def start_hide_watcher(brain):
+    if not hasattr(brain, "hide_tick"):
+        return None
+
+    config = brain.settings.get("ocultar_ventanas") or {}
+
+    if not config.get("vigilar_nuevas", True):
+        return None
+
+    return HideWatcher(brain, max(config.get("intervalo_s", 2), MIN_HIDE_INTERVAL)).start()
+
+
+def print_hide_message(brain, name):
+    """Lo que Z4 tenga que decir en la terminal: "offer_restore", "take_hide_notice" o "hidden_warning"."""
+    message = getattr(brain, name, lambda: None)()
+
+    if message:
+        print(f"\n{message}")
+
+
 def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWindow):
     """voice: la sesión de voz (core/voice/session.py); se crea al primer uso.
     window_factory(on_activity): la ventanita de "/ventana" (core/window.py)."""
@@ -1027,6 +1076,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
     if opening:
         print(f"\n{opening}")
+
+    # Z4: si quedaron ventanas minimizadas (un cierre en silencio o una caída), pregunta si las restaura.
+    print_hide_message(brain, "offer_restore")
 
     # Mientras se escribe el primer mensaje, Ollama carga el modelo (~15 s).
     if hasattr(brain, "preload_in_background"):
@@ -1051,6 +1103,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
     # Z4: la pregunta de /ocultar que había al leer la última línea de la terminal.
     hide_asked = None
+    watcher = start_hide_watcher(brain)
 
     try:
         while True:
@@ -1059,6 +1112,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 brain.expire_hide_question()
 
             hide_asked = None
+            print_hide_message(brain, "take_hide_notice")
 
             if window is not None:
                 closing = None
@@ -1270,12 +1324,17 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
         if window is not None:
             window.close()
 
+        if watcher is not None:
+            watcher.stop()
+
     if session_log:
         summary = close_session(brain, session_log, summarizer)
 
         if summary:
             print(f"\nResumen de la sesión: {summary}")
 
+    # Z4: saliendo en silencio no se restaura (la reunión puede seguir): se avisa.
+    print_hide_message(brain, "hidden_warning")
     print(farewell)
 
 
