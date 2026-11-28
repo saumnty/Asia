@@ -253,6 +253,22 @@ ASIA 2.x · después del núcleo
            elijas, controlar pide "sí"; puede usar el escritorio X
         💡 Wake-on-LAN para despertar un equipo dormido al pedirle algo
         💡 con el servidor L, O1 vive ahí
+ 💡 C   Celular: "Asia, haz esto en mi celular". Android por ADB con
+        mobilerun (antes droidrun, MIT, acepta Ollama) y scrcpy; sandbox en
+        emulador o Waydroid. iPhone: el control de pantalla necesita
+        WebDriverAgent firmado con Xcode (Mac; firma gratis caduca cada 7
+        días); luego go-ios/pymobiledevice3 desde Linux. Sin Mac: Atajos
+        disparados por T. Ver es libre; tocar pide "sí"; pagar, mensajes y
+        borrar piden "sí" en cada acción; el modo confidencial lo corta.
+        Depende de O, N y X.
+ 💡 Consolas: solo encender, apagar, abrir juego y multimedia (Home
+        Assistant, chiaki-ng para PS); nunca jugar en línea por mí. El Steam
+        Deck es un equipo Linux de O3.
+ 💡 G   Asia jugando conmigo: Minecraft Java con Mindcraft (MIT,
+        Mineflayer, acepta Ollama); entra a mi mundo LAN/servidor local como
+        jugador con la personalidad de Asia (chat, seguirme, construir). Su
+        ejecución de código en modo restringido o sandbox y por el motor de
+        permisos. Mejor con el servidor L.
  ⬜ J4  Voz en segundo plano
  ⬜ Conversación seguida (escucha ~8 s tras responder)
  ⬜ Bots personalizados con credenciales limitadas
