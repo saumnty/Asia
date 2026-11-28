@@ -351,3 +351,128 @@ def test_las_firmas_de_ctypes_cargan_sin_tocar_ventanas():
     api = hw.Win32Api()
 
     assert api.user32.ShowWindowAsync.argtypes and api.version.VerQueryValueW.argtypes
+
+
+# ---------------------------------------------------------------- paso 2: permisos
+
+from core.permissions import puente  # noqa: E402
+from core.permissions.engine import PermissionEngine  # noqa: E402
+from core.permissions.rules import EJECUTAR, PREGUNTAR, PROHIBIDO, Request, level_of  # noqa: E402
+
+
+def hide_request(n=4):
+    return Request("asia", "hide_windows", f"{n} {'ventana' if n == 1 else 'ventanas'} de tu lista")
+
+
+def engine_for(tmp_path, **kwargs):
+    return PermissionEngine(folders=[tmp_path], **kwargs)
+
+
+def audit_lines():
+    path = paths.PERMISSIONS_AUDIT_FILE
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def test_hide_windows_es_ejecutar_y_no_reversible():
+    assert level_of("asia", "hide_windows") == EJECUTAR
+    assert hide_request().level == EJECUTAR
+    assert hide_request().reversible is False
+
+
+@pytest.mark.parametrize("n, text", [(4, "¿Minimizo 4 ventanas de tu lista?"),
+                                     (1, "¿Minimizo 1 ventana de tu lista?")])
+def test_pregunta_exacta_sin_aviso_de_deshacer(tmp_path, n, text):
+    decision = engine_for(tmp_path).check(hide_request(n))
+
+    assert decision.efecto == PREGUNTAR
+    assert decision.pregunta == text
+    assert "deshacer" not in decision.pregunta
+    assert decision.reversible is False
+
+
+def test_si_vale_una_vez_y_siempre_no_guarda_permiso(tmp_path):
+    engine = engine_for(tmp_path)
+
+    engine.check(hide_request())
+    assert engine.answer("sí", via="texto").permitido is True
+    assert engine.check(hide_request()).efecto == PREGUNTAR
+
+    result = engine.answer("sí, siempre", via="texto")
+    assert result.permitido is True and result.alcance == "una vez"
+    assert "una vez" in result.mensaje
+    assert engine.permanent_grants() == [] and engine.grants == []
+    assert not paths.PERMISSIONS_FILE.exists()
+    assert engine.check(hide_request()).efecto == PREGUNTAR
+    assert engine_for(tmp_path).check(hide_request()).efecto == PREGUNTAR
+
+
+@pytest.mark.parametrize("reply", ["sí en esta sesión", "sí a todo"])
+def test_sesion_o_todo_no_abren(tmp_path, reply):
+    engine = engine_for(tmp_path)
+    engine.check(hide_request())
+
+    assert engine.answer(reply, via="texto").permitido is True
+    assert engine.grants == []
+    assert engine.check(hide_request()).efecto == PREGUNTAR
+
+
+def test_no_y_otra_respuesta_niegan(tmp_path):
+    engine = engine_for(tmp_path)
+
+    engine.check(hide_request())
+    assert engine.answer("no", via="texto").permitido is False
+    engine.check(hide_request())
+    assert engine.answer("qué hora es", via="texto").permitido is False
+    engine.check(hide_request())
+    assert engine.answer("sí", via="modelo").permitido is False
+
+    decided = [e["decidio"] for e in audit_lines()]
+    assert decided == ["usuario:texto", "sin-respuesta", "sin-respuesta"]
+
+
+def test_desatendido_se_niega_sin_pregunta(tmp_path):
+    engine = engine_for(tmp_path, attended=False)
+    decision = engine.check(hide_request())
+
+    assert decision.efecto == PROHIBIDO and decision.regla == "desatendido"
+    assert engine.pending is None
+    assert audit_lines()[-1]["decision"] == "negar"
+
+
+def test_modo_local_no_la_prohibe(tmp_path):
+    assert engine_for(tmp_path, mode="local").check(hide_request()).efecto == PREGUNTAR
+
+
+def test_bitacora_motor_solo_el_numero(tmp_path):
+    engine = engine_for(tmp_path)
+    engine.check(Request("asia", "hide_windows", "4 ventanas de tu lista: WhatsApp, Secreto.txt"))
+    engine.answer("sí", via="voz")
+
+    entry = audit_lines()[-1]
+    assert entry["accion"] == "hide_windows" and entry["nivel"] == EJECUTAR
+    assert entry["parametros"] == {"objetivo": "4 ventanas de tu lista"}
+    assert entry["decision"] == "preguntar→si" and entry["decidio"] == "usuario:voz"
+    assert entry["alcance"] == "una vez"
+    assert "WhatsApp" not in json.dumps(audit_lines(), ensure_ascii=False)
+
+
+def test_bitacora_puente_con_flag_apagado():
+    assert puente.antes("hide_windows", "1 ventana de tu lista") is None
+    puente.resuelto("hide_windows", "1 ventana de tu lista", True, via="texto")
+    puente.resuelto("hide_windows", "1 ventana de tu lista", False, via=None)
+
+    first, second = audit_lines()
+    assert first["parametros"] == {"objetivo": "1 ventana de tu lista"} and first["nivel"] == EJECUTAR
+    assert (first["decision"], first["decidio"]) == ("preguntar→si", "usuario:texto")
+    assert (second["decision"], second["decidio"]) == ("preguntar→no", "sin-respuesta")
+
+
+def test_flag_encendido_mismo_motor_entre_turnos():
+    engine = puente.motor(None)
+    decision = engine.check(hide_request(2))
+
+    assert decision.pregunta == "¿Minimizo 2 ventanas de tu lista?"
+    assert engine.answer("sí", via="texto").permitido is True
+    assert puente.motor(None).answer("sí", via="texto") is None   # otro motor no tiene la pregunta

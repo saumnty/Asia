@@ -86,7 +86,19 @@ USER_VIAS = ("texto", "voz")     # por dónde responde el usuario a una pregunta
 ASIA_VERBS = {
     "create_file": "crear", "append_file": "anexar", "apply_change": "escribir", "forget": "borrar",
     "run_sandbox": "sandbox", "open_app": "abrir", "index_project_rag": "indexar", "add_source": "indexar",
+    "hide_windows": "minimizar",
 }
+HIDE_WINDOWS = "hide_windows"
+
+
+def hide_windows_target(objetivo: str) -> str:
+    """"N ventana(s) de tu lista" a partir del número del principio del objetivo: nunca nombres de apps
+    ni títulos, aunque quien llama los mande (la pregunta y la bitácora solo dicen el número)."""
+    first = (objetivo or "").split()[:1]
+    if not first or not first[0].isdigit():
+        return "ventanas de tu lista"
+    n = int(first[0])
+    return f"{n} {'ventana' if n == 1 else 'ventanas'} de tu lista"
 
 DEFAULT_RULES = ()
 
@@ -587,7 +599,12 @@ class PermissionEngine:
         name = (PurePosixPath(shown).name if self._is_path(request) else shown) or request.herramienta
         verb = ASIA_VERBS.get(request.accion, request.accion) if request.herramienta == "asia" else request.accion
 
-        if verb == "sandbox":
+        if request.herramienta == "asia" and request.accion == HIDE_WINDOWS:
+            # Minimizar se deshace con /mostrar (core/hide_windows.py), no con /deshacer: sin el aviso de
+            # "no se puede deshacer" y sin tocar decision.reversible (la bitácora no ofrece nada que deshacer).
+            text = f"¿Minimizo {shown}?"
+            return f"{request.origen} pide: {text}" if request.origen != "asia" else text
+        elif verb == "sandbox":
             text = "¿Ejecuto el código en el sandbox?"
         elif decision.nivel == DINERO:
             text = f"¿Pago {request.importe:g} USD en {name}?"
@@ -760,6 +777,8 @@ class PermissionEngine:
 
         if request.herramienta == "asia" and request.accion in CONTENT_ACTIONS and not self._is_path(request):
             return ""
+        if request.herramienta == "asia" and request.accion == HIDE_WINDOWS:
+            return hide_windows_target(target)
         if URL.match(target):
             parts = urlsplit(target if "://" in target else "http://" + target)
             return parts.hostname or ""
