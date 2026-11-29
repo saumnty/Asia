@@ -1344,6 +1344,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
         if getattr(brain, "pending_permiso", None) is not None:
             brain.olvidar_permiso()
 
+        # El servidor MCP de /mcp es un proceso aparte.
+        getattr(brain, "close_comandos2", lambda: None)()
+
     if session_log:
         summary = close_session(brain, session_log, summarizer)
 

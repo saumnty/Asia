@@ -5,6 +5,7 @@ from providers.provider_router import ProviderRouter
 from memory.project_memory import ProjectMemory
 from config.settings_manager import SettingsManager
 from core.actions.code import CodeActions
+from core.actions.comandos_2_0 import Comandos2Actions
 from core.actions.explore import ExploreActions
 from core.actions.hide import HideActions
 from core.actions.library import LibraryActions
@@ -190,7 +191,8 @@ def app_confirmation(text, pending, app_tool):
 
 
 class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxActions, ModelActions, ConfidentialActions,
-            TimingActions, VoiceActions, TaskActions, LibraryActions, AffectActions, HideActions):
+            TimingActions, VoiceActions, TaskActions, LibraryActions, AffectActions, HideActions,
+            Comandos2Actions):
     # Acción del IntentEngine -> método que la atiende (ver core/actions).
     HANDLERS = {
         **MemoryActions.HANDLERS,
@@ -304,12 +306,13 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         """Corre fn(ask) -> str. Si pregunta, la respuesta de este turno es la pregunta y el mensaje
         siguiente la contesta."""
         self.olvidar_permiso()
-        return self.turno_de_permisos(nombre, self.sesion_permisos().correr(fn, nombre))
+        return self.turno_de_permisos(self.sesion_permisos().correr(fn, nombre))
 
-    def turno_de_permisos(self, nombre, turno) -> str:
+    def turno_de_permisos(self, turno) -> str:
         self.pending_permiso = turno.pendiente
-        # Una pregunta no entra en el historial (lleva el detalle de lo que se haría); el resultado, sí.
-        self.last_action = None if turno.pendiente else nombre
+        # Ni la pregunta ni el resultado entran en el historial: pueden traer contenido de archivos o de
+        # herramientas.
+        self.last_action = None
         return turno.texto
 
     def olvidar_permiso(self):
@@ -342,7 +345,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
             turno = self.sesion_permisos().contestar(pending_permiso, text, puente.via_actual())
 
             if turno is not None:
-                return self.turno_de_permisos(pending_permiso.corrida.nombre, turno)
+                return self.turno_de_permisos(turno)
 
         # "¿Minimizo N ventanas de tu lista?" (core/actions/hide.py): vale solo para este mensaje.
         pending_hide, self.pending_hide = getattr(self, "pending_hide", None), None
@@ -403,6 +406,10 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         early = getattr(self, "early_load", None)
         preloaded = early.take() if early else None
 
+        # Los "/" de 2.0 (core/actions/comandos_2_0.py): solo con el flag asia_2_0.
+        if self.command_2_0(text):
+            return self.handle_command_2_0(text)
+
         # Comandos "/" (core/commands.py): se traducen a su frase, que se
         # atiende abajo como siempre.
         slash = resolve_command(text)
@@ -412,7 +419,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
                 return unknown_command(slash.unknown)
 
             if slash.command.special == "opciones":
-                return options_text()
+                return options_text(two=puente.activo(getattr(self, "settings", None)))
 
             if slash.command.special == "calibrar":
                 return CALIBRATE_ONLY_INTERACTIVE

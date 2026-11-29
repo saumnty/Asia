@@ -188,6 +188,28 @@ COMMANDS = [
 
 GROUPS = list(dict.fromkeys(c.group for c in COMMANDS))
 
+# Asia 2.0 (flag asia_2_0): no están en COMMANDS, así que sin el flag son un comando desconocido y /opciones no
+# cambia. Nombre -> método de Brain (core/actions/comandos_2_0.py).
+COMMANDS_2_0 = {
+    "/permisos": "run_comandos2",
+    "/deshacer": "run_comandos2",
+    "/mcp": "run_comandos2",
+    "/laboratorio": "run_comandos2",
+}
+HELP_2_0 = [
+    ("/permisos", "modo, reglas y permisos dados; /permisos log [hoy], /permisos revocar <n>|sesion"),
+    ("/deshacer [n]", "revierte las n últimas acciones reversibles de la sesión"),
+    ("/mcp", "servidores MCP permitidos; /mcp listar, /mcp leer y /mcp usar"),
+    ("/laboratorio [repo]", "corre los analizadores instalados sobre un repo de tu lista"),
+]
+
+
+def name_2_0(text) -> str | None:
+    """La primera palabra de text si es un comando de 2.0."""
+    words = (text or "").strip().split(maxsplit=1)
+    name = words[0].lower() if words else ""
+    return name if name in COMMANDS_2_0 else None
+
 
 @dataclass
 class Resolved:
@@ -276,8 +298,8 @@ def looks_like_exit(text: str) -> bool:
     return any(difflib.SequenceMatcher(None, word, name).ratio() >= 0.75 for name in names)
 
 
-def options_text() -> str:
-    """La lista por grupos, con un ejemplo de cada comando."""
+def options_text(two=False) -> str:
+    """La lista por grupos, con un ejemplo de cada comando. two (flag asia_2_0): también los de 2.0."""
     lines = [
         "Comandos de sesión (empiezan con /; las frases entre paréntesis también valen).",
         "Lo que cambian dura solo la sesión; no se escribe en settings.json.",
@@ -290,5 +312,9 @@ def options_text() -> str:
             aliases = f' (también: {", ".join(chr(34) + a + chr(34) for a in command.aliases)})' if command.aliases else ""
             lines.append(f"  {command.slash}  {command.description}{aliases}")
             lines.append(f"      ej.: {command.example}")
+
+    if two:
+        lines.append("\nAsia 2.0 (también \"deshaz eso\" y \"qué has hecho hoy\"):")
+        lines += [f"  {slash}  {description}" for slash, description in HELP_2_0]
 
     return "\n".join(lines)

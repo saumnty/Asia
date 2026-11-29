@@ -35,6 +35,9 @@ TERMINAL_ONLY = (
     "handle_set_public",
     "handle_index_project_rag",
     "handle_affect_command",
+    # B2: los comandos de 2.0 y "deshaz eso" cambian o enseñan lo guardado por la terminal.
+    "handle_command_2_0",
+    "deshacer_ultima",
 )
 
 
