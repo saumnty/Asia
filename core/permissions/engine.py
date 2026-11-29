@@ -115,6 +115,9 @@ VETO_EQUIVALENTS = {
     ("asia", "set_active_project"): (("asia", "escribir"), ("archivo", "escribir")),
     ("asia", "summarize_and_save_project"): (("asia", "escribir"), ("archivo", "escribir"), ("archivo", "crear")),
     ("asia", "update_project_memory"): (("asia", "anexar"), ("archivo", "anexar"), ("archivo", "escribir")),
+    # Indexar lee todo lo que hay dentro: prohibir leerlo también lo para.
+    **dict.fromkeys((("asia", "index_project_rag"), ("asia", "add_source")),
+                    (("asia", "indexar"), ("archivo", "indexar"), ("archivo", "leer"))),
 }
 
 

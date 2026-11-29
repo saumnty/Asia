@@ -1,6 +1,7 @@
 """/indexar, /fuentes y /publica: la biblioteca de conocimiento (core/rag/library.py)."""
 import shlex
 
+from core.permissions import puente
 from core.rag.glossary import glossary_path, read_glossary
 from core.rag.library import DEFAULT_LANGUAGE, ENCYCLOPEDIA, KINDS, LANGUAGES, QUESTIONS, Library
 from core.rag.tokens import without_accents
@@ -135,6 +136,12 @@ class LibraryActions:
             return USAGE
 
         name, path, kind, url, license, options = parsed
+
+        # Con el flag asia_2_0, una regla prohibido lo para antes de indexar o registrar el .zim.
+        vetoed = puente.vetado_indexar("add_source", name, path, getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
 
         return self.tool_registry.execute(
             "index_project_rag",

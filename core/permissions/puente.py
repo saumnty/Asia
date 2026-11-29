@@ -206,6 +206,25 @@ def vetado_resumen(accion, project_memory, nombre, settings=None) -> str | None:
     return vetado(accion, str(ruta), settings=settings, alias=otros)
 
 
+def vetado_indexar(accion, nombre, ruta=None, settings=None) -> str | None:
+    """Indexar o añadir una fuente (también un .zim). Sin el flag, None sin mirar nada. Con él se compara la
+    ruta que de verdad se leería (la dada o la que ya tenga la fuente) y el nombre; ni la url ni la licencia."""
+    settings = ajustes(settings)
+
+    if not activo(settings):
+        return None
+
+    try:
+        from core.rag.library import Library
+
+        known = None if ruta else Library().get(nombre)
+        efectiva = str(Path(ruta or (known.path if known else ".")).resolve())   # como core/rag/indexer.py
+    except Exception as error:
+        return _fallo(pedido(accion, nombre), error)
+
+    return vetado(accion, efectiva, settings=settings, alias=(nombre,))
+
+
 def _fuera_de_proyectos(accion, project_memory, nombre) -> str | None:
     try:
         ruta = ruta_resumen(project_memory, nombre)

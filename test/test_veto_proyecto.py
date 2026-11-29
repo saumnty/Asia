@@ -1,5 +1,5 @@
-"""B2 (añadido): con el flag asia_2_0, las reglas PROHIBIDO paran cambiar el proyecto activo y su resumen. Sin el
-flag, todo como hoy. Ajustes, memoria de proyectos, permisos.json y bitácora en tmp_path."""
+"""B2 (añadido): con el flag asia_2_0, las reglas PROHIBIDO paran cambiar el proyecto activo, su resumen e indexar.
+Sin el flag, todo como hoy. Ajustes, memoria de proyectos, permisos.json y bitácora en tmp_path."""
 import json
 from types import SimpleNamespace
 
@@ -7,8 +7,11 @@ import pytest
 
 from config.settings_manager import SettingsManager
 from core import paths
+from core.actions.explore import ExploreActions
+from core.actions.library import LibraryActions
 from core.actions.memory import MemoryActions
 from core.permissions import puente
+from core.rag.library import Library
 from memory.project_memory import ProjectMemory
 from test_veto_2_0 import bitacora, encender, flags, negados, reglas, work  # noqa: F401 (work es un fixture)
 
@@ -194,3 +197,100 @@ def test_actualizar_sin_nota_la_frase_de_siempre(resumen):
     answer = resumen.handle_update_project_memory("", {})
 
     assert answer == "Necesito una nota para actualizar la memoria del proyecto." and bitacora() == []
+
+
+# ------------------------------------------------------------ indexar y añadir fuentes
+
+INDEXAN = ["index_project_rag", "add_source"]
+
+
+class Indexa(ExploreActions, LibraryActions):
+    pass
+
+
+@pytest.fixture
+def indexa(acciones, work, monkeypatch):  # noqa: F811
+    actions = Indexa()
+    actions.settings = acciones.settings
+    actions.active_project = lambda: "asia"
+    actions.llamadas = []
+    actions.tool_registry = SimpleNamespace(execute=lambda tool, **kw: actions.llamadas.append(kw) or "indexado")
+    (work / "core").mkdir()
+    monkeypatch.chdir(work)               # el indexador resuelve las rutas desde la carpeta del proceso
+    return actions
+
+
+def indexar(actions, accion, ruta="core"):
+    if accion == "add_source":
+        spec = f"fuente {ruta} proyecto https://ejemplo.invalid/{{}}.html MIT"
+        return actions.handle_add_source("", {"spec": spec})
+
+    return actions.handle_index_project_rag("", {"project_path": ruta})
+
+
+@flags
+@pytest.mark.parametrize("accion", INDEXAN)
+@pytest.mark.parametrize("regla", [
+    {"herramienta": "archivo", "accion": "indexar", "objetivo": "core/**"},
+    {"herramienta": "archivo", "accion": "leer", "objetivo": "core/**"},
+    {"herramienta": "asia", "accion": "indexar"},
+    {"accion": "ACCION"},
+    {"accion": "ACCION", "objetivo": "NOMBRE"},
+    {"objetivo": "ABSOLUTA"},
+])
+def test_una_regla_para_indexar(indexa, work, flag, accion, regla):  # noqa: F811
+    encender(flag)
+    cambios = {"ACCION": accion, "NOMBRE": "fuente" if accion == "add_source" else "asia",
+               "ABSOLUTA": str((work / "core").resolve())}
+    reglas({k: cambios.get(v, v) for k, v in regla.items()})
+
+    answer = indexar(indexa, accion)
+
+    if flag:
+        assert answer.startswith("No lo hago:") and indexa.llamadas == [] and Library().all() == []
+        assert negados()[-1]["accion"] == accion and negados()[-1]["parametros"] == {"objetivo": "core"}
+        texto = json.dumps(bitacora())
+        assert "ejemplo.invalid" not in texto and "MIT" not in texto
+    else:
+        assert answer == "indexado" and len(indexa.llamadas) == 1 and bitacora() == []
+
+
+@pytest.mark.parametrize("extra", [{}, {"confidential_mode": "local"}], ids=["normal", "local"])
+@pytest.mark.parametrize("accion", INDEXAN)
+def test_sin_regla_se_indexa(indexa, extra, accion):
+    encender(**extra)
+    reglas({"herramienta": "archivo", "accion": "leer", "objetivo": "otra/**"})
+
+    assert indexar(indexa, accion) == "indexado" and negados() == []
+
+
+def test_una_fuente_conocida_sin_ruta_se_compara_con_la_suya(indexa, tmp_path):
+    encender()
+    guardada = tmp_path / "docs_privados"
+    guardada.mkdir()
+    Library().save("manuales", "documentacion", guardada.resolve().as_posix(), 1)
+    reglas({"objetivo": "docs_privados"})
+
+    assert indexa.handle_add_source("", {"spec": "manuales"}).startswith("No lo hago:") and indexa.llamadas == []
+
+
+def test_un_zim_tambien_se_veta(indexa):
+    encender()
+    reglas({"objetivo": "*.zim"})
+
+    answer = indexa.handle_add_source("", {"spec": "wikipedia wiki.zim enciclopedia"})
+
+    assert answer.startswith("No lo hago:") and indexa.llamadas == []
+
+
+def test_la_carpeta_git_no_se_indexa_con_el_flag(indexa):
+    encender()
+
+    assert indexar(indexa, "index_project_rag", ".git").startswith("No lo hago:") and indexa.llamadas == []
+
+
+def test_el_uso_de_indexar_sigue_igual(indexa):
+    encender()
+    reglas({"accion": "add_source"})
+
+    assert indexa.handle_add_source("", {"spec": ""}).startswith("Uso: /indexar") and bitacora() == []

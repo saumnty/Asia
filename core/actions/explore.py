@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 
 from core import prompts
+from core.permissions import puente
 from core.rag.entities import about_entities, missing_names
 from core.rag.glossary import expand
 from core.rag.translation_glossary import load_glossary, terms_in
@@ -135,6 +136,13 @@ class ExploreActions:
     def handle_index_project_rag(self, text, params):
         project_path = params.get("project_path", ".")
         project_name = self.active_project()
+
+        # Con el flag asia_2_0, una regla prohibido (indexar o leer esa carpeta) lo para.
+        vetoed = puente.vetado_indexar("index_project_rag", project_name, project_path,
+                                       getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
 
         return self.tool_registry.execute(
             "index_project_rag",
