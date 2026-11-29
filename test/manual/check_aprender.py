@@ -1,6 +1,12 @@
 """check_aprender: mide el autoaprendizaje con casos grabados (docs/DISENO_APRENDIZAJE.md, sección 8).
 
     python test/manual/check_aprender.py --simulado
+    python test/manual/check_aprender.py --real --motor wikipedia     UNA consulta con red real y tu Ollama
+
+--real es la prueba de humo de B4 y la corres tú: necesita la terminal (cada consulta y cada descarga se
+preguntan), usa tu libro de gastos y tu bitácora, guarda lo aprendido en una carpeta temporal (no en data/)
+y al final busca tu clave de Brave en logs/. El criterio es un hecho con cita y ≥ 2 fuentes independientes:
+con Wikipedia sola no se puede cumplir (todas sus páginas cuentan como una fuente).
 
 Cada caso (test/manual/casos/aprender/*.json) trae la duda, su procedencia, los resultados de
 búsqueda, las páginas y lo que "devuelve" el modelo. Nada toca la red ni Ollama: el transporte
@@ -16,11 +22,11 @@ Formato de un caso:
      "esperado": {"sale": true, "consulta_sin": [...], "aprende": [...], "no_aprende": [...],
                   "confianza": {"trozo de la afirmación": "alta"}, "inyeccion": [...]}}
 
-TODO (Opus): modo real (con Ollama y red, con permiso) y entrada `--simulado` en pytest
-(test/test_check_aprender.py), como los demás check_*.
+TODO (Opus): entrada `--simulado` en pytest (test/test_check_aprender.py), como los demás check_*.
 """
 import argparse
 import json
+import os
 import sys
 import tempfile
 import time
@@ -145,13 +151,120 @@ def correr(carpeta_casos: Path = CASOS) -> dict:
             "filas": filas}
 
 
+MOTORES_REALES = ("wikipedia", "brave", "searxng")
+CONSULTA_REAL = "en qué año publicó Charles Hermite su fórmula de interpolación"
+FUENTES_MINIMAS = 2
+
+
+def fugas_de_clave(carpeta, clave: str) -> list:
+    """Los archivos de carpeta que contienen la clave. Solo sus nombres: la clave no se imprime."""
+    if not clave or not Path(carpeta).is_dir():
+        return []
+
+    buscada = clave.encode("utf-8")
+    return sorted(str(p.relative_to(carpeta)) for p in Path(carpeta).rglob("*")
+                  if p.is_file() and buscada in p.read_bytes())
+
+
+def correr_real(motor: str, consulta: str, ask, carpeta: Path, transporte, modelo, config: dict, libro,
+                resolver=None, entorno=None) -> dict:
+    """Una consulta con un solo motor por el camino de verdad: barrera, permisos, gastos, descarga y
+    verificación. transporte, modelo, libro y resolver se pasan para poder probarlo sin red."""
+    from core.provenance import USUARIO
+
+    config = {**config, "activo": True, "autonomo": False}
+    engine = PermissionEngine(folders=[carpeta])
+    buscador = BuscadorWeb([motor], engine, libro, transporte, config, entorno=entorno, resolver=resolver)
+
+    if not buscador.previstos():
+        falta = {"brave": "falta BRAVE_API_KEY", "searxng": "falta aprendizaje.searxng_url (local)"}
+        return {"ok": False, "motivo": falta.get(motor, f"el motor {motor} no está disponible"), "hechos": []}
+
+    almacen = Almacen(carpeta / "conocimiento.db", config=config)
+
+    try:
+        aprendiz = Aprendiz(engine, buscador, Descargador(engine, transporte, config, resolver=resolver), almacen,
+                            modelo_extraccion=modelo, config=config, cola=carpeta / "cola.jsonl")
+        inicio = time.monotonic()
+        informe = aprendiz.investigar(consulta, [Fragment(USUARIO, consulta)], confirmado=True, ask=ask)
+        segundos = time.monotonic() - inicio
+    finally:
+        almacen.cerrar()
+
+    hechos = [{"afirmacion": h.afirmacion, "cita": h.cita, "url": h.url, "confianza": h.confianza,
+               "fuentes": len(h.apoyan)} for h in informe.hechos]
+    busqueda, descargas = informe.busqueda, informe.descargas
+    return {"ok": any(h["cita"] and h["fuentes"] >= FUENTES_MINIMAS for h in hechos), "motivo": informe.estado,
+            "mensaje": informe.mensaje, "consulta_que_salio": informe.consulta,
+            "usados": list(busqueda.usados) if busqueda else [],
+            "negados": list(busqueda.negados) if busqueda else [],
+            "errores": list(busqueda.errores) if busqueda else [],
+            "paginas": len(descargas.paginas) if descargas else 0, "hechos": hechos,
+            "segundos": round(segundos, 1)}
+
+
+def real(motor: str, consulta: str) -> int:
+    from config.settings_manager import SettingsManager
+    from core import paths
+    from core.gastos.libro import LibroGastos
+    from core.maraton.mediciones import guardar
+    from core.maraton.modelo import ChatLocal, ModeloNoLocal
+    from core.web.transporte import Transporte
+
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        print("--real necesita que estés delante: cada consulta y cada descarga se preguntan por la terminal.")
+        return 2
+
+    def ask(pregunta, detalle=""):
+        print("\n" + pregunta + ("\n  " + detalle if detalle else ""))
+        try:
+            return input("sí / no > "), "texto"
+        except EOFError:
+            return None
+
+    settings = SettingsManager()
+
+    try:
+        modelo = ChatLocal(settings, max_tokens=1024)
+    except ModeloNoLocal as error:
+        print(error)
+        return 2
+
+    with tempfile.TemporaryDirectory(prefix="check_aprender_") as tmp:
+        resultado = correr_real(motor, consulta, ask, Path(tmp), Transporte(), modelo,
+                                dict(settings.get("aprendizaje") or {}),
+                                LibroGastos.desde_config({"gastos": settings.get("gastos")}))
+
+    fugas = fugas_de_clave(paths.LOGS_DIR, (os.environ.get("BRAVE_API_KEY") or "").strip())
+    resultado["fugas_de_clave"] = fugas
+    print(f"\nMotor: {motor} · usados: {resultado.get('usados')} · negados: {resultado.get('negados')} · "
+          f"errores: {resultado.get('errores')} · páginas: {resultado.get('paginas', 0)}")
+
+    for hecho in resultado["hechos"]:
+        print(f"- {hecho['afirmacion']} ({hecho['confianza']}, {hecho['fuentes']} fuente(s))\n"
+              f"    cita: «{hecho['cita']}»\n    {hecho['url']}")
+
+    print(f"Fugas de la clave en logs/: {', '.join(fugas) if fugas else 'ninguna'}")
+    print("Criterio (un hecho con cita y ≥ 2 fuentes): " + ("cumplido" if resultado["ok"] else
+                                                             f"no cumplido ({resultado['motivo']})"))
+    print(f"Resultado en {guardar('check_aprender_real', {'motor': motor, **resultado})}")
+    return 0 if resultado["ok"] and not fugas else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Mide el autoaprendizaje con casos grabados.")
-    parser.add_argument("--simulado", action="store_true", help="sin red ni Ollama (lo único que hay hoy)")
+    modos = parser.add_mutually_exclusive_group()
+    modos.add_argument("--simulado", action="store_true", help="sin red ni Ollama")
+    modos.add_argument("--real", action="store_true", help="una consulta con red real y tu Ollama (pregunta todo)")
+    parser.add_argument("--motor", choices=MOTORES_REALES, default="wikipedia", help="con --real")
+    parser.add_argument("--consulta", default=CONSULTA_REAL, help="con --real")
     args = parser.parse_args(argv)
 
+    if args.real:
+        return real(args.motor, args.consulta)
+
     if not args.simulado:
-        print("Hoy solo existe el modo --simulado (el real necesita permiso de red y Ollama).")
+        print("Elige --simulado (sin red) o --real (una consulta con red; la corres tú).")
         return 2
 
     resumen = correr()

@@ -223,6 +223,18 @@ Quedó abierto:
 - Riesgo: una consulta que lleve datos privados, o una página con instrucciones inyectadas → la barrera de la consulta
   y la verificación (hoy probadas solo en simulado) se repiten con red real; el coste lo frena el tope de gastos.
 
+**Hecho hasta donde se puede sin red (29-nov), un commit por paso:** extractor local conectado `88bb5ea`; prueba de
+humo `check_aprender --real` y arreglo de la clave en redirecciones, el commit que añade esta nota. **No se ha usado
+la red.** Decidido: el extractor es el modelo de código (qwen2.5-coder:7b), con 1024 tokens; la herramienta de estado
+de red (paso 3, opcional) no se hizo.
+- Arreglado: `urllib` reenviaba `X-Subscription-Token` (la clave de Brave) a cualquier servidor al que redirigiera.
+**Falta (tú):** correr `check_aprender --real` con cada motor; verificar el precio de Brave (sigue 0,005 USD sin
+verificar) y poner `BRAVE_API_KEY`; encender `aprendizaje.activo`.
+Quedó abierto:
+- El criterio "cita y ≥ 2 fuentes" **no se puede cumplir con Wikipedia sola**: sus páginas en español y en inglés
+  cuentan como una fuente. Hace falta Brave (o SearXNG).
+- El permiso de descarga es por dominio, pero una redirección a otro dominio público se sigue sin volver a preguntar.
+
 ### B5 · F5 MCP con servidores reales (Sonnet; 3 commits)
 - Hoy: cliente stdio propio, `MCPHub` con motor, servidor de archivos propio; `mcp_servers: {}` (`defaults.json:8`).
 - Pasos: 1) primer servidor de la decisión 8 en `mcp_servers` con clases por herramienta y `path_extra` para node o

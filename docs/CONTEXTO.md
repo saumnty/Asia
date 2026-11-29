@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: B4 de 2.0 hasta donde se puede sin red: investigar ya extrae afirmaciones con el 7B local
+  y hay una prueba de humo (check_aprender --real) que corro yo. Arreglado: la clave de Brave viajaba
+  a cualquier servidor al que redirigiera. Con Wikipedia sola no se llega a 2 fuentes.
 - 29-nov: B3 de 2.0 (agente M y /m) hecho en main, sin push, con el flag apagado. /m plan propone
   pasos; /m hacer copia la carpeta a un sandbox fuera del repo, pregunta antes de cada pytest y deja
   un parche que aplico yo; un "no" para la corrida y /m retomar la sigue. Opus revisó los permisos:

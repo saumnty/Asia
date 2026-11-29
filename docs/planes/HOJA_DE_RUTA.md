@@ -124,7 +124,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         preguntado, reglas "prohibido" con el flag, modo autónomo)
  ✅ B2: conectado a Brain con el flag apagado (falta tu prueba manual)
  ✅ B3: /m con el flag apagado (falta medirlo con el 7B y tú presente)
- ⬜ B4: web real  ← estás aquí
+ 🔄 B4: extractor local y prueba de humo listos (falta correrla con red)
+ ⬜ B5: MCP real  ← estás aquí
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0

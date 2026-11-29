@@ -20,6 +20,8 @@ TIMEOUT = 10
 MAX_BYTES = 300_000
 AGENTE = "Asia/2.0 (asistente local; busqueda web)"
 ESQUEMAS = ("http", "https")
+# Lo único que acompaña una redirección a otro servidor: nada que pueda llevar una clave.
+CABECERAS_AJENAS = ("user-agent", "accept", "accept-language")
 NOMBRES_LOCALES = ("localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback")
 SUFIJOS_LOCALES = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
 
@@ -137,7 +139,8 @@ def servidor_privado(servidor: str, resolver=None) -> bool:
 
 
 class _Redirecciones(urllib.request.HTTPRedirectHandler):
-    """No sigue una redirección a otro esquema, ni de un servidor público a uno privado."""
+    """No sigue una redirección a otro esquema, ni de un servidor público a uno privado. Si va a otro
+    servidor (o puerto), las cabeceras con claves (X-Subscription-Token de Brave) no la acompañan."""
 
     def __init__(self, resolver=None):
         self.resolver = resolver
@@ -152,7 +155,15 @@ class _Redirecciones(urllib.request.HTTPRedirectHandler):
                 and servidor_privado(despues.hostname or "", self.resolver):
             raise ErrorTransporte("redirección a una dirección privada")
 
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        nueva = super().redirect_request(req, fp, code, msg, headers, newurl)
+
+        # urllib copia todas las cabeceras al destino de la redirección, sea quien sea.
+        if nueva is not None and antes.netloc.lower() != despues.netloc.lower():
+            for almacen in (nueva.headers, nueva.unredirected_hdrs):
+                for nombre in [n for n in almacen if n.lower() not in CABECERAS_AJENAS]:
+                    del almacen[nombre]
+
+        return nueva
 
 
 class Transporte:
