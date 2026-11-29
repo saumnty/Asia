@@ -19,7 +19,7 @@ from core.secrets_filter import redact
 REPOS_SETTING = "laboratorio_repos"
 REPOS_POR_DEFECTO = ("C:\\Asia",)
 MAX_LISTADOS = 200
-PRIMERO = {"gitleaks": 0, "detect-secrets": 0, "pip-audit": 1}      # secretos y CVE antes que lo demás de su severidad
+PRIMERO = {"exposicion": 0, "gitleaks": 0, "detect-secrets": 0, "pip-audit": 1}      # secretos y CVE antes que lo demás de su severidad
 
 
 def repos_permitidos(settings=None) -> list[Path]:

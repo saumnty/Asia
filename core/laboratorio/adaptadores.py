@@ -418,3 +418,9 @@ ADAPTADORES = [
 def disponibles() -> dict:
     """{herramienta: instalada}."""
     return {a.nombre: a.instalada() for a in ADAPTADORES}
+
+
+# R3: la auditoría de lo que git sigue. Se importa al final porque su módulo usa lo de arriba.
+from core.laboratorio.exposicion import ADAPTADOR as _EXPOSICION  # noqa: E402
+
+ADAPTADORES.insert(0, _EXPOSICION)
