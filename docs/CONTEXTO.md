@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: idea nueva en la hoja de ruta, dentro de "Automejora supervisada": vigía de repos. Solo documentación.
 - 29-nov: segunda revisión de Opus (solo lectura) sobre los arreglos sin revisar: 8 fallos y un hueco de prueba,
   arreglados en main, sin push. Los tres más serios: "escribir" sobre una carpeta esquivaba la protección de R8; la
   comprobación de rutas de red de la auditoría se saltaba con barras mezcladas o desde una subcarpeta; y la
@@ -404,6 +405,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ J4 (voz en segundo plano), conversación seguida, bots, V (visión),
   K (avatar bóxer), afecto completo, confidencialidad avanzada.
 - ⬜ L: servidor (Jetson para el robot).
+- ⬜ Automejora supervisada. 💡 Vigía de repos: resumen y auditoría de los cambios en C:\archivo_repos\ y otros
+  que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.

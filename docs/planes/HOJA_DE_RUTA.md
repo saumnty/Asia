@@ -289,6 +289,15 @@ ASIA 2.x · después del núcleo
  ⬜ Confidencialidad avanzada: guardián con prueba de fugas, modo sin
     rastro, perfiles aislados
  ⬜ Automejora supervisada
+        💡 Vigía de repos: revisa periódicamente los repos de
+           C:\archivo_repos\ y otros que yo elija. Descarga los cambios en
+           refs aparte (nunca sobrescribe la copia de archivo, para no
+           perder lo que borren). Me da un resumen de qué cambió, con la
+           auditoría de CLI-Anything (licencia, código de red, borrado o
+           exfiltración, prueba en sandbox sin red). Propone qué adaptar a
+           Asia. Aplicar siempre requiere mi sí, en una rama con pytest y
+           revisión de Opus. Nunca copia código AGPL dentro de Asia. Nivel
+           Red; prohibido en modo confidencial.
  🔄 Explorador de modelos según el hardware (tamaños sin verificar)
  ⬜ Especialistas destilados de 0,5–1,5B (primero el IntentEngine)
  💡 Lentes (pospuesto hasta tener Asia completa): Mentra Live + auricular
