@@ -11,14 +11,14 @@ from tools.run_command import ResultadoComando
 POR_NOMBRE = {a.nombre: a for a in A.ADAPTADORES}
 
 
-def test_pip_audit_audita_las_dependencias_del_repo_y_sin_ellas_no_corre(tmp_path, monkeypatch):
+def test_pip_audit_nunca_resuelve_requirements_y_sin_nada_que_auditar_no_corre(tmp_path, monkeypatch):
     pip = POR_NOMBRE["pip-audit"]
     monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
     monkeypatch.setattr(run_command, "ejecutar", lambda *a, **k: pytest.fail("no debía correr"))
 
     hallazgos, nota = pip.correr(tmp_path, PermissionEngine(folders=[tmp_path]))
 
-    assert "-r requirements.txt" in pip.comando
+    assert all("--no-deps --disable-pip" in orden for orden in A.ORDEN_PIP_AUDIT.values() if "-r " in orden)
     assert A.estado_de(hallazgos, nota) == A.NO_EVALUADO and "requirements.txt" in nota
 
 
@@ -26,12 +26,18 @@ def test_detect_secrets_tambien_mira_lo_que_git_no_sigue():
     assert "--all-files" in POR_NOMBRE["detect-secrets"].comando
 
 
+def venv_confirmado(carpeta, monkeypatch):
+    """pip-audit sobre un .venv falso, con su modo dado por confirmado SOLO en esta prueba (R4)."""
+    (carpeta / ".venv" / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
+
+
 def motor(tmp_path, **kw):
     return PermissionEngine(folders=[tmp_path], project_root=tmp_path / "asia", **kw)
 
 
 def preparar_pip(tmp_path, monkeypatch):
-    (tmp_path / "requirements.txt").write_text("requests==2.32.0\n", encoding="utf-8")
+    venv_confirmado(tmp_path, monkeypatch)
     monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
     lanzados = []
     monkeypatch.setattr(run_command, "_correr",

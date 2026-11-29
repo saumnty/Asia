@@ -41,6 +41,7 @@ class Informe:
     notas: dict = field(default_factory=dict)        # herramienta → por qué no corrió ("" si corrió)
     ruta: Path | None = None
     motivo: str = ""                                 # si no se analizó
+    alcances: dict = field(default_factory=dict)     # herramienta → qué revisó (y qué no)
 
     def estado(self, herramienta: str) -> str:
         """expuesto, limpio, desconocido o no evaluado."""
@@ -80,6 +81,8 @@ def texto_reporte(informe: Informe, ahora: datetime) -> str:
             lineas.append(f"- {nombre}: {estado} — {nota}")
         else:
             lineas.append(f"- {nombre}: {estado} ({cuantos} hallazgos)")
+        if nombre in informe.alcances:
+            lineas.append(f"  - {informe.alcances[nombre]}")
 
     ordenados = sorted(informe.hallazgos, key=lambda h: (ORDEN[h.severidad], PRIMERO.get(h.herramienta, 2), h.herramienta, h.archivo, h.linea))
     for severidad in ORDEN:
@@ -136,7 +139,7 @@ def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=No
     engine.rules.extend(reglas)
     try:
         for adaptador in lista:
-            hallazgos, nota = adaptador.correr(ruta, engine, ask)
+            hallazgos, nota = adaptador.correr(ruta, engine, ask, alcances=informe.alcances)
             informe.hallazgos += [h for h in hallazgos if isinstance(h, Hallazgo)]
             informe.notas[adaptador.nombre] = nota
     finally:

@@ -105,7 +105,9 @@ def test_el_si_en_esta_sesion_no_cubre_la_corrida_siguiente(repo, tmp_path, lanz
     assert len(de_la_corrida(preguntas)) == 2
 
 
-def test_pip_audit_se_pregunta_aparte_y_un_no_solo_lo_salta(repo, tmp_path, lanzados):
+def test_pip_audit_se_pregunta_aparte_y_un_no_solo_lo_salta(repo, tmp_path, lanzados, monkeypatch):
+    (repo / ".venv" / "Lib" / "site-packages").mkdir(parents=True)
+    monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
     preguntas = []
 
     def ask(pregunta, detalle=""):
@@ -121,10 +123,10 @@ def test_pip_audit_se_pregunta_aparte_y_un_no_solo_lo_salta(repo, tmp_path, lanz
 
 def test_el_si_no_abre_otros_comandos(repo, tmp_path, lanzados):
     class Curioso(A.Adaptador):
-        def correr(self, ruta, engine, ask=None, timeout=A.TIMEOUT):
+        def correr(self, ruta, engine, ask=None, timeout=A.TIMEOUT, alcances=None):
             self.otro = engine.check(Request("comando", "ejecutar", "ruff check --fix .", origen="laboratorio"))
             engine.expire_pending()
-            return super().correr(ruta, engine, ask, timeout)
+            return super().correr(ruta, engine, ask, timeout, alcances)
 
     curioso = Curioso(**adaptadores("ruff")[0].__dict__)
 

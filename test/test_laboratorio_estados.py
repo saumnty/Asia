@@ -24,13 +24,19 @@ LIMPIAS = {
 }
 
 
+def venv_confirmado(carpeta, monkeypatch):
+    """pip-audit sobre un .venv falso, con su modo dado por confirmado SOLO en esta prueba (R4)."""
+    (carpeta / ".venv" / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
+
+
 @pytest.fixture
 def corre(tmp_path, monkeypatch):
     """correr(nombre, codigo, salida, **extra) -> (hallazgos, nota, estado) sin ejecutar nada."""
     (tmp_path / "test").mkdir()
     (tmp_path / "test" / "test_propiedades.py").write_text("", encoding="utf-8")
     (tmp_path / "Dockerfile").write_text("FROM x\n", encoding="utf-8")
-    (tmp_path / "requirements.txt").write_text("requests==2.32.0\n", encoding="utf-8")
+    venv_confirmado(tmp_path, monkeypatch)
     monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
 
     def correr(nombre, codigo, salida, **extra):

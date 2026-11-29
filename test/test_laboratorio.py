@@ -139,6 +139,12 @@ def falso(salida="", codigo=0, permitido=True, motivo="", llamadas=None):
     return ejecutar
 
 
+def venv_confirmado(carpeta, monkeypatch):
+    """pip-audit sobre un .venv falso, con su modo dado por confirmado SOLO en esta prueba (R4)."""
+    (carpeta / ".venv" / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
+
+
 def adaptador(nombre="ruff", **kw):
     base = POR_NOMBRE[nombre]
     datos = {**base.__dict__, "ejecutable": sys.executable, "modulo": None, "requiere": None, **kw}
@@ -176,6 +182,7 @@ def test_no_aplica_sin_dockerfile(repo, tmp_path):
 
 
 def test_pip_audit_no_corre_en_modo_local(repo, tmp_path, monkeypatch):
+    venv_confirmado(repo, monkeypatch)
     llamadas = []
     monkeypatch.setattr(run_command, "ejecutar", falso(PIP_AUDIT, llamadas=llamadas))
     hs, nota = adaptador("pip-audit").correr(repo, engine_de(repo, tmp_path, mode="local"))
@@ -227,9 +234,11 @@ def test_reporte_priorizado_y_sin_valor_de_secretos(repo, tmp_path, monkeypatch)
     monkeypatch.setattr(run_command, "ejecutar", ejecutar)
 
     class Orden(A.Adaptador):
-        def correr(self, repo, engine, ask=None, timeout=A.TIMEOUT):
+        def correr(self, repo, engine, ask=None, timeout=A.TIMEOUT, alcances=None):
             actual[:] = [self.nombre]
-            return super().correr(repo, engine, ask, timeout)
+            return super().correr(repo, engine, ask, timeout, alcances)
+
+    venv_confirmado(repo, monkeypatch)
 
     adaptadores = [Orden(**adaptador(n).__dict__) for n in salidas] + [
         adaptador("hadolint", ejecutable="no-existe-xyz", requiere=None)]
