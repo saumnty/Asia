@@ -183,12 +183,13 @@ def test_el_modo_autonomo_pide_si_en_esta_sesion_en_el_turno_siguiente(aprende, 
     assert aprende._learner.autonomo is encendido and sin_hilos()
 
 
-def test_el_aprendiz_real_no_usa_modelos_y_quita_la_memoria(aprende):
+def test_el_aprendiz_real_solo_extrae_con_el_modelo_local_y_quita_la_memoria(aprende):
     aprende.memory.remember("nombre", "Zutano")
     engine = aprende.sesion_permisos().motor()
 
     learner = type(aprende).new_learner(aprende, engine)
 
-    assert learner.modelo_consulta is None and learner.modelo_extraccion is None
+    assert learner.modelo_consulta is None and learner.modelo_extraccion.modelo == "qwen2.5-coder:7b"
+    assert learner.modelo_extraccion.uso["llamadas"] == 0              # no se carga hasta que haga falta
     assert "Zutano" in learner.datos_personales
     assert SettingsManager().get("asia_2_0") is True and json.dumps(learner.config)

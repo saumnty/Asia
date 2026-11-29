@@ -18,7 +18,9 @@ from core.session import Session
 # Los "no lo encontré" de /buscar tras los que se puede ofrecer investigar (un archivo .zim que falta, no).
 NOT_FOUND = (prompts.NOT_FOUND, prompts.NOT_FOUND_IN_DOCS, prompts.NOT_FOUND_IN_WIKIPEDIA, prompts.NOT_FOUND_IN_QA,
              prompts.NOT_FOUND_IN_SOURCES)
-NO_EXTRACTOR = "(Aún no hay un modelo local conectado que saque afirmaciones de las páginas: llega en B4.)"
+NO_EXTRACTOR = ("(No hay un modelo local que saque afirmaciones de las páginas: tu ollama_host no es local, así que "
+                "no aprendo nada de ellas.)")
+EXTRACTION_TOKENS = 1024
 
 
 class Comandos2Actions:
@@ -151,9 +153,24 @@ class Comandos2Actions:
 
     # ------------------------------------------------------------ aprendizaje de la web
 
+    def extraction_model(self):
+        """chat(prompt) del modelo de código en tu Ollama, para sacar afirmaciones de las páginas descargadas; se
+        carga al primer uso. None si Ollama no es local: el texto de las páginas y la consulta no salen."""
+        factory = getattr(self, "extraction_chat_factory", None)
+
+        if factory is not None:
+            return factory()
+
+        from core.maraton.modelo import ChatLocal, ModeloNoLocal
+
+        try:
+            return ChatLocal(self.settings, max_tokens=EXTRACTION_TOKENS)
+        except ModeloNoLocal:
+            return None
+
     def new_learner(self, engine):
-        """El Aprendiz de la sesión. Sin modelo para reescribir la consulta (solo la barrera de reglas) ni, hasta
-        B4, para extraer afirmaciones."""
+        """El Aprendiz de la sesión. Sin modelo para reescribir la consulta (solo la barrera de reglas); las
+        afirmaciones las extrae el modelo local de código."""
         from core.aprendizaje.aprender import Aprendiz
         from core.gastos.libro import LibroGastos
         from core.web.busqueda import BuscadorWeb
@@ -164,8 +181,8 @@ class Comandos2Actions:
         libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
         transporte = Transporte()
         return Aprendiz(engine, BuscadorWeb(None, engine, libro, transporte, config),
-                        Descargador(engine, transporte, config), None, config=config,
-                        datos_personales=self.personal_data())
+                        Descargador(engine, transporte, config), None, modelo_extraccion=self.extraction_model(),
+                        config=config, datos_personales=self.personal_data())
 
     def personal_data(self) -> list:
         """Los valores de la memoria, para quitarlos de lo que saldría."""
