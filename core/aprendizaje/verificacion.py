@@ -72,6 +72,7 @@ class Hecho:
     confianza: str
     apoyan: list = field(default_factory=list)          # URLs de fuentes independientes que coinciden
     contradicen: list = field(default_factory=list)     # URLs que dicen otra cosa
+    fuentes: int = 1                                    # fuentes independientes (no URLs) que coinciden
 
     @property
     def aprendible(self) -> bool:
@@ -238,6 +239,7 @@ def verificar(paginas, consulta: str, modelo, config=None, agrupar=None) -> list
 
         mejor = max(apoyo, key=lambda a: a.peso)
         hechos.append(Hecho(mejor.texto, mejor.cita, mejor.url, mejor.dominio, mejor.titulo, mejor.fecha_pagina,
-                            confianza, sorted({a.url for a in apoyo}), sorted({a.url for a in contra})))
+                            confianza, sorted({a.url for a in apoyo}), sorted({a.url for a in contra}),
+                            len(independientes)))
 
     return hechos

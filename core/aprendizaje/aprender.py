@@ -52,6 +52,7 @@ REGLAS_AUTO = (
 IDS_AUTO = {r.id for r in REGLAS_AUTO}
 HERRAMIENTA_AUTO, ACCION_AUTO = "aprendizaje", "modo-autonomo"
 NO_ENCIENDO = "No enciendo el modo autónomo."
+SIN_CONTRASTAR = "una sola fuente: sin contrastar"
 
 
 @dataclass
@@ -287,15 +288,19 @@ class Aprendiz:
 
     def _resumen(self, informe: Informe) -> str:
         lineas = []
+        solas = {h.url for h in informe.hechos if h.fuentes < 2}
 
         for id_ in informe.aprendidos:
             e = self.almacen.ver(id_)
             marca = "aprendido" if e["estado"] == "aprendido" else "pendiente de que lo aceptes"
+            if e["url"] in solas:
+                marca += ", " + SIN_CONTRASTAR
             lineas.append(f"- [{id_}] {e['afirmacion']} ({e['confianza']}, {marca}) — {e['url']}")
 
         if informe.sin_verificar:
             lineas.append("Esto encontré, no está verificado:")
-            lineas += [f"- {h.afirmacion} ({h.confianza}) — {h.url}" for h in informe.sin_verificar]
+            lineas += [f"- {h.afirmacion} ({h.confianza}{', ' + SIN_CONTRASTAR if h.fuentes < 2 else ''}) — {h.url}"
+                       for h in informe.sin_verificar]
 
         return "\n".join(lineas) or "No encontré nada que pueda citar literalmente."
 

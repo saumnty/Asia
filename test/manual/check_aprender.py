@@ -5,8 +5,10 @@
 
 --real es la prueba de humo de B4 y la corres tú: necesita la terminal (cada consulta y cada descarga se
 preguntan), usa tu libro de gastos y tu bitácora, guarda lo aprendido en una carpeta temporal (no en data/)
-y al final busca tu clave de Brave en logs/. El criterio es un hecho con cita y ≥ 2 fuentes independientes:
-con Wikipedia sola no se puede cumplir (todas sus páginas cuentan como una fuente).
+y al final busca tu clave de Brave en logs/. El criterio va por motor (decisión R5), siempre con un hecho con
+cita y que ninguna otra fuente contradiga: Wikipedia aprueba con 1 fuente (el dato no se presenta como
+contrastado; todas sus páginas cuentan como una) y los demás necesitan ≥ 2 fuentes independientes. B4 se
+cierra con las dos pruebas, la de Wikipedia y la de Brave.
 
 Cada caso (test/manual/casos/aprender/*.json) trae la duda, su procedencia, los resultados de
 búsqueda, las páginas y lo que "devuelve" el modelo. Nada toca la red ni Ollama: el transporte
@@ -38,6 +40,7 @@ sys.path.insert(0, str(RAIZ))
 
 from core.aprendizaje.almacen import Almacen  # noqa: E402
 from core.aprendizaje.aprender import Aprendiz  # noqa: E402
+from core.aprendizaje.verificacion import DISPUTA  # noqa: E402
 from core.permissions.engine import PermissionEngine  # noqa: E402
 from core.provenance import Fragment  # noqa: E402
 from core.web.busqueda import BuscadorWeb, Motor, Resultado  # noqa: E402
@@ -153,7 +156,19 @@ def correr(carpeta_casos: Path = CASOS) -> dict:
 
 MOTORES_REALES = ("wikipedia", "brave", "searxng")
 CONSULTA_REAL = "en qué año publicó Charles Hermite su fórmula de interpolación"
-FUENTES_MINIMAS = 2
+FUENTES_MINIMAS = {"wikipedia": 1, "brave": 2, "searxng": 2}
+
+
+def cumple(motor: str, hecho: dict) -> bool:
+    """Un hecho que aprueba el criterio de ese motor. Uno en disputa nunca aprueba."""
+    return bool(hecho["cita"]) and hecho["confianza"] != DISPUTA \
+        and hecho["fuentes"] >= FUENTES_MINIMAS.get(motor, 2)
+
+
+def criterio(motor: str) -> str:
+    minimo = FUENTES_MINIMAS.get(motor, 2)
+    return "un hecho con cita y " + ("1 fuente basta, sin darlo por contrastado" if minimo == 1
+                                     else f"≥ {minimo} fuentes independientes")
 
 
 def fugas_de_clave(carpeta, clave: str) -> list:
@@ -192,9 +207,10 @@ def correr_real(motor: str, consulta: str, ask, carpeta: Path, transporte, model
         almacen.cerrar()
 
     hechos = [{"afirmacion": h.afirmacion, "cita": h.cita, "url": h.url, "confianza": h.confianza,
-               "fuentes": len(h.apoyan)} for h in informe.hechos]
+               "fuentes": h.fuentes, "contrastado": h.fuentes >= 2 and h.confianza != DISPUTA}
+              for h in informe.hechos]
     busqueda, descargas = informe.busqueda, informe.descargas
-    return {"ok": any(h["cita"] and h["fuentes"] >= FUENTES_MINIMAS for h in hechos), "motivo": informe.estado,
+    return {"ok": any(cumple(motor, h) for h in hechos), "motivo": informe.estado,
             "mensaje": informe.mensaje, "consulta_que_salio": informe.consulta,
             "usados": list(busqueda.usados) if busqueda else [],
             "negados": list(busqueda.negados) if busqueda else [],
@@ -241,12 +257,13 @@ def real(motor: str, consulta: str) -> int:
           f"errores: {resultado.get('errores')} · páginas: {resultado.get('paginas', 0)}")
 
     for hecho in resultado["hechos"]:
-        print(f"- {hecho['afirmacion']} ({hecho['confianza']}, {hecho['fuentes']} fuente(s))\n"
+        print(f"- {hecho['afirmacion']} ({hecho['confianza']}, {hecho['fuentes']} fuente(s)"
+              f"{'' if hecho['contrastado'] else ', sin contrastar'})\n"
               f"    cita: «{hecho['cita']}»\n    {hecho['url']}")
 
     print(f"Fugas de la clave en logs/: {', '.join(fugas) if fugas else 'ninguna'}")
-    print("Criterio (un hecho con cita y ≥ 2 fuentes): " + ("cumplido" if resultado["ok"] else
-                                                             f"no cumplido ({resultado['motivo']})"))
+    print(f"Criterio de {motor} ({criterio(motor)}): " + ("cumplido" if resultado["ok"] else
+                                                          f"no cumplido ({resultado['motivo']})"))
     print(f"Resultado en {guardar('check_aprender_real', {'motor': motor, **resultado})}")
     return 0 if resultado["ok"] and not fugas else 1
 
