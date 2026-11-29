@@ -30,6 +30,7 @@ def corre(tmp_path, monkeypatch):
     (tmp_path / "test").mkdir()
     (tmp_path / "test" / "test_propiedades.py").write_text("", encoding="utf-8")
     (tmp_path / "Dockerfile").write_text("FROM x\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text("requests==2.32.0\n", encoding="utf-8")
     monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
 
     def correr(nombre, codigo, salida, **extra):

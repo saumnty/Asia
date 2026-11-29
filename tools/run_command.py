@@ -130,7 +130,9 @@ def _pregunta_pip(paquetes: list[str]) -> tuple[str, str]:
 
 
 def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, origen: str = "asia",
-             max_chars: int = MAX_CHARS, carpeta=None) -> ResultadoComando:
+             max_chars: int = MAX_CHARS, carpeta=None, nivel: str | None = None,
+             detalle: str = "") -> ResultadoComando:
+    """nivel: para subirlo (lo que se sabe que usa la red); detalle: lo que acompaña a la pregunta."""
     limpiar(DIAS, carpeta)
     work = Path(cwd).resolve()
     tokens = _tokens(comando)
@@ -150,7 +152,8 @@ def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, orig
         preguntas.append(pregunta)
         return ask(pregunta, detalle) if ask else None
 
-    result = engine.authorize(Request("comando", "ejecutar", comando, origen=origen), ask=vigilada)
+    result = engine.authorize(Request("comando", "ejecutar", comando, origen=origen, nivel=nivel, detalle=detalle),
+                              ask=vigilada)
 
     if not result.permitido:
         return ResultadoComando(False, motivo=result.mensaje or "no permitido")

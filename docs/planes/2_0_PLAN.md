@@ -323,6 +323,10 @@ corrida, el commit que añade esta nota. **No se instaló nada y los parches de 
 **Falta (tú):** instalar lo aprobado (sección 4), grabar una salida real de cada herramienta en
 `test/fixtures/laboratorio/` y correrlo sobre Asia. De los parches de rea, decidir si se portan el umbral `fail_on` y
 la auditoría de lo que git sigue (recomendado: sí, la auditoría como adaptador por el motor; el ejecutor y la CLI no).
+- La revisión de Opus no halló forma de ejecutar algo sin el "sí"; sí dos falsos "limpio" (`pip-audit` sin `-r`
+  auditaba el entorno de Asia; `detect-secrets` sin `--all-files` no veía lo que git no sigue) y dos fallos menores (las
+  reglas de la corrida abrían otro programa con el mismo final; la pregunta de `pip-audit` no decía que usa internet).
+  Arreglados. Ojo: `pip-audit -r` puede descargar paquetes y ejecutar su código de instalación (lo dice la pregunta).
 Quedó abierto: las formas de "informe completo" y los códigos de salida de cada herramienta están **sin verificar**
 con las reales; si no coinciden, saldrá "desconocido" (nunca un falso limpio por esa vía).
 

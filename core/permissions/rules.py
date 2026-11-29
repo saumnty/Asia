@@ -149,6 +149,7 @@ class Rule:
     accion: str = "*"
     objetivo: str = "*"
     motivo: str = ""
+    exacto: bool = False     # solo en reglas del código: el objetivo entero, sin comodines ni "por su nombre"
 
     def __post_init__(self):
         if self.efecto not in EFFECTS:
@@ -156,7 +157,9 @@ class Rule:
 
     def matches(self, request: Request, target: str, inside: bool = False) -> bool:
         """inside: el objetivo es una ruta dentro de las carpetas de trabajo (para el patrón "@dentro")."""
-        if self.objetivo == INSIDE:
+        if self.exacto:
+            target_ok = (target or "") == self.objetivo
+        elif self.objetivo == INSIDE:
             target_ok = inside
         else:
             target_ok = target_matches(self.objetivo, target)

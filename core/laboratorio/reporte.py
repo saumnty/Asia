@@ -116,7 +116,7 @@ def pedir_corrida(repo: Path, adaptadores: list, engine, ask=None) -> list | Non
 
     # Con el comando exacto como objetivo. Tus reglas "prohibido" y "preguntar" siguen ganando.
     return [Rule(f"laboratorio-corrida-{a.nombre}", LIBRE, "comando", "ejecutar", a.comando,
-                 "dijiste que sí a esta corrida del laboratorio") for a in adaptadores]
+                 "dijiste que sí a esta corrida del laboratorio", exacto=True) for a in adaptadores]
 
 
 def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=None, ahora=None) -> Informe:

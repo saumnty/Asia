@@ -21,6 +21,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.permissions.rules import RED
 from core.secrets_filter import redact
 
 ALTA, MEDIA, BAJA = "alta", "media", "baja"
@@ -88,6 +89,7 @@ class Adaptador:
     con_hallazgos: tuple = (1,)        # con estos códigos tiene que haber al menos un hallazgo
     informe_vacio: object = None       # (salida) -> bool: un informe entero y sin hallazgos
     pendiente: str = ""                # aún no analiza nada: no se corre
+    aviso: str = ""                    # lo que hay que saber antes de decir que sí (va en la pregunta)
 
     def como_instalar(self) -> str:
         return self.instalar or (f"pip install {self.modulo.replace('_', '-')}" if self.modulo else "")
@@ -132,8 +134,9 @@ class Adaptador:
             return [], f"no aplica (no hay {self.requiere})"
         if self.red and getattr(engine, "mode", "normal") == "local":
             return [], "consulta internet: no corre en modo local"
+        extra = {"nivel": RED, "detalle": f"{self.nombre}: {self.aviso or 'consulta internet'}"} if self.red else {}
         resultado = ejecutar(self.comando, engine, repo, ask=ask, timeout=timeout, origen="laboratorio",
-                             max_chars=MAX_SALIDA)
+                             max_chars=MAX_SALIDA, **extra)
         if not resultado.permitido:
             return [], f"sin permiso: {resultado.motivo}"
         if resultado.codigo is None:
@@ -264,14 +267,18 @@ ADAPTADORES = [
               informe_vacio=_lista_vacia),
     Adaptador("bandit", "bandit -r . -f json -q", _bandit, ejecutable="bandit", modulo="bandit",
               informe_vacio=_sin_resultados([])),
-    Adaptador("pip-audit", "pip-audit -f json", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True,
-              informe_vacio=_pip_audit_completo),
+    # Con -r: sin él audita el entorno donde está instalado pip-audit (el de Asia), no las dependencias del repo.
+    Adaptador("pip-audit", "pip-audit -f json -r requirements.txt", _pip_audit, ejecutable="pip-audit",
+              modulo="pip_audit", red=True, requiere="requirements.txt", informe_vacio=_pip_audit_completo,
+              aviso="consulta internet (PyPI y su base de vulnerabilidades) y, para resolver requirements.txt, puede "
+                    "descargar paquetes y ejecutar su código de instalación"),
     Adaptador("mypy", "mypy . --no-error-summary", _mypy, ejecutable="mypy", modulo="mypy",
               informe_vacio=_sin_texto),
     Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --report-format json --report-path -",
               _gitleaks, ejecutable="gitleaks", informe_vacio=_lista_vacia,
               instalar="descarga el binario de https://github.com/gitleaks/gitleaks/releases y ponlo en el PATH"),
-    Adaptador("detect-secrets", "detect-secrets scan", _detect_secrets, ejecutable="detect-secrets",
+    Adaptador("detect-secrets", "detect-secrets scan --all-files --exclude-files .venv", _detect_secrets,
+              ejecutable="detect-secrets",
               modulo="detect_secrets", codigos=(0,), con_hallazgos=(), informe_vacio=_sin_resultados({})),
     Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
               modulo="hypothesis", requiere="test/test_propiedades.py", informe_vacio=_pytest_en_verde),
