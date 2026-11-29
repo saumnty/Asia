@@ -187,7 +187,7 @@ def test_sin_permiso_tiempo_agotado_y_salida_rota(repo, tmp_path, monkeypatch):
     monkeypatch.setattr(run_command, "ejecutar", falso(permitido=False, motivo="no permitido"))
     assert adaptador().correr(repo, engine) == ([], "sin permiso: no permitido")
     monkeypatch.setattr(run_command, "ejecutar", falso(codigo=None))
-    assert adaptador().correr(repo, engine)[1] == "se pasó del límite de tiempo"
+    assert adaptador().correr(repo, engine)[1] == "desconocido: se pasó del límite de tiempo"
 
     def roto(salida, repo):
         raise KeyError("x")

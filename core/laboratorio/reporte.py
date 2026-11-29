@@ -11,7 +11,8 @@ from datetime import datetime
 from pathlib import Path
 
 from core import paths
-from core.laboratorio.adaptadores import ADAPTADORES, ORDEN, Hallazgo
+from core.laboratorio.adaptadores import (ADAPTADORES, DESCONOCIDO, EXPUESTO, LIMPIO, NO_EVALUADO, ORDEN, Hallazgo,
+                                          estado_de)
 from core.permissions.rules import Request
 from core.secrets_filter import redact
 
@@ -41,23 +42,44 @@ class Informe:
     ruta: Path | None = None
     motivo: str = ""                                 # si no se analizó
 
+    def estado(self, herramienta: str) -> str:
+        """expuesto, limpio, desconocido o no evaluado."""
+        halladas = [h for h in self.hallazgos if h.herramienta == herramienta]
+        return estado_de(halladas, self.notas.get(herramienta, NO_EVALUADO))
+
+    def con_estado(self, *estados) -> list:
+        return [nombre for nombre in self.notas if self.estado(nombre) in estados]
+
     def resumen(self) -> str:
         if self.motivo:
             return self.motivo
         cuenta = {s: sum(1 for h in self.hallazgos if h.severidad == s) for s in ORDEN}
-        corrieron = [n for n, nota in self.notas.items() if not nota]
+        corrieron = self.con_estado(EXPUESTO, LIMPIO)
+        desconocidas = self.con_estado(DESCONOCIDO)
+        aviso = (f" Resultado desconocido (se cayeron o no pude leerlas; no cuentan como limpias): "
+                 f"{', '.join(desconocidas)}.") if desconocidas else ""
         return (f"Laboratorio de {self.repo.name}: {len(self.hallazgos)} hallazgos "
                 f"(alta {cuenta['alta']}, media {cuenta['media']}, baja {cuenta['baja']}) con "
-                f"{', '.join(corrieron) or 'ninguna herramienta'}. Reporte: {self.ruta}")
+                f"{', '.join(corrieron) or 'ninguna herramienta'}.{aviso} Sin evaluar: "
+                f"{len(self.con_estado(NO_EVALUADO))}. Reporte: {self.ruta}")
 
 
 def texto_reporte(informe: Informe, ahora: datetime) -> str:
     lineas = [f"# Laboratorio · {informe.repo.name} · {ahora:%Y-%m-%d %H:%M}", "",
               "Hallazgos de los analizadores instalados, de mayor a menor prioridad. Nunca se copia el valor "
-              "de un secreto: solo su tipo, archivo y línea.", "", "## Herramientas", ""]
+              "de un secreto: solo su tipo, archivo y línea.", "",
+              "Un resultado limpio no prueba que el código sea seguro; uno desconocido no es limpio.", "",
+              "## Herramientas", ""]
     for nombre, nota in informe.notas.items():
         cuantos = sum(1 for h in informe.hallazgos if h.herramienta == nombre)
-        lineas.append(f"- {nombre}: {nota or f'{cuantos} hallazgos'}")
+        estado = informe.estado(nombre)
+        if estado == DESCONOCIDO:
+            detalle = nota.removeprefix(DESCONOCIDO).lstrip(": ")
+            lineas.append(f"- {nombre}: {estado} — {detalle}" + (f" ({cuantos} hallazgos leídos)" if cuantos else ""))
+        elif estado == NO_EVALUADO:
+            lineas.append(f"- {nombre}: {estado} — {nota}")
+        else:
+            lineas.append(f"- {nombre}: {estado} ({cuantos} hallazgos)")
 
     ordenados = sorted(informe.hallazgos, key=lambda h: (ORDEN[h.severidad], PRIMERO.get(h.herramienta, 2), h.herramienta, h.archivo, h.linea))
     for severidad in ORDEN:
@@ -69,7 +91,9 @@ def texto_reporte(informe: Informe, ahora: datetime) -> str:
         if len(grupo) > MAX_LISTADOS:
             lineas.append(f"- … y {len(grupo) - MAX_LISTADOS} más")
         if not grupo:
-            lineas.append("- nada")
+            sin_saber = informe.con_estado(DESCONOCIDO)
+            lineas.append("- nada" + (f" en lo que se pudo leer (sin saber: {', '.join(sin_saber)})"
+                                      if sin_saber else ""))
     return redact("\n".join(lineas) + "\n")[0]
 
 

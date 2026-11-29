@@ -3,6 +3,10 @@
 Cada adaptador devuelve una lista de `Hallazgo` con la misma forma, sea cual sea la herramienta.
 Nada se instala: lo que no está, se anota como "no instalada" en el reporte.
 
+Estados de cada herramienta (idea de los parches de rea, docs/parches/rea/): "limpio" solo si corrió, terminó con
+un código suyo y su salida es un informe completo sin hallazgos. Si se cayó, se cortó o no se entiende, es
+"desconocido", nunca limpio; si no corrió, "no evaluado".
+
 TODO(opus): [sin probar] validar el formato real de salida de cada herramienta con una muestra
 grabada (test/fixtures) y pruebas pytest de cada `normalizar`; pip-audit consulta PyPI (es nivel
 red: hoy se salta en modo local y pregunta en los demás por no estar en la lista de comandos
@@ -20,6 +24,7 @@ from pathlib import Path
 from core.secrets_filter import redact
 
 ALTA, MEDIA, BAJA = "alta", "media", "baja"
+EXPUESTO, LIMPIO, DESCONOCIDO, NO_EVALUADO = "expuesto", "limpio", "desconocido", "no evaluado"
 ORDEN = {ALTA: 0, MEDIA: 1, BAJA: 2}
 MAX_SALIDA = 400_000
 TIMEOUT = 300
@@ -77,9 +82,27 @@ class Adaptador:
     solo_linux: bool = False
     requiere: str | None = None        # archivo que debe existir en el repo (p. ej. Dockerfile)
     instalar: str = ""                 # cómo instalarla; por defecto "pip install <módulo>"
+    # Para poder decir "limpio": con qué códigos termina bien, con cuál dice "sin hallazgos" o "con hallazgos",
+    # y cómo se reconoce un informe completo cuando no hay ninguno.
+    codigos: tuple = (0, 1)
+    con_hallazgos: tuple = (1,)        # con estos códigos tiene que haber al menos un hallazgo
+    informe_vacio: object = None       # (salida) -> bool: un informe entero y sin hallazgos
+    pendiente: str = ""                # aún no analiza nada: no se corre
 
     def como_instalar(self) -> str:
         return self.instalar or (f"pip install {self.modulo.replace('_', '-')}" if self.modulo else "")
+
+    def _entendida(self, codigo, salida, hallazgos) -> str:
+        """"" si el resultado vale; si no, por qué no se puede dar por bueno."""
+        if codigo not in self.codigos:
+            return f"terminó con código {codigo}"
+        if hallazgos:
+            return ""
+        if codigo in self.con_hallazgos:
+            return f"terminó con código {codigo} y no pude leer ningún hallazgo (¿se cayó?)"
+        if self.informe_vacio is None or not self.informe_vacio(salida):
+            return "su salida no es un informe completo"
+        return ""
 
     def instalada(self) -> bool:
         if self.solo_linux and not sys.platform.startswith("linux"):
@@ -92,9 +115,12 @@ class Adaptador:
         return self.requiere is None or any(Path(repo).glob(self.requiere))
 
     def correr(self, repo: Path, engine, ask=None, timeout=TIMEOUT):
-        """(hallazgos, nota). nota explica por qué no corrió, o "" si corrió."""
+        """(hallazgos, nota). nota: "" si corrió y su resultado vale; "desconocido: …" si corrió pero no se
+        puede dar por bueno (con lo que se haya podido leer); si no, por qué no corrió."""
         from tools.run_command import ejecutar
 
+        if self.pendiente:
+            return [], self.pendiente
         if not self.instalada():
             como = self.como_instalar()
             return [], "no instalada" + (f" (para usarla: {como})" if como else "")
@@ -107,11 +133,54 @@ class Adaptador:
         if not resultado.permitido:
             return [], f"sin permiso: {resultado.motivo}"
         if resultado.codigo is None:
-            return [], "se pasó del límite de tiempo"
+            return [], f"{DESCONOCIDO}: {resultado.motivo or 'se pasó del límite de tiempo'}"
         try:
-            return self.normalizar(resultado.salida, Path(repo)), ""
+            salida = resultado.salida
+            if resultado.recortada and resultado.ruta_completa:   # un informe a medias no se lee como entero
+                salida = Path(resultado.ruta_completa).read_text(encoding="utf-8")
+            hallazgos = self.normalizar(salida, Path(repo))
+            motivo = self._entendida(resultado.codigo, salida, hallazgos)
         except Exception as error:                    # un formato inesperado no tumba el reporte
-            return [], f"no pude leer su salida ({type(error).__name__})"
+            return [], f"{DESCONOCIDO}: no pude leer su salida ({type(error).__name__})"
+        return hallazgos, f"{DESCONOCIDO}: {motivo}" if motivo else ""
+
+
+def estado_de(hallazgos, nota: str) -> str:
+    if nota.startswith(DESCONOCIDO):
+        return DESCONOCIDO
+    if nota:
+        return NO_EVALUADO
+    return EXPUESTO if hallazgos else LIMPIO
+
+
+# ------------------------------------------------------------ informes completos sin hallazgos
+
+def _lista_vacia(salida) -> bool:
+    return _json(salida) == [] and salida.rstrip().endswith("]")
+
+
+def _sin_resultados(vacio):
+    """El informe es un objeto con "results" vacío (bandit: lista; detect-secrets: objeto)."""
+    def comprobar(salida) -> bool:
+        data = _json(salida)
+        return isinstance(data, dict) and data.get("results") == vacio and not data.get("errors")
+
+    return comprobar
+
+
+def _pip_audit_completo(salida) -> bool:
+    data = _json(salida)
+    deps = data.get("dependencies") if isinstance(data, dict) else data
+    return isinstance(deps, list) and bool(deps) and all(isinstance(d, dict) and "name" in d for d in deps)
+
+
+def _sin_texto(salida) -> bool:
+    return not salida.strip()
+
+
+def _pytest_en_verde(salida) -> bool:
+    lineas = [linea for linea in salida.splitlines() if linea.strip()]
+    return bool(lineas) and bool(re.search(r"\b\d+ passed\b", lineas[-1]))
 
 
 # ------------------------------------------------------------ normalizadores
@@ -187,21 +256,28 @@ def _nada(salida, repo):
 
 
 ADAPTADORES = [
-    Adaptador("ruff", "ruff check --output-format json .", _ruff, ejecutable="ruff", modulo="ruff"),
-    Adaptador("bandit", "bandit -r . -f json -q", _bandit, ejecutable="bandit", modulo="bandit"),
-    Adaptador("pip-audit", "pip-audit -f json", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True),
-    Adaptador("mypy", "mypy . --no-error-summary", _mypy, ejecutable="mypy", modulo="mypy"),
+    Adaptador("ruff", "ruff check --output-format json .", _ruff, ejecutable="ruff", modulo="ruff",
+              informe_vacio=_lista_vacia),
+    Adaptador("bandit", "bandit -r . -f json -q", _bandit, ejecutable="bandit", modulo="bandit",
+              informe_vacio=_sin_resultados([])),
+    Adaptador("pip-audit", "pip-audit -f json", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True,
+              informe_vacio=_pip_audit_completo),
+    Adaptador("mypy", "mypy . --no-error-summary", _mypy, ejecutable="mypy", modulo="mypy",
+              informe_vacio=_sin_texto),
     Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --report-format json --report-path -",
-              _gitleaks, ejecutable="gitleaks",
+              _gitleaks, ejecutable="gitleaks", informe_vacio=_lista_vacia,
               instalar="descarga el binario de https://github.com/gitleaks/gitleaks/releases y ponlo en el PATH"),
     Adaptador("detect-secrets", "detect-secrets scan", _detect_secrets, ejecutable="detect-secrets",
-              modulo="detect_secrets"),
+              modulo="detect_secrets", codigos=(0,), con_hallazgos=(), informe_vacio=_sin_resultados({})),
     Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
-              modulo="hypothesis", requiere="test/test_propiedades.py"),
-    Adaptador("atheris", "python -c pass", _nada, modulo="atheris", solo_linux=True),   # TODO: arnés de fuzzing
+              modulo="hypothesis", requiere="test/test_propiedades.py", informe_vacio=_pytest_en_verde),
+    Adaptador("atheris", "python -c pass", _nada, modulo="atheris", solo_linux=True,    # TODO: arnés de fuzzing
+              pendiente="todavía no hay un arnés de fuzzing: no analiza nada"),
     Adaptador("hadolint", "hadolint -f json Dockerfile", _hadolint, ejecutable="hadolint", requiere="Dockerfile",
+              informe_vacio=_lista_vacia,
               instalar="descarga el binario de https://github.com/hadolint/hadolint/releases y ponlo en el PATH"),
-    Adaptador("yamllint", "yamllint -f parsable .", _yamllint, ejecutable="yamllint", modulo="yamllint"),
+    Adaptador("yamllint", "yamllint -f parsable .", _yamllint, ejecutable="yamllint", modulo="yamllint",
+              informe_vacio=_sin_texto),
 ]
 
 
