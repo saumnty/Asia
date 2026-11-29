@@ -243,6 +243,16 @@ Quedó abierto:
 - Estimación: Claude 4 h · Santiago 0,5 h · máquina 1 h. Riesgo: `npx`/`uvx` descargan al primer uso → se descarga
   una vez con permiso y se fija la versión.
 
+**Hecho hasta donde se puede sin instalar (29-nov):** `mcp-server-git` listo para encender y el hueco de `repo_path`
+(commit anterior); `test/manual/check_mcp.py`, el commit que añade esta nota. Pasos 1 y 3 quedan en tus manos: **no
+se instaló nada ni se tocó `config/`**. El ejemplo está en `docs/ejemplos/mcp_git.json`.
+- Arreglado: con `repo_path`, leer el historial de un repositorio fuera de tu carpeta era libre.
+- Los resultados MCP salen con los secretos redactados (también `/mcp leer`).
+- El segundo servidor (GitHub) no se hizo: pide instalación y un token.
+Quedó abierto: los nombres de herramientas y argumentos de `mcp-server-git` están **sin verificar** contra el
+paquete real; `git_diff` usa `target` (una revisión) y se revisa como si fuera una ruta; el servidor corre git con la
+configuración del repositorio (hooks, fsmonitor).
+
 ### B6 · F4 delegación real (Opus; 4 commits)
 - Hoy: `claude -p --permission-mode dontAsk --settings … --setting-sources local` (`delegar.py:383-384`) y
   `OPENCODE_CONFIG_CONTENT` (`:378`) sin probar; `PATH` y `HOME` mínimos (D9).

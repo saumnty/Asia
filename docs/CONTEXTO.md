@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: B5 de 2.0 hasta donde se puede sin instalar: mcp-server-git queda de ejemplo en
+  docs/ejemplos/mcp_git.json y check_mcp.py lo prueba cuando lo instale. Arreglado: leer un
+  repositorio de fuera con repo_path no se preguntaba.
 - 29-nov: B4 de 2.0 hasta donde se puede sin red: investigar ya extrae afirmaciones con el 7B local
   y hay una prueba de humo (check_aprender --real) que corro yo. Arreglado: la clave de Brave viajaba
   a cualquier servidor al que redirigiera. Con Wikipedia sola no se llega a 2 fuentes.
