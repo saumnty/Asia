@@ -34,6 +34,7 @@ from core.permissions import audit
 from core.permissions.engine import USER_VIAS, PermissionEngine, looks_like_path
 from core.permissions.rules import Request
 from core.permissions.undo import UndoJournal, file_sha
+from memory.project_memory import OUTSIDE_PROJECTS
 
 FLAG = "asia_2_0"
 # Una sesión por proceso: la misma en la bitácora y en el diario de deshacer.
@@ -51,7 +52,7 @@ REUNION = "reunion"
 _via = "texto"
 CONFIG_ROTA = "No lo hago: config/permisos.json no se puede leer ({error}). Corrígelo o bórralo."
 ERROR = "No lo hago: no pude comprobar los permisos ({error})."
-FUERA_DE_PROYECTOS = "No lo hago: ese nombre de proyecto saldría de memory/projects."
+FUERA_DE_PROYECTOS = OUTSIDE_PROJECTS     # la misma frase que sin el flag
 
 
 def activo(settings) -> bool:

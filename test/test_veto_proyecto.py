@@ -91,11 +91,13 @@ def test_un_nombre_que_sale_de_memory_projects_no_se_guarda(acciones, flag, nomb
 
     answer = cambiar(acciones, nombre)
 
+    # Con o sin el flag no se guarda; solo con él queda en la bitácora de permisos.
+    assert answer == puente.FUERA_DE_PROYECTOS and sin_cambios(acciones)
+
     if flag:
-        assert answer == puente.FUERA_DE_PROYECTOS and sin_cambios(acciones)
         assert negados()[-1]["regla"] == "fuera-de-proyectos"
     else:
-        assert answer == CAMBIADO.format(nombre.lower()) and bitacora() == []
+        assert bitacora() == []
 
 
 def test_permisos_json_roto_lo_detiene(acciones):

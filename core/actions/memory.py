@@ -8,7 +8,7 @@ from core.confirm import confirmation
 from core.permissions import puente
 from core.project_history import read_roadmap, recent_commits
 from core.provenance import PROYECTO, Fragment, record
-from memory.project_memory import age_notice
+from memory.project_memory import OUTSIDE_PROJECTS, age_notice, stays_inside
 
 
 MISSING_REMEMBER = "¿Qué quieres que recuerde? Ej.: recuerda que mi color favorito es el azul"
@@ -140,6 +140,10 @@ class MemoryActions:
         if vetoed:
             return vetoed
 
+        # Con o sin el flag, antes de leer la carpeta y de llamar al modelo.
+        if not stays_inside(project_name):
+            return OUTSIDE_PROJECTS
+
         content = self.tool_registry.execute(
             "read_folder_context",
             folder_path=folder_path,
@@ -191,6 +195,9 @@ class MemoryActions:
 
         if vetoed:
             return vetoed
+
+        if not stays_inside(project_name):
+            return OUTSIDE_PROJECTS
 
         self.project_memory.append_project_note(
             project_name,
@@ -252,6 +259,9 @@ class MemoryActions:
 
         if vetoed:
             return vetoed
+
+        if not stays_inside(project_name):
+            return OUTSIDE_PROJECTS
 
         self.settings.set("active_project", project_name)
 

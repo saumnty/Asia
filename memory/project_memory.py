@@ -1,6 +1,16 @@
 from core.atomic_write import write_text_atomic
 from core.paths import PROJECTS_DIR
 
+OUTSIDE_PROJECTS = "No lo hago: ese nombre de proyecto saldría de memory/projects."
+
+
+class InvalidProjectName(ValueError):
+    """Un nombre con separadores o ":" ("..\\x", "c:\\x", "a/b"): su .md no quedaría en memory/projects."""
+
+
+def stays_inside(project_name: str) -> bool:
+    return not set("/\\:\0") & set(ProjectMemory.file_name(project_name))
+
 
 class ProjectMemory:
     def __init__(self, projects_dir=PROJECTS_DIR):
@@ -12,6 +22,9 @@ class ProjectMemory:
         return project_name.lower().strip().replace(" ", "_") + ".md"
 
     def path_for(self, project_name: str):
+        if not stays_inside(project_name):
+            raise InvalidProjectName(OUTSIDE_PROJECTS)
+
         return self.projects_dir / self.file_name(project_name)
 
     def _project_path(self, project_name: str):
@@ -26,9 +39,10 @@ class ProjectMemory:
         return path
 
     def load_project_summary(self, project_name: str):
-        path = self._project_path(project_name)
+        # Leer no lanza: el chat mete este resumen en el prompt y el nombre malo puede estar ya en los ajustes.
+        path = self._project_path(project_name) if stays_inside(project_name) else None
 
-        if not path.exists():
+        if path is None or not path.exists():
             return None
 
         with open(path, "r", encoding="utf-8") as f:
@@ -38,8 +52,8 @@ class ProjectMemory:
         """Fecha de la última vez que se guardó el resumen (la del archivo); None si no hay."""
         from datetime import date
 
-        path = self._project_path(project_name)
-        return date.fromtimestamp(path.stat().st_mtime) if path.exists() else None
+        path = self._project_path(project_name) if stays_inside(project_name) else None
+        return date.fromtimestamp(path.stat().st_mtime) if path is not None and path.exists() else None
 
     def append_project_note(self, project_name: str, note: str):
         path = self._project_path(project_name)

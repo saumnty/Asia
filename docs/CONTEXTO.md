@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-nov: arreglado en 1.0 (sin flag) que un nombre de proyecto como "..\x" escribiera o leyera fuera
+  de memory/projects: no se guarda como proyecto activo, no se resume ni se anota, y su resumen no se
+  lee. Los 4 parches de rea están en docs/parches/rea/ (sin versionar ni aplicar): entran limpios en
+  serie, pero duplican core/laboratorio y su ejecutor corre fuera del motor; detalle en 2_0_PLAN (B7).
 - 28-nov: B2 de 2.0 (conectar a Brain) hecho en main, sin push, con el flag apagado; ningún caso del
   golden de 1.0 cambia al encenderlo. Con el flag: mis reglas "prohibido" paran también cambiar el
   proyecto activo, guardar el resumen e indexar; un motor por sesión que pregunta y recibe el sí en el
@@ -362,10 +366,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
-- Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md), decidir si se arregla en 1.0 el nombre de
-  proyecto que escribe fuera de memory/projects, y dar el ok para B3.
+- Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md) y dar el ok para B3.
+- Antes de B7: decidir si se portan a core/laboratorio las ideas de los parches de rea.
 - Decidir qué hago con los dos archivos grandes de Descargas y %TEMP%.
-- Decir dónde están los 4 parches de rea (para B7).
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
   mypy, detect-secrets, hypothesis, yamllint, mcp, gitleaks, hadolint).

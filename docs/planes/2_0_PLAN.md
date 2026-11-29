@@ -173,7 +173,8 @@ Quedó abierto:
 - Falta tu prueba manual del criterio "Terminado" (con el flag puesto por ti).
 - B4: la web real nunca se ha corrido y no hay modelo local conectado para extraer afirmaciones (investigar no
   aprende nada todavía).
-- Sin el flag, 1.0 sigue dejando escribir fuera de memory/projects con un nombre como "..\\x" (falta decidir el arreglo).
+- Arreglado el 28-nov en 1.0, en su propio commit: un nombre como "..\\x" ya no escribe ni lee fuera de
+  memory/projects (memory/project_memory.py), con o sin el flag.
 - Una regla sobre una subcarpeta no para indexar, resumir ni /saber de la carpeta que la contiene (se compara la
   carpeta pedida, no cada archivo).
 - Ctrl+C no corta el analizador o el pytest que ya esté corriendo; sí lo que viniera después.
