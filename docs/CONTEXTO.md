@@ -407,7 +407,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
-- Antes del push: correr la auditoría (miércoles, punto 1) y mirar solo lo que no sean las 11 ya revisadas.
+- Antes del push: correr la auditoría (miércoles, punto 1) y mirar solo lo que no sean las 12 ya revisadas.
 - Decidir si se instala pip-audit para confirmar sus dos modos (R4).
 - Decidir si el resto de lanzamientos por nombre (git, powershell, nvidia-smi, apps, MCP) usa también
   core/programas.py.

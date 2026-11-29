@@ -48,11 +48,12 @@ Solo lectura, sin red:
 ```
 
 - Debe decir "auditoría completa" y cuántos commits pendientes revisó.
-- El 29-nov salían 11 coincidencias, todas en `test/` (9 en disco y 2 en commits sin subir). Abre cada línea y
+- El 29-nov salen 12 coincidencias, todas en `test/` (9 en disco y 3 en commits sin subir). Abre cada línea y
   confirma que es una clave **falsa** de prueba. Si alguna es de verdad, no hagas push y cámbiala primero: borrarla
   en un commit nuevo no la quita del anterior.
-- Revisadas el 29-nov una por una: las 11 son falsas (secuencias, relleno o el ejemplo de la documentación) y
-  ninguna coincide con las claves de esta PC. Las 2 de commits sin subir son la misma línea, ya publicada antes.
+- Revisadas el 29-nov una por una: son falsas (secuencias, relleno o el ejemplo de la documentación) y
+  ninguna coincide con las claves de esta PC. Las 3 de commits sin subir son la misma línea de
+  `test/test_laboratorio.py`, ya publicada antes: sale una vez por cada commit pendiente que toca ese archivo.
   Aquí basta con mirar lo que salga **de más**.
 - [ ] Sin coincidencias nuevas. Resultado: ______
 
