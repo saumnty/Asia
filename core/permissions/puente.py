@@ -31,7 +31,7 @@ from pathlib import Path
 from core import paths
 from core.actions.models import command_text
 from core.permissions import audit
-from core.permissions.engine import USER_VIAS, PermissionEngine
+from core.permissions.engine import USER_VIAS, PermissionEngine, looks_like_path
 from core.permissions.rules import Request
 from core.permissions.undo import UndoJournal, file_sha
 
@@ -185,6 +185,25 @@ def vetado_proyecto(project_memory, nombre, tecleado="", settings=None) -> str |
     archivo = getattr(settings, "path", None) or paths.SETTINGS_FILE
     return vetado("set_active_project", nombre, settings=settings,
                   alias=(str(archivo), "config/settings.json", tecleado))
+
+
+def vetado_resumen(accion, project_memory, nombre, settings=None) -> str | None:
+    """Guardar o actualizar el resumen de un proyecto (memory/projects/<nombre>.md), antes de leer la carpeta o
+    de llamar al modelo. Sin el flag, None. A la bitácora solo va la ruta; nunca la nota ni el resumen."""
+    settings = ajustes(settings)
+
+    if not activo(settings):
+        return None
+
+    fuera = _fuera_de_proyectos(accion, project_memory, nombre)
+
+    if fuera:
+        return fuera
+
+    ruta = ruta_resumen(project_memory, nombre)
+    # El prefijo fijo: "memory/projects/**" vale desde cualquier carpeta de trabajo.
+    otros = ("memory/projects/" + ruta.name, "" if looks_like_path(str(nombre)) else nombre)
+    return vetado(accion, str(ruta), settings=settings, alias=otros)
 
 
 def _fuera_de_proyectos(accion, project_memory, nombre) -> str | None:

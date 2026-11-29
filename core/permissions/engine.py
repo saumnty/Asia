@@ -113,6 +113,8 @@ VETO_EQUIVALENTS = {
     ("asia", "forget"): (("asia", "borrar"),),
     ("asia", "hide_windows"): (("asia", "minimizar"),),
     ("asia", "set_active_project"): (("asia", "escribir"), ("archivo", "escribir")),
+    ("asia", "summarize_and_save_project"): (("asia", "escribir"), ("archivo", "escribir"), ("archivo", "crear")),
+    ("asia", "update_project_memory"): (("asia", "anexar"), ("archivo", "anexar"), ("archivo", "escribir")),
 }
 
 

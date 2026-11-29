@@ -132,6 +132,13 @@ class MemoryActions:
         folder_path = params.get("folder_path", ".")
         project_name = self.active_project()
 
+        # Con el flag asia_2_0, una regla prohibido lo para antes de leer la carpeta y de llamar al modelo.
+        vetoed = puente.vetado_resumen("summarize_and_save_project", getattr(self, "project_memory", None),
+                                       project_name, getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
+
         content = self.tool_registry.execute(
             "read_folder_context",
             folder_path=folder_path,
@@ -177,6 +184,12 @@ class MemoryActions:
             return "Necesito una nota para actualizar la memoria del proyecto."
 
         project_name = self.active_project()
+
+        vetoed = puente.vetado_resumen("update_project_memory", getattr(self, "project_memory", None),
+                                       project_name, getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
 
         self.project_memory.append_project_note(
             project_name,

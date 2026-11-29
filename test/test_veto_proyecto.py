@@ -1,6 +1,7 @@
-"""B2 (añadido): con el flag asia_2_0, las reglas PROHIBIDO paran también cambiar el proyecto activo. Sin el
+"""B2 (añadido): con el flag asia_2_0, las reglas PROHIBIDO paran cambiar el proyecto activo y su resumen. Sin el
 flag, todo como hoy. Ajustes, memoria de proyectos, permisos.json y bitácora en tmp_path."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -108,3 +109,88 @@ def test_sin_nombre_la_frase_de_siempre(acciones):
 
     assert cambiar(acciones, "") == "Necesito saber a qué proyecto quieres cambiar."
     assert bitacora() == []
+
+
+# ------------------------------------------------------------ guardar y actualizar el resumen del proyecto
+
+NOTA = "nota que no va a la bitácora"
+RESUMEN = "resumen del modelo"
+ACCIONES_RESUMEN = ["summarize_and_save_project", "update_project_memory"]
+
+
+@pytest.fixture
+def resumen(acciones):
+    acciones.usado = []
+    acciones.tool_registry = SimpleNamespace(execute=lambda tool, **kw: acciones.usado.append(tool) or "contenido")
+    acciones.provider_router = SimpleNamespace(ask=lambda prompt: acciones.usado.append("modelo") or RESUMEN)
+    acciones.limit = lambda name: {}
+    acciones.active_project = lambda: acciones.settings.get("active_project")
+    return acciones
+
+
+def guardar(actions, accion):
+    return getattr(actions, "handle_" + accion)("", {"note": NOTA} if accion == "update_project_memory" else {})
+
+
+def md(actions, nombre="asia"):
+    return actions.project_memory.path_for(nombre)
+
+
+@flags
+@pytest.mark.parametrize("accion", ACCIONES_RESUMEN)
+@pytest.mark.parametrize("regla", [
+    {"herramienta": "archivo", "accion": "escribir", "objetivo": "memory/projects/**"},
+    {"herramienta": "archivo", "accion": "escribir", "objetivo": "*.md"},
+    {"accion": "escribir", "objetivo": "asia.md"},
+    {"objetivo": "asia"},                                                  # por el nombre del proyecto
+    {"herramienta": "asia", "accion": "ACCION"},
+])
+def test_una_regla_para_el_resumen(resumen, flag, accion, regla):
+    encender(flag)
+    reglas({**regla, **({"accion": accion} if regla.get("accion") == "ACCION" else {})})
+
+    answer = guardar(resumen, accion)
+
+    if flag:
+        assert answer.startswith("No lo hago:") and resumen.usado == [] and not md(resumen).exists()
+        assert negados()[-1]["accion"] == accion
+        assert NOTA not in json.dumps(bitacora(), ensure_ascii=False)
+    else:
+        assert md(resumen).exists() and bitacora() == []
+
+
+@pytest.mark.parametrize("accion", ACCIONES_RESUMEN)
+def test_regla_con_la_ruta_absoluta_del_resumen(resumen, accion):
+    encender()
+    reglas({"objetivo": str(md(resumen).resolve())})
+
+    assert guardar(resumen, accion).startswith("No lo hago:") and not md(resumen).exists()
+
+
+@pytest.mark.parametrize("extra", [{}, {"confidential_mode": "local"}], ids=["normal", "local"])
+@pytest.mark.parametrize("accion", ACCIONES_RESUMEN)
+def test_sin_regla_el_resumen_se_guarda(resumen, extra, accion):
+    encender(**extra)
+    reglas({"herramienta": "archivo", "accion": "escribir", "objetivo": "otra/cosa.txt"})
+
+    guardar(resumen, accion)
+
+    assert md(resumen).exists() and negados() == []
+
+
+@pytest.mark.parametrize("accion", ACCIONES_RESUMEN)
+def test_un_proyecto_activo_que_sale_de_memory_projects_no_escribe(resumen, tmp_path, accion):
+    encender()
+    resumen.active_project = lambda: "..\\..\\fuera"
+
+    assert guardar(resumen, accion) == puente.FUERA_DE_PROYECTOS
+    assert resumen.usado == [] and list(tmp_path.rglob("fuera.md")) == []
+
+
+def test_actualizar_sin_nota_la_frase_de_siempre(resumen):
+    encender()
+    reglas({"accion": "update_project_memory"})
+
+    answer = resumen.handle_update_project_memory("", {})
+
+    assert answer == "Necesito una nota para actualizar la memoria del proyecto." and bitacora() == []
