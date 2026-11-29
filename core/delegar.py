@@ -105,6 +105,56 @@ class Encargo:
         return "claude-code" if self.delegado == "claude-code" else f"opencode:{self.modelo or 'nube'}"
 
 
+# ---------------------------------------------------------------- el programa del delegado
+
+AJUSTE_RUTAS = {"claude-code": "claude_code_ruta", "opencode": "opencode_ruta"}
+EXTENSION = re.compile(r"^anthropic\.claude-code-(\d+(?:\.\d+)*)")
+
+
+def _de_la_extension(carpeta=None):
+    """El claude.exe de la extensión de VS Code más nueva (por número de versión, no por texto), o None."""
+    carpeta = Path(carpeta or paths.VSCODE_EXTENSIONS_DIR)
+    nombre = "claude.exe" if os.name == "nt" else "claude"
+    halladas = []
+
+    for extension in carpeta.glob("anthropic.claude-code-*"):
+        version = EXTENSION.match(extension.name)
+        binario = extension / "resources" / "native-binary" / nombre
+
+        if version and binario.is_file():
+            halladas.append((tuple(int(n) for n in version[1].split(".")), binario))
+
+    return max(halladas)[1] if halladas else None
+
+
+def ejecutable_de(delegado: str, settings=None, proyecto=None, extensiones=None) -> str:
+    """La ruta absoluta del delegado: la de tus ajustes (delegar.claude_code_ruta u opencode_ruta) o, para
+    Claude Code, el de la extensión. Nunca por el PATH (el del delegado es mínimo y un nombre suelto podría
+    resolverse a otro programa) y nunca uno que esté dentro del proyecto que se delega."""
+    getter = getattr(settings, "get", None)
+    ajustes = (getter("delegar", None) if getter else None) or {}
+    clave = AJUSTE_RUTAS[delegado]
+    configurada = str(ajustes.get(clave) or "").strip() if isinstance(ajustes, dict) else ""
+
+    if configurada:
+        ruta = Path(configurada)
+
+        if not ruta.is_absolute() or not ruta.is_file():
+            raise DelegacionError(f"delegar.{clave} tiene que ser la ruta absoluta de un archivo que exista")
+    else:
+        ruta = _de_la_extension(extensiones) if delegado == "claude-code" else None
+
+        if ruta is None:
+            raise DelegacionError(f"no encuentro {delegado}: pon su ruta absoluta en delegar.{clave} de tus ajustes")
+
+    ruta = ruta.resolve()
+
+    if proyecto is not None and ruta.is_relative_to(Path(proyecto).resolve()):
+        raise DelegacionError("el programa del delegado no puede estar dentro del proyecto que delegas")
+
+    return str(ruta)
+
+
 # ---------------------------------------------------------------- permiso previo
 
 def autorizar(encargo: Encargo, engine, ask=None):
@@ -431,16 +481,17 @@ def _instrucciones(encargo: Encargo, rama: str) -> str:
             "no uses red, no hagas push, no toques .env, claves, config/ ni memory/.")
 
 
-def preparar_comando(encargo: Encargo, prep: Preparacion) -> tuple:
+def preparar_comando(encargo: Encargo, prep: Preparacion, ejecutable: str = "") -> tuple:
     """(comando, archivos): la lista de argumentos (sin shell) y los archivos de configuración que
-    Asia escribe FUERA del worktree, en el contenedor, para no ensuciar el diff."""
+    Asia escribe FUERA del worktree, en el contenedor, para no ensuciar el diff. ejecutable: la ruta
+    absoluta del delegado (ejecutable_de); sin ella queda el nombre, que solo vale para un ejecutor falso."""
     config_dir = prep.contenedor / "config"
     texto = _instrucciones(encargo, prep.rama)
 
     if encargo.delegado == "opencode":
         archivo = config_dir / "opencode.json"
         archivos = {archivo: json.dumps(config_opencode(encargo.modelo), indent=2, ensure_ascii=False)}
-        comando = ["opencode", "run"]
+        comando = [ejecutable or "opencode", "run"]
         if encargo.modelo:
             comando += ["--model", encargo.modelo]
         comando += ["--", texto]
@@ -450,7 +501,7 @@ def preparar_comando(encargo: Encargo, prep: Preparacion) -> tuple:
         archivo = config_dir / "claude-settings.json"
         ajustes = config_claude_code(prep.repo, config_dir / "hook.jsonl", encargo.permitir_extra, prep.worktree)
         archivos = {archivo: json.dumps(ajustes, indent=2, ensure_ascii=False)}
-        comando = ["claude", "-p", "--permission-mode", "dontAsk", "--settings", str(archivo),
+        comando = [ejecutable or "claude", "-p", "--permission-mode", "dontAsk", "--settings", str(archivo),
                    "--setting-sources", "local"]
         if encargo.modelo:
             comando += ["--model", encargo.modelo]
@@ -646,10 +697,21 @@ def relanzar(encargo: Encargo, permitir, engine, **kw) -> "Informe":
 
 
 def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings=None, contenedor=None,
-            registro=None, conservar_worktree=False) -> Informe:
+            registro=None, conservar_worktree=False, localizar=None) -> Informe:
     """Flujo completo: flag → permiso → preparar → configurar → ejecutar → auditar → registrar → proponer."""
     if not habilitada(settings):
         return Informe("apagado", "La delegación es de Asia 2.0 y está apagada.")
+
+    # Antes de preguntar: no tiene sentido pedir permiso para algo que no se puede lanzar. Con el ejecutor
+    # real siempre se busca la ruta absoluta; localizar es para las pruebas.
+    if localizar is None and ejecutor is ejecutor_real:
+        localizar = ejecutable_de
+
+    try:
+        ejecutable = localizar(encargo.delegado, settings, encargo.proyecto) if localizar else ""
+    except DelegacionError as exc:
+        registrar(encargo, "", "no_listo", [], registro)
+        return Informe("no_listo", str(exc))
 
     permitido, motivo = autorizar(encargo, engine, ask)
     if not permitido:
@@ -663,7 +725,7 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         return Informe("no_listo", str(exc))
 
     try:
-        comando, archivos, env_extra = preparar_comando(encargo, prep)
+        comando, archivos, env_extra = preparar_comando(encargo, prep, ejecutable)
         for ruta, texto in archivos.items():
             ruta.write_text(texto, encoding="utf-8")
         prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())

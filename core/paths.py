@@ -53,6 +53,9 @@ GLOSSARY_DIR = DATA_DIR / "biblioteca"
 # Fase H, capa 3: los embeddings de los artículos ya leídos (no versionados).
 WIKIPEDIA_CACHE_FILE = DATA_DIR / "wikipedia" / "embeddings.sqlite3"
 
+# La extensión de Claude Code para VS Code trae su claude.exe (core/delegar.py lo busca aquí).
+VSCODE_EXTENSIONS_DIR = Path.home() / ".vscode" / "extensions"
+
 LOGS_DIR = PROJECT_ROOT / "logs"
 # Resultados de las mediciones con modelo (test/manual/check_m*.py): éxito, tokens y tiempo, sin contenido.
 CHECKS_DIR = LOGS_DIR / "checks"
