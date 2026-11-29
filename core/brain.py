@@ -222,6 +222,11 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # Z4: la pregunta "¿Minimizo…?" o "¿Restauro?" sin responder, y la última lista numerada de /ocultar.
         self.pending_hide = None
         self.hide_listing = None
+        # B2: el motor de la sesión (solo con el flag asia_2_0, al primer uso), su pregunta sin responder y si
+        # hay alguien que pueda contestarla (el modo interactivo).
+        self.permisos = None
+        self.pending_permiso = None
+        self.permisos_interactivos = False
         # Qué hizo el último mensaje (resumen de la sesión): una acción, "chat" o
         # None si fue un comando de sesión.
         self.last_action = None
@@ -284,8 +289,61 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
             return answer
 
+    # ------------------------------------------------------------ B2: permisos de 2.0 (core/permissions/sesion.py)
+
+    def sesion_permisos(self):
+        """La sesión de permisos. Solo se usa con el flag asia_2_0."""
+        from core.permissions.sesion import SesionPermisos
+
+        if getattr(self, "permisos", None) is None:
+            self.permisos = SesionPermisos(self.settings, getattr(self, "permisos_interactivos", False))
+
+        return self.permisos
+
+    def correr_con_permisos(self, nombre, fn) -> str:
+        """Corre fn(ask) -> str. Si pregunta, la respuesta de este turno es la pregunta y el mensaje
+        siguiente la contesta."""
+        self.olvidar_permiso()
+        return self.turno_de_permisos(nombre, self.sesion_permisos().correr(fn, nombre))
+
+    def turno_de_permisos(self, nombre, turno) -> str:
+        self.pending_permiso = turno.pendiente
+        # Una pregunta no entra en el historial (lleva el detalle de lo que se haría); el resultado, sí.
+        self.last_action = None if turno.pendiente else nombre
+        return turno.texto
+
+    def olvidar_permiso(self):
+        """La pregunta de esta conversación se olvida como un no (queda anotada)."""
+        pending, self.pending_permiso = getattr(self, "pending_permiso", None), None
+
+        if pending is not None:
+            self.sesion_permisos().olvidar(pending)
+
+    def deshacer_ultima(self) -> str:
+        """"deshaz eso": /deshacer 1 con el motor de la sesión, que puede preguntar."""
+        from core.comandos2 import Comandos2
+
+        sesion = self.sesion_permisos()
+
+        try:
+            engine = sesion.motor()
+        except (ValueError, KeyError, TypeError) as error:
+            return puente.CONFIG_ROTA.format(error=type(error).__name__)
+
+        return self.correr_con_permisos("deshacer", lambda ask: Comandos2(
+            engine, journal=puente.diario(), settings=self.settings, ask=ask).handle("/deshacer 1"))
+
     def process_labeled(self, text):
         self.last_action = None
+        # La pregunta del motor de 2.0 fue lo último que se preguntó: vale solo para este mensaje.
+        pending_permiso, self.pending_permiso = getattr(self, "pending_permiso", None), None
+
+        if pending_permiso:
+            turno = self.sesion_permisos().contestar(pending_permiso, text, puente.via_actual())
+
+            if turno is not None:
+                return self.turno_de_permisos(pending_permiso.corrida.nombre, turno)
+
         # "¿Minimizo N ventanas de tu lista?" (core/actions/hide.py): vale solo para este mensaje.
         pending_hide, self.pending_hide = getattr(self, "pending_hide", None), None
 
@@ -424,6 +482,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
             return self.handle_model_command(*model_cmd)
 
         # Frases fijas de 2.0 ("qué has hecho hoy", "deshaz eso"; core/permissions/puente.py): solo con el flag asia_2_0.
+        if puente.pide_deshacer(text, getattr(self, "settings", None)):
+            return self.deshacer_ultima()
+
         fixed_2_0 = puente.frase(text, getattr(self, "settings", None))
 
         if fixed_2_0 is not None:

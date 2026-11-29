@@ -76,7 +76,7 @@ def warn(messages):
 
 
 def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label=USUARIO, speak=None, heard=None,
-            voice=None, cuttable=False):
+            voice=None, cuttable=False, via=None):
     """Procesa un mensaje e imprime la respuesta.
 
     Si Brain no reconoce una acción (devuelve None), el mensaje se trata
@@ -98,7 +98,7 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
     """
     print(prefix, end="", flush=True)
     # Por dónde llegó el mensaje: así la bitácora de permisos dice "usuario:voz" o "usuario:texto".
-    puente.entrada("voz" if heard is not None else "texto")
+    puente.entrada(via or ("voz" if heard is not None else "texto"))
 
     sources = [Fragment(text_label, text)] + [Fragment(ADJUNTO, a.content) for a in attachments]
 
@@ -665,7 +665,7 @@ def answer_meeting(brain, heard):
     with not_my_words(brain):
         return respond(
             brain, z3.meeting_prompt(heard.text), prefix=f"\n{z3.MEETING_MARK} Asia: ", use_actions=False,
-            text_label=z3.MEETING_LABEL, cuttable=True,
+            text_label=z3.MEETING_LABEL, cuttable=True, via=puente.REUNION,
         )
 
 
@@ -963,14 +963,19 @@ def in_window(brain, window):
 
 @contextmanager
 def one_message(brain):
-    """Z4: una pregunta de /ocultar vale solo para el mensaje siguiente; si este no llega a Brain, se olvida."""
+    """Z4 y B2: una pregunta de /ocultar o del motor de permisos vale solo para el mensaje siguiente; si este
+    no llega a Brain, se olvida."""
     asked = getattr(brain, "pending_hide", None)
+    permission = getattr(brain, "pending_permiso", None)
 
     try:
         yield
     finally:
         if asked is not None and brain.pending_hide is asked:
             brain.expire_hide_question()
+
+        if permission is not None and brain.pending_permiso is permission:
+            brain.olvidar_permiso()
 
 
 def answer_window(brain, window, text) -> bool:
@@ -1103,6 +1108,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
     # Z4: la pregunta de /ocultar que había al leer la última línea de la terminal.
     hide_asked = None
+    # B2: lo mismo con la del motor de permisos, que solo puede preguntar en el modo interactivo.
+    permission_asked = None
+    brain.permisos_interactivos = True
     watcher = start_hide_watcher(brain)
 
     try:
@@ -1112,6 +1120,11 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 brain.expire_hide_question()
 
             hide_asked = None
+
+            if permission_asked is not None and brain.pending_permiso is permission_asked:
+                brain.olvidar_permiso()
+
+            permission_asked = None
             print_hide_message(brain, "take_hide_notice")
 
             if window is not None:
@@ -1194,6 +1207,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 continue
 
             hide_asked = getattr(brain, "pending_hide", None)
+            permission_asked = getattr(brain, "pending_permiso", None)
             stop_speaking(voice)
             heard = None
             woken = block is None and user == WAKE_LINE
@@ -1326,6 +1340,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
         if watcher is not None:
             watcher.stop()
+
+        if getattr(brain, "pending_permiso", None) is not None:
+            brain.olvidar_permiso()
 
     if session_log:
         summary = close_session(brain, session_log, summarizer)

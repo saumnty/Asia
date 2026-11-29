@@ -35,6 +35,7 @@ import os
 import shlex
 import sys
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
@@ -49,6 +50,9 @@ from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PRE
 from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
+# (motor, decisión) mientras authorize espera la respuesta: así core/permissions/sesion.py sabe quién pregunta.
+ASKING: ContextVar = ContextVar("asia_motor_preguntando", default=None)
+SI_ESCRITO = "Para pagar necesito el sí por escrito."
 MAX_READ_BYTES = 1_000_000
 # Excepción acotada: docx, xlsx, pptx y pdf (por extensión) suelen pesar más. El motor no abre el
 # contenido; un archivo disfrazado lo mide core/formatos.py por su tipo real.
@@ -252,6 +256,10 @@ class PermissionEngine:
         always = [Grant(g["herramienta"], g["accion"], g["objetivo"], SIEMPRE, carpeta=bool(g.get("carpeta")))
                   for g in data.get("siempre", [])]
         return rules, always
+
+    def reload_config(self):
+        """Relee las reglas y los permisos "siempre"; los de la sesión siguen. Un archivo roto lanza."""
+        self.file_rules, self.always = self._load_config()
 
     def _save_always(self):
         data = json.loads(self.config_path.read_text(encoding="utf-8")) if self.config_path.exists() else {}
@@ -784,7 +792,7 @@ class PermissionEngine:
             if self.voice_rejected:
                 return self._resolve(decision, False, "sin-respuesta", "No lo pago: hacía falta el sí escrito.")
             self.voice_rejected = True
-            return Result(None, "Para pagar necesito el sí por escrito.", decision=decision)
+            return Result(None, SI_ESCRITO, decision=decision)
 
         if parsed is None:
             return self._resolve(decision, False, "sin-respuesta", "")
@@ -858,7 +866,14 @@ class PermissionEngine:
             return Result(decision.efecto == LIBRE, decision.motivo, decision=decision)
 
         while True:
-            reply = ask(decision.pregunta, request.detalle) if ask else None
+            reply = None
+
+            if ask:
+                token = ASKING.set((self, decision))
+                try:
+                    reply = ask(decision.pregunta, request.detalle)
+                finally:
+                    ASKING.reset(token)
 
             if reply is None:
                 self.pending = None
@@ -866,6 +881,9 @@ class PermissionEngine:
                 return Result(False, "Sin respuesta: no lo hago.", decision=decision)
 
             result = self.answer(*reply)
+
+            if result is None:      # la pregunta ya no está (otra la caducó): ya quedó anotada como no
+                return Result(False, "Sin respuesta: no lo hago.", decision=decision)
 
             if result.permitido is not None:
                 return result

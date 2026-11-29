@@ -43,7 +43,7 @@ def conversation_parts(brain):
     nothing = type(None)
     parts = [(brain, dict.fromkeys(
         ("pending_forget", "pending_repropose", "pending_file", "offered_search", "last_debug_report",
-         "last_action", "pending_hide", "hide_listing"), nothing))]
+         "last_action", "pending_hide", "hide_listing", "pending_permiso"), nothing))]
     router = getattr(brain, "provider_router", None)
 
     if router is not None:

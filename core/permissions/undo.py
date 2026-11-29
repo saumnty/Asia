@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from core import paths
+from core.permissions.engine import Result
 from core.permissions.rules import PROHIBIDO, Request
 
 ESCRIBIR, CREAR, MOVER, MEMORIA = "escribir", "crear", "mover", "memoria"
@@ -227,6 +228,11 @@ class UndoJournal:
             if not result.permitido:
                 return UndoOutcome(entry, False, result.mensaje or f"No deshago el cambio en {name}.")
 
+            # La respuesta puede llegar un turno después: se vuelve a comprobar lo que se miró antes de preguntar.
+            if file_sha(current_path) != entry.sha_despues \
+                    or entry.tipo == MOVER and Path(entry.ruta).exists():
+                return UndoOutcome(entry, False, f"{name} cambió mientras esperaba tu respuesta: no lo revierto.")
+
         if entry.tipo == MOVER:
             os.replace(current_path, entry.ruta)
         elif entry.tipo == CREAR or (entry.tipo == MEMORIA and not entry.copia):
@@ -296,12 +302,17 @@ def write_file(engine, journal: UndoJournal, path, content: str, ask=None, orige
     absolute = path if path.is_absolute() else (engine.folders[0] if engine.folders else Path.cwd()) / path
     data = content.encode("utf-8")
     exists = absolute.exists()
+    before = file_sha(absolute)
     entry_id = journal.new_id()
     request = Request("archivo", "escribir" if exists else "crear", str(absolute), origen=origen or engine.origin,
                       existe=exists, sha256=sha256_of(data), deshacer=entry_id, detalle=f"{len(data)} bytes")
     result = engine.authorize(request, ask)
     if not result.permitido:
         return result
+    # La respuesta puede llegar un turno después: el sí no vale si el archivo ya es otro.
+    if absolute.exists() != exists or file_sha(absolute) != before:
+        return Result(False, f"{absolute.name} cambió mientras esperaba tu respuesta: no lo escribo.",
+                      decision=result.decision)
     had_copy = journal.snapshot(entry_id, absolute)
     absolute.parent.mkdir(parents=True, exist_ok=True)
     temporary = absolute.with_name(absolute.name + ".asia.tmp")

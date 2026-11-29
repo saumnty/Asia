@@ -47,6 +47,7 @@ FRASES_DESHACER = {"deshaz eso", "deshacer eso", "deshaz lo ultimo", "deshacer l
 # Acciones de memoria: su objetivo sería el dato, así que no va ni al motor ni a la bitácora.
 MEMORIA = {"remember", "forget", "add_task", "close_task"}
 ACTUAL = "actual"                # via por defecto de resuelto(): la del mensaje en curso
+REUNION = "reunion"
 _via = "texto"
 CONFIG_ROTA = "No lo hago: config/permisos.json no se puede leer ({error}). Corrígelo o bórralo."
 ERROR = "No lo hago: no pude comprobar los permisos ({error})."
@@ -88,9 +89,10 @@ def diario() -> UndoJournal:
 # ------------------------------------------------------------ confirmaciones de 1.0
 
 def entrada(via):
-    """Cómo llegó el mensaje en curso: "voz" o "texto" (lo dice el launcher en cada turno)."""
+    """Cómo llegó el mensaje en curso: "voz" o "texto" (lo dice el launcher en cada turno), o "reunion" (lo
+    oído en la reunión), que no es una vía del usuario: nunca contesta un sí."""
     global _via
-    _via = via if via in USER_VIAS else "texto"
+    _via = via if via in USER_VIAS or via == REUNION else "texto"
 
 
 def via_actual() -> str:
@@ -291,6 +293,11 @@ def resuelto(accion, objetivo="", permitido=True, via=ACTUAL, etiquetas=(), sha2
 
 
 # ------------------------------------------------------------ frases fijas
+
+def pide_deshacer(texto, settings=None) -> bool:
+    """Es "deshaz eso" (texto exacto) con el flag: Brain lo corre con la sesión, que puede preguntar."""
+    return activo(settings) and command_text(texto) in FRASES_DESHACER
+
 
 def frase(texto, settings=None) -> str | None:
     """La respuesta a una frase fija de 2.0, o None si el texto no es una (o el flag está apagado)."""
