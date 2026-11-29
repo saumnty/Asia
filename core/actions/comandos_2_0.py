@@ -4,8 +4,12 @@ Se reconocen por su primera palabra exacta (core/commands.py, COMMANDS_2_0): nin
 Lo que responden no entra en el historial de la charla ni en el resumen de la sesión (puede traer contenido
 de archivos o de herramientas, y como "texto del usuario" saldría a un proveedor externo).
 """
+from pathlib import Path
+
 from core.commands import COMMANDS_2_0, name_2_0
 from core.permissions import puente
+from core.provenance import Fragment, record
+from core.session import Session
 
 
 class Comandos2Actions:
@@ -49,3 +53,52 @@ class Comandos2Actions:
 
     def run_comandos2(self, text, engine, ask) -> str:
         return self.comandos2(engine).handle(text)
+
+    def run_gastos(self, text, engine, ask) -> str:
+        from core.gastos.comandos import manejar
+        from core.gastos.libro import LibroGastos
+
+        libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
+        return manejar(text, libro) or "Uso: /gastos"
+
+    def run_saber(self, text, engine, ask) -> str:
+        from core import conocimiento
+
+        base = conocimiento.BaseConocimiento(engine)
+        vetoed = self.knowledge_veto(text, base)
+
+        if vetoed:
+            return vetoed
+
+        answer = conocimiento.manejar(text, base, self.settings, ask)
+
+        # Lo que sale de la base es de archivos del usuario: etiqueta "rag" (no sale sin autorización).
+        if text.split()[1:2] == ["buscar"]:
+            record(Fragment(conocimiento.ETIQUETA, answer))
+
+        return answer
+
+    def knowledge_veto(self, text, base) -> str | None:
+        """/saber agregar y reindexar añaden o indexan fuentes: las mismas reglas prohibido que /indexar."""
+        words = text.split(None, 2)
+        sub = words[1].lower() if len(words) > 1 else ""
+
+        if sub == "agregar" and len(words) > 2:
+            paths = [words[2].strip().strip('"')]
+        elif sub == "reindexar":
+            paths = [row[1] for row in base.fuentes()]
+        else:
+            paths = []
+
+        for path in paths:
+            vetoed = puente.vetado_indexar("add_source", "saber", str(Path(path).expanduser()), self.settings)
+
+            if vetoed:
+                return vetoed
+
+        return None
+
+    def run_arnes(self, text, engine, ask) -> str:
+        from core import arnes
+
+        return arnes.manejar(text, Session.get_user_cwd(), engine, puente.diario(), self.settings, ask)

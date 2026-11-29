@@ -457,10 +457,17 @@ def aplicar(ediciones: list[Edicion], proyecto, engine, journal, ask=None, verif
     ids: list[str] = []
     for ruta, (antes, despues) in cambios.items():
         try:
-            resultado = write_file(engine, journal, ruta, despues, ask)
-            permitido, motivo = resultado.permitido, resultado.mensaje
+            # La respuesta sobre un archivo anterior pudo llegar un turno después: "despues" sale de "antes".
+            if _contenido(ruta) != antes:
+                permitido, motivo = False, "cambió mientras esperaba tu respuesta"
+            else:
+                resultado = write_file(engine, journal, ruta, despues, ask)
+                permitido, motivo = resultado.permitido, resultado.mensaje
         except (OSError, ValueError) as e:
             permitido, motivo = False, str(e)
+        except BaseException:      # la pregunta se olvidó (o Ctrl+C): no queda un lote a medias
+            _deshacer_lote(cambios, ids, engine, journal, ask)
+            raise
         if not permitido:
             r = Resultado(False, archivos=[str(p) for p in cambios], escrito=bool(ids),
                           errores=[f"{ruta.name}: {motivo or 'el motor no permitió escribir'}"],
@@ -474,7 +481,12 @@ def aplicar(ediciones: list[Edicion], proyecto, engine, journal, ask=None, verif
     r = Resultado(True, archivos=[str(p) for p in cambios], diff=_diff(cambios, proyecto), escrito=True,
                   _ctx=(engine, journal, ask, list(ids)))
     if verificar:
-        r.pasos = verificar_archivos(list(cambios), proyecto, engine, ask, timeout, codigo_nuevo=r.diff or "(sin diff)")
+        try:
+            r.pasos = verificar_archivos(list(cambios), proyecto, engine, ask, timeout, codigo_nuevo=r.diff or "(sin diff)")
+        except BaseException:      # sin respuesta a "¿ejecuto pytest?" no queda código sin verificar
+            if revertir_si_falla:
+                revertir(r)
+            raise
         r.ok = _veredicto(r.pasos)
     if r.ok:
         r.mensaje = _resumen(r, f"Apliqué {len(cambios)} archivo(s).")
@@ -485,6 +497,16 @@ def aplicar(ediciones: list[Edicion], proyecto, engine, journal, ask=None, verif
     else:
         r.mensaje = _resumen(r, "La verificación falló; dejé los cambios escritos. 'revertir' los deshace.")
     return r
+
+
+def _contenido(ruta: Path) -> str | None:
+    return ruta.read_bytes().decode("utf-8") if ruta.exists() else None
+
+
+def _deshacer_lote(cambios, ids, engine, journal, ask):
+    if ids:
+        revertir(Resultado(False, archivos=[str(p) for p in cambios], escrito=True,
+                           _ctx=(engine, journal, ask, list(ids))))
 
 
 def revertir(resultado: Resultado) -> str:
