@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: decidí las 8 preguntas del reporte de la noche (2_0_PLAN.md, "Decisiones del reporte de la
+  noche", R1–R8). Solo documentos: nada implementado todavía; falta que apruebe el orden. Brave queda
+  pendiente hasta que revise su precio. El ensayo de 3 tareas de /m lo hago el martes 1-dic.
 - 29-nov (cierre de la noche): B3–B7 avanzados en main, sin push, flag apagado; ninguno cumple aún
   su "Terminado" (piden modelo, red, instalaciones o que yo esté). Tres revisiones de Opus, con sus
   hallazgos arreglados. Reporte, decisiones mías y pruebas: docs/planes/NOCHE_REPORTE.md. Sigue:
@@ -365,6 +368,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - 🔄 Laboratorio de seguridad: adaptadores probados con salidas
   grabadas; faltan las herramientas instaladas.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8).
+- ⬜ Implementar las decisiones del 29-nov (R1–R8 en 2_0_PLAN.md): redirecciones, pip-audit sin
+  instalar, auditoría de git, sesión propia del delegado, criterio por motor y, en B8, la decisión 14.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
 ### ASIA 2.x
@@ -388,8 +393,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
-- Responder las 8 decisiones de docs/planes/NOCHE_REPORTE.md (sección 4): la primera, qué pasa con
-  mi sesión de Claude Code si el delegado la renueva.
+- Aprobar el orden para implementar R1–R8 (2_0_PLAN.md, sección 5).
+- Martes 1-dic: ensayo de /m con el 7B (03_slugify y 2 tareas más de otros tipos); el mínimo sigue en
+  6/10.
+- Revisar el precio y las condiciones de Brave antes de usarlo.
 - Pruebas manuales de la noche (sección 6 del mismo reporte): /m con juguete, check_m y
   check_m_agente con el 7B, check_aprender --real, check_mcp, check_delegar y /laboratorio.
 - Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md).

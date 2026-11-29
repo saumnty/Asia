@@ -230,6 +230,9 @@ de red (paso 3, opcional) no se hizo.
 - Arreglado: `urllib` reenviaba `X-Subscription-Token` (la clave de Brave) a cualquier servidor al que redirigiera.
 **Falta (tú):** correr `check_aprender --real` con cada motor; verificar el precio de Brave (sigue 0,005 USD sin
 verificar) y poner `BRAVE_API_KEY`; encender `aprendizaje.activo`.
+**Decidido (29-nov, Santiago):** criterio por motor. Wikipedia aprueba con una cita de 1 fuente (el dato no se
+presenta como contrastado); Brave necesita ≥ 2 fuentes independientes. B4 se cierra con las dos pruebas. Las reglas
+de confianza no cambian. **Brave queda pendiente hasta que Santiago revise su precio.**
 Quedó abierto:
 - El criterio "cita y ≥ 2 fuentes" **no se puede cumplir con Wikipedia sola**: sus páginas en español y en inglés
   cuentan como una fuente. Hace falta Brave (o SearXNG).
@@ -413,6 +416,37 @@ sin preguntar.
 16. **Delegar fuera de un worktree limpio.** Si un proyecto tiene secretos versionados: a) no delegar · b) delegar sin
     esos archivos (sparse-checkout). **Decidido: b** con aviso, y a si el sparse-checkout falla.
 
+### Decisiones del reporte de la noche (29-nov, Santiago)
+
+Responden a la sección 4 de `NOCHE_REPORTE.md` (R1–R8). Donde chocan con las de arriba, mandan estas. **Ninguna está
+implementada todavía**, salvo la nota de B4.
+
+- **R1. Sesión del delegado:** sesión propia en una carpeta solo suya, protegida como secreto, fuera del repo y de la
+  copia del proyecto. Se inicia sesión una vez y se conserva. Sustituye la copia de la sesión de Santiago (decisión 7a).
+- **R2. Si Claude Code no la acepta:** `/delegar` queda sin usarse mientras se diagnostica, solo con arreglos que
+  mantengan la carpeta separada. `CLAUDE_CONFIG_DIR` desde el inicio, además de `HOME` y `USERPROFILE`. **Nunca la
+  carpeta real de Santiago**: queda sin efecto el "si no, b" de la decisión 7.
+- **R3. Parches de rea:** portar solo la auditoría de lo que git sigue, como adaptador por el motor y con git sin
+  `hooks` ni `fsmonitor`. Revisa el disco y además **cada commit pendiente de push** (`origin/main..main`), no solo el
+  resultado final; si no puede saber qué falta por subir, esa parte es "desconocido". El historial anterior puede
+  esperar, y el informe dice qué no revisó. Sin `fail_on`, ejecutor ni CLI.
+- **R4. `pip-audit`:** auditar sin instalar nada (el `.venv` del repo si existe; si no, solo las versiones exactas de
+  `requirements.txt`, sin resolver dependencias; si no, "no evaluado"). El informe dice qué revisó; solo la lista no
+  presenta el proyecto como "limpio". Sigue preguntando antes de usar la red. **No vuelve al método actual si falla.**
+  Sin verificar: que sus opciones para estos dos modos no instalen ni ejecuten paquetes; el modo que no se confirme
+  queda desactivado.
+- **R5. Criterio de B4:** por motor (detalle en B4). Brave pendiente hasta que Santiago revise su precio.
+- **R6. Criterio de B3:** **≥ 6/10 fijo**. Antes, un ensayo de 3 tareas (`03_slugify` y otras 2 de tipos distintos)
+  anotando tiempos, preguntas y reintentos; no cuenta como aprobado. Santiago lo hace el martes 1-dic. B3 sigue
+  pidiendo las 10 tareas y `check_m_agente`.
+- **R7. Redirecciones:** parar **antes** de contactar con otro sitio y preguntar como otra descarga. Se revisa cada
+  salto, con límite de saltos; antes de ir, dirección segura, permiso y `robots.txt` del sitio nuevo; también al
+  descargar `robots.txt`. Con "no", en modo local o **sin nadie presente (equivale a "no")**, no sale nada hacia el
+  otro sitio. Con y sin `www.` es el mismo sitio. Antes de encender el aprendizaje.
+- **R8. Decisión 14:** primer paso de B8, antes de encender el flag: escritura protegida de `programados.json` y
+  `gastos.jsonl` (sus propios módulos siguen guardando) y un tiempo límite del PDF que detenga de verdad la lectura.
+  Cada una con sus pruebas y su commit.
+
 ## 6. Criterios de cierre de v2.0
 
 - [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
@@ -422,8 +456,9 @@ sin preguntar.
 - [ ] `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`, `/aprender`, `/aprendido`, `/gastos`,
       `/saber` responden con el flag y no existen sin él.
 - [ ] Golden de 1.0 igual con el flag apagado; golden nuevo con el flag encendido.
-- [ ] `check_m --modo local`: ≥ 6/10 tareas (criterio por confirmar), 0 escrituras fuera.
-- [ ] Una búsqueda web real con cita y ≥ 2 fuentes; 0 claves en `logs/`.
+- [ ] `check_m --modo local`: ≥ 6/10 tareas (confirmado el 29-nov), 0 escrituras fuera.
+- [ ] Búsqueda web real: Wikipedia con una cita (1 fuente) y Brave con ≥ 2 fuentes (pendiente de su precio); 0 claves
+      en `logs/`.
 - [ ] Un servidor MCP real listado y usado (lectura libre, escritura preguntada).
 - [ ] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta.
 - [ ] `/laboratorio` con ≥ 5 herramientas reales sobre Asia.
