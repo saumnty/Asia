@@ -1094,7 +1094,7 @@ REMINDER_INTERVAL = 30
 
 
 def start_reminder_watcher(brain):
-    if not hasattr(brain, "reminder_tick"):
+    if not hasattr(brain, "reminder_tick") or not puente.activo(getattr(brain, "settings", None)):
         return None
 
     return ReminderWatcher(brain, REMINDER_INTERVAL).start()

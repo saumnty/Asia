@@ -53,6 +53,8 @@ BS = chr(92)
 # (motor, decisión) mientras authorize espera la respuesta: así core/permissions/sesion.py sabe quién pregunta.
 ASKING: ContextVar = ContextVar("asia_motor_preguntando", default=None)
 SI_ESCRITO = "Para pagar necesito el sí por escrito."
+# En el hilo de una corrida (sesion.py): lanza si se canceló, antes de decidir nada.
+GUARD: ContextVar = ContextVar("asia_corrida_cancelada", default=None)
 MAX_READ_BYTES = 1_000_000
 # Excepción acotada: docx, xlsx, pptx y pdf (por extensión) suelen pesar más. El motor no abre el
 # contenido; un archivo disfrazado lo mide core/formatos.py por su tipo real.
@@ -119,6 +121,7 @@ VETO_EQUIVALENTS = {
     ("asia", "set_active_project"): (("asia", "escribir"), ("archivo", "escribir")),
     ("asia", "summarize_and_save_project"): (("asia", "escribir"), ("archivo", "escribir"), ("archivo", "crear")),
     ("asia", "update_project_memory"): (("asia", "anexar"), ("archivo", "anexar"), ("archivo", "escribir")),
+    ("asia", "read_folder_context"): (("asia", "leer"), ("archivo", "leer")),
     # Indexar lee todo lo que hay dentro: prohibir leerlo también lo para.
     **dict.fromkeys((("asia", "index_project_rag"), ("asia", "add_source")),
                     (("asia", "indexar"), ("archivo", "indexar"), ("archivo", "leer"))),
@@ -340,6 +343,9 @@ class PermissionEngine:
     def check(self, request: Request) -> Decision:
         """La decisión, sin preguntar. Si es PREGUNTAR, queda pendiente para answer(); una pregunta
         anterior sin responder se cuenta como no (el sí solo vale justo después de su pregunta)."""
+        guard = GUARD.get()
+        if guard is not None:
+            guard()
         self.expire_pending()
         decision = self._decide(request)
 
@@ -717,6 +723,9 @@ class PermissionEngine:
     def _once_only(self, request: Request, level: str) -> bool:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
         if level in (DINERO, EJECUTAR):
+            return True
+        # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.
+        if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar"):
             return True
         return level == RED and (request.accion == "descargar" or self._carries_local(request, level))
 

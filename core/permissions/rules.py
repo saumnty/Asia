@@ -34,7 +34,7 @@ GENERIC_ACTION_LEVELS = {
 # Acciones de Asia (handlers de core/actions) → nivel (tabla 3.1 del diseño).
 ASIA_ACTION_LEVELS = {
     **{name: LEER for name in (
-        "read_file", "read_file_preview", "list_folder", "search_files", "search_text", "summarize_file",
+        "read_file", "read_file_preview", "list_folder", "read_folder_context", "search_files", "search_text", "summarize_file",
         "explain_file", "review_file", "review_file_deep", "review_project", "review_project_files",
         "map_project", "find_references", "search_project_rag", "buscar", "recall", "list_tasks",
         "debug_project", "analyze_static",

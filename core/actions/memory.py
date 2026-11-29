@@ -135,6 +135,7 @@ class MemoryActions:
         # Con el flag asia_2_0, una regla prohibido lo para antes de leer la carpeta y de llamar al modelo.
         vetoed = puente.vetado_resumen("summarize_and_save_project", getattr(self, "project_memory", None),
                                        project_name, getattr(self, "settings", None))
+        vetoed = vetoed or puente.vetado_leer_carpeta(folder_path, getattr(self, "settings", None))
 
         if vetoed:
             return vetoed

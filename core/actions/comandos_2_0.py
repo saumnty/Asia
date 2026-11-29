@@ -134,10 +134,17 @@ class Comandos2Actions:
         from core import programacion
 
         now = now or datetime.now()
-        scheduler = programacion.Programador(self.sesion_permisos().motor_desatendido())
+        # Un motor propio: este hilo no crea ni toca la sesión (ni su pregunta pendiente).
+        engine = puente.motor(self.settings)
+        engine.attended = False
+        scheduler = programacion.Programador(engine)
 
         if not scheduler.almacen.ruta.exists():
             return []
+
+        # El Programador se rehace cada vez: sin esto, "lo aparté" se repetiría cada 30 s.
+        self._reminders_warned = getattr(self, "_reminders_warned", None) or set()
+        scheduler._avisados = self._reminders_warned
 
         return [notice["mensaje"] for notice in scheduler.tick(now)]
 

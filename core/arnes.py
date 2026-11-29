@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.permissions import Request
-from core.permissions.engine import PROTECTED_WRITE, SECRET_NAMES
+from core.permissions.engine import GUARD, PROTECTED_WRITE, SECRET_NAMES
 from core.permissions.undo import write_file
 from tools.sandbox import kill_tree, minimal_env
 
@@ -518,7 +518,12 @@ def revertir(resultado: Resultado) -> str:
         return "No hay nada que revertir."
     engine, journal, ask, ids = resultado._ctx
     cuantas = len(ids)
-    resultados = journal.undo_ids(engine, ids, ask, covered=True)
+    # Revertir lo propio se hace aunque la corrida se haya cancelado (lo cubre el permiso con que se escribió).
+    token = GUARD.set(None)
+    try:
+        resultados = journal.undo_ids(engine, ids, ask, covered=True)
+    finally:
+        GUARD.reset(token)
     hechos = sum(1 for o in resultados if o.hecho)
     if hechos == cuantas:
         resultado.revertido = True

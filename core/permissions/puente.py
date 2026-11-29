@@ -227,6 +227,21 @@ def vetado_indexar(accion, nombre, ruta=None, settings=None) -> str | None:
     return vetado(accion, efectiva, settings=settings, alias=(nombre,))
 
 
+def vetado_leer_carpeta(carpeta, settings=None) -> str | None:
+    """Leer una carpeta para resumirla y guardarla. Sin el flag, None sin mirar nada."""
+    settings = ajustes(settings)
+
+    if not activo(settings):
+        return None
+
+    try:
+        ruta = str(Path(carpeta or ".").resolve())     # como tools/file_tool.py: desde la carpeta del proceso
+    except Exception as error:
+        return _fallo(pedido("read_folder_context", carpeta), error)
+
+    return vetado("read_folder_context", ruta, settings=settings)
+
+
 def _fuera_de_proyectos(accion, project_memory, nombre) -> str | None:
     try:
         ruta = ruta_resumen(project_memory, nombre)

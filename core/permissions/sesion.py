@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from core import paths
 from core.permissions import puente
 from core.permissions.answers import parse_answer
-from core.permissions.engine import ASKING, SI_ESCRITO, USER_VIAS, PermissionEngine
+from core.permissions.engine import ASKING, GUARD, SI_ESCRITO, USER_VIAS, PermissionEngine
 from core.provenance import record, request_sources
 from core.session import Session
 
@@ -89,7 +89,13 @@ class Corrida:
 
     # ------------------------------------------------------------ hilo trabajador
 
+    def _guardia(self):
+        if self.cancelada:
+            raise PreguntaCancelada()
+
     def _cuerpo(self):
+        GUARD.set(self._guardia)
+
         try:
             with request_sources() as fuentes:
                 self.fuentes = fuentes
@@ -121,6 +127,7 @@ class Corrida:
                                  self.clock(), self, engine)
         self.detalle = detalle
         self._entrada.clear()
+        self._guardia()          # pudo cancelarse justo antes del clear(): sin esto esperaría para siempre
         self._salida.set()
         self._entrada.wait()
 

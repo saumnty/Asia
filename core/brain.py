@@ -408,6 +408,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         # Los "/" de 2.0 (core/actions/comandos_2_0.py): solo con el flag asia_2_0.
         if self.command_2_0(text):
+            self.offered_search = None      # "¿Lo busco en Wikipedia?" valía solo para este mensaje
             return self.handle_command_2_0(text)
 
         # Comandos "/" (core/commands.py): se traducen a su frase, que se
