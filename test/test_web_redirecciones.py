@@ -144,7 +144,7 @@ def test_cada_salto_se_pregunta_y_un_no_a_medias_para_ahi(tmp_path):
 
 @pytest.mark.parametrize("destino, motivo", [
     ("http://a.test/x", "otro esquema"), ("ftp://a.test/x", "otro esquema"), ("", "sin destino"),
-    ("https://dentro.test/x", "privada"), ("https://127.0.0.1/x", "privada"),
+    ("https://127.0.0.1/x", "privada"), ("https://router.local/x", "privada"),
     ("https://u:c@b.test/x", "credenciales"), ("https://b.test:8443/x", "puerto"),
     ("https://[mal/x", "mal formada"),
 ])
@@ -156,6 +156,25 @@ def test_destinos_que_no_se_piden_ni_se_preguntan(tmp_path, destino, motivo):
         pedir(d)
 
     assert t.urls() == ["https://a.test/robots.txt", INICIO] and len(ask.hechas) == 1
+
+
+def test_con_no_ni_siquiera_se_resuelve_el_nombre_del_sitio_nuevo(tmp_path):
+    d, _, resueltos = montar(tmp_path, {INICIO: a("https://b.test/y")}, Preguntas(no=("b.test",)))
+
+    with pytest.raises(DescargaNegada, match="sin permiso"):
+        pedir(d)
+
+    assert "b.test" not in resueltos
+
+
+def test_un_destino_que_resuelve_a_una_privada_no_se_pide_aunque_digas_que_si(tmp_path):
+    ask = Preguntas()
+    d, t, resueltos = montar(tmp_path, {INICIO: a("https://dentro.test/x")}, ask)
+
+    with pytest.raises(DescargaNegada, match="privada"):
+        pedir(d)
+
+    assert len(ask.hechas) == 2 and "dentro.test" in resueltos and hacia(t, "dentro.test") == []
 
 
 def test_tope_de_saltos(tmp_path):

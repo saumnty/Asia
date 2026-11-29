@@ -1,6 +1,7 @@
 """R3: la auditoría de lo que git sigue. Revisa el disco y cada commit pendiente de origin/main..main (no solo
 el resultado final); si no puede saber qué falta por subir, esa parte es "desconocido". Repos temporales, sin
 red: "origin/main" es una referencia puesta a mano."""
+import os
 import subprocess
 from pathlib import Path
 
@@ -270,6 +271,58 @@ def test_git_corre_sin_hooks_fsmonitor_reemplazos_ni_red(repo, monkeypatch):
         assert env["GIT_NO_LAZY_FETCH"] == "1" and env["GIT_OPTIONAL_LOCKS"] == "0"
         assert "GEMINI_API_KEY" not in env
         assert not {"fetch", "pull", "push", "ls-remote", "clone", "status"} & set(orden)
+
+
+def test_un_git_plantado_en_la_carpeta_actual_no_se_usa(repo, monkeypatch):
+    for nombre in ("git.bat", "git.exe", "git.cmd"):
+        (repo / nombre).write_text("@echo off\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PATH", os.pathsep.join([".", str(repo), os.environ["PATH"]]))
+
+    programa = E.programa_git(repo)
+
+    assert programa and Path(programa).is_absolute() and not Path(programa).resolve().is_relative_to(repo.resolve())
+
+
+def test_un_protocolo_permitido_por_el_repo_no_gana(repo, monkeypatch):
+    vistas, original = [], subprocess.run
+    git(repo, "config", "protocol.ext.allow", "always")
+    monkeypatch.setattr(E.subprocess, "run", lambda orden, **kw: vistas.append(orden) or original(orden, **kw))
+
+    E.auditar(repo)
+
+    lanzadas = [o for o in vistas if "--no-replace-objects" in o]
+    assert lanzadas and all("protocol.ext.allow=never" in o and "protocol.ssh.allow=never" in o for o in lanzadas)
+
+
+@pytest.mark.parametrize("seccion", [
+    "[include]\n\tpath = otra\n", "[includeIf \"gitdir:x\"]\n\tpath = otra\n",
+    "[core]\n\texcludesfile = //servidor/recurso/x\n",
+    "[core]\n\tattributesFile = \"\\\\\\\\servidor\\\\x\"\n",
+])
+def test_con_includes_o_rutas_de_red_en_su_config_no_se_lanza_git(repo, monkeypatch, seccion):
+    with open(repo / ".git" / "config", "a", encoding="utf-8") as f:
+        f.write(seccion)
+    monkeypatch.setattr(E.subprocess, "run", lambda *a, **k: pytest.fail("no debía lanzar git"))
+
+    hallazgos, nota, _ = E.auditar(repo)
+
+    assert hallazgos == [] and A.estado_de(hallazgos, nota) == A.NO_EVALUADO and "no lanzo git" in nota
+
+
+def test_con_alternates_no_se_lanza_git(repo, monkeypatch):
+    (repo / ".git" / "objects" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "objects" / "info" / "alternates").write_text("//servidor/objetos\n", encoding="utf-8")
+    monkeypatch.setattr(E.subprocess, "run", lambda *a, **k: pytest.fail("no debía lanzar git"))
+
+    assert "alternates" in E.auditar(repo)[1]
+
+
+def test_un_git_viejo_no_evalua(repo, monkeypatch):
+    original = E.git
+    monkeypatch.setattr(E, "git", lambda r, *a: b"git version 2.43.0" if a == ("version",) else original(r, *a))
+
+    assert "hace falta git 2.44" in E.auditar(repo)[1]
 
 
 # ------------------------------------------------------------ por el motor, como un adaptador más

@@ -14,7 +14,7 @@ que por su nombre es un .env, una llave o un dato personal ni siquiera se abre.
 """
 import fnmatch
 import os
-import shutil
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -51,14 +51,83 @@ CHEQUEOS = {
     "exposicion.binario_grande": (BAJA, "binario o archivo de más de 1 MB en git: su contenido no se revisó"),
 }
 ENLACE, SUBMODULO = "120000", "160000"
+# GIT_NO_LAZY_FETCH (no traer objetos que falten, lo que podría ejecutar el transporte que diga el repo) existe
+# desde 2.44.
+GIT_MINIMO = (2, 44)
+PROTOCOLOS = ("ext", "file", "ssh", "git", "http", "https", "ftp", "ftps")
+# Claves de la configuración del repo que git abre solo: con una ruta de red, contactaría otra máquina.
+RUTA_DE_RED = re.compile(r'(?im)^\s*(?:\[[^\]]*\]\s*)?(?:path|excludesfile|attributesfile|worktree|hookspath)\s*=\s*"?'
+                         r'\s*(?:\\\\|//)')
+INCLUYE = re.compile(r"(?im)^\s*\[\s*include")
 
 
 class ErrorGit(Exception):
     """git no respondió. El mensaje dice qué orden falló, sin su salida."""
 
 
+def programa_git(repo=None) -> str | None:
+    """git por las carpetas ABSOLUTAS del PATH. No con shutil.which: en Windows mira primero la carpeta
+    actual, así que un git.bat en la raíz del repo auditado se habría ejecutado."""
+    nombre = "git.exe" if os.name == "nt" else "git"
+    dentro = Path(repo).resolve() if repo is not None else None
+
+    for carpeta in os.environ.get("PATH", "").split(os.pathsep):
+        carpeta = carpeta.strip().strip('"')
+
+        if not carpeta or not os.path.isabs(carpeta):
+            continue
+
+        candidato = Path(carpeta) / nombre
+
+        if candidato.is_file() and not (dentro and candidato.resolve().is_relative_to(dentro)):
+            return str(candidato)
+
+    return None
+
+
+def configuracion_peligrosa(repo: Path) -> str:
+    """"" si se puede lanzar git en el repo; si no, por qué. Se mira sin git: git lee su configuración al
+    arrancar. Una ruta de red en ella (o en sus alternates) contactaría otra máquina sin preguntar."""
+    marca = Path(repo) / ".git"
+
+    try:
+        gitdir = marca
+        if marca.is_file():
+            destino = marca.read_text(encoding="utf-8", errors="replace").removeprefix("gitdir:").strip()
+            if destino.startswith(("\\\\", "//")):
+                return "su .git apunta a una ruta de red"
+            gitdir = Path(destino) if os.path.isabs(destino) else Path(repo) / destino
+
+        carpetas = [gitdir]
+        comun = gitdir / "commondir"
+        if comun.is_file():
+            destino = comun.read_text(encoding="utf-8", errors="replace").strip()
+            if destino.startswith(("\\\\", "//")):
+                return "su .git apunta a una ruta de red"
+            carpetas.append(Path(destino) if os.path.isabs(destino) else gitdir / destino)
+
+        for carpeta in carpetas:
+            for nombre in ("config", "config.worktree"):
+                archivo = carpeta / nombre
+                if not archivo.is_file():
+                    continue
+                texto = archivo.read_text(encoding="utf-8", errors="replace")
+                if INCLUYE.search(texto):
+                    return "su configuración de git incluye otros archivos, que no reviso"
+                if RUTA_DE_RED.search(texto):
+                    return "su configuración de git tiene una ruta de red"
+            for nombre in ("alternates", "http-alternates"):
+                archivo = carpeta / "objects" / "info" / nombre
+                if archivo.is_file() and archivo.read_text(encoding="utf-8", errors="replace").strip():
+                    return "usa objetos de otra carpeta (alternates)"
+    except OSError:
+        return "no pude leer su configuración de git"
+
+    return ""
+
+
 def git(repo: Path, *args) -> bytes:
-    programa = shutil.which("git")
+    programa = programa_git(repo)
 
     if not programa:
         raise ErrorGit("git no está disponible")
@@ -70,6 +139,8 @@ def git(repo: Path, *args) -> bytes:
                    GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_NOSYSTEM="1")
         orden = [programa, "--no-pager", "--no-replace-objects", "-c", f"core.hooksPath={os.devnull}",
                  "-c", "core.fsmonitor=false", "-c", "diff.external=", "-c", "protocol.allow=never",
+                 # Uno por uno: un protocol.<x>.allow en la configuración del repo gana al general.
+                 *(parte for nombre in PROTOCOLOS for parte in ("-c", f"protocol.{nombre}.allow=never")),
                  "-C", str(repo), *args]
 
         try:
@@ -243,7 +314,17 @@ def auditar(repo: Path) -> tuple:
     ni siquiera es un repositorio, por qué no se evaluó)."""
     repo = Path(repo).resolve()
 
+    peligro = configuracion_peligrosa(repo)
+
+    if peligro:
+        return [], f"no evaluado: no lanzo git aquí, {peligro}", ""
+
     try:
+        version = re.search(r"(\d+)\.(\d+)", _texto(git(repo, "version")))
+
+        if not version or (int(version[1]), int(version[2])) < GIT_MINIMO:
+            return [], f"no evaluado: hace falta git {GIT_MINIMO[0]}.{GIT_MINIMO[1]} o posterior", ""
+
         raiz = Path(_texto(git(repo, "rev-parse", "--show-toplevel")).strip()).resolve()
     except ErrorGit as error:
         return [], f"no evaluado: no es un repositorio git o git no responde ({error})", ""
@@ -283,6 +364,9 @@ def auditar(repo: Path) -> tuple:
 
 class AuditoriaGit(Adaptador):
     """El adaptador de la auditoría: no lanza una herramienta, pero pide al motor el mismo permiso."""
+
+    def instalada(self) -> bool:
+        return programa_git() is not None
 
     def correr(self, repo: Path, engine, ask=None, timeout=None, alcances=None):
         if not self.instalada():

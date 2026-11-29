@@ -69,8 +69,11 @@ class Descargas:
     negadas: list = field(default_factory=list)      # [(url, motivo)]
 
 
-def revisar_url(url: str, resolver=None) -> str:
-    """El servidor de una URL que se puede pedir. DescargaNegada si no es http(s) pública."""
+def revisar_url(url: str, resolver=None, sin_dns: bool = False) -> str:
+    """El servidor de una URL que se puede pedir. DescargaNegada si no es http(s) pública. sin_dns: solo lo
+    que se ve sin consultar nada (esquema, credenciales, puerto, IP escrita y nombres locales)."""
+    if sin_dns:
+        resolver = lambda servidor: ["1.1.1.1"]      # no consulta: da por pública a una que solo diría el DNS
     try:
         partes = urlsplit(str(url or "").strip())
         servidor, puerto = (partes.hostname or "").lower().rstrip("."), partes.port
@@ -231,16 +234,22 @@ class Descargador:
             self.engine.deny_unattended(self._solicitud(sitio, f"{desde} redirige a {nueva}"))
             raise DescargaNegada("redirige a otro sitio y no hay nadie para preguntar", red=True)
 
-        try:
-            servidor = revisar_url(nueva, self.resolver)
-        except DescargaNegada as negada:
-            raise DescargaNegada(f"redirige a algo que no se pide ({negada})", red=True) from None
+        def segura(sin_dns=False):
+            try:
+                return revisar_url(nueva, self.resolver, sin_dns)
+            except DescargaNegada as negada:
+                raise DescargaNegada(f"redirige a algo que no se pide ({negada})", red=True) from None
 
         if otro_sitio:
+            # Su nombre no se resuelve hasta después del "sí": la consulta DNS ya le llegaría al dueño del
+            # dominio, y en el nombre puede ir cualquier cosa.
+            servidor = segura(sin_dns=True)
             motivo = self._permiso(servidor, f"{desde} redirige a {nueva}", ask)
 
             if motivo:
                 raise DescargaNegada(f"redirige a otro sitio ({servidor}): {motivo}", red=True)
+
+        segura()
 
         if robots and not self._robots_permite(nueva, ask):
             raise DescargaNegada("robots.txt del destino no lo permite", red=True)
