@@ -1,0 +1,23 @@
+{
+  "mcp_servers": {
+    "git": {
+      "comando": ["uvx", "mcp-server-git==VERSION", "--repository", "C:\\ruta\\al\\repo"],
+      "raiz": "C:\\ruta\\al\\repo",
+      "path_extra": [],
+      "herramientas": {
+        "git_status": "leer",
+        "git_diff_unstaged": "leer",
+        "git_diff_staged": "leer",
+        "git_diff": "leer",
+        "git_log": "leer",
+        "git_show": "leer",
+        "git_branch": "leer",
+        "git_add": "escribir",
+        "git_commit": "escribir",
+        "git_checkout": "escribir",
+        "git_create_branch": "crear",
+        "git_reset": "borrar"
+      }
+    }
+  }
+}

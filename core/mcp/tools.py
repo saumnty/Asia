@@ -39,7 +39,11 @@ from tools.sandbox import minimal_env
 SERVER_KEYS = {"comando", "remoto", "herramientas", "permisos", "path_extra", "raiz"}
 # "raiz": carpeta contra la que el servidor resuelve las rutas relativas; el motor revisa esa ruta real.
 PATH_KEYS = {"path", "paths", "file", "filename", "filepath", "file_path", "ruta", "archivo", "directory", "dir",
-             "folder", "carpeta", "source", "destination", "target", "uri"}
+             "folder", "carpeta", "source", "destination", "target", "uri",
+             # mcp-server-git: sin repo_path, leer el historial de un repositorio de fuera no se preguntaba.
+             "repo_path", "repository", "repo", "files"}
+# La clave cuya carpeta es la base de las demás rutas relativas (en git_add, "files" cuelga del repositorio).
+REPO_KEYS = ("repo_path", "repository", "repo")
 MAX_RESULT_CHARS = 20_000
 FILE_ACTIONS = {"crear", "escribir", "anexar", "borrar", "mover"}
 UNCLASSIFIED = "usar"   # acción desconocida para el motor → nivel red → pregunta
@@ -241,10 +245,22 @@ class MCPHub:
         else:
             path_action = "escribir"
         root = self.servers[name].get("raiz")
+        repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str)), "")
+        if repo and root and not self._is_absolute(repo):
+            repo = str(Path(root) / repo)
         for path in path_arguments(arguments):
-            if root and not Path(path).is_absolute() and not path.startswith(("\\", "/")):
-                path = str(Path(root) / path)
-            check = self.engine.authorize(Request(f"mcp:{name}", path_action, path, origen=request.origen), self.ask)
+            action = path_action
+            is_repo = any(arguments.get(k) == path for k in REPO_KEYS)
+            base = repo or root
+            if is_repo:
+                path = repo or path
+            elif base and not self._is_absolute(path):
+                path = str(Path(base) / path)
+            # Lo que se escribe ya lo preguntó la herramienta: de un repositorio dentro de tu carpeta solo se
+            # comprueba que se pueda leer (si no, un git_reset preguntaría además "¿Borro el repositorio?").
+            if is_repo and self._in_work_folder(path):
+                action = "leer"
+            check = self.engine.authorize(Request(f"mcp:{name}", action, path, origen=request.origen), self.ask)
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
                                                                     f"permiso negado para {Path(path).name}"))
@@ -254,11 +270,24 @@ class MCPHub:
         except MCPError as error:
             return self._done(name, tool, arguments, ToolResult(name, tool, "", True, True, str(error)))
 
-        text = result_text(result)
+        # Una herramienta puede devolver una clave (un diff o el historial de git): ni se muestra ni se guarda.
+        text = redact(result_text(result))[0]
         trimmed = len(text) > MAX_RESULT_CHARS
         return self._done(name, tool, arguments, ToolResult(name, tool, text[:MAX_RESULT_CHARS],
                                                             bool(result.get("isError")), True, recortado=trimmed,
                                                             etiqueta=etiqueta_resultado(self.servers[name], tool)))
+
+    @staticmethod
+    def _is_absolute(path: str) -> bool:
+        return Path(path).is_absolute() or path.startswith(("\\", "/"))
+
+    def _in_work_folder(self, path: str) -> bool:
+        try:
+            resolved = Path(path).resolve()
+        except (OSError, ValueError, RuntimeError):
+            return False
+
+        return any(resolved == folder or folder in resolved.parents for folder in self.engine.folders)
 
     def _done(self, name, tool, arguments, result: ToolResult) -> ToolResult:
         """Una línea por llamada en logs/mcp.jsonl: sin valores de argumentos ni el resultado."""
