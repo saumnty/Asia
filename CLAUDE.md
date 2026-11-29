@@ -33,6 +33,9 @@
 
 ## Uso eficiente
 
+### Modelo base y subagentes
+- Modelo base: Sonnet 5.5. Usa subagentes cuando ayuden: Opus 5.5 como máximo, para diseño, seguridad/permisos y revisión de diffs; Sonnet para implementar y pruebas; Haiku para búsquedas y lecturas simples. Nunca uses un modelo superior a Opus 5.5. En cada reporte, di qué modelo hizo cada parte.
+
 ### Modelo según la dificultad
 - Antes de empezar un prompt, clasifica cada parte y di en una línea qué modelo hará cada una y el tiempo estimado.
 - Difícil → subagente con model "opus" (Opus 5.5): diseño de arquitectura, diagnósticos sin causa clara después de un intento, decisiones con varias alternativas, cambios en seguridad, confidencialidad o permisos, y la revisión crítica de un plan grande.
