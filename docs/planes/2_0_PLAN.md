@@ -233,6 +233,9 @@ Quedó abierto:
 - Hoy: 10 adaptadores (`core/laboratorio/adaptadores.py:190-204`), ninguno instalado; `laboratorio_repos: ["C:\\Asia"]`;
   cada herramienta pregunta (sus opciones no están en las listas libres, `engine.py:77-80`): unas 8 preguntas por
   corrida.
+- **Primer paso (anotado el 28-nov, antes de cualquier otro de B7):** arreglar que `core/laboratorio` marque "limpio"
+  cuando una herramienta se cae (sus normalizadores dan 0 hallazgos con salida vacía o ilegible; detalle abajo). Una
+  herramienta que no corrió bien tiene que salir como "desconocido", nunca como "limpio".
 - Pasos: 1) instalar lo aprobado (sección 4) y grabar una salida real de cada uno en `test/fixtures/laboratorio/`
   para validar los `normalizar`. 2) un "sí" por corrida de `/laboratorio` que cubra solo sus comandos (una vez, sin
   red; pip-audit aparte por ser red). 3) correr sobre Asia (y Robot_ROS2 si Santiago lo añade a la lista); aplicar los
