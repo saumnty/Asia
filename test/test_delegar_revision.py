@@ -1,5 +1,5 @@
 """B6, revisión de seguridad de Opus: sin .cmd, sin procesos que sobrevivan, el token renovado y sus trozos se
-detectan, y la copia olvidada se borra al arrancar. Sesión falsa; no se lanza ningún delegado."""
+detectan, y la copia olvidada de la versión anterior se borra al arrancar. Sesión falsa; no se lanza ningún delegado."""
 import json
 import os
 import subprocess
@@ -82,7 +82,7 @@ def test_un_token_renovado_durante_la_corrida_tambien_se_detecta(repo, engine, a
 
     informe = delegar_claude(repo, engine, activo, falso, tmp_path, sesion, conservar_worktree=True)
 
-    assert informe.resultado == "rechazado" and not falso.copia.exists() and NUEVO not in informe.mensaje
+    assert informe.resultado == "rechazado" and falso.copia.exists() and NUEVO not in informe.mensaje      # la propia se conserva
 
 
 @pytest.mark.parametrize("trozo", [TOKEN[:40], TOKEN[:delegar.TROZO_SECRETO]])

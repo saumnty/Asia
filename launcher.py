@@ -1101,8 +1101,8 @@ def start_reminder_watcher(brain):
 
 
 def forget_delegate_sessions(brain):
-    """Con asia_2_0: si Asia se cerró a mitad de una delegación, la copia de tu sesión de Claude Code pudo
-    quedar en %TEMP% (core/delegar.py)."""
+    """Con asia_2_0: borra de %TEMP% las copias de tu sesión de Claude Code que la delegación anterior a R1
+    pudo dejar (core/delegar.py)."""
     if not puente.activo(getattr(brain, "settings", None)):
         return 0
 

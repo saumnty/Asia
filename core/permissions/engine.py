@@ -557,6 +557,9 @@ class PermissionEngine:
         if relative is not None and WINDOWS:
             relative = relative.lower()
 
+        if path.is_relative_to(Path(paths.DELEGATE_SESSION_DIR).resolve()):
+            return "secretos", "es la sesión propia del delegado: lleva su token"
+
         if relative in PROTECTED_WRITE and level == ESCRIBIR:
             return "protegido", f"{relative} es un archivo protegido"
         if relative in PROTECTED_READ:

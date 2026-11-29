@@ -23,8 +23,8 @@ def audit_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "SCHEDULE_FILE", tmp_path / "programacion" / "programados.json")
     monkeypatch.setattr(paths, "PERMISSIONS_FILE", tmp_path / "config" / "permisos.json")
     monkeypatch.setattr(paths, "CHECKS_DIR", tmp_path / "logs" / "checks")
-    # Ninguna prueba lee la sesión real de Claude Code.
-    monkeypatch.setattr(paths, "CLAUDE_CREDENTIALS_FILE", tmp_path / "sin-sesion" / ".credentials.json")
+    # Ninguna prueba toca la sesión propia del delegado.
+    monkeypatch.setattr(paths, "DELEGATE_SESSION_DIR", tmp_path / "sesion-delegado")
 
 
 @pytest.fixture(autouse=True)

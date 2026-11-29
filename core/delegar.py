@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from core import delegar_hook, paths
+from core.atomic_write import write_json_atomic
 from core.permissions import Request
 from core.permissions.engine import GUARD, PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
 from core.provenance import PROYECTO
@@ -50,8 +51,15 @@ PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
 # Lista cerrada de lo que cuenta como modelo local: proveedor Ollama (en localhost) y nunca sus modelos de nube.
 PROVEEDORES_LOCALES = ("ollama",)
 SUFIJOS_NUBE = (":cloud", "-cloud")
-AVISO_SESION = ("Para eso copio tu archivo de sesión de Claude Code a la carpeta temporal del delegado y lo borro al "
-                "terminar; mientras corre, sus herramientas están en la misma máquina que esa copia.")
+AVISO_SESION = ("Usa la sesión propia del delegado, en una carpeta solo suya; tu sesión de Claude Code no se lee ni "
+                "se copia. Mientras corre, sus herramientas están en la misma máquina que esa sesión.")
+CONFIG_SESION = ".claude"                       # CLAUDE_CONFIG_DIR, dentro de su HOME
+CREDENCIALES = ".credentials.json"
+ESTADO_CLAUDE = ".claude.json"
+# Lo único que se conserva de una delegación a otra: así no deja instrucciones, hooks ni servidores para la siguiente.
+CONSERVAR = (CREDENCIALES, ESTADO_CLAUDE)
+# De su .claude.json se quita lo que haría ejecutar o permitir algo en la delegación siguiente.
+CLAVES_FUERA = ("mcpServers", "projects")
 MIN_SECRETO = 20              # los tokens de la sesión son largos; con menos habría falsos positivos
 TROZO_SECRETO = 32            # con este principio ya se da por filtrado (el hook recorta los comandos)
 MODELO_VALIDO = re.compile(r"^[A-Za-z0-9][\w.:/-]*$")
@@ -475,8 +483,9 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
                "Bash(git pull:*)", "Bash(git clone:*)", "Bash(ssh:*)", "Bash(scp:*)"]
     for patron in _protegidos_glob():
         negadas += [f"Read(./{patron})", f"Edit(./{patron})"]
-    if proyecto_original:   # el proyecto original (ruta absoluta, prefijo "//") queda fuera de alcance
-        raiz = "//" + Path(proyecto_original).resolve().as_posix().lstrip("/")
+    # El proyecto original y la sesión propia del delegado (rutas absolutas, prefijo "//") quedan fuera de alcance.
+    for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR)):
+        raiz = "//" + Path(fuera).resolve().as_posix().lstrip("/")
         negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
     negadas += [f"Bash({c}:*)" for c in COMANDOS_PRUEBAS]
     permitidas += reglas_extra(permitir_extra)
@@ -548,35 +557,129 @@ def secretos_de(texto: str) -> list:
     return hallados
 
 
+def _es_enlace(ruta: Path) -> bool:
+    """Un enlace simbólico o una unión de Windows."""
+    from core.rag.exclusions import is_link
+
+    return os.path.islink(ruta) or is_link(ruta)
+
+
+def _dentro(ruta: Path, carpeta: Path) -> bool:
+    ruta, carpeta = Path(os.path.normcase(ruta)), Path(os.path.normcase(carpeta))
+    return ruta == carpeta or ruta.is_relative_to(carpeta)
+
+
+def carpeta_de_sesion(carpeta, proyecto=None) -> Path:
+    """La carpeta de la sesión propia, comprobada. Nunca la tuya (R2): ni tu carpeta personal o una que la
+    contenga, ni tu ~/.claude o el CLAUDE_CONFIG_DIR que tengas, ni nada dentro de Asia o del proyecto; y
+    sin enlaces que lleven a otro sitio."""
+    pedida = Path(os.path.abspath(carpeta))
+    real = pedida.resolve()
+    config = pedida / CONFIG_SESION
+
+    if os.path.normcase(real) != os.path.normcase(pedida) or _es_enlace(pedida) or _es_enlace(config) \
+            or _es_enlace(config / CREDENCIALES) or _es_enlace(config / ESTADO_CLAUDE):
+        raise DelegacionError("la carpeta de la sesión del delegado no puede ser ni contener un enlace")
+
+    casa = Path.home().resolve()
+    tuyas = [casa / ".claude", *([Path(os.environ["CLAUDE_CONFIG_DIR"]).resolve()]
+                                 if os.environ.get("CLAUDE_CONFIG_DIR") else [])]
+
+    if _dentro(casa, real) or any(_dentro(real, t) or _dentro(t, real) for t in tuyas):
+        raise DelegacionError("el delegado nunca usa tu carpeta personal ni tu configuración de Claude Code")
+
+    for otra in filter(None, (paths.PROJECT_ROOT, proyecto)):
+        otra = Path(otra).resolve()
+        if _dentro(real, otra) or _dentro(otra, real):
+            raise DelegacionError("la sesión del delegado tiene que estar fuera de Asia y del proyecto delegado")
+
+    for nombre in CONSERVAR:
+        try:
+            enlaces = (real / CONFIG_SESION / nombre).stat().st_nlink
+        except OSError:
+            continue
+        if enlaces > 1:
+            raise DelegacionError(f"{nombre} del delegado está enlazado con otro archivo: bórralo y vuelve a "
+                                  "iniciar sesión")
+
+    return real
+
+
+def _quitar(ruta: Path):
+    """Borra sin seguir enlaces ni uniones: de ellos solo se quita el enlace."""
+    if _es_enlace(ruta):
+        try:
+            os.rmdir(ruta)
+        except OSError:
+            os.unlink(ruta)
+    elif ruta.is_dir():
+        shutil.rmtree(ruta)             # tampoco entra en las uniones que haya debajo
+    else:
+        ruta.unlink()
+
+
+def limpiar_sesion(home: Path):
+    """Deja en la sesión propia solo su inicio de sesión: fuera todo lo demás que una delegación pudo dejar
+    (ajustes, CLAUDE.md, hooks, agentes, historial) y, de .claude.json, los servidores y los proyectos.
+    home tiene que venir de carpeta_de_sesion."""
+    config = home / CONFIG_SESION
+
+    for carpeta, conserva in ((home, (CONFIG_SESION,)), (config, CONSERVAR)):
+        if not carpeta.is_dir():
+            continue
+        for ruta in carpeta.iterdir():
+            if ruta.name not in conserva or (carpeta == config and (ruta.is_dir() or _es_enlace(ruta))):
+                _quitar(ruta)
+
+    estado = config / ESTADO_CLAUDE
+
+    if estado.is_file():
+        try:
+            datos = json.loads(estado.read_text(encoding="utf-8"))
+        except ValueError:
+            datos = None
+        if not isinstance(datos, dict):
+            estado.unlink()
+        elif any(clave in datos for clave in CLAVES_FUERA):
+            # Atómico (archivo nuevo y os.replace): nunca se escribe dentro del que había.
+            write_json_atomic(estado, {k: v for k, v in datos.items() if k not in CLAVES_FUERA})
+
+
+def _secretos_en(archivo: Path) -> list:
+    try:
+        return secretos_de(archivo.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return []
+
+
+def falta_sesion() -> str:
+    return ("el delegado todavía no tiene su sesión propia: inicia sesión una vez con "
+            "test\\manual\\check_delegar.py --iniciar-sesion. No uso tu sesión ni tu carpeta.")
+
+
 @contextmanager
-def sesion_prestada(home: Path, origen):
-    """Copia SOLO el archivo de sesión al HOME falso y lo borra al salir, pase lo que pase. Da sus secretos.
-    Sin origen no presta nada. Tu archivo no se modifica nunca."""
-    if origen is None:
+def sesion_propia(home):
+    """Da los secretos de la sesión propia (antes y después, por si la renueva), solo para comprobar que no se
+    filtran, y la deja limpia al entrar y al salir. No copia ni borra su inicio de sesión. Sin home, nada."""
+    if home is None:
         yield []
         return
 
-    origen = Path(origen)
-    if not origen.is_file():
-        raise DelegacionError("no encuentro tu sesión de Claude Code (~/.claude/.credentials.json): inicia sesión "
-                              "en Claude Code y vuelve a pedirlo. No uso tu carpeta personal entera.")
-    destino = home / ".claude" / origen.name
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    secretos = []
+    credenciales = home / CONFIG_SESION / CREDENCIALES
+    limpiar_sesion(home)
+
+    if not credenciales.is_file():
+        raise DelegacionError(falta_sesion())
+
+    secretos = _secretos_en(credenciales)
 
     try:
-        datos = origen.read_bytes()
-        destino.write_bytes(datos)
-        secretos.extend(secretos_de(datos.decode("utf-8", errors="replace")))
         yield secretos
     finally:
-        try:
-            # Si el delegado renovó la sesión, la copia trae tokens nuevos: también hay que buscarlos.
-            nuevos = secretos_de(destino.read_text(encoding="utf-8", errors="replace"))
-            secretos.extend(s for s in nuevos if s not in secretos)
-        except OSError:
-            pass
-        destino.unlink(missing_ok=True)
+        # Comprobado otra vez: el delegado pudo cambiar su carpeta por un enlace mientras corría.
+        carpeta_de_sesion(home)
+        secretos.extend(s for s in _secretos_en(credenciales) if s not in secretos)
+        limpiar_sesion(home)
 
 
 TOPE_POR_DEFECTO = 1800
@@ -584,11 +687,18 @@ OLVIDADA_TRAS = TOPE_POR_DEFECTO + 300      # más que lo que puede durar una de
 
 
 def borrar_sesiones_olvidadas(mas_viejas_que: float = OLVIDADA_TRAS, temporal=None, ahora=None) -> int:
-    """Si Asia se cerró de golpe, la copia pudo quedar en %TEMP%: se borra al delegar otra vez."""
+    """Copias de tu sesión que la versión anterior (antes de R1) pudo dejar en %TEMP%: se borran."""
     limite = (time.time() if ahora is None else ahora) - mas_viejas_que
     borradas = 0
 
-    for copia in Path(temporal or tempfile.gettempdir()).glob("asia-delegado-*/home/.claude/.credentials.json"):
+    base = Path(temporal or tempfile.gettempdir()).resolve()
+
+    for copia in base.glob("asia-delegado-*/home/.claude/.credentials.json"):
+        tramos = [copia, *list(copia.parents)[:len(copia.relative_to(base).parts) - 1]]
+
+        # Una unión en cualquier tramo llevaría a otra carpeta, por ejemplo a tu sesión de verdad.
+        if any(_es_enlace(tramo) for tramo in tramos):
+            continue
         try:
             if copia.stat().st_mtime < limite:
                 copia.unlink()
@@ -667,14 +777,20 @@ def _cola(registro) -> str:
     return registro.read().decode("utf-8", errors="replace").replace("\r\n", "\n")[-TOPE_SALIDA:]
 
 
-def entorno_delegado(prep: Preparacion, env_extra: dict) -> dict:
-    """Entorno mínimo sin claves, con un HOME propio aparte (lo que el delegado escriba ahí no cuenta como
-    "fuera del proyecto" en la auditoría) y una identidad de git para sus commits."""
-    home = prep.contenedor / "home"
-    temporal = home / "tmp"
+def entorno_de_sesion(home: Path) -> dict:
+    """Las tres variables que apuntan a Claude Code a una carpeta que no es la tuya (R2)."""
+    return {"HOME": str(home), "USERPROFILE": str(home), "CLAUDE_CONFIG_DIR": str(home / CONFIG_SESION)}
+
+
+def entorno_delegado(prep: Preparacion, env_extra: dict, sesion: Path | None = None) -> dict:
+    """Entorno mínimo sin claves, con un HOME aparte (lo que el delegado escriba ahí no cuenta como "fuera
+    del proyecto" en la auditoría) y una identidad de git para sus commits. sesion: su HOME propio (Claude
+    Code); sin ella, uno desechable dentro del contenedor. Los temporales siempre son desechables."""
+    desechable = prep.contenedor / "home"
+    temporal = desechable / "tmp"
     temporal.mkdir(parents=True, exist_ok=True)
     env = _git_env(prep.contenedor)
-    env.update({"HOME": str(home), "USERPROFILE": str(home), "TEMP": str(temporal), "TMP": str(temporal),
+    env.update({**entorno_de_sesion(sesion or desechable), "TEMP": str(temporal), "TMP": str(temporal),
                 "TMPDIR": str(temporal), "GIT_AUTHOR_NAME": "Delegado (Asia)",
                 "GIT_AUTHOR_EMAIL": "delegado@asia.local", "GIT_COMMITTER_NAME": "Delegado (Asia)",
                 "GIT_COMMITTER_EMAIL": "delegado@asia.local"})
@@ -852,7 +968,7 @@ def relanzar(encargo: Encargo, permitir, engine, **kw) -> "Informe":
 
 
 def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings=None, contenedor=None,
-            registro=None, conservar_worktree=False, localizar=None, credenciales=None) -> Informe:
+            registro=None, conservar_worktree=False, localizar=None, sesion=None) -> Informe:
     """Flujo completo: flag → permiso → preparar → configurar → ejecutar → auditar → registrar → proponer."""
     if not habilitada(settings):
         return Informe("apagado", "La delegación es de Asia 2.0 y está apagada.")
@@ -868,17 +984,21 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         registrar(encargo, "", "no_listo", [], registro)
         return Informe("no_listo", str(exc))
 
-    # Decisión 7a: con el delegado de verdad se presta tu sesión de Claude Code; credenciales es para las pruebas.
+    # R1 y R2: Claude Code usa su sesión propia, nunca la tuya; sesion es para las pruebas.
     if encargo.delegado != "claude-code":
-        credenciales = None
-    elif credenciales is None and ejecutor is ejecutor_real:
-        credenciales = paths.CLAUDE_CREDENTIALS_FILE
+        sesion = None
+    elif sesion is None and ejecutor is ejecutor_real:
+        sesion = paths.DELEGATE_SESSION_DIR
     borrar_sesiones_olvidadas(encargo.tope_s + 300)
 
-    if credenciales is not None and not Path(credenciales).is_file():
-        registrar(encargo, "", "no_listo", [], registro)
-        return Informe("no_listo", "no encuentro tu sesión de Claude Code (~/.claude/.credentials.json): inicia "
-                                   "sesión en Claude Code y vuelve a pedirlo. No uso tu carpeta personal entera.")
+    if sesion is not None:
+        try:
+            sesion = carpeta_de_sesion(sesion, encargo.proyecto)
+            if not (sesion / CONFIG_SESION / CREDENCIALES).is_file():
+                raise DelegacionError(falta_sesion())
+        except DelegacionError as exc:
+            registrar(encargo, "", "no_listo", [], registro)
+            return Informe("no_listo", str(exc))
 
     permitido, motivo = autorizar(encargo, engine, ask)
     if not permitido:
@@ -898,11 +1018,11 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             ruta.write_text(texto, encoding="utf-8")
         prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
 
-        env = entorno_delegado(prep, env_extra)
+        env = entorno_delegado(prep, env_extra, sesion)
         prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
         codigo, resultado, salida, secretos = None, "ok", "", []
         try:
-            with sesion_prestada(prep.contenedor / "home", credenciales) as secretos:
+            with sesion_propia(sesion) as secretos:
                 try:
                     codigo, salida = ejecutor(comando, prep.worktree, env, encargo.tope_s)
                 except (TiempoAgotado, subprocess.TimeoutExpired):
@@ -925,11 +1045,11 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         if filtrado:
             # La rama es del delegado y lleva (o puede llevar) tu sesión: se borra y no se propone nada.
             aud.aceptable = False
-            aud.motivos.append("tu sesión de Claude Code apareció en su salida, en el registro o en sus commits")
+            aud.motivos.append("la sesión del delegado apareció en su salida, en el registro o en sus commits")
             limpiar_rama = True
         if filtrado:
             final = "rechazado"
-            mensaje = (aud.resumen() + " Borré su rama. Cierra la sesión de Claude Code y vuelve a entrar para "
+            mensaje = (aud.resumen() + " Borré su rama. Cierra la sesión del delegado y vuelve a iniciarla para "
                        "invalidar ese token (git aún guarda sus objetos hasta el próximo gc).")
             fusion = {"propuesta": None, "ejecutada": False, "motivo": "rechazada por la auditoría"}
         elif resultado == "tiempo":

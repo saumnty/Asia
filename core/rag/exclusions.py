@@ -43,7 +43,11 @@ def is_asia_data(path: Path) -> bool:
 
 def is_secret(path: Path) -> bool:
     name = path.name.lower()
-    return name in SECRET_NAMES or any(fnmatch.fnmatch(name, pattern) for pattern in SECRET_PATTERNS)
+    if name in SECRET_NAMES or any(fnmatch.fnmatch(name, pattern) for pattern in SECRET_PATTERNS):
+        return True
+
+    # La sesión propia del delegado (R1): todo lo que hay dentro, se llame como se llame.
+    return path.resolve().is_relative_to(Path(paths.DELEGATE_SESSION_DIR).resolve())
 
 
 def is_binary(path: Path) -> bool:
