@@ -17,7 +17,7 @@ cambio de Z4 del 28-nov, que entra en el commit anterior a este plan). La audito
 | `.venv` | pypdf 7.0.1, httpx, requests, ollama 0.6.2, google-genai, duckduckgo-search, bs4; **faltan** mcp, ruff, bandit, pip-audit, mypy, detect-secrets, hypothesis, yamllint |
 | Modelos de Ollama (manifiestos) | qwen2.5-coder:7b, qwen3:4b, qwen3:4b-instruct-2507-q4_K_M, nomic-embed-text (9,27 GB de blobs) |
 | `config/permisos.json` | no existe |
-| Parches de rea (4) | no los encontré en `C:\Asia`, `C:\AsiaDocs` ni en Descargas (sin verificar dónde están) |
+| Parches de rea (4) | no los encontré en `C:\Asia`, `C:\AsiaDocs` ni en Descargas; después aparecieron en `docs/parches/rea/` (ver B7) |
 
 ## 1. Resumen
 
@@ -236,6 +236,19 @@ Quedó abierto:
   para validar los `normalizar`. 2) un "sí" por corrida de `/laboratorio` que cubra solo sus comandos (una vez, sin
   red; pip-audit aparte por ser red). 3) correr sobre Asia (y Robot_ROS2 si Santiago lo añade a la lista); aplicar los
   4 parches de rea si aparecen.
+- **Parches de rea (28-nov): en `docs/parches/rea/` (4 archivos `.patch`, sin versionar y sin aplicar).** En serie
+  pasan `git apply --check` sobre `4dd8026`; el 4 solo falla porque necesita 1–3. Añaden `lab/` (6 módulos) y 4
+  `test/test_lab_*.py` (1059 líneas), sin tocar nada existente (sus pruebas no se han corrido). 1: estados
+  expuesto/limpio/desconocido/no_evaluado, evidencia redactada y umbral `fail_on`. 2: parsers de 8 herramientas.
+  3: auditoría de lo que git sigue. 4: ejecutor y `python -m lab`. Sin conflicto de texto con B1/B2, pero **no
+  aplicarlos tal cual**: `lab/` duplica `core/laboratorio` (que usa `/laboratorio`) y el 4 corre fuera del motor
+  (sin bitácora, reglas "prohibido" ni modo local; un "sí" con `input()`; `mypy` con la configuración y los plugins
+  del repo, contra la línea de B1.2; la auditoría corre aunque digas que no, con un git que no desactiva hooks ni
+  `fsmonitor`; filtra el entorno por nombre en vez de usar `tools/sandbox.py:minimal_env`). Además: con salida vacía
+  y código 1, `mypy`, `gitleaks` y `yamllint` salen "limpio" (reproducido), y la auditoría lee el árbol de trabajo,
+  no lo confirmado ni el historial. `core/laboratorio` tiene hoy el mismo falso limpio, y peor: sus normalizadores
+  dan 0 hallazgos con una herramienta caída (reproducido con 5). Propuesta: portar a `core/laboratorio` los estados,
+  el umbral y la auditoría (como adaptador, por el motor), y descartar el ejecutor y la CLI.
 - Terminado: reporte con hallazgos de ≥ 5 herramientas reales sobre Asia; secretos redactados (gitleaks `--redact`).
 - Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,2 h. Fuera de 2.0: hadolint (no hay Dockerfile), atheris
   (Linux), ARTEX, AppContainer.
