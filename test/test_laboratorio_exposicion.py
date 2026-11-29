@@ -303,7 +303,9 @@ def test_un_protocolo_permitido_por_el_repo_no_gana(repo, monkeypatch):
 def test_con_includes_o_rutas_de_red_en_su_config_no_se_lanza_git(repo, monkeypatch, seccion):
     with open(repo / ".git" / "config", "a", encoding="utf-8") as f:
         f.write(seccion)
-    monkeypatch.setattr(E.subprocess, "run", lambda *a, **k: pytest.fail("no debía lanzar git"))
+    original = subprocess.run
+    monkeypatch.setattr(E.subprocess, "run", lambda orden, **kw: pytest.fail("no debía abrir el repo")
+                        if "GIT_DIR" in kw["env"] else original(orden, **kw))
 
     hallazgos, nota, _ = E.auditar(repo)
 

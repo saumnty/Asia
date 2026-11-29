@@ -56,10 +56,9 @@ ENLACE, SUBMODULO = "120000", "160000"
 # desde 2.44.
 GIT_MINIMO = (2, 44)
 PROTOCOLOS = ("ext", "file", "ssh", "git", "http", "https", "ftp", "ftps")
-# Claves de la configuración del repo que git abre solo: con una ruta de red, contactaría otra máquina.
-RUTA_DE_RED = re.compile(r'(?im)^\s*(?:\[[^\]]*\]\s*)?(?:path|excludesfile|attributesfile|worktree|hookspath)\s*=\s*"?'
-                         r'\s*(?:\\\\|//)')
-INCLUYE = re.compile(r"(?im)^\s*\[\s*include")
+# Dos separadores al principio, de cualquier tipo y mezclados ("//x", "\\\\x", "/\\x"): Windows lo abre como una
+# ruta de red.
+DE_RED = re.compile(r"[\\/]{2}")
 
 
 class ErrorGit(Exception):
@@ -72,16 +71,28 @@ def programa_git(repo=None) -> str | None:
     return programas.buscar("git.exe" if os.name == "nt" else "git", evitar=repo)
 
 
+def _de_red(valor: str) -> bool:
+    return bool(DE_RED.match(valor.strip().removeprefix(":(optional)")))
+
+
+def claves_de(repo: Path, archivo: Path) -> list:
+    """[(clave, valor)] como los lee git, solo de ese archivo: sin seguir includes y sin abrir el repo (git
+    corre en una carpeta temporal). Así las comillas, los escapes y las líneas partidas no esconden nada."""
+    datos = _lanzar(repo, ["config", "--file", str(archivo.absolute()), "--no-includes", "--list", "-z"])
+    return [tuple(entrada.partition("\n")[::2]) for entrada in _texto(datos).split("\0") if entrada]
+
+
 def configuracion_peligrosa(repo: Path) -> str:
-    """"" si se puede lanzar git en el repo; si no, por qué. Se mira sin git: git lee su configuración al
-    arrancar. Una ruta de red en ella (o en sus alternates) contactaría otra máquina sin preguntar."""
+    """"" si se puede lanzar git en el repo; si no, por qué. Se mira antes de abrirlo: git lee su configuración
+    al arrancar, y una ruta de red en ella (o en sus alternates) contactaría otra máquina sin preguntar. Vale
+    para cualquier clave, no solo para las que se sabe que git abre."""
     marca = Path(repo) / ".git"
 
     try:
         gitdir = marca
         if marca.is_file():
             destino = marca.read_text(encoding="utf-8", errors="replace").removeprefix("gitdir:").strip()
-            if destino.startswith(("\\\\", "//")):
+            if _de_red(destino):
                 return "su .git apunta a una ruta de red"
             gitdir = Path(destino) if os.path.isabs(destino) else Path(repo) / destino
 
@@ -89,31 +100,36 @@ def configuracion_peligrosa(repo: Path) -> str:
         comun = gitdir / "commondir"
         if comun.is_file():
             destino = comun.read_text(encoding="utf-8", errors="replace").strip()
-            if destino.startswith(("\\\\", "//")):
+            if _de_red(destino):
                 return "su .git apunta a una ruta de red"
             carpetas.append(Path(destino) if os.path.isabs(destino) else gitdir / destino)
+
+        # Primero lo que se ve sin lanzar nada.
+        for carpeta in carpetas:
+            for nombre in ("alternates", "http-alternates"):
+                archivo = carpeta / "objects" / "info" / nombre
+                if archivo.is_file() and archivo.read_text(encoding="utf-8", errors="replace").strip():
+                    return "usa objetos de otra carpeta (alternates)"
 
         for carpeta in carpetas:
             for nombre in ("config", "config.worktree"):
                 archivo = carpeta / nombre
                 if not archivo.is_file():
                     continue
-                texto = archivo.read_text(encoding="utf-8", errors="replace")
-                if INCLUYE.search(texto):
+                claves = claves_de(repo, archivo)
+                if any(clave.startswith(("include.", "includeif.")) for clave, _ in claves):
                     return "su configuración de git incluye otros archivos, que no reviso"
-                if RUTA_DE_RED.search(texto):
+                if any(_de_red(valor) for _, valor in claves):
                     return "su configuración de git tiene una ruta de red"
-            for nombre in ("alternates", "http-alternates"):
-                archivo = carpeta / "objects" / "info" / nombre
-                if archivo.is_file() and archivo.read_text(encoding="utf-8", errors="replace").strip():
-                    return "usa objetos de otra carpeta (alternates)"
-    except OSError:
+    except (OSError, ErrorGit):
         return "no pude leer su configuración de git"
 
     return ""
 
 
-def git(repo: Path, *args) -> bytes:
+def _lanzar(repo: Path, argumentos: list, en_el_repo: bool = False) -> bytes:
+    """git con todo lo que lo hace de solo lectura. en_el_repo: abre ese repo y ninguno más; si no, corre en
+    una carpeta temporal sin abrir ninguno."""
     programa = programa_git(repo)
 
     if not programa:
@@ -124,21 +140,33 @@ def git(repo: Path, *args) -> bytes:
         env["PATH"] = os.pathsep.join([env.get("PATH", ""), str(Path(programa).parent)])
         env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1",
                    GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_NOSYSTEM="1")
+
+        if en_el_repo:
+            # Fijos: git no busca un .git en las carpetas de arriba (su configuración no la ha revisado nadie).
+            env.update(GIT_DIR=str(Path(repo) / ".git"), GIT_WORK_TREE=str(repo),
+                       GIT_CEILING_DIRECTORIES=str(Path(repo).parent))
+        else:
+            env["GIT_CEILING_DIRECTORIES"] = str(Path(temporal).resolve().parent)
+
         orden = [programa, "--no-pager", "--no-replace-objects", "-c", f"core.hooksPath={os.devnull}",
                  "-c", "core.fsmonitor=false", "-c", "diff.external=", "-c", "protocol.allow=never",
                  # Uno por uno: un protocol.<x>.allow en la configuración del repo gana al general.
                  *(parte for nombre in PROTOCOLOS for parte in ("-c", f"protocol.{nombre}.allow=never")),
-                 "-C", str(repo), *args]
+                 "-C", str(repo) if en_el_repo else temporal, *argumentos]
 
         try:
             hecho = subprocess.run(orden, capture_output=True, env=env, stdin=subprocess.DEVNULL, timeout=SEGUNDOS)
         except (OSError, subprocess.TimeoutExpired):
-            raise ErrorGit(f"git {args[0]} no respondió") from None
+            raise ErrorGit(f"git {argumentos[0]} no respondió") from None
 
     if hecho.returncode != 0:
-        raise ErrorGit(f"git {args[0]} falló")
+        raise ErrorGit(f"git {argumentos[0]} falló")
 
     return hecho.stdout
+
+
+def git(repo: Path, *args) -> bytes:
+    return _lanzar(repo, list(args), en_el_repo=True)
 
 
 def _texto(datos: bytes) -> str:
@@ -300,6 +328,10 @@ def auditar(repo: Path) -> tuple:
     """(hallazgos, nota, alcance). nota: "" si las dos partes se completaron; si no, "desconocido: …" (o, si
     ni siquiera es un repositorio, por qué no se evaluó)."""
     repo = Path(repo).resolve()
+
+    # Sin .git propio no se lanza nada: git subiría a buscarlo y cargaría una configuración sin revisar.
+    if not os.path.lexists(repo / ".git"):
+        return [], "no evaluado: la carpeta no es la raíz de un repositorio git (no tiene .git propio)", ""
 
     peligro = configuracion_peligrosa(repo)
 

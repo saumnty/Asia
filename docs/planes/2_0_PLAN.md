@@ -472,6 +472,18 @@ Quedó abierto:
   `core/project_history.py`; `powershell` (`core/ocr.py`, `tools/app_resolver.py`); `nvidia-smi`
   (`core/model_explorer.py`); abrir apps (`tools/app_tool.py`); el comando de un servidor MCP
   (`core/mcp/client.py`) y `test/manual/check_mcp.py`.
+- ✅ (29-nov) Segunda revisión de Opus, sobre los arreglos que nadie había revisado: 8 fallos y un hueco de
+  prueba, arreglados (`test/test_revision_opus_2.py`).
+  Motor: tampoco "escribir" ni "anexar" valen sobre una carpeta que contenga los programados, el libro de gastos o
+  la sesión del delegado (las acciones de 1.0, solo borrar y mover, como antes), ni escribir en un enlace duro a un
+  protegido. Efecto: una herramienta MCP sin clase que apunte a esas carpetas se niega aunque solo quisiera leer.
+  Auditoría: la configuración se lee con el propio git sin abrir el repo (cualquier clave con ruta de red o
+  include la para) y git solo abre el `.git` de la carpeta auditada, nunca uno de arriba.
+  Delegado: no limpia nada si su carpeta es o pasa por un enlace, y `--iniciar-sesion` limpia antes de abrir.
+  PDF: el lector tiene un tope de 512 MB.
+  Abierto: entre comprobar un enlace y borrar queda una carrera (también en las copias olvidadas); las reglas
+  `deny` van en las dos formas de ruta, sin comprobar cuál usa Claude Code; las carpetas que contienen los demás
+  protegidos (`config/`) siguen sin esa protección; el contacto de red evitado no se probó con red.
 
 ## 6. Criterios de cierre de v2.0
 

@@ -39,6 +39,7 @@ MAX_ZIP_TOTAL = 64 * 1024 * 1024      # descomprimido, suma
 MAX_ZIP_ENTRADA = 16 * 1024 * 1024    # descomprimido, una parte
 MAX_PDF_PAGINAS = 500                 # páginas de PDF que se extraen
 PDF_SEGUNDOS = 30                     # límite de lectura de un PDF; pasado, se mata el proceso que lo lee
+PDF_MEMORIA_MB = 512                  # y su tope de memoria (Windows)
 LECTOR_PDF = Path(__file__).with_name("pdf_lector.py")
 MAX_SOMBRA_ESPACIOS = 1000            # espacios que puede pedir un text:c de ODF
 MAX_CELDA = 32767                     # caracteres por celda (el límite de Excel)
@@ -616,7 +617,8 @@ def _correr_lector(lector: str, ruta) -> dict:
     orden = [sys.executable, "-I", str(LECTOR_PDF), lector, str(Path(ruta).resolve()), str(MAX_PDF_PAGINAS),
              str(MAX_CHARS)]
     # En Windows, en un job object que se cierra con Asia: ni muriendo de golpe queda un lector suelto.
-    job = _Job(None, solo_uno=False) if os.name == "nt" else None
+    # Con tope de memoria: un PDF hecho para inflarse no se lleva la RAM de la PC antes de cumplirse el tiempo.
+    job = _Job(PDF_MEMORIA_MB, solo_uno=False) if os.name == "nt" else None
     opciones = {"creationflags": CREATE_SUSPENDED | subprocess.CREATE_NEW_PROCESS_GROUP} if job \
         else {"start_new_session": True}
 

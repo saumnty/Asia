@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: segunda revisión de Opus (solo lectura) sobre los arreglos sin revisar: 8 fallos y un hueco de prueba,
+  arreglados en main, sin push. Los tres más serios: "escribir" sobre una carpeta esquivaba la protección de R8; la
+  comprobación de rutas de red de la auditoría se saltaba con barras mezcladas o desde una subcarpeta; y la
+  limpieza de la sesión del delegado no volvía a mirar si había un enlace. Detalle y lo abierto en 2_0_PLAN.md.
 - 29-nov: revisadas las 11 coincidencias de la auditoría: todas son claves falsas de prueba (ninguna coincide con
   las de esta PC). Arreglado en main, sin push: run_command, los analizadores y /arnes ya no toman programas de
   la carpeta actual (core/programas.py). Quedan otros lanzamientos por nombre (git de delegar y M, powershell,

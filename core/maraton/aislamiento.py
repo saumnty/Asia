@@ -166,8 +166,10 @@ class _Job:
         info = Extended()
         info.Basic.LimitFlags = self.KILL_ON_JOB_CLOSE
         if solo_uno:
-            info.Basic.LimitFlags |= self.ACTIVE_PROCESS | self.JOB_MEMORY | self.DIE_ON_UNHANDLED
+            info.Basic.LimitFlags |= self.ACTIVE_PROCESS | self.DIE_ON_UNHANDLED
             info.Basic.ActiveProcessLimit = 1
+        if memory_mb:                       # de todo el job: la suma de sus procesos
+            info.Basic.LimitFlags |= self.JOB_MEMORY
             info.JobMemoryLimit = memory_mb * 1024 * 1024
         if not k32.SetInformationJobObject(self.handle, self.EXTENDED_LIMIT_INFORMATION, ctypes.byref(info),
                                            ctypes.sizeof(info)):

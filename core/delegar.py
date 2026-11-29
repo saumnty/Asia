@@ -473,6 +473,19 @@ def reglas_extra(comandos) -> list:
     return [f"Bash({' '.join(c.split())}:*)" for c in comandos if c and c.strip() and not NUNCA_EXTRA.search(c)]
 
 
+def _raices_negadas(carpeta) -> list:
+    """La carpeta como la puede comparar Claude Code. En Windows van las dos formas, "//C:/x" y "//c/x" (con
+    la que normaliza las rutas según su documentación; sin comprobar con Claude Code real). Negar de más no
+    abre nada."""
+    ruta = Path(carpeta).resolve().as_posix()
+    formas = ["//" + ruta.lstrip("/")]
+
+    if ruta[1:2] == ":":
+        formas.append(f"//{ruta[0].lower()}{ruta[2:]}")
+
+    return formas
+
+
 def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extra=(), raiz_hook=None) -> dict:
     """Ajustes de Claude Code: modo dontAsk (lo que preguntaría se niega), herramientas permitidas
     y denegadas, sin red. Los argumentos van aparte y nunca llevan --add-dir."""
@@ -485,8 +498,8 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
         negadas += [f"Read(./{patron})", f"Edit(./{patron})"]
     # El proyecto original y la sesión propia del delegado (rutas absolutas, prefijo "//") quedan fuera de alcance.
     for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR)):
-        raiz = "//" + Path(fuera).resolve().as_posix().lstrip("/")
-        negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
+        for raiz in _raices_negadas(fuera):
+            negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
     negadas += [f"Bash({c}:*)" for c in COMANDOS_PRUEBAS]
     permitidas += reglas_extra(permitir_extra)
     config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": [], "deny": negadas}}
@@ -624,6 +637,12 @@ def limpiar_sesion(home: Path):
     home tiene que venir de carpeta_de_sesion."""
     config = home / CONFIG_SESION
 
+    # Justo antes de borrar: entre aquella comprobación y esta pudo esperarse tu respuesta, y recorrer un enlace
+    # borraría lo que haya al otro lado (p. ej. tu carpeta de Claude Code).
+    if _es_enlace(home) or _es_enlace(config) \
+            or os.path.normcase(home.resolve()) != os.path.normcase(os.path.abspath(home)):
+        raise DelegacionError("la carpeta de la sesión del delegado es o pasa por un enlace: no borro nada")
+
     for carpeta, conserva in ((home, (CONFIG_SESION,)), (config, CONSERVAR)):
         if not carpeta.is_dir():
             continue
@@ -666,6 +685,7 @@ def sesion_propia(home):
         return
 
     credenciales = home / CONFIG_SESION / CREDENCIALES
+    carpeta_de_sesion(home)             # otra vez: se comprobó antes de preguntarte
     limpiar_sesion(home)
 
     if not credenciales.is_file():

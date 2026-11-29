@@ -127,6 +127,8 @@ def iniciar_sesion(settings, lanzar=subprocess.run) -> int:
         programa = delegar.ejecutable_de("claude-code", settings)
         paths.DELEGATE_SESSION_DIR.mkdir(parents=True, exist_ok=True)
         home = delegar.carpeta_de_sesion(paths.DELEGATE_SESSION_DIR)
+        # Antes de abrir Claude Code ahí: si una delegación se cortó, sus restos (ajustes, hooks) se cargarían.
+        delegar.limpiar_sesion(home)
     except delegar.DelegacionError as error:
         print(error)
         return 2

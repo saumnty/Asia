@@ -321,6 +321,22 @@ class PermissionEngine:
     def _same(a: Path, b: Path) -> bool:
         return os.path.normcase(str(a)) == os.path.normcase(str(b))
 
+    @classmethod
+    def _contiene(cls, carpeta: Path, otra: Path) -> bool:
+        """carpeta contiene a otra (sin ser ella misma), sin distinguir mayúsculas en Windows."""
+        return any(cls._same(carpeta, padre) for padre in otra.parents)
+
+    def _enlazado_a_protegido(self, path: Path) -> bool:
+        """Un enlace duro es el mismo archivo con otro nombre: escribir en él cambia el protegido."""
+        try:
+            if not path.is_file() or path.stat().st_nlink < 2:
+                return False
+            suyos = [self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)]
+            return any(Path(p).is_file() and os.path.samefile(path, p)
+                       for p in (*suyos, paths.SPEND_FILE, paths.SCHEDULE_FILE))
+        except OSError:
+            return False
+
     @staticmethod
     def _key(path: Path) -> str:
         text = path.as_posix()
@@ -568,12 +584,18 @@ class PermissionEngine:
         if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
                                      for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE)):
             return "protegido", f"{path.name} solo lo escribe su módulo"
-        # Ni moviendo o borrando una carpeta que los contenga (el tope de gasto volvería a cero).
-        if level == ESCRIBIR and request.accion in ("borrar", "mover"):
+        # Ni cambiando una carpeta que los contenga (el tope de gasto volvería a cero, y la sesión del delegado
+        # saldría de su sitio). También con "escribir": es lo que pide una herramienta MCP sin clase, que puede
+        # ser mover. De las acciones de 1.0 (herramienta "asia"), solo borrar y mover: resumir o indexar un
+        # proyecto apunta a su carpeta sin moverla.
+        if level == ESCRIBIR and (request.accion in ("borrar", "mover")
+                                  or (request.herramienta != "asia" and request.accion != "crear")):
             suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, self.project_root / "logs" / "gastos.jsonl",
-                     self.project_root / "data" / "programacion" / "programados.json")
-            if any(Path(p).resolve().is_relative_to(path) for p in suyos):
-                return "protegido", f"{path.name} contiene un archivo que solo escribe su módulo"
+                     self.project_root / "data" / "programacion" / "programados.json", paths.DELEGATE_SESSION_DIR)
+            if any(self._contiene(path, Path(p).resolve()) for p in suyos):
+                return "protegido", f"{path.name} contiene algo que solo escribe su módulo"
+        if level == ESCRIBIR and self._enlazado_a_protegido(path):
+            return "protegido", f"{path.name} está enlazado con un archivo protegido"
         if relative in PROTECTED_READ:
             return "protegido", f"{relative} es un archivo protegido"
 
