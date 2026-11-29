@@ -24,7 +24,8 @@ object de Windows con un solo proceso y timeout, y un audit hook que niega red,
 procesos y escribir fuera del sandbox. La guardia vive en el mismo proceso y no es
 una garantía (residuo conocido en aislamiento.KNOWN_RESIDUAL). B1.2: correrlas
 pregunta SIEMPRE, antes de cada ejecución, aunque la autoprueba de la guardia pase
-entera; sin nadie presente, no corren. Un comando de pruebas propio corre sin guardia
+entera; sin nadie presente, no corren. Un "no" (o sin respuesta) para la corrida: M no
+vuelve a llamar al modelo ni a preguntar; se retoma después desde el último commit. Un comando de pruebas propio corre sin guardia
 y también pregunta cada vez.
 """
 import hashlib
@@ -49,6 +50,8 @@ SNAPSHOT_MAX_CHARS = 60_000
 OUTPUT_TAIL = 1500
 LESSON_LINES = 20
 PYTEST_NO_TESTS = 5
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # el árbol vacío de git: base sin archivos iniciales
+DETAIL_FILES = 8
 GIT_TOOL = "git-sandbox"   # herramienta propia: estas reglas no valen para los comandos de nadie más
 GUARDED_TESTS_TOOL = "pruebas-aisladas-m"
 EXCLUDED = (NOTES_NAME, ".pytest_cache/", "__pycache__/", "REPORTE_M.md")
@@ -97,7 +100,7 @@ class MarathonResult:
     pasos_total: int
     ultimo_ok: str | None
     pasos_usados: int
-    motivo_fin: str            # exito | tope_pasos | escalera_agotada | error
+    motivo_fin: str            # exito | tope_pasos | escalera_agotada | permiso_negado | error
     commits: list = field(default_factory=list)
     reporte: str = ""
     leccion: Path | None = None
@@ -116,13 +119,17 @@ class TopeAlcanzado(Exception):
     pass
 
 
+class PruebasNegadas(Exception):
+    """No dejaron correr las pruebas: la corrida para (insistir sería volver a preguntar lo mismo)."""
+
+
 class Marathon:
     DEFAULT_TESTS = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 
     def __init__(self, sandbox, builder, engine: PermissionEngine | None = None, planner=None, library=None,
                  splitter=None, strong=None, strong_name="modelo fuerte", ask=None, test_command=None,
                  max_builder_calls=40, lessons_dir=None, log=print, planner_local=False,
-                 planner_name="planificador externo"):
+                 planner_name="planificador externo", retomar_con=""):
         self.sandbox = Path(sandbox).resolve()
         self.builder, self.planner, self.library = builder, planner, library
         self.splitter, self.strong, self.strong_name = splitter, strong, strong_name
@@ -132,6 +139,9 @@ class Marathon:
         self.max_builder_calls = max_builder_calls
         self.lessons_dir = Path(lessons_dir or paths.LESSONS_DIR)
         self.log = log
+        self.retomar_con = retomar_con   # cómo seguir después; va en el detalle de la pregunta de pytest
+        self.tests_denied = False
+        self._untested: list = []        # lo que el intento en curso escribió y aún no se probó
         # Motor propio, con el sandbox como única carpeta de trabajo: hereda del de Asia el modo, las reglas y
         # la bitácora, pero no sus permisos dados (mínimo privilegio), y sus reglas de sandbox no salen de aquí.
         parent = engine
@@ -189,7 +199,10 @@ class Marathon:
         if repo_check:
             self._check_repo()
 
-        command = "git " + " ".join(args)
+        # El texto tras -m es el mensaje (sale de los pasos): no es parte del comando. Sin esto, un paso
+        # "pila con push y pop" se tomaba por un git push. git recibe la lista: no puede colar otra cosa.
+        shown = [("(mensaje)" if i and args[i - 1] == "-m" else arg) for i, arg in enumerate(args)]
+        command = "git " + " ".join(shown)
         result = self.engine.authorize(Request(GIT_TOOL, "ejecutar", command, origen="M"), self.ask)
 
         if not result.permitido:
@@ -211,6 +224,18 @@ class Marathon:
         commit = self._git("rev-parse", "--short", "HEAD").stdout.strip()
         self.commits.append(commit)
         return commit
+
+    def head(self) -> str:
+        """El commit actual del sandbox, o el árbol vacío si todavía no hay ninguno."""
+        done = self._git("rev-parse", "--verify", "-q", "HEAD", check=False)
+        return done.stdout.strip() if done.returncode == 0 else EMPTY_TREE
+
+    def diff(self, base: str) -> str:
+        """Lo que cambió de base al último commit (solo lo que pasó las pruebas), sin PLAN.md."""
+        if self.head() == EMPTY_TREE:
+            return ""
+        return self._git("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+                         base or EMPTY_TREE, "HEAD", "--", ".", f":(exclude){PLAN_NAME}").stdout
 
     def _revert(self):
         """Vuelve al último commit sin perder NOTAS.md."""
@@ -299,8 +324,10 @@ class Marathon:
                         "la guardia no aísla del todo (" + "; ".join(status.fallos)[:200] + ")")
             request = Request(GUARDED_TESTS_TOOL, "ejecutar", f"python -m pytest -q en el sandbox de M ({self.sandbox.name})",
                               origen="M", detalle=f"ejecuta las pruebas y el código que escribió M en {self.sandbox}, "
-                                                  f"con la guardia: timeout, sin red, sin escribir fuera; {garantia}")
+                                                  f"con la guardia: timeout, sin red, sin escribir fuera; {garantia}"
+                                                  f"{self._question_notes()}")
             if not self.engine.authorize(request, self.ask).permitido:
+                self.tests_denied = True
                 return False, "permiso negado para las pruebas (cada ejecución se pregunta)"
             return self._run_guarded_tests()
 
@@ -308,10 +335,12 @@ class Marathon:
         command_line = self.test_command or self.DEFAULT_TESTS
         command = " ".join(["python" if i == 0 else part for i, part in enumerate(command_line)])
         request = Request("comando", "ejecutar", command, origen="M",
-                          detalle=f"pruebas SIN aislar: {reason}; el código de M corre con tus permisos")
+                          detalle=f"pruebas SIN aislar: {reason}; el código de M corre con tus permisos"
+                                  f"{self._question_notes()}")
         result = self.engine.authorize(request, self.ask)
 
         if not result.permitido:
+            self.tests_denied = True
             return False, f"permiso negado para las pruebas sin aislar ({reason}): {command}"
 
         try:
@@ -324,6 +353,17 @@ class Marathon:
             return False, f"las pruebas pasaron de {TEST_TIMEOUT_S} s"
 
         return self._judge(done.returncode, (done.stdout + done.stderr).strip())
+
+    def _question_notes(self) -> str:
+        """Qué se va a probar y cómo seguir si ahora no se contesta que sí."""
+        notes = ""
+        if self._untested:
+            shown = ", ".join(self._untested[:DETAIL_FILES])
+            more = len(self._untested) - DETAIL_FILES
+            notes += f". Cambios sin probar: {shown}" + (f" y {more} más" if more > 0 else "")
+        if self.retomar_con:
+            notes += f". Si dices que no o escribes otra cosa, M para; para seguir: {self.retomar_con}"
+        return notes
 
     def _run_guarded_tests(self) -> tuple[bool, str]:
         """Solo después de un sí a la pregunta de run_tests."""
@@ -347,6 +387,7 @@ class Marathon:
             raise TopeAlcanzado()
 
         self.builder_calls += 1
+        self.tests_denied, self._untested = False, []
         step = plan.pasos[index]
         context = Context(plan.tarea, step.texto, index + 1, plan.render(), read_notes(self.sandbox),
                           self.snapshot(), list(hints), self.builder_calls)
@@ -360,6 +401,7 @@ class Marathon:
                 raise StepFailed("el constructor no propuso ningún cambio")
             for edit in edits:
                 self._write(edit)
+                self._untested.append(one_line(edit.path))
             ok, output = self.run_tests()
             if ok:
                 step.estado = HECHO
@@ -378,6 +420,8 @@ class Marathon:
         add_note(self.sandbox, f"## Paso {index + 1}, intento {self.builder_calls}: falló\n{output}")
         self.history.append((index + 1, "falló", output))
         self.log(f"Paso {index + 1}: falló el intento ({self._last_line(output)}).")
+        if self.tests_denied:
+            raise PruebasNegadas(output)
         return False, output
 
     def _step(self, plan: Plan, index: int) -> bool:
@@ -456,6 +500,9 @@ class Marathon:
                 self._commit("M: plan")
             else:
                 plan = loaded
+                # Una corrida cortada a medias (una pregunta sin responder, Ctrl+C, un cierre) pudo dejar
+                # archivos sin probar: se vuelve al último commit antes de seguir, o entrarían al siguiente.
+                self._revert()
                 if pasos and [s.texto for s in plan.pasos if not s.hijo] != [one_line(p) for p in pasos]:
                     self.log("Retomo el PLAN.md que ya estaba; los pasos nuevos no se usan.")
                 for step in plan.pasos:
@@ -472,6 +519,9 @@ class Marathon:
         except TopeAlcanzado:
             plan.save(self.sandbox)
             return self._finish(plan, "tope_pasos", f"llegué al tope de {self.max_builder_calls} intentos")
+        except PruebasNegadas as error:
+            plan.save(self.sandbox)
+            return self._finish(plan, "permiso_negado", self._last_line(str(error)))
         except (StepFailed, ValueError) as error:
             return self._finish(plan, "error", str(error))
 

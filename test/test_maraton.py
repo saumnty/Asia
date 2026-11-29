@@ -139,13 +139,15 @@ def test_escalera_completa_y_parar_con_reporte(tmp_path):
 def test_modelo_fuerte_sin_nadie_presente_se_niega(tmp_path):
     strong_calls = []
     builder = scripted(*[[Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)]] * 5)
+    # B3: sin respuesta a pytest M para; aquí las pruebas sí se permiten y lo que queda sin respuesta es el envío.
+    solo_pruebas = lambda q, d: ("sí", "texto") if "Pregunto cada vez." in q else None
     m = Marathon(tmp_path / "sb", builder, strong=lambda *a: strong_calls.append(a) or "pista",
-                 strong_name="Claude", lessons_dir=tmp_path / "l")      # de verdad sin nadie: tampoco corren las pruebas
+                 strong_name="Claude", lessons_dir=tmp_path / "l", ask=solo_pruebas)
     m.run("Calc", "x", pasos=["suma"])
 
     assert strong_calls == []
     sends = [e for e in audit.recent_entries(limit=0) if e["herramienta"] == "proveedor"]
-    assert sends[-1]["decision"] == "negar" and sends[-1]["decidio"] == "sin-respuesta"
+    assert sends[-1]["decision"] == "preguntar→no" and sends[-1]["decidio"] == "sin-respuesta"
 
 
 def test_modelo_fuerte_con_permiso(tmp_path):
