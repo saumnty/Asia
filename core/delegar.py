@@ -24,6 +24,7 @@ from core import delegar_hook, paths
 from core.permissions import Request
 from core.permissions.engine import GUARD, PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
 from core.provenance import PROYECTO
+from core.secrets_filter import redact
 from tools.sandbox import kill_tree, minimal_env
 
 FLAG = "asia_2_0"
@@ -52,6 +53,7 @@ SUFIJOS_NUBE = (":cloud", "-cloud")
 AVISO_SESION = ("Para eso copio tu archivo de sesión de Claude Code a la carpeta temporal del delegado y lo borro al "
                 "terminar; mientras corre, sus herramientas están en la misma máquina que esa copia.")
 MIN_SECRETO = 20              # los tokens de la sesión son largos; con menos habría falsos positivos
+TROZO_SECRETO = 32            # con este principio ya se da por filtrado (el hook recorta los comandos)
 MODELO_VALIDO = re.compile(r"^[A-Za-z0-9][\w.:/-]*$")
 OLLAMA_URL = "http://localhost:11434/v1"
 
@@ -153,6 +155,11 @@ def ejecutable_de(delegado: str, settings=None, proyecto=None, extensiones=None)
             raise DelegacionError(f"no encuentro {delegado}: pon su ruta absoluta en delegar.{clave} de tus ajustes")
 
     ruta = ruta.resolve()
+
+    # Un .cmd o .bat (el atajo de npm) lo ejecuta cmd.exe, que interpreta & y %VAR% de la tarea: correría
+    # órdenes en tu máquina, fuera del delegado y sin su hook.
+    if os.name == "nt" and ruta.suffix.lower() != ".exe":
+        raise DelegacionError(f"el delegado tiene que ser un .exe, no «{ruta.name}»: pon la ruta del programa en sí")
 
     if proyecto is not None and ruta.is_relative_to(Path(proyecto).resolve()):
         raise DelegacionError("el programa del delegado no puede estar dentro del proyecto que delegas")
@@ -555,16 +562,28 @@ def sesion_prestada(home: Path, origen):
                               "en Claude Code y vuelve a pedirlo. No uso tu carpeta personal entera.")
     destino = home / ".claude" / origen.name
     destino.parent.mkdir(parents=True, exist_ok=True)
+    secretos = []
 
     try:
         datos = origen.read_bytes()
         destino.write_bytes(datos)
-        yield secretos_de(datos.decode("utf-8", errors="replace"))
+        secretos.extend(secretos_de(datos.decode("utf-8", errors="replace")))
+        yield secretos
     finally:
+        try:
+            # Si el delegado renovó la sesión, la copia trae tokens nuevos: también hay que buscarlos.
+            nuevos = secretos_de(destino.read_text(encoding="utf-8", errors="replace"))
+            secretos.extend(s for s in nuevos if s not in secretos)
+        except OSError:
+            pass
         destino.unlink(missing_ok=True)
 
 
-def borrar_sesiones_olvidadas(mas_viejas_que: float, temporal=None, ahora=None) -> int:
+TOPE_POR_DEFECTO = 1800
+OLVIDADA_TRAS = TOPE_POR_DEFECTO + 300      # más que lo que puede durar una delegación en marcha
+
+
+def borrar_sesiones_olvidadas(mas_viejas_que: float = OLVIDADA_TRAS, temporal=None, ahora=None) -> int:
     """Si Asia se cerró de golpe, la copia pudo quedar en %TEMP%: se borra al delegar otra vez."""
     limite = (time.time() if ahora is None else ahora) - mas_viejas_que
     borradas = 0
@@ -581,7 +600,8 @@ def borrar_sesiones_olvidadas(mas_viejas_que: float, temporal=None, ahora=None) 
 
 
 def contiene_secreto(secretos: list, *textos) -> bool:
-    return any(secreto in (texto or "") for secreto in secretos for texto in textos)
+    """El token entero o su principio."""
+    return any(secreto[:TROZO_SECRETO] in (texto or "") for secreto in secretos for texto in textos)
 
 
 def _commits_con_contenido(prep: Preparacion) -> str:
@@ -593,28 +613,58 @@ def _commits_con_contenido(prep: Preparacion) -> str:
 # ---------------------------------------------------------------- ejecutor
 
 def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
-    """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida). Si la
-    corrida se cancela (Ctrl+C: core/permissions/sesion.py) o algo falla, mata el árbol de procesos."""
+    """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida). Al volver,
+    de la forma que sea (también si se cancela con Ctrl+C), no queda vivo nada de lo que lanzó: en Windows corre
+    en un job object que mata a todos sus descendientes al cerrarse; en otros sistemas, en su propio grupo.
+    La salida va a un archivo temporal y no a una tubería, que un nieto podría dejar abierta para siempre."""
+    from core.maraton.aislamiento import CREATE_SUSPENDED, _Job
+
     guardia = GUARD.get()
     limite = time.monotonic() + timeout
-    proceso = subprocess.Popen(comando, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    job = _Job(None, solo_uno=False) if os.name == "nt" else None
+    opciones = {"creationflags": CREATE_SUSPENDED} if job else {"start_new_session": True}
+
     try:
-        while True:
+        with tempfile.TemporaryFile() as registro:
+            proceso = subprocess.Popen(comando, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=registro,
+                                       stderr=subprocess.STDOUT, **opciones)
             try:
-                salida, _ = proceso.communicate(timeout=max(0.0, min(1.0, limite - time.monotonic())))
-                break
-            except subprocess.TimeoutExpired:
-                if guardia is not None:
-                    guardia()
-                if time.monotonic() >= limite:
-                    raise TiempoAgotado(f"pasó de {timeout:.0f} s")
-    except BaseException:
-        if proceso.poll() is None:
-            kill_tree(proceso)
-            proceso.communicate()
-        raise
-    return proceso.returncode, (salida or "")[-TOPE_SALIDA:]
+                if job:
+                    job.adopt(proceso)          # nace suspendido: ningún hijo puede escaparse antes
+                while proceso.poll() is None:
+                    try:
+                        proceso.wait(timeout=max(0.0, min(1.0, limite - time.monotonic())))
+                    except subprocess.TimeoutExpired:
+                        if guardia is not None:
+                            guardia()
+                        if time.monotonic() >= limite:
+                            raise TiempoAgotado(f"pasó de {timeout:.0f} s")
+            finally:
+                _matar_todo(proceso, job)
+            return proceso.returncode, _cola(registro)
+    finally:
+        if job:
+            job.close()
+
+
+def _matar_todo(proceso, job):
+    if job:
+        job.kill()
+    else:
+        try:
+            os.killpg(proceso.pid, 9)
+        except OSError:
+            pass
+    if proceso.poll() is None:
+        proceso.kill()
+    proceso.wait(timeout=10)
+
+
+def _cola(registro) -> str:
+    """Los últimos TOPE_SALIDA caracteres de lo que escribió."""
+    tamano = registro.seek(0, os.SEEK_END)
+    registro.seek(max(0, tamano - TOPE_SALIDA * 4))
+    return registro.read().decode("utf-8", errors="replace").replace("\r\n", "\n")[-TOPE_SALIDA:]
 
 
 def entorno_delegado(prep: Preparacion, env_extra: dict) -> dict:
@@ -894,8 +944,11 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             final, mensaje, fusion = "aceptable", aud.resumen() + " ¿Lo fusiono en tu rama?", proponer_fusion(prep, aud)
 
         registrar(encargo, prep.rama, final, aud.commits, registro)
-        oferta = delegar_hook.texto_negados(negados)
-        texto = " ".join(t for t in (aviso_excluidos(prep), mensaje, oferta) if t)
+        # Lo que el delegado intentó viaja en este texto: sin secretos, y nada de ello si hubo fuga.
+        oferta = "" if filtrado else delegar_hook.texto_negados(negados)
+        if filtrado:
+            negados = []
+        texto = redact(" ".join(t for t in (aviso_excluidos(prep), mensaje, oferta) if t))[0]
         return Informe(final, texto, prep.rama, codigo, aud, fusion, negados, list(prep.excluidos))
     finally:
         if not conservar_worktree:

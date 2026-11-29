@@ -1100,6 +1100,17 @@ def start_reminder_watcher(brain):
     return ReminderWatcher(brain, REMINDER_INTERVAL).start()
 
 
+def forget_delegate_sessions(brain):
+    """Con asia_2_0: si Asia se cerró a mitad de una delegación, la copia de tu sesión de Claude Code pudo
+    quedar en %TEMP% (core/delegar.py)."""
+    if not puente.activo(getattr(brain, "settings", None)):
+        return 0
+
+    from core.delegar import borrar_sesiones_olvidadas
+
+    return borrar_sesiones_olvidadas()
+
+
 HIDE_STOP_TIMEOUT = 3
 MIN_HIDE_INTERVAL = 0.5
 
@@ -1170,6 +1181,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
     brain.permisos_interactivos = True
     watcher = start_hide_watcher(brain)
     reminders = start_reminder_watcher(brain)
+    forget_delegate_sessions(brain)
 
     try:
         while True:

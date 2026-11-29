@@ -125,7 +125,9 @@ class _Job:
     EXTENDED_LIMIT_INFORMATION, BASIC_UI_RESTRICTIONS = 9, 4
     UI_ALL = 0xFF
 
-    def __init__(self, memory_mb: int):
+    def __init__(self, memory_mb: int | None, solo_uno: bool = True):
+        """solo_uno=False (el delegado, core/delegar.py): sin límites ni de procesos ni de memoria ni de
+        escritorio; el job solo sirve para que al cerrarlo mueran todos sus descendientes."""
         import ctypes
         from ctypes import wintypes
         self.ctypes = ctypes
@@ -162,13 +164,17 @@ class _Job:
         if not self.handle:
             raise OSError(ctypes.get_last_error(), "CreateJobObject")
         info = Extended()
-        info.Basic.LimitFlags = self.KILL_ON_JOB_CLOSE | self.ACTIVE_PROCESS | self.JOB_MEMORY | self.DIE_ON_UNHANDLED
-        info.Basic.ActiveProcessLimit = 1
-        info.JobMemoryLimit = memory_mb * 1024 * 1024
+        info.Basic.LimitFlags = self.KILL_ON_JOB_CLOSE
+        if solo_uno:
+            info.Basic.LimitFlags |= self.ACTIVE_PROCESS | self.JOB_MEMORY | self.DIE_ON_UNHANDLED
+            info.Basic.ActiveProcessLimit = 1
+            info.JobMemoryLimit = memory_mb * 1024 * 1024
         if not k32.SetInformationJobObject(self.handle, self.EXTENDED_LIMIT_INFORMATION, ctypes.byref(info),
                                            ctypes.sizeof(info)):
             self.close()
             raise OSError(ctypes.get_last_error(), "SetInformationJobObject")
+        if not solo_uno:
+            return
         ui = wintypes.DWORD(self.UI_ALL)
         if not k32.SetInformationJobObject(self.handle, self.BASIC_UI_RESTRICTIONS, ctypes.byref(ui),
                                            ctypes.sizeof(ui)):

@@ -267,6 +267,23 @@ configuración del repositorio (hooks, fsmonitor).
 - Riesgo: Claude Code cambia su formato de hooks entre versiones → la versión probada queda anotada y el hook niega
   ante una entrada que no entiende (ya lo hace, `delegar_hook.py:93-94`).
 
+**Hecho hasta donde se puede sin Claude Code real (29-nov), un commit por paso:** ruta absoluta `d2f1e0c`; sesión
+prestada (decisión 7a) `e5507c9`; `check_delegar` `b178567`; `/delegar` `fc59203`; arreglos de la revisión de Opus,
+el commit que añade esta nota. **No se lanzó ningún delegado ni se leyó tu sesión.**
+- Arreglado: `.credentials.json` (tu sesión de Claude Code) no estaba en ninguna lista de secretos.
+- La revisión de Opus halló 5 fallos, arreglados: un `.cmd` como programa dejaba que la tarea ejecutara órdenes fuera
+  del delegado; sus procesos nietos sobrevivían o colgaban la espera; un token renovado o un trozo del token no se
+  detectaban; y la copia olvidada solo se borraba al delegar otra vez.
+**Falta (tú):** `test/manual/check_delegar.py` con Claude Code real (el paso 3 del plan).
+Quedó abierto (**sin verificar** con la herramienta real):
+- Que Claude Code acepte la copia de la sesión (decisión 7a). Si no, la alternativa b (tu `HOME` real) no se hizo.
+- **Riesgo para tu sesión:** si Claude Code renueva el token dentro de la copia, la nueva se borra al terminar y tu
+  sesión de verdad podría quedar invalidada (habría que volver a iniciar sesión). No copio nada de vuelta.
+- Formato del hook, `deny`, `dontAsk`, que su Bash tenga Git Bash con este `PATH` mínimo, y que no pueda leer la
+  copia por una ruta que el filtro no vea (la detección es por texto exacto: no ve base64 ni el token partido).
+- Si Asia se cierra de golpe, la copia queda en `%TEMP%\asia-delegado-*` hasta que Asia arranque (con el flag) o
+  delegues pasados 35 minutos.
+
 ### B7 · F7 Laboratorio (Sonnet; 3 commits)
 - Hoy: 10 adaptadores (`core/laboratorio/adaptadores.py:190-204`), ninguno instalado; `laboratorio_repos: ["C:\\Asia"]`;
   cada herramienta pregunta (sus opciones no están en las listas libres, `engine.py:77-80`): unas 8 preguntas por

@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: B6 de 2.0 hasta donde se puede sin Claude Code real: /delegar (pregunta cada vez, no
+  fusiona), solo se presta una copia de mi sesión en un HOME aparte y check_delegar lo comprueba
+  cuando yo lo corra. Arreglado: .credentials.json no estaba protegido. Opus halló 5 fallos más,
+  arreglados. Abierto: renovar el token dentro de la copia podría cerrarme la sesión.
 - 29-nov: B5 de 2.0 hasta donde se puede sin instalar: mcp-server-git queda de ejemplo en
   docs/ejemplos/mcp_git.json y check_mcp.py lo prueba cuando lo instale. Arreglado: leer un
   repositorio de fuera con repo_path no se preguntaba.

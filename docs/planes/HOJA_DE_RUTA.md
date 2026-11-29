@@ -126,7 +126,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ B3: /m con el flag apagado (falta medirlo con el 7B y tú presente)
  🔄 B4: extractor local y prueba de humo listos (falta correrla con red)
  🔄 B5: mcp-server-git preparado y check_mcp (falta instalarlo y probarlo)
- ⬜ B6: delegación real  ← estás aquí
+ 🔄 B6: /delegar y sesión prestada listos (falta check_delegar con Claude Code)
+ ⬜ B7: Laboratorio  ← estás aquí
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
