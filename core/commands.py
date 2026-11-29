@@ -198,6 +198,8 @@ COMMANDS_2_0 = {
     "/gastos": "run_gastos",
     "/saber": "run_saber",
     "/arnes": "run_arnes",
+    "/aprender": "run_aprender",
+    "/aprendido": "run_aprender",
 }
 HELP_2_0 = [
     ("/permisos", "modo, reglas y permisos dados; /permisos log [hoy], /permisos revocar <n>|sesion"),
@@ -207,6 +209,8 @@ HELP_2_0 = [
     ("/gastos", "lo gastado hoy y en el mes, y los topes"),
     ("/saber", "base de conocimiento local: /saber agregar|buscar|fuentes|quitar|reindexar"),
     ("/arnes", "ediciones verificadas y reversibles: /arnes verificar|aplicar|contexto"),
+    ("/aprendido", "lo aprendido de la web (o \"qué aprendiste hoy\"): ver, aceptar, rechazar, borrar, exportar"),
+    ("/aprender auto on|off", "modo autónomo del aprendizaje en esta sesión"),
 ]
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from core import prompts
 from core.permissions import puente
+from core.provenance import current_fragments
 from core.rag.entities import about_entities, missing_names
 from core.rag.glossary import expand
 from core.rag.translation_glossary import load_glossary, terms_in
@@ -154,7 +155,15 @@ class ExploreActions:
         """/buscar. Con voz el 7B se precarga mientras se busca; al terminar (lo use o no),
         qwen3 vuelve a cargarse en segundo plano para el mensaje siguiente."""
         self.answer_preload = None
+        # La procedencia antes de buscar: lo que la búsqueda lea no es parte de la duda.
+        sources = current_fragments()
         answer = self.search_project_rag_answer(text, params)
+
+        # Con el flag asia_2_0: lo aprendido de la web, aparte, o la oferta de investigar (comandos_2_0.py).
+        learn = getattr(self, "with_learning", None)
+
+        if learn:
+            answer = learn(text, params.get("question", text), answer, sources)
 
         # Respondiera o no el 7B, el mensaje siguiente es de charla: qwen3 vuelve mientras Piper lee
         # (si no, la intención pagaba ~7 s de carga; se vio en check_voz tras una /buscar con respuesta).

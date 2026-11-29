@@ -53,6 +53,15 @@ def reflection_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def learning_in_tmp(tmp_path, monkeypatch):
+    """Lo aprendido de la web y su cola, en las pruebas, no van a data/ real."""
+    from core.aprendizaje import almacen, aprender
+
+    monkeypatch.setattr(almacen, "ruta_por_defecto", lambda: tmp_path / "aprendizaje" / "conocimiento.db")
+    monkeypatch.setattr(aprender, "ruta_cola", lambda: tmp_path / "aprendizaje" / "cola.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def no_real_windows(tmp_path, monkeypatch):
     """Z4: ninguna prueba toca ventanas reales ni data/ventanas/; la que lo necesite pone su API falsa."""
     from core import hide_windows, paths

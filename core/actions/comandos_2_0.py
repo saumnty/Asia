@@ -4,12 +4,21 @@ Se reconocen por su primera palabra exacta (core/commands.py, COMMANDS_2_0): nin
 Lo que responden no entra en el historial de la charla ni en el resumen de la sesión (puede traer contenido
 de archivos o de herramientas, y como "texto del usuario" saldría a un proveedor externo).
 """
+from contextlib import contextmanager
 from pathlib import Path
 
+from core import prompts
 from core.commands import COMMANDS_2_0, name_2_0
 from core.permissions import puente
-from core.provenance import Fragment, record
+from core.permissions.rules import RED, Request
+from core.provenance import PUBLICA, WEB, Fragment, record
+from core.rag.tokens import without_accents
 from core.session import Session
+
+# Los "no lo encontré" de /buscar tras los que se puede ofrecer investigar (un archivo .zim que falta, no).
+NOT_FOUND = (prompts.NOT_FOUND, prompts.NOT_FOUND_IN_DOCS, prompts.NOT_FOUND_IN_WIKIPEDIA, prompts.NOT_FOUND_IN_QA,
+             prompts.NOT_FOUND_IN_SOURCES)
+NO_EXTRACTOR = "(Aún no hay un modelo local conectado que saque afirmaciones de las páginas: llega en B4.)"
 
 
 class Comandos2Actions:
@@ -18,7 +27,9 @@ class Comandos2Actions:
         if not puente.activo(getattr(self, "settings", None)):
             return None
 
-        return name_2_0(text)
+        from core.aprendizaje.comandos import HOY
+
+        return name_2_0(text) or ("/aprendido" if HOY.match(without_accents((text or "").strip().lower())) else None)
 
     def handle_command_2_0(self, text) -> str:
         name = self.command_2_0(text)
@@ -102,3 +113,134 @@ class Comandos2Actions:
         from core import arnes
 
         return arnes.manejar(text, Session.get_user_cwd(), engine, puente.diario(), self.settings, ask)
+
+    # ------------------------------------------------------------ aprendizaje de la web
+
+    def new_learner(self, engine):
+        """El Aprendiz de la sesión. Sin modelo para reescribir la consulta (solo la barrera de reglas) ni, hasta
+        B4, para extraer afirmaciones."""
+        from core.aprendizaje.aprender import Aprendiz
+        from core.gastos.libro import LibroGastos
+        from core.web.busqueda import BuscadorWeb
+        from core.web.descarga import Descargador
+        from core.web.transporte import Transporte
+
+        config = dict(self.settings.get("aprendizaje") or {})
+        libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
+        transporte = Transporte()
+        return Aprendiz(engine, BuscadorWeb(None, engine, libro, transporte, config),
+                        Descargador(engine, transporte, config), None, config=config,
+                        datos_personales=self.personal_data())
+
+    def personal_data(self) -> list:
+        """Los valores de la memoria, para quitarlos de lo que saldría."""
+        load = getattr(getattr(self, "memory", None), "load", None)
+        return [str(value) for value in (load() if load else {}).values()]
+
+    def learner(self, engine):
+        """El mismo mientras el motor no cambie: el modo autónomo dura la sesión."""
+        current = getattr(self, "_learner", None)
+
+        if current is None or current.engine is not engine:
+            current = self._learner = self.new_learner(engine)
+
+        return current
+
+    @contextmanager
+    def learning(self, engine):
+        """El Aprendiz con su almacén abierto en este hilo (SQLite no cruza hilos)."""
+        from core.aprendizaje.almacen import Almacen
+
+        learner = self.learner(engine)
+        learner.almacen = Almacen(config=learner.config)
+
+        try:
+            yield learner
+        finally:
+            learner.almacen.cerrar()
+
+    def run_aprender(self, text, engine, ask) -> str:
+        from core.aprendizaje.comandos import ComandosAprendizaje
+
+        with self.learning(engine) as learner:
+            if without_accents(text.strip().lower()).split() == ["/aprender", "auto", "on"]:
+                return learner.auto(True, ask=ask)
+
+            commands = ComandosAprendizaje(learner.almacen, learner)
+            answer = commands.handle(text)
+
+            if commands.pendiente is None:
+                return answer
+
+            # "¿Borro…?": la hace el motor, así la respuesta vale solo para ella.
+            target = "todo lo aprendido" if commands.pendiente[1] == "todo" else f"la entrada {commands.pendiente[1]}"
+            allowed = engine.authorize(Request("aprendizaje", "borrar", target, detalle=answer), ask).permitido
+            return commands.handle("sí" if allowed else "no")
+
+    def with_learning(self, text, question, answer, sources) -> str:
+        """/buscar con el flag: aparte, lo aprendido de la web y aceptado; si la biblioteca no tiene nada, la
+        oferta de investigarlo. sources: la procedencia del mensaje antes de buscar. Un fallo no pierde la
+        respuesta."""
+        if not puente.activo(getattr(self, "settings", None)) or getattr(self, "in_window", False):
+            return answer
+
+        try:
+            learned = "" if self.voice_brief(text) else self.learned_block(question)
+
+            if learned:
+                record(Fragment(WEB, learned))
+                return f"{answer}\n\n{learned}"
+
+            return self.offer_learning(question, answer, sources) if answer in NOT_FOUND else answer
+        except Exception:
+            return answer
+
+    def learned_block(self, question) -> str:
+        from core.aprendizaje import almacen as storage
+        from core.aprendizaje.comandos import cita_para_buscar
+
+        if not storage.ruta_por_defecto().exists():
+            return ""
+
+        store = storage.Almacen(config=dict(self.settings.get("aprendizaje") or {}))
+
+        try:
+            return cita_para_buscar(store, question)
+        finally:
+            store.cerrar()
+
+    def offer_learning(self, question, answer, sources) -> str:
+        """"¿Lo investigo en la web?" como pregunta del motor; con el aprendizaje apagado, sin nadie presente,
+        en modo local o si la consulta no puede salir, la respuesta queda como estaba."""
+        config = self.settings.get("aprendizaje") or {}
+
+        if not config.get("activo") or not getattr(self, "permisos_interactivos", False) \
+                or puente.modo(self.settings) == "local":
+            return answer
+
+        from core.web.consulta import preparar_consulta
+
+        engine = self.sesion_permisos().motor()
+        learner = self.learner(engine)
+        # La barrera mira la procedencia del mensaje que traía la duda, no la del "sí" del turno siguiente.
+        outgoing = preparar_consulta(question, sources, None, learner.datos_personales,
+                                     motores=learner.buscador.nombres_previstos())
+
+        if not outgoing.ok:
+            return answer
+
+        def investigate(ask):
+            request = Request("aprendizaje", "consultar", "web", nivel=RED, etiquetas=frozenset({PUBLICA}),
+                              detalle=outgoing.mensaje)
+            allowed = engine.authorize(request, ask)
+
+            if not allowed.permitido:
+                return allowed.mensaje
+
+            with self.learning(engine) as active:
+                report = active.investigar(question, sources, confirmado=True, ask=ask)
+
+            notice = "" if active.modelo_extraccion else f"\n{NO_EXTRACTOR}"
+            return report.mensaje + notice
+
+        return f"{answer}\n\n{self.correr_con_permisos('aprender', investigate)}"

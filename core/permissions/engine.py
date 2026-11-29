@@ -729,6 +729,11 @@ class PermissionEngine:
         name = (PurePosixPath(shown).name if self._is_path(request) else shown) or request.herramienta
         verb = ASIA_VERBS.get(request.accion, request.accion) if request.herramienta == "asia" else request.accion
 
+        if (request.herramienta, request.accion) == ("aprendizaje", "consultar"):
+            # La oferta tras "no lo encontré" de /buscar (core/actions/comandos_2_0.py): la consulta exacta va en el
+            # detalle y cada petición de red se pregunta aparte.
+            return "¿Lo investigo en la web?"
+
         if request.herramienta == "asia" and request.accion == HIDE_WINDOWS:
             # Minimizar se deshace con /mostrar (core/hide_windows.py), no con /deshacer: sin el aviso de
             # "no se puede deshacer" y sin tocar decision.reversible (la bitácora no ofrece nada que deshacer).

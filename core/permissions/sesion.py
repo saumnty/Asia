@@ -61,6 +61,9 @@ def huella(decision, detalle="") -> str:
 
 def pregunta_en_pantalla(texto, detalle) -> str:
     """El detalle va entre corchetes: se ve en pantalla y la voz se lo salta (core/voice/speakable.py)."""
+    if detalle == texto:           # la pregunta ya lo dice todo (el modo autónomo del aprendizaje)
+        return texto
+
     shown = f"{texto} s/N"
     return f"{shown}\n\n[{detalle}]" if detalle else shown
 

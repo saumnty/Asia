@@ -39,7 +39,7 @@ from core import paths
 from core.aprendizaje.almacen import AUTONOMO, MANUAL
 from core.aprendizaje.verificacion import verificar
 from core.permissions.answers import SESION, parse_answer
-from core.permissions.engine import USER_VIAS
+from core.permissions.engine import ASKING, USER_VIAS
 from core.permissions.rules import LIBRE, PREGUNTAR, RED, Request, Rule
 from core.provenance import PUBLICA
 from core.web.consulta import preparar_consulta
@@ -198,7 +198,15 @@ class Aprendiz:
         if not preguntar:
             return texto
 
-        respuesta = ask(texto, texto) if ask is not None else None
+        respuesta = None
+
+        if ask is not None:
+            # Como en engine.authorize: así la sesión de Brain sabe qué motor y qué pregunta esperan respuesta.
+            token = ASKING.set((self.engine, self.engine.pending))
+            try:
+                respuesta = ask(texto, texto)
+            finally:
+                ASKING.reset(token)
 
         if not respuesta:
             self.responder_auto("", via=None)
