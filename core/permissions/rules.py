@@ -42,6 +42,7 @@ ASIA_ACTION_LEVELS = {
     **{name: ESCRIBIR for name in (
         "create_file", "append_file", "apply_change", "remember", "forget", "add_task", "close_task",
         "update_project_memory", "summarize_and_save_project", "index_project_rag", "add_source",
+        "set_active_project",
     )},
     # hide_windows: minimizar las ventanas de la lista del usuario (Z4). Solo admite "una vez".
     **{name: EJECUTAR for name in ("run_sandbox", "open_app", "hide_windows")},

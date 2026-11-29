@@ -135,11 +135,15 @@ crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desate
 - Modo autónomo del aprendizaje: una vez encendido sigue libre aunque te vayas (la pregunta lo avisa); el dinero y el
   contenido local siguen preguntando.
 
-### B2 · Conectar a Brain (Opus diseña el paso 1; Sonnet el resto; 6 commits)
+### B2 · Conectar a Brain (Opus diseña el paso 1 y los vetos añadidos; Sonnet el resto)
 - Hoy: Brain solo llama `puente.frase` (`core/brain.py:420-424`) y `puente.resuelto`; nada importa `comandos2`,
   `gastos`, `conocimiento`, `arnes`, `programacion`, `aprendizaje` ni `providers/capa`. `puente.motor` crea un motor
   nuevo en cada llamada (`puente.py:70-75`), así que una pregunta del motor no sobrevive al turno; y sin `ask` el motor
   niega (`engine.py:735-741`): "deshaz eso" sobre una escritura se niega hoy por "Sin respuesta".
+- Añadido por Santiago el 28-nov (se hace antes que los pasos de abajo): con el flag, las reglas "prohibido" del
+  motor paran también, en este orden: **cambiar el proyecto activo** (escribe `config/settings.json`),
+  **guardar o actualizar el resumen del proyecto** (`summarize_and_save_project`, `update_project_memory`) e
+  **indexar o añadir fuentes** (`index_project_rag`, `add_source`).
 - Pasos:
   1. Un motor por sesión en Brain (se recrea al cambiar carpeta o modo) y una **pregunta pendiente** general como la
      de Z4 (`hide.py:256-280`, `engine.answer` en el turno siguiente, por voz o texto). Opus.

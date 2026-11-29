@@ -228,10 +228,16 @@ class MemoryActions:
         if not project_name:
             return "Necesito saber a qué proyecto quieres cambiar."
 
-        project_name = project_name.lower().strip()
+        typed = project_name.lower().strip()
 
         aliases = self.settings.get("project_aliases", {})
-        project_name = aliases.get(project_name, project_name)
+        project_name = aliases.get(typed, typed)
+
+        # Con el flag asia_2_0, una regla prohibido (también la de escribir config/settings.json) lo para.
+        vetoed = puente.vetado_proyecto(getattr(self, "project_memory", None), project_name, typed, self.settings)
+
+        if vetoed:
+            return vetoed
 
         self.settings.set("active_project", project_name)
 

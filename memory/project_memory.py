@@ -7,9 +7,15 @@ class ProjectMemory:
         self.projects_dir = projects_dir
         self.projects_dir.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def file_name(project_name: str) -> str:
+        return project_name.lower().strip().replace(" ", "_") + ".md"
+
+    def path_for(self, project_name: str):
+        return self.projects_dir / self.file_name(project_name)
+
     def _project_path(self, project_name: str):
-        safe_name = project_name.lower().strip().replace(" ", "_")
-        return self.projects_dir / f"{safe_name}.md"
+        return self.path_for(project_name)
 
     def save_project_summary(self, project_name: str, content: str):
         path = self._project_path(project_name)

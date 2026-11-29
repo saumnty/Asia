@@ -28,6 +28,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from core import paths
 from core.actions.models import command_text
 from core.permissions import audit
 from core.permissions.engine import USER_VIAS, PermissionEngine
@@ -49,6 +50,7 @@ ACTUAL = "actual"                # via por defecto de resuelto(): la del mensaje
 _via = "texto"
 CONFIG_ROTA = "No lo hago: config/permisos.json no se puede leer ({error}). Corrígelo o bórralo."
 ERROR = "No lo hago: no pude comprobar los permisos ({error})."
+FUERA_DE_PROYECTOS = "No lo hago: ese nombre de proyecto saldría de memory/projects."
 
 
 def activo(settings) -> bool:
@@ -156,6 +158,48 @@ def vetado(accion, objetivo="", etiquetas=(), settings=None, alias=()) -> str | 
     return antes(accion, objetivo, etiquetas, settings, alias) if activo(ajustes(settings)) else None
 
 
+def ruta_resumen(project_memory, nombre) -> Path | None:
+    """El .md del resumen de ese proyecto, resuelto, o None si el nombre lo sacaría de memory/projects
+    ("..\\..\\x", "c:\\x", "a/b", "x:flujo")."""
+    from memory.project_memory import ProjectMemory
+
+    base = Path(getattr(project_memory, "projects_dir", None) or paths.PROJECTS_DIR).resolve()
+    ruta = (base / ProjectMemory.file_name(str(nombre))).resolve()
+    return ruta if ruta.parent == base and ":" not in ruta.name else None
+
+
+def vetado_proyecto(project_memory, nombre, tecleado="", settings=None) -> str | None:
+    """Cambiar el proyecto activo (escribe config/settings.json). Sin el flag, None. Con él: el nombre no puede
+    sacar el resumen de memory/projects, y lo para una regla prohibido sobre la acción, el proyecto (o el alias
+    tecleado) o la escritura de config/settings.json."""
+    settings = ajustes(settings)
+
+    if not activo(settings):
+        return None
+
+    fuera = _fuera_de_proyectos("set_active_project", project_memory, nombre)
+
+    if fuera:
+        return fuera
+
+    archivo = getattr(settings, "path", None) or paths.SETTINGS_FILE
+    return vetado("set_active_project", nombre, settings=settings,
+                  alias=(str(archivo), "config/settings.json", tecleado))
+
+
+def _fuera_de_proyectos(accion, project_memory, nombre) -> str | None:
+    try:
+        ruta = ruta_resumen(project_memory, nombre)
+    except Exception as error:
+        return _fallo(pedido(accion, nombre), error)
+
+    if ruta is not None:
+        return None
+
+    _anotar_negativa(pedido(accion, nombre), "fuera-de-proyectos")
+    return FUERA_DE_PROYECTOS
+
+
 def _veto(accion, objetivo, etiquetas, settings, alias) -> str | None:
     request = pedido(accion, objetivo, etiquetas)
 
@@ -180,18 +224,22 @@ def _clave(accion, objetivo) -> tuple:
 
 
 def _fallo(request, error) -> str:
-    """Falla cerrado: no se hace y, si se puede, queda anotado (sin el dato de las acciones de memoria)."""
+    """Falla cerrado: no se hace y, si se puede, queda anotado."""
+    _anotar_negativa(request, "error")
+    return ERROR.format(error=type(error).__name__)
+
+
+def _anotar_negativa(request, regla) -> None:
+    """Una negativa que no decide el motor, en la bitácora (sin el dato de las acciones de memoria)."""
     try:
         objetivo = "" if request.accion in MEMORIA else Path(str(request.objetivo).replace("\\", "/")).name
         audit.log_decision({"sesion": SESION, "origen": request.origen, "herramienta": request.herramienta,
                             "accion": request.accion, "parametros": {"objetivo": audit.clean_target(objetivo)},
                             "nivel": request.level, "etiquetas": sorted(request.etiquetas), "decision": "negar",
-                            "decidio": "regla:error", "regla": "error", "alcance": None, "deshacer": None,
+                            "decidio": f"regla:{regla}", "regla": regla, "alcance": None, "deshacer": None,
                             "sha256": None})
     except Exception:
         pass
-
-    return ERROR.format(error=type(error).__name__)
 
 
 def resuelto(accion, objetivo="", permitido=True, via=ACTUAL, etiquetas=(), sha256=None, settings=None) -> None:

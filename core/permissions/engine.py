@@ -71,6 +71,9 @@ MEMORY_ACTIONS = {"remember", "forget", "recall", "update_project_memory", "summ
 LIBRE_ASIA_WRITES = {"remember", "add_task", "close_task"}
 CONTENT_ACTIONS = {"remember", "forget", "recall", "add_task", "close_task"}   # el objetivo sería contenido
 PATH_TOOLS = {"archivo"}
+# El objetivo de estas es un nombre, aunque parezca ruta ("mi.proyecto"): sin las políticas de rutas. Cambiar el
+# proyecto activo escribe config/settings.json por su propio camino; no es pedir escribir ese archivo.
+NON_PATH_ASIA_ACTIONS = {"set_active_project"}
 NON_PATH_TOOLS = {"comando", "proveedor", "web", "red", "app", "servicio"}
 LONG_PREFIXES = (BS * 2 + "?" + BS, "//?/", BS * 2 + "." + BS, "//./")
 
@@ -109,6 +112,7 @@ VETO_EQUIVALENTS = {
     ("asia", "run_sandbox"): (("asia", "sandbox"), ("comando", "ejecutar"), ("sandbox", "ejecutar")),
     ("asia", "forget"): (("asia", "borrar"),),
     ("asia", "hide_windows"): (("asia", "minimizar"),),
+    ("asia", "set_active_project"): (("asia", "escribir"), ("archivo", "escribir")),
 }
 
 
@@ -267,6 +271,8 @@ class PermissionEngine:
     def _is_path(self, request: Request) -> bool:
         """El objetivo es una ruta: cualquier herramienta que lee o escribe algo con forma de ruta."""
         if request.base_level not in (LEER, ESCRIBIR) or request.herramienta in NON_PATH_TOOLS:
+            return False
+        if request.herramienta == "asia" and request.accion in NON_PATH_ASIA_ACTIONS:
             return False
         if request.herramienta == "asia" and request.accion in CONTENT_ACTIONS:
             return looks_like_path(request.objetivo)
