@@ -34,6 +34,11 @@ TOOL_OUTPUT_DIR = DATA_DIR / "salidas"
 # Resúmenes de ~20 líneas de cada tarea de M (modo maratón).
 LESSONS_DIR = DATA_DIR / "lecciones"
 UNDO_DIR = DATA_DIR / "deshacer"           # copias previas y diario de /deshacer (2.0)
+# M (2.0): planes, datos de cada corrida y su parche.
+M_DIR = DATA_DIR / "m"
+# Los sandboxes de /m hacer van fuera del árbol de Asia: la guardia de las pruebas de M niega leer data/, y con
+# el sandbox dentro tendría que quitar esa prohibición entera (core/maraton/aislamiento.py).
+M_WORK_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Asia" / "m"
 # Z4 (core/hide_windows.py): tu lista de apps y lo que Asia minimizó y aún no restauró (no versionados).
 HIDE_LIST_FILE = DATA_DIR / "ventanas" / "lista.json"
 HIDE_STATE_FILE = DATA_DIR / "ventanas" / "minimizadas.json"

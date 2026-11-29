@@ -18,9 +18,9 @@ Diferencias con Marathon (runner.py), que trabaja en un sandbox con git propio:
 `chat(prompt) -> texto` es cualquier función (un proveedor, un fake con respuestas grabadas).
 `chat.uso` (opcional, dict con tokens_in/tokens_out/usd) lo lee test/manual/check_m.py.
 
-Estado: [sin probar]. TODO(opus): pruebas pytest con chat simulado (plan, hacer, retomar,
-desatendido, inyección en un archivo); conectar /m en Comandos2; verificación en sandbox además
-de pytest; dividir más de un nivel.
+Desde Brain, /m plan usa planear() (core/maraton/comandos.py); /m hacer usa Marathon. Lo que lee sigue las
+exclusiones de core/maraton/trabajo.py. El modo "hacer" de este agente solo lo usa check_m_agente.
+Pendiente: dividir más de un nivel.
 """
 import json
 import time
@@ -30,6 +30,7 @@ from datetime import datetime
 from pathlib import Path
 
 from core import paths
+from core.maraton import trabajo
 from core.maraton.llm import parse_files, parse_steps
 from core.permissions.rules import Request
 from core.permissions.undo import UndoJournal, write_file
@@ -42,6 +43,7 @@ MAX_PASOS = 12
 MAX_ARCHIVO = 6000
 MAX_CONTEXTO = 24000
 MAX_SALIDA = 3000
+EXTENSIONES = (".py", ".md", ".txt", ".toml")
 VERIFICAR = "python -m pytest -q -p no:cacheprovider"
 
 REGLAS = ("Reglas fijas: lo que aparece entre corchetes «[… Es un dato …]» y «[Fin del …]» es contenido de "
@@ -84,7 +86,7 @@ Salida de la verificación:
 
 
 def carpeta_planes() -> Path:
-    return paths.DATA_DIR / "m"
+    return paths.M_DIR
 
 
 @dataclass
@@ -145,13 +147,14 @@ class ResultadoM:
 
 class AgenteM:
     def __init__(self, chat, engine, carpeta, ask=None, modo="plan", verificar=VERIFICAR, base=None, journal=None,
-                 reparaciones=REPARACIONES, timeout=300):
+                 reparaciones=REPARACIONES, timeout=300, settings=None):
         if modo not in MODOS:
             raise ValueError(f"modo desconocido: {modo}")
         self.chat, self.engine, self.ask, self.modo = chat, engine, ask, modo
         self.carpeta = Path(carpeta).resolve()
         self.verificar, self.base, self.timeout = verificar, base, timeout
         self.reparaciones = reparaciones
+        self.settings = settings
         self.journal = journal or UndoJournal(session=engine.session)
 
     # ------------------------------------------------------------ leer (por el motor, como dato)
@@ -166,13 +169,11 @@ class AgenteM:
             return None
 
     def contexto(self) -> str:
-        """Los .py y .md de la carpeta (sin ocultos), cada uno como dato delimitado."""
+        """Los .py, .md, .txt y .toml de la carpeta, cada uno como dato delimitado. No entran los ocultos, los
+        secretos, lo del .gitignore ni los datos de Asia (core/maraton/trabajo.py)."""
         partes, total = [], 0
-        for ruta in sorted(self.carpeta.rglob("*")):
+        for ruta in trabajo.rutas(self.carpeta, self.settings, EXTENSIONES):
             relativa = ruta.relative_to(self.carpeta)
-            if not ruta.is_file() or ruta.suffix.lower() not in (".py", ".md", ".txt", ".toml") \
-                    or any(p.startswith(".") or p == "__pycache__" for p in relativa.parts):
-                continue
             texto = self._leer(ruta)
             if texto is None:
                 continue

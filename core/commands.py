@@ -195,6 +195,7 @@ COMMANDS_2_0 = {
     "/deshacer": "run_comandos2",
     "/mcp": "run_comandos2",
     "/laboratorio": "run_comandos2",
+    "/m": "run_comandos2",
     "/gastos": "run_gastos",
     "/saber": "run_saber",
     "/arnes": "run_arnes",
@@ -209,6 +210,8 @@ HELP_2_0 = [
     ("/deshacer [n]", "revierte las n últimas acciones reversibles de la sesión"),
     ("/mcp", "servidores MCP permitidos; /mcp listar, /mcp leer y /mcp usar"),
     ("/laboratorio [repo]", "corre los analizadores instalados sobre un repo de tu lista"),
+    ("/m plan|hacer|retomar|estado", "el agente M: planea, o hace la tarea en un sandbox y te propone el diff; "
+                                     "pregunta antes de cada pytest"),
     ("/gastos", "lo gastado hoy y en el mes, y los topes"),
     ("/saber", "base de conocimiento local: /saber agregar|buscar|fuentes|quitar|reindexar"),
     ("/arnes", "ediciones verificadas y reversibles: /arnes verificar|aplicar|contexto"),

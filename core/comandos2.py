@@ -1,4 +1,4 @@
-"""Comandos de 2.0: /permisos, /deshacer y /mcp, sobre el motor de permisos.
+"""Comandos de 2.0: /permisos, /deshacer, /mcp, /laboratorio y /m, sobre el motor de permisos.
 
 Brain los usa desde B2 (core/actions/comandos_2_0.py), detrás del flag `asia_2_0` (apagado por
 defecto); sus nombres están en core/commands.py, COMMANDS_2_0, aparte de la tabla de 1.0.
@@ -15,6 +15,7 @@ defecto); sus nombres están en core/commands.py, COMMANDS_2_0, aparte de la tab
     /mcp listar [ruta]             lista una carpeta con el servidor de archivos (solo lectura)
     /mcp leer <ruta>               lee un archivo con el servidor de archivos
     /mcp usar <servidor> <herramienta> [json]   llama a una herramienta de un servidor de `mcp_servers`
+    /m plan|hacer|retomar|estado   el agente M (core/maraton/comandos.py)
 """
 import json
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ FLAG = "asia_2_0"
 FILES = "archivos"
 MAX_UNDO = 20
 MAX_LOG = 100
-NAMES = ("/permisos", "/deshacer", "/mcp", "/laboratorio")
+NAMES = ("/permisos", "/deshacer", "/mcp", "/laboratorio", "/m")
 
 
 def enabled(settings) -> bool:
@@ -45,6 +46,7 @@ class Comandos2:
     ask: object = None                    # ask(pregunta, detalle) → (texto, via) o None
     settings: object = field(default_factory=dict)
     files_root: str | None = None         # raíz del servidor de archivos; por defecto la carpeta de trabajo
+    m_chat: object = None                 # () -> chat(prompt) de M; por defecto, el modelo local de código
 
     def __post_init__(self):
         if self.journal is None:
@@ -70,6 +72,8 @@ class Comandos2:
             return self.deshacer(args)
         if name == "/laboratorio":
             return self.laboratorio((text or "").strip()[len(words[0]):].strip())
+        if name == "/m":
+            return self.maraton((text or "").strip()[len(words[0]):].strip())
         return self.mcp(args, (text or "").strip()[len(words[0]):].strip())
 
     # ------------------------------------------------------------ /permisos
@@ -162,6 +166,18 @@ class Comandos2:
         engine = PermissionEngine(folders=[ruta], mode=self.engine.mode, attended=self.engine.attended,
                                   session=self.engine.session, audit_path=self.engine.audit_path)
         return analizar(ruta, engine, self.ask, self.settings).resumen()
+
+    # ------------------------------------------------------------ /m
+
+    def maraton(self, rest: str) -> str:
+        """M sobre la carpeta de trabajo del motor de la sesión; sus pruebas preguntan por self.ask."""
+        from core.maraton import comandos
+
+        if not self.engine.folders:
+            return "M necesita una carpeta de trabajo."
+
+        return comandos.manejar(rest, self.engine, self.engine.folders[0], self.ask, self.settings,
+                                chat_factory=self.m_chat)
 
     # ------------------------------------------------------------ /mcp
 

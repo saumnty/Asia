@@ -52,7 +52,8 @@ class Comandos2Actions:
         if current is None or current.engine is not engine:
             self.close_comandos2()
             current = self._comandos2 = Comandos2(engine, journal=puente.diario(), settings=self.settings,
-                                                  ask=self.sesion_permisos().ask)
+                                                  ask=self.sesion_permisos().ask,
+                                                  m_chat=getattr(self, "m_chat_factory", None))
 
         return current
 

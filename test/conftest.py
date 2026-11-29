@@ -49,6 +49,8 @@ def reflection_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "TOOL_OUTPUT_DIR", tmp_path / "salidas")
     monkeypatch.setattr(paths, "LESSONS_DIR", tmp_path / "lecciones")
     monkeypatch.setattr(paths, "UNDO_DIR", tmp_path / "deshacer")
+    monkeypatch.setattr(paths, "M_DIR", tmp_path / "m_datos")
+    monkeypatch.setattr(paths, "M_WORK_DIR", tmp_path / "m_trabajo")
     monkeypatch.setattr(paths, "KNOWLEDGE_FILE", tmp_path / "conocimiento" / "base.sqlite3")
 
 
