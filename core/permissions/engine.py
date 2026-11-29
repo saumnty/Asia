@@ -65,8 +65,10 @@ WINDOWS = os.name == "nt"
 SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
                 "id_ed25519*", "id_ecdsa*", "credentials", "credentials.json", ".credentials.json", ".netrc", "_netrc", ".npmrc",
                 ".pypirc", ".git-credentials")
+# Los programados y el libro de gastos (R8): solo los escriben sus módulos (core/programacion.py y
+# core/gastos/libro.py, que no pasan por aquí). Ninguna herramienta, regla ni respuesta los abre.
 PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/permisos.json", "logs/permisos.jsonl",
-                   "logs/external_audit.jsonl")
+                   "logs/external_audit.jsonl", "logs/gastos.jsonl", "data/programacion/programados.json")
 PROTECTED_READ = ("config/settings.json",)
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
 AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth", "mypy.ini",
@@ -562,6 +564,16 @@ class PermissionEngine:
 
         if relative in PROTECTED_WRITE and level == ESCRIBIR:
             return "protegido", f"{relative} es un archivo protegido"
+        # También donde de verdad estén (core/paths.py), aunque no cuelguen de la raíz del proyecto del motor.
+        if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
+                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE)):
+            return "protegido", f"{path.name} solo lo escribe su módulo"
+        # Ni moviendo o borrando una carpeta que los contenga (el tope de gasto volvería a cero).
+        if level == ESCRIBIR and request.accion in ("borrar", "mover"):
+            suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, self.project_root / "logs" / "gastos.jsonl",
+                     self.project_root / "data" / "programacion" / "programados.json")
+            if any(Path(p).resolve().is_relative_to(path) for p in suyos):
+                return "protegido", f"{path.name} contiene un archivo que solo escribe su módulo"
         if relative in PROTECTED_READ:
             return "protegido", f"{relative} es un archivo protegido"
 
