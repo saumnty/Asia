@@ -441,8 +441,8 @@ def test_h21_sin_nosystem_no_hay_falsos_cambios(repo, tmp_path, monkeypatch):
     sistema.write_text("[core]\n\tautocrlf = true\n", encoding="utf-8")
     original = delegar._git_env
 
-    def con_sistema(carpeta):
-        return {**original(carpeta), "GIT_CONFIG_SYSTEM": str(sistema)}
+    def con_sistema(carpeta, repo=None):
+        return {**original(carpeta, repo), "GIT_CONFIG_SYSTEM": str(sistema)}
     monkeypatch.setattr(delegar, "_git_env", con_sistema)
     crlf = b"a\r\nb\r\n"
     (repo / "crlf.txt").write_bytes(crlf)

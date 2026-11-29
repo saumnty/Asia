@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from core import delegar_hook, paths
+from core import delegar_hook, paths, programas
 from core.atomic_write import write_json_atomic
 from core.permissions import Request
 from core.permissions.engine import GUARD, PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
@@ -195,12 +195,13 @@ def autorizar(encargo: Encargo, engine, ask=None):
 
 # ---------------------------------------------------------------- git
 
-def _git_env(carpeta: Path) -> dict:
-    """Entorno mínimo (sin claves) con git en el PATH; sin variables GIT_* heredadas."""
+def _git_env(carpeta: Path, repo: Path | None = None) -> dict:
+    """Entorno mínimo (sin claves) con git en el PATH; sin variables GIT_* heredadas. La carpeta de git que
+    se añade nunca está dentro de repo."""
     env = minimal_env(carpeta)
-    git = shutil.which("git")
-    if git:
-        env["PATH"] = os.pathsep.join([env.get("PATH", ""), str(Path(git).parent)])
+    programa = programas.git(evitar=repo)
+    if programa:
+        env["PATH"] = os.pathsep.join([env.get("PATH", ""), str(Path(programa).parent)])
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
 
@@ -208,10 +209,13 @@ def _git_env(carpeta: Path) -> dict:
 def git(repo: Path, *args, check=True) -> str:
     """git sin shell, sin hooks ni fsmonitor y sin terminal interactiva (no ejecuta lo que plante el repo)."""
     carpeta = Path(tempfile.gettempdir())
-    comando = ["git", "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false",
+    programa = programas.git(evitar=repo)
+    if not programa:
+        raise DelegacionError("no encuentro git en el PATH")
+    comando = [programa, "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false",
                "-c", "diff.external=", "-C", str(repo), *args]
     proceso = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             env=_git_env(carpeta), timeout=120)
+                             env=_git_env(carpeta, repo), timeout=120)
     if check and proceso.returncode != 0:
         raise DelegacionError(f"git {args[0]} falló: {(proceso.stderr or proceso.stdout).strip()[:300]}")
     return proceso.stdout
@@ -809,7 +813,7 @@ def entorno_delegado(prep: Preparacion, env_extra: dict, sesion: Path | None = N
     desechable = prep.contenedor / "home"
     temporal = desechable / "tmp"
     temporal.mkdir(parents=True, exist_ok=True)
-    env = _git_env(prep.contenedor)
+    env = _git_env(prep.contenedor, prep.repo)
     env.update({**entorno_de_sesion(sesion or desechable), "TEMP": str(temporal), "TMP": str(temporal),
                 "TMPDIR": str(temporal), "GIT_AUTHOR_NAME": "Delegado (Asia)",
                 "GIT_AUTHOR_EMAIL": "delegado@asia.local", "GIT_COMMITTER_NAME": "Delegado (Asia)",

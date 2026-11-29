@@ -3,8 +3,11 @@
 Con solo los primeros archivos de la carpeta, el resumen de asia (2026-11) no nombraba
 la biblioteca, el RAG ni la estrategia B: están en el ROADMAP y en el git log.
 """
+import os
 import subprocess
 from pathlib import Path
+
+from core import programas
 
 ROADMAP = "ROADMAP.md"
 ROADMAP_CHARS = 6000
@@ -49,10 +52,16 @@ def recent_commits(folder: Path, count: int = COMMITS) -> str:
     if not (Path(folder) / ".git").exists():
         return ""
 
+    program = programas.git(evitar=folder)
+
+    if not program:
+        return ""
+
     try:
         done = subprocess.run(
-            ["git", "-C", str(folder), "log", "--no-merges", f"-n{count}", "--format=%as %s"],
+            [program, "-C", str(folder), "log", "--no-merges", f"-n{count}", "--format=%as %s"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT_S,
+            env=programas.sin_carpeta_actual(os.environ),
         )
     except (OSError, subprocess.SubprocessError):
         return ""

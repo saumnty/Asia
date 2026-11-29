@@ -68,7 +68,7 @@ class ErrorGit(Exception):
 def programa_git(repo=None) -> str | None:
     """git.exe por las carpetas ABSOLUTAS del PATH, nunca uno de dentro del repo auditado (un git.bat tampoco
     vale)."""
-    return programas.buscar("git.exe" if os.name == "nt" else "git", evitar=repo)
+    return programas.git(evitar=repo)
 
 
 def _de_red(valor: str) -> bool:

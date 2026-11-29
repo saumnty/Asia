@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from core import paths
+from core import paths, programas
 from core.maraton.plan import HECHO, NOTES_NAME, PARADO, PENDIENTE, PLAN_NAME, Plan, Step, add_note, one_line, read_notes
 from core.maraton import aislamiento
 from core.permissions import LIBRE, PREGUNTAR, PermissionEngine, Request, Rule
@@ -219,8 +219,12 @@ class Marathon:
 
         identity = ["-c", "user.name=M (Asia)", "-c", "user.email=m@asia.local", "-c", "commit.gpgsign=false",
                     "-c", f"core.hooksPath={self.no_hooks}", "-c", "core.fsmonitor=false"]
-        done = subprocess.run(["git", *identity, *args], cwd=self.sandbox, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", env=self._git_env())
+        # Nunca el nombre suelto: en el sandbox escribe el modelo, y un git.exe suyo no puede correr.
+        program = programas.git(evitar=self.sandbox)
+        if not program:
+            raise StepFailed("no encuentro git en el PATH")
+        done = subprocess.run([program, *identity, *args], cwd=self.sandbox, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=programas.sin_carpeta_actual(self._git_env()))
         if check and done.returncode:
             raise StepFailed(f"git {args[0]} falló: {done.stderr.strip()[:300]}")
         return done
@@ -402,13 +406,24 @@ class Marathon:
         try:
             # Sin .pyc: un archivo revertido y reescrito en el mismo segundo con el mismo tamaño no debe
             # cargarse de un bytecode viejo.
-            env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-            done = subprocess.run(command_line, cwd=self.sandbox, capture_output=True, text=True,
+            env = programas.sin_carpeta_actual({**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+            program = self._test_program(command_line[0])
+            if not program:
+                return False, f"no encuentro «{command_line[0]}» en el PATH (en el sandbox no se busca)"
+            done = subprocess.run([program, *command_line[1:]], cwd=self.sandbox, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S, env=env)
         except subprocess.TimeoutExpired:
             return False, f"las pruebas pasaron de {TEST_TIMEOUT_S} s"
 
         return self._judge(done.returncode, (done.stdout + done.stderr).strip())
+
+    def _test_program(self, name: str) -> str | None:
+        """El programa de un comando de pruebas propio. "python" es el de Asia; una ruta escrita va tal cual."""
+        if name in ("python", "python3"):
+            return sys.executable
+        if any(separator in name for separator in ("/", os.sep, ":")):
+            return name
+        return programas.buscar(name, evitar=self.sandbox)
 
     def _question_notes(self) -> str:
         """Qué se va a probar y cómo seguir si ahora no se contesta que sí."""

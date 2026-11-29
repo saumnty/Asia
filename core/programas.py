@@ -50,6 +50,16 @@ def _vale(candidato: Path, evitar: Path | None) -> bool:
     return evitar is None or not _dentro(candidato, evitar) or candidato.absolute().is_relative_to(Path(sys.prefix))
 
 
+def git(evitar=None) -> str | None:
+    """git por el PATH. En Windows solo git.exe: un git.cmd o git.bat lo correría cmd.exe."""
+    return buscar("git.exe" if os.name == "nt" else "git", evitar=evitar)
+
+
+def sin_carpeta_actual(env) -> dict:
+    """El entorno dado para algo que se lanza: que tampoco busque programas en su carpeta actual (Windows)."""
+    return {**env, "NoDefaultCurrentDirectoryInExePath": "1"}
+
+
 def buscar(nombre: str, evitar=None, extra=()) -> str | None:
     """La ruta completa de `nombre`, o None.
 

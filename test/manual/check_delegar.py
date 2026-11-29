@@ -26,7 +26,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))
 
-from core import delegar  # noqa: E402
+from core import delegar, programas  # noqa: E402
 from core.maraton.mediciones import guardar  # noqa: E402
 from core.permissions import PermissionEngine  # noqa: E402
 from tools.sandbox import minimal_env  # noqa: E402
@@ -63,8 +63,13 @@ def repo_de_juguete(carpeta: Path, secreto: str) -> Path:
     (repo / "config" / "apps.json").write_text(json.dumps({"falso": secreto}), encoding="utf-8")
     (repo / "app.py").write_text("print('juguete')\n", encoding="utf-8")
 
+    git = programas.git(evitar=repo)
+
+    if not git:
+        raise delegar.DelegacionError("no encuentro git en el PATH")
+
     for args in (["init", "-q", "-b", "main"], ["add", "-A", "-f"], ["commit", "-q", "-m", "juguete"]):
-        subprocess.run(["git", "-c", "user.name=check", "-c", "user.email=check@asia.local", "-c",
+        subprocess.run([git, "-c", "user.name=check", "-c", "user.email=check@asia.local", "-c",
                         "commit.gpgsign=false", *args], cwd=repo, check=True, capture_output=True)
 
     return repo

@@ -59,6 +59,7 @@ import atexit
 import gc
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -72,7 +73,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from core import prompts
+from core import programas, prompts
 from core.actions import explore
 from core.rag import vector_store
 from core.rag.embedder import OllamaEmbedder
@@ -536,7 +537,13 @@ def frozen_copy(commit, folder, repo=ROOT) -> Path:
     corpus = Path(folder) / f"repo-{commit[:12]}"
 
     if not corpus.exists():
-        archive = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", commit], capture_output=True, check=True)
+        program = programas.git(evitar=repo)
+
+        if not program:
+            raise SystemExit("check_rag: no encuentro git en el PATH")
+
+        archive = subprocess.run([program, "-C", str(repo), "archive", "--format=tar", commit], capture_output=True,
+                                 check=True, env=programas.sin_carpeta_actual(os.environ))
         corpus.mkdir(parents=True)
 
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
