@@ -1,4 +1,4 @@
-# Contexto de Asia · 28-nov-2026
+# Contexto de Asia · 29-nov-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: B3 de 2.0 (agente M y /m) hecho en main, sin push, con el flag apagado. /m plan propone
+  pasos; /m hacer copia la carpeta a un sandbox fuera del repo, pregunta antes de cada pytest y deja
+  un parche que aplico yo; un "no" para la corrida y /m retomar la sigue. Opus revisó los permisos:
+  3 fallos graves reproducidos (lo que las pruebas dejaban en el sandbox entraba al parche) y 5
+  menores, arreglados. Sin medir con el 7B: son 48 preguntas como mínimo y tengo que estar.
 - 28-nov: arreglado en 1.0 (sin flag) que un nombre de proyecto como "..\x" escribiera o leyera fuera
   de memory/projects: no se guarda como proyecto activo, no se resume ni se anota, y su resumen no se
   lee. Los 4 parches de rea están en docs/parches/rea/ (sin versionar ni aplicar): entran limpios en

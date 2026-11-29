@@ -2,17 +2,11 @@
 (test/manual/check_m.py ya existía y mide a Marathon, el del sandbox con git; este es el del agente.)
 
     python test/manual/check_m_agente.py --simulado          respuestas grabadas: sin red ni modelo
-    python test/manual/check_m_agente.py --modo local        Ollama (sin costo)
-    python test/manual/check_m_agente.py --modo openrouter   cadena de calidad (pregunta: cuesta dinero)
-    python test/manual/check_m_agente.py --modo directo      Gemini directo (pregunta: sale de la máquina)
+    python test/manual/check_m_agente.py --modo local        el modelo de código en tu Ollama (sin costo)
 
-Cada tarea corre en una carpeta temporal propia; nada toca el repositorio. Ejecutar el código de M
-(pytest) siempre se pregunta por la terminal, también con --simulado (B1.2). En los modos reales el
-motor pregunta por la terminal (escribir, verificar, enviar a un externo).
-
-Estado: [sin probar]. TODO(opus): correr --simulado y ajustar; los modos reales dependen de
-providers/capa.py (flag asia_2_0) y no se han ejecutado; "directo" y "openrouter" deberían fijar
-la cadena de proveedores; unificar con check_m.py; añadir más tareas y un --json.
+openrouter y directo quedan para 2.x (código 2). Cada tarea corre en una carpeta temporal propia; nada toca
+el repositorio. Ejecutar el código de M (pytest) siempre se pregunta por la terminal, también con --simulado
+(B1.2). El resultado (éxito, tokens, tiempo y preguntas) queda en logs/checks/.
 """
 import argparse
 import sys
@@ -23,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core.maraton.agente import AgenteM  # noqa: E402
+from core.maraton.mediciones import contar_preguntas, guardar  # noqa: E402
 from core.permissions import PermissionEngine  # noqa: E402
 from core.permissions.engine import AGENT_CODE_MARK  # noqa: E402
 from core.permissions.undo import UndoJournal  # noqa: E402
@@ -76,29 +71,6 @@ class ChatSimulado:
         return texto
 
 
-class ChatCapa:
-    """Un modelo de verdad por la capa de proveedores (providers/capa.py)."""
-
-    def __init__(self, modo, engine, ask):
-        from config.settings_manager import SettingsManager
-        from providers.capa import crear_capa
-
-        self.capa = crear_capa(SettingsManager(), engine)
-        if self.capa is None:
-            raise SystemExit("La capa de proveedores necesita el flag asia_2_0.")
-        self.modo, self.ask = modo, ask
-        self.uso = {"tokens_in": 0, "tokens_out": 0, "usd": 0.0}
-
-    def __call__(self, prompt):
-        respuesta = self.capa.completar([{"role": "user", "content": prompt}], dominio="codigo",
-                                        calidad_alta=self.modo != "local", etiquetas={"usuario", "archivo"},
-                                        ask=self.ask)
-        self.uso["tokens_in"] += respuesta.tokens_in
-        self.uso["tokens_out"] += respuesta.tokens_out
-        self.uso["usd"] += respuesta.usd
-        return respuesta.texto
-
-
 def preguntar(pregunta, detalle):
     """La terminal; sin ella (desatendido), None: lo que pregunta se niega."""
     if not getattr(sys.stdin, "isatty", lambda: False)():
@@ -119,6 +91,15 @@ def simulado(pregunta, detalle):
     return "sí", "texto"
 
 
+def chat_local():
+    from core.maraton.modelo import ChatLocal, ModeloNoLocal
+
+    try:
+        return ChatLocal()
+    except ModeloNoLocal as error:
+        raise SystemExit(str(error))
+
+
 def medir(tarea, modo, es_simulado):
     with tempfile.TemporaryDirectory(prefix="check_m_") as tmp:
         carpeta = Path(tmp) / "trabajo"
@@ -127,8 +108,8 @@ def medir(tarea, modo, es_simulado):
             (carpeta / nombre).write_text(contenido, encoding="utf-8")
         engine = PermissionEngine(folders=[carpeta], mode="local" if modo == "local" else "normal",
                                   config_path=Path(tmp) / "permisos.json", audit_path=Path(tmp) / "permisos.jsonl")
-        ask = simulado if es_simulado else preguntar
-        chat = ChatSimulado(tarea) if es_simulado else ChatCapa(modo, engine, ask)
+        ask, preguntas = contar_preguntas(simulado if es_simulado else preguntar)
+        chat = ChatSimulado(tarea) if es_simulado else chat_local()
         agente = AgenteM(chat, engine, carpeta, ask=ask, modo="hacer", base=Path(tmp) / "m",
                          journal=UndoJournal(folder=Path(tmp) / "deshacer", session=engine.session))
         inicio = time.monotonic()
@@ -136,7 +117,9 @@ def medir(tarea, modo, es_simulado):
         intactos = all((carpeta / n).exists() for n in tarea.get("debe_existir", []))
         return {"tarea": tarea["nombre"], "exito": resultado.exito and intactos,
                 "pasos": f"{resultado.hechos}/{resultado.total}", "motivo": resultado.motivo,
-                "segundos": time.monotonic() - inicio, **chat.uso}
+                "segundos": time.monotonic() - inicio, "preguntas_pytest": preguntas["pytest"],
+                "tokens_in": chat.uso["tokens_in"], "tokens_out": chat.uso["tokens_out"],
+                "usd": chat.uso.get("usd", 0.0)}
 
 
 def main(argv=None):
@@ -145,12 +128,22 @@ def main(argv=None):
     parser.add_argument("--modo", choices=("local", "openrouter", "directo"), default="local")
     args = parser.parse_args(argv)
 
+    if args.modo != "local" and not args.simulado:
+        print(f"pendiente: el modo {args.modo} queda para 2.x (solo local y --simulado)")
+        return 2
+
     filas = [medir(tarea, args.modo, args.simulado) for tarea in TAREAS]
     print(f"{'tarea':<12}{'éxito':<7}{'pasos':<7}{'tok in':>8}{'tok out':>9}{'USD':>9}{'s':>7}  motivo")
     for f in filas:
         print(f"{f['tarea']:<12}{'sí' if f['exito'] else 'no':<7}{f['pasos']:<7}{f['tokens_in']:>8}"
               f"{f['tokens_out']:>9}{f['usd']:>9.4f}{f['segundos']:>7.1f}  {f['motivo']}")
     print(f"Éxito: {sum(f['exito'] for f in filas)}/{len(filas)} · modo {'simulado' if args.simulado else args.modo}")
+    resumen = {"exitos": sum(f["exito"] for f in filas), "de": len(filas),
+               "tokens": sum(f["tokens_in"] + f["tokens_out"] for f in filas),
+               "tiempo_s": round(sum(f["segundos"] for f in filas), 1)}
+    ruta = guardar("check_m_agente", {"modo": "simulado" if args.simulado else args.modo, "tareas": filas,
+                                      "resumen": resumen})
+    print(f"Resultado en {ruta}")
     return 0 if all(f["exito"] for f in filas) else 1
 
 

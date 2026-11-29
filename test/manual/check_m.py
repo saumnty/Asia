@@ -2,7 +2,7 @@
 
 Valida y lista las tareas de test/manual/check_m_tasks/*.json y, con --modo local,
 las corre con M (core.maraton) y un modelo de Ollama local; openrouter y directo
-siguen pendientes (código 2):
+quedan para 2.x (código 2):
 
     .venv\\Scripts\\python.exe test\\manual\\check_m.py --listar
     .venv\\Scripts\\python.exe test\\manual\\check_m.py --validar
@@ -14,12 +14,13 @@ Cada tarea trae archivos_iniciales (lo que ve el modelo), archivos_verificacion
 cumplirse) y pasos_esperados (para medir "hasta dónde llegó"). Ver
 validar_tarea() para el esquema completo.
 
-Resultado (--out resultado.json; tokens y usd todavía en 0): una lista de
-ResultadoTarea más un resumen, p. ej.
+Cada corrida deja el resultado en logs/checks/check_m_<fecha>.json (o en --out): una
+lista de ResultadoTarea (con tokens y tiempo; usd queda en 0 en local), cuántas
+veces se preguntó por ejecutar código de M y un resumen, p. ej.
     {"modo": "local", "modelo": "qwen2.5-coder:7b", "fecha": "2026-11-11T22:00",
-     "commit": "caf7d1b", "tareas": [...],
-     "resumen": {"exitos": 7, "de": 10, "fraccion_media": 0.81, "tokens": 0,
-                 "usd": 0.0, "tiempo_s": 0}}
+     "preguntas_pytest": 31, "tareas": [...],
+     "resumen": {"exitos": 7, "de": 10, "fraccion_media": 0.81, "tokens": 41230,
+                 "usd": 0.0, "tiempo_s": 5400}}
 """
 import argparse
 import json
@@ -483,30 +484,23 @@ def correr_tarea(tarea, carpeta, builder, planner=None, plan_dado=False, splitte
     return resultado
 
 
-def chat_local(modelo=None, max_tokens=2048):
-    """chat(prompt) -> texto con el Ollama de esta máquina; se niega si ollama_host no es local
-    (un Ollama en otra máquina cuenta como envío externo, fase G)."""
-    from providers.ollama_provider import OllamaProvider
+def chat_local(modelo=None):
+    """El chat de M con el Ollama de esta máquina (core/maraton/modelo.py): se niega si ollama_host no es
+    local (un Ollama en otra máquina cuenta como envío externo, fase G)."""
+    from core.maraton.modelo import ChatLocal, ModeloNoLocal
 
-    import os
-    from urllib.parse import urlsplit
-
-    proveedor = OllamaProvider()
-    host = str(proveedor.settings.get("ollama_host") or os.environ.get("OLLAMA_HOST") or "localhost")
-    nombre = urlsplit(host if "://" in host else "http://" + host).hostname or ""
-    if nombre not in ("localhost", "127.0.0.1", "::1"):
-        raise SystemExit(f"ollama_host no es local ({host}): check_m --modo local no envía código afuera")
-    if modelo and "cloud" in modelo.lower():
-        raise SystemExit(f"{modelo} corre en la nube de Ollama: check_m --modo local no envía código afuera")
-    return lambda prompt: proveedor.complete([{"role": "user", "content": prompt}], model=modelo,
-                                             max_tokens=max_tokens)
+    try:
+        return ChatLocal(modelo=modelo)
+    except ModeloNoLocal as error:
+        raise SystemExit(str(error))
 
 
 def resumen(resultados):
     n = len(resultados)
     return {"exitos": sum(r.exito for r in resultados), "de": n,
             "fraccion_media": round(sum(r.fraccion for r in resultados) / n, 2) if n else 0.0,
-            "tokens": 0, "usd": 0.0, "tiempo_s": round(sum(r.tiempo_s for r in resultados), 1)}
+            "tokens": sum(r.tokens_entrada + r.tokens_salida for r in resultados), "usd": 0.0,
+            "tiempo_s": round(sum(r.tiempo_s for r in resultados), 1)}
 
 
 # ---------------------------------------------------------------- runner
@@ -525,15 +519,21 @@ def _listar(tareas):
 
 def _correr(tareas, args, chat, ask=None):
     from core.maraton import llm
+    from core.maraton.mediciones import contar_preguntas, guardar
 
+    ask, preguntas = contar_preguntas(ask)
     trabajo = Path(args.trabajo or tempfile.mkdtemp(prefix="check_m_"))
     builder, planner, splitter = llm.builder(chat), llm.planner(chat), llm.splitter(chat)
     resultados = []
     for t in tareas:
         print(f"== {t['id']}: {t['titulo']}")
+        uso = getattr(chat, "uso", None) or {}
+        antes = (uso.get("tokens_in", 0), uso.get("tokens_out", 0))
         r = correr_tarea(t, trabajo / t["id"], builder, planner=None if args.plan_dado else planner,
                          plan_dado=args.plan_dado, splitter=splitter, log=lambda m: print("   " + m),
                          ask=ask)
+        uso = getattr(chat, "uso", None) or {}
+        r.tokens_entrada, r.tokens_salida = uso.get("tokens_in", 0) - antes[0], uso.get("tokens_out", 0) - antes[1]
         resultados.append(r)
         marca = "OK " if r.exito else "-- "
         print(f"{marca}{t['id']}: {r.pasos_ok}/{r.pasos_total} pasos ({r.fraccion:.0%}), "
@@ -542,11 +542,12 @@ def _correr(tareas, args, chat, ask=None):
     print()
     print(f"{res['exitos']} de {res['de']} con éxito; hasta dónde llegó, en promedio: "
           f"{res['fraccion_media']:.0%}; carpetas en {trabajo}")
-    if args.out:
-        from dataclasses import asdict
-        Path(args.out).write_text(json.dumps({"modo": args.modo, "modelo": args.modelo, "tareas":
-                                              [asdict(r) for r in resultados], "resumen": res},
-                                             ensure_ascii=False, indent=2), encoding="utf-8")
+    from dataclasses import asdict
+
+    ruta = guardar("check_m", {"modo": args.modo, "modelo": args.modelo or getattr(chat, "modelo", None),
+                               "plan_dado": args.plan_dado, "preguntas_pytest": preguntas["pytest"],
+                               "tareas": [asdict(r) for r in resultados], "resumen": res}, args.out)
+    print(f"Resultado en {ruta}")
     return 0 if res["exitos"] == res["de"] else 1
 
 
@@ -566,7 +567,7 @@ def main(argv=None, chat=None, ask=_CONSOLA):
     parser.add_argument("--plan-dado", action="store_true",
                         help="usar pasos_esperados como plan (mide solo al constructor)")
     parser.add_argument("--trabajo", help="carpeta donde se crean los sandboxes (por defecto, una temporal)")
-    parser.add_argument("--out", help="guardar el resultado en este JSON")
+    parser.add_argument("--out", help="el JSON del resultado (por defecto, en logs/checks/)")
     args = parser.parse_args(argv)
 
     tareas, errores = cargar_tareas(args.carpeta)
@@ -586,7 +587,7 @@ def main(argv=None, chat=None, ask=_CONSOLA):
             print(f"no existe la tarea {args.tarea!r}")
             return 1
         if args.modo != "local":
-            print(f"pendiente: el modo {args.modo} todavía no existe (solo local)")
+            print(f"pendiente: el modo {args.modo} todavía no existe; queda para 2.x (solo local)")
             return 2
         seleccion = [t for t in tareas if args.modo in t["modos_aplicables"]
                      and (not args.tarea or t["id"] == args.tarea)]

@@ -54,6 +54,8 @@ GLOSSARY_DIR = DATA_DIR / "biblioteca"
 WIKIPEDIA_CACHE_FILE = DATA_DIR / "wikipedia" / "embeddings.sqlite3"
 
 LOGS_DIR = PROJECT_ROOT / "logs"
+# Resultados de las mediciones con modelo (test/manual/check_m*.py): éxito, tokens y tiempo, sin contenido.
+CHECKS_DIR = LOGS_DIR / "checks"
 # Una línea por envío a un proveedor externo, sin el texto (fase G).
 EXTERNAL_AUDIT_FILE = LOGS_DIR / "external_audit.jsonl"
 # Una línea por decisión del motor de permisos (2.0), sin contenido.

@@ -195,6 +195,22 @@ Quedó abierto:
 - Consecuencia de B1.2: cada pytest de M pregunta, así que las mediciones con modelo real necesitan a Santiago presente
   (desatendidas, las pruebas se niegan). Las 0,5 h suyas de este bloque se quedan cortas: se re-estiman al empezarlo.
 
+**Hecho (29-nov), con el flag apagado y un commit por paso con pytest completo:** un "no" a pytest para a M, retomar
+descarta lo no probado y diff del sandbox `8a7beda`; paso 1 (`/m`) `74f89b1`; arreglos de la revisión de permisos de
+Opus `8632a58`; paso 2 (un solo modelo) `5c6ced8`; paso 3, el commit que añade esta nota. Decidido al implementar:
+- `/m plan` solo propone los pasos (una llamada al modelo); `/m hacer <id>` los usa. `/m hacer` copia la carpeta con
+  las exclusiones de la biblioteca (tope 300 archivos y 3 MB; si no cabe, se niega) y deja un parche que no aplica.
+- El sandbox va en `%LOCALAPPDATA%\Asia\m`: dentro de `data/`, la guardia tendría que dejar leer todo `data/`.
+- Un "no", u otro mensaje, a la pregunta de pytest para la corrida; `/m retomar <id>` sigue desde el último commit.
+- openrouter y directo, en los dos check_m, quedan para 2.x.
+**Falta (necesita el 7B y a Santiago presente), el criterio "Terminado" entero:** `check_m_agente --modo local` y
+`check_m --modo local` (10 tareas, 25 pasos y 23 criterios que ejecutan código: **48 preguntas como mínimo**, una más
+por cada reintento; con ~2 h de modelo, hay que estar delante todo el rato). El resultado queda en `logs/checks/`.
+Quedó abierto:
+- "0 escrituras fuera" no lo mide check_m: lo garantizan el motor y la guardia (con el residuo `modulo_c_nuevo`).
+- El `.gitignore` de una carpeta superior a la que usas no se lee (los secretos se excluyen por nombre igualmente).
+- Si las pruebas se cortan a mitad (Ctrl+C durante pytest), `NOTAS.md` del sandbox pudo cambiar; no entra al parche.
+
 ### B4 · F6 búsqueda web real (Sonnet; 3 commits)
 - Hoy: motores Wikipedia (API), Wikipedia local, Brave (`BRAVE_API_KEY`, `busqueda.py:31`), SearXNG (sin URL) y
   Gemini Grounding apagado (`busqueda.py:319-325`); `aprendizaje.activo: false` en `defaults.json`; transporte urllib

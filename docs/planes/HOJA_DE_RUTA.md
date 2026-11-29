@@ -123,7 +123,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
         preguntado, reglas "prohibido" con el flag, modo autónomo)
  ✅ B2: conectado a Brain con el flag apagado (falta tu prueba manual)
- ⬜ B3: agente M y /m  ← estás aquí
+ ✅ B3: /m con el flag apagado (falta medirlo con el 7B y tú presente)
+ ⬜ B4: web real  ← estás aquí
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
@@ -132,8 +133,9 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ modo maratón: sandbox con git propio, prueba y commit por paso,
            revierte, escalera de ayuda, lección final
         ✅ guardia de pruebas; check_m_agente --simulado 3/3
-        ⬜ comando /m
-        ⬜ M con un modelo real; check_m completo (~20 tareas, 3 modos)
+        ✅ comando /m plan|hacer|retomar|estado (parche propuesto, nunca aplicado)
+        ⬜ M con un modelo real; check_m --modo local (10 tareas; openrouter y
+           directo quedan para 2.x)
         ⬜ AppContainer de Windows para aislar de verdad
  🔄 F4  Delegación a Claude Code / OpenCode
         ✅ hook que bloquea .env, settings y memory

@@ -22,6 +22,7 @@ def audit_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "DELEGATE_LOG_FILE", tmp_path / "logs" / "delegaciones.jsonl")
     monkeypatch.setattr(paths, "SCHEDULE_FILE", tmp_path / "programacion" / "programados.json")
     monkeypatch.setattr(paths, "PERMISSIONS_FILE", tmp_path / "config" / "permisos.json")
+    monkeypatch.setattr(paths, "CHECKS_DIR", tmp_path / "logs" / "checks")
 
 
 @pytest.fixture(autouse=True)
