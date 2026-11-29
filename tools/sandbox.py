@@ -85,6 +85,8 @@ def minimal_env(work_dir: Path) -> dict:
     if os.name == "nt":
         env.update({key: os.environ[key] for key in WINDOWS_ENV_KEYS if key in os.environ})
         env["PATH"] = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32")
+        # Que lo que se lance desde ahí (cmd, un .bat, otro programa) tampoco busque en su carpeta actual.
+        env["NoDefaultCurrentDirectoryInExePath"] = "1"
 
     return env
 
@@ -92,8 +94,10 @@ def minimal_env(work_dir: Path) -> dict:
 def kill_tree(process: subprocess.Popen):
     """Mata el proceso y sus hijos (un script puede lanzar otros)."""
     if os.name == "nt":
+        # Con ruta completa: un nombre suelto se buscaría antes en la carpeta actual.
+        taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
         subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            [taskkill, "/F", "/T", "/PID", str(process.pid)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
     else:

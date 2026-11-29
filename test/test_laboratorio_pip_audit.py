@@ -10,6 +10,7 @@ import pytest
 from core.laboratorio import adaptadores as A
 from core.laboratorio import reporte as R
 from core.permissions import PermissionEngine
+from test_laboratorio_corrida import ya_encontrados
 from tools import run_command
 from tools.run_command import ResultadoComando
 
@@ -66,6 +67,7 @@ def lanzados(monkeypatch):
         return ResultadoComando(True, respuesta["codigo"], respuesta["salida"])
 
     monkeypatch.setattr(run_command, "_correr", correr)
+    ya_encontrados(monkeypatch)
     monkeypatch.setattr(run_command, "limpiar", lambda *a, **k: 0)
     return hechos, respuesta
 

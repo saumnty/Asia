@@ -51,7 +51,10 @@ Solo lectura, sin red:
 - El 29-nov salían 11 coincidencias, todas en `test/` (9 en disco y 2 en commits sin subir). Abre cada línea y
   confirma que es una clave **falsa** de prueba. Si alguna es de verdad, no hagas push y cámbiala primero: borrarla
   en un commit nuevo no la quita del anterior.
-- [ ] Revisadas todas. Resultado: ______
+- Revisadas el 29-nov una por una: las 11 son falsas (secuencias, relleno o el ejemplo de la documentación) y
+  ninguna coincide con las claves de esta PC. Las 2 de commits sin subir son la misma línea, ya publicada antes.
+  Aquí basta con mirar lo que salga **de más**.
+- [ ] Sin coincidencias nuevas. Resultado: ______
 
 ### 2. Web real con Wikipedia (B4, R5 y R7), sin flag
 

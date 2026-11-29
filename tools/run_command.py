@@ -24,7 +24,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from core import paths
+from core import paths, programas
 from core.permissions.answers import parse_answer
 from core.permissions.engine import BS, INTERPRETERS
 from core.permissions.rules import Request
@@ -101,19 +101,21 @@ def paquetes_a_instalar(tokens: list[str]) -> list[str] | None:
     return [a for a in rest[1:] if not a.startswith("-")] or ["(ninguno indicado)"]
 
 
-def _argumentos(tokens: list[str]) -> list[str]:
-    """Lista de argumentos sin shell: "python" es el intérprete de la sesión; pytest y ruff, el que haya."""
+def _argumentos(tokens: list[str], cwd: Path) -> list[str] | None:
+    """Lista de argumentos sin shell: "python" es el intérprete de la sesión; pytest y ruff, el del PATH (o el
+    que esté junto al intérprete). None si no está: nunca se lanza el nombre suelto, porque Windows lo
+    buscaría en la carpeta actual."""
     head = tokens[0]
 
-    if Path(head).name.lower() in INTERPRETERS and "/" not in head:
+    if "/" in head:
+        return list(tokens)                   # una ruta escrita: es la que se autorizó
+
+    if head.lower() in INTERPRETERS:
         return [sys.executable, *tokens[1:]]
 
-    if "/" not in head:
-        found = shutil.which(head)
-        if found:
-            return [found, *tokens[1:]]
+    found = programas.buscar(head, evitar=cwd, extra=[Path(sys.executable).parent])
 
-    return list(tokens)
+    return [found, *tokens[1:]] if found else None
 
 
 def _dentro(cwd: Path, engine) -> bool:
@@ -166,7 +168,13 @@ def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, orig
         if not (parsed and parsed.si):
             return ResultadoComando(False, motivo="no se instala: sin confirmación del paquete")
 
-    return _correr(_argumentos(tokens), work, timeout, max_chars, carpeta)
+    argumentos = _argumentos(tokens, work)
+
+    if argumentos is None:
+        return ResultadoComando(True, motivo=f"no se pudo lanzar: no encuentro «{tokens[0]}» en el PATH "
+                                             "(en la carpeta actual no se busca)")
+
+    return _correr(argumentos, work, timeout, max_chars, carpeta)
 
 
 def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta) -> ResultadoComando:

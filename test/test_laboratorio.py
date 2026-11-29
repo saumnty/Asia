@@ -152,7 +152,7 @@ def adaptador(nombre="ruff", **kw):
 
 
 def test_herramienta_ausente_se_salta_y_dice_como_instalarla(repo, tmp_path, monkeypatch):
-    monkeypatch.setattr(A.shutil, "which", lambda nombre: None)
+    monkeypatch.setattr(A.programas, "buscar", lambda nombre, **kw: None)
     monkeypatch.setattr(A, "_modulo", lambda nombre: False)
     hs, nota = POR_NOMBRE["ruff"].correr(repo, engine_de(repo, tmp_path))
     assert hs == [] and nota.startswith("no instalada") and "pip install ruff" in nota

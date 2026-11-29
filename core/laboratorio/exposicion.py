@@ -20,6 +20,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from core import programas
 from core.laboratorio.adaptadores import ALTA, BAJA, DESCONOCIDO, MEDIA, Adaptador, _nada, hallazgo
 from core.permissions.engine import SECRET_NAMES
 from core.permissions.rules import Request
@@ -66,23 +67,9 @@ class ErrorGit(Exception):
 
 
 def programa_git(repo=None) -> str | None:
-    """git por las carpetas ABSOLUTAS del PATH. No con shutil.which: en Windows mira primero la carpeta
-    actual, así que un git.bat en la raíz del repo auditado se habría ejecutado."""
-    nombre = "git.exe" if os.name == "nt" else "git"
-    dentro = Path(repo).resolve() if repo is not None else None
-
-    for carpeta in os.environ.get("PATH", "").split(os.pathsep):
-        carpeta = carpeta.strip().strip('"')
-
-        if not carpeta or not os.path.isabs(carpeta):
-            continue
-
-        candidato = Path(carpeta) / nombre
-
-        if candidato.is_file() and not (dentro and candidato.resolve().is_relative_to(dentro)):
-            return str(candidato)
-
-    return None
+    """git.exe por las carpetas ABSOLUTAS del PATH, nunca uno de dentro del repo auditado (un git.bat tampoco
+    vale)."""
+    return programas.buscar("git.exe" if os.name == "nt" else "git", evitar=repo)
 
 
 def configuracion_peligrosa(repo: Path) -> str:

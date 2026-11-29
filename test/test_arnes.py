@@ -259,7 +259,7 @@ def test_timeout(proy, motor, diario):
 
 
 def test_ruff_ausente_se_salta_con_aviso(proy, motor, monkeypatch):
-    monkeypatch.setattr(arnes, "_ejecutable", lambda nombre: None)
+    monkeypatch.setattr(arnes, "_ejecutable", lambda nombre, proyecto: None)
     monkeypatch.setattr(arnes, "_hay_modulo", lambda nombre: False)
     pasos = arnes.verificar_archivos([proy / "mod.py"], proy, motor, si, timeout=120)
     por = {p.nombre: p for p in pasos}
@@ -269,7 +269,7 @@ def test_ruff_ausente_se_salta_con_aviso(proy, motor, monkeypatch):
 
 
 def test_mypy_que_falla_solo_avisa(proy, motor, monkeypatch):
-    monkeypatch.setattr(arnes, "_ejecutable", lambda nombre: None)
+    monkeypatch.setattr(arnes, "_ejecutable", lambda nombre, proyecto: None)
     monkeypatch.setattr(arnes, "_hay_modulo", lambda nombre: True)
     pasos = arnes.verificar_archivos([proy / "mod.py"], proy, motor, si, timeout=120)
     mypy = next(p for p in pasos if p.nombre == "mypy")

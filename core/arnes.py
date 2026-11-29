@@ -37,13 +37,13 @@ import difflib
 import fnmatch
 import importlib.util
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core import programas
 from core.permissions import Request
 from core.permissions.engine import GUARD, PROTECTED_WRITE, SECRET_NAMES
 from core.permissions.undo import write_file
@@ -310,15 +310,16 @@ def _recortar(texto: str) -> str:
     return texto if len(texto) <= MAX_SALIDA else "…" + texto[-MAX_SALIDA:]
 
 
-def _ejecutable(nombre: str) -> str | None:
-    """ruff/mypy instalados junto al intérprete o en el PATH; None si no están."""
+def _ejecutable(nombre: str, proyecto: Path) -> str | None:
+    """ruff instalado junto al intérprete o en el PATH; None si no está. Nunca uno del proyecto que se está
+    verificando ni de la carpeta actual."""
     base = Path(sys.executable).parent
     for carpeta in (base, base / "Scripts"):
         for sufijo in (".exe", ""):
             candidato = carpeta / (nombre + sufijo)
             if candidato.is_file():
                 return str(candidato)
-    return shutil.which(nombre)
+    return programas.buscar(nombre, evitar=proyecto)
 
 
 def _hay_modulo(nombre: str) -> bool:
@@ -410,7 +411,7 @@ def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout
         pasos.append(_correr("py_compile", [python, "-I", "-m", "py_compile", *map(str, py)], proyecto, engine, ask, timeout))
         if not pasos[-1].ok:
             return pasos        # con un error de sintaxis lo demás no dice nada nuevo
-        ruff = _ejecutable("ruff")
+        ruff = _ejecutable("ruff", proyecto)
         if ruff:
             args = ["ruff", "check", "--no-cache", *map(str, py)]
             pasos.append(_correr("ruff", args, proyecto, engine, ask, timeout, real=[ruff, *args[1:]]))

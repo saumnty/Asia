@@ -25,12 +25,12 @@ import json
 import os
 import re
 import shlex
-import shutil
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from core import programas
 from core.permissions.rules import RED
 from core.secrets_filter import redact
 
@@ -204,7 +204,7 @@ class Adaptador:
     def instalada(self) -> bool:
         if self.solo_linux and not sys.platform.startswith("linux"):
             return False
-        if self.ejecutable and shutil.which(self.ejecutable):
+        if self.ejecutable and programas.buscar(self.ejecutable):
             return True
         return bool(self.modulo and _modulo(self.modulo))
 

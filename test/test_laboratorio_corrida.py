@@ -23,6 +23,12 @@ def repo(tmp_path):
     return carpeta
 
 
+def ya_encontrados(monkeypatch):
+    """Como si las herramientas estuvieran instaladas: no lo están (el buscador se prueba en test_programas)."""
+    monkeypatch.setattr(run_command, "_argumentos",
+                        lambda tokens, cwd: [sys.executable if tokens[0] == "python" else tokens[0], *tokens[1:]])
+
+
 @pytest.fixture
 def lanzados(monkeypatch):
     """Los comandos que llegaron a lanzarse (después del permiso del motor)."""
@@ -33,6 +39,7 @@ def lanzados(monkeypatch):
         return ResultadoComando(True, 0, "[]\n")
 
     monkeypatch.setattr(run_command, "_correr", correr)
+    ya_encontrados(monkeypatch)
     monkeypatch.setattr(run_command, "limpiar", lambda *a, **k: 0)
     return hechos
 

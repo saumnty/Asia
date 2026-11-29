@@ -464,8 +464,14 @@ Quedó abierto:
   sesión no se detecta. Dos delegaciones a la vez compartirían la carpeta.
 - R8: la protección de las carpetas no ve un nombre suelto ("logs") que llegue de un servidor MCP sin carpeta raíz
   (el motor no lo toma por ruta, y pasa igual con las demás protecciones). `run_command` no pasa por rutas.
-- Anterior a hoy, sin tocar: los demás analizadores y `run_command` buscan el programa con `shutil.which`, que en
-  Windows mira primero la carpeta actual: un `ruff.bat` en la raíz del repo ganaría si Asia corre desde ahí.
+- ✅ (29-nov) `run_command`, los analizadores, `/arnes` y el `git` de la auditoría ya no buscan en la carpeta
+  actual (`core/programas.py`): solo las carpetas absolutas del PATH, nada de dentro del proyecto (salvo el .venv
+  de Asia) y, si no está, no se lanza el nombre suelto. `taskkill` va con ruta completa y `minimal_env` pone
+  `NoDefaultCurrentDirectoryInExePath`. Un programa escrito con ruta (`./x`) se lanza como antes.
+  Siguen buscando con `which` o por nombre suelto: el `git` de `core/delegar.py`, `core/maraton/runner.py` y
+  `core/project_history.py`; `powershell` (`core/ocr.py`, `tools/app_resolver.py`); `nvidia-smi`
+  (`core/model_explorer.py`); abrir apps (`tools/app_tool.py`); el comando de un servidor MCP
+  (`core/mcp/client.py`) y `test/manual/check_mcp.py`.
 
 ## 6. Criterios de cierre de v2.0
 

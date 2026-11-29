@@ -1,0 +1,81 @@
+"""Dónde está un programa, sin mirar nunca la carpeta actual.
+
+En Windows, tanto shutil.which (en Python 3.11, aunque se le pase path=) como lanzar un nombre suelto con
+subprocess miran la carpeta actual antes que el PATH: un ruff.bat o un git.exe en la raíz de un proyecto
+ganaba al verdadero. Aquí solo se miran las carpetas ABSOLUTAS del PATH. Quien lanza usa la ruta completa que
+sale de aquí y, si no sale nada, no lanza el nombre suelto.
+"""
+import os
+import sys
+from pathlib import Path
+
+EXTENSIONES = ".COM;.EXE;.BAT;.CMD"
+
+
+def _carpetas() -> list:
+    carpetas = []
+
+    for carpeta in os.environ.get("PATH", "").split(os.pathsep):
+        carpeta = carpeta.strip().strip('"')
+
+        # En Windows, "\herramientas" depende de la unidad actual: tampoco vale.
+        if os.path.isabs(carpeta) and (os.name != "nt" or os.path.splitdrive(carpeta)[0]):
+            carpetas.append(Path(carpeta))
+
+    return carpetas
+
+
+def _nombres(nombre: str) -> list:
+    if os.name != "nt":
+        return [nombre]
+
+    extensiones = [e for e in os.environ.get("PATHEXT", EXTENSIONES).split(";") if e]
+
+    if Path(nombre).suffix.lower() in {e.lower() for e in extensiones}:
+        return [nombre]
+
+    return [nombre + extension.lower() for extension in extensiones]
+
+
+def _dentro(candidato: Path, carpeta: Path) -> bool:
+    # Tal cual y resuelto: ni un enlace puesto dentro ni uno de fuera que apunte dentro.
+    return any(c.is_relative_to(carpeta) for c in (candidato.absolute(), candidato.resolve()))
+
+
+def _vale(candidato: Path, evitar: Path | None) -> bool:
+    if not candidato.is_file() or (os.name != "nt" and not os.access(candidato, os.X_OK)):
+        return False
+
+    # El .venv de la propia Asia es suyo aunque la carpeta evitada lo contenga (al auditar Asia misma).
+    return evitar is None or not _dentro(candidato, evitar) or candidato.absolute().is_relative_to(Path(sys.prefix))
+
+
+def buscar(nombre: str, evitar=None, extra=()) -> str | None:
+    """La ruta completa de `nombre`, o None.
+
+    evitar: una carpeta (el proyecto sobre el que se va a correr) de la que no se acepta nada, aunque esté en
+    el PATH. extra: carpetas de confianza que se miran después del PATH.
+    Una ruta absoluta se devuelve si existe. Una relativa ("./x", "a/b", "C:x") no se busca.
+    """
+    if not nombre:
+        return None
+
+    if os.path.isabs(nombre):
+        return str(nombre) if Path(nombre).is_file() else None
+
+    if any(separador in nombre for separador in "/\\:"):
+        return None
+
+    evitar = Path(evitar).resolve() if evitar is not None else None
+
+    for carpeta in [*_carpetas(), *map(Path, extra)]:
+        for con_extension in _nombres(nombre):
+            candidato = carpeta / con_extension
+
+            try:
+                if _vale(candidato, evitar):
+                    return str(candidato)
+            except OSError:
+                continue
+
+    return None

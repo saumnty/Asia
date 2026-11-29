@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: revisadas las 11 coincidencias de la auditoría: todas son claves falsas de prueba (ninguna coincide con
+  las de esta PC). Arreglado en main, sin push: run_command, los analizadores y /arnes ya no toman programas de
+  la carpeta actual (core/programas.py). Quedan otros lanzamientos por nombre (git de delegar y M, powershell,
+  nvidia-smi, abrir apps, MCP; lista en 2_0_PLAN.md).
 - 29-nov: R1–R8 implementadas en main, sin push, flag apagado, un commit por cambio (detalle y lo abierto en
   2_0_PLAN.md, "Decisiones del reporte de la noche"). Redirecciones que preguntan antes de salir; criterio de B4
   por motor; auditoría de lo que git sigue y de lo pendiente de push; sesión propia del delegado; programados y
@@ -399,9 +403,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
-- Antes del push: revisar las coincidencias de la auditoría en los commits pendientes (miércoles, punto 1).
+- Antes del push: correr la auditoría (miércoles, punto 1) y mirar solo lo que no sean las 11 ya revisadas.
 - Decidir si se instala pip-audit para confirmar sus dos modos (R4).
-- Decidir si se arregla que los analizadores y run_command busquen el programa primero en la carpeta actual.
+- Decidir si el resto de lanzamientos por nombre (git, powershell, nvidia-smi, apps, MCP) usa también
+  core/programas.py.
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
 - Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en
