@@ -14,7 +14,7 @@ from core.web import busqueda as modulo
 from core.web.busqueda import (BRAVE_URL, BuscadorWeb, Motor, MotorBrave, MotorGeminiGrounding, MotorSearxng,
                                MotorWikipedia, MotorWikipediaLocal, Resultado, crear_motor)
 from core.web.datos import WEB, como_dato
-from core.web.transporte import (ErrorTransporte, Respuesta, Transporte, TransporteGrabado, _Redirecciones,
+from core.web.transporte import (ErrorTransporte, Respuesta, Transporte, TransporteGrabado, _SinRedirecciones,
                                  con_parametros, ip_privada, servidor_privado)
 
 CLAVE = "BSA-clave-falsa-de-prueba-0123456789"
@@ -118,14 +118,11 @@ def test_transporte_real_rechaza_otros_esquemas_sin_abrir_nada():
             Transporte().get(url)
 
 
-def test_redirecciones_a_otro_esquema_o_a_una_privada_no_se_siguen():
-    dns = {"ejemplo.test": ["93.184.216.34"], "otro.test": ["93.184.216.35"], "dentro.test": ["10.0.0.5"]}
-    manejador = _Redirecciones(dns.__getitem__)
+def test_el_transporte_no_sigue_ninguna_redireccion():
     peticion = SimpleNamespace(full_url="https://ejemplo.test/a")
 
-    for destino in ("http://ejemplo.test/a", "ftp://ejemplo.test/a", "https://dentro.test/a", "https://127.0.0.1/a"):
-        with pytest.raises(ErrorTransporte):
-            manejador.redirect_request(peticion, None, 302, "Found", {}, destino)
+    for destino in ("https://ejemplo.test/b", "https://otro.test/a", "https://127.0.0.1/a", "ftp://ejemplo.test/a"):
+        assert _SinRedirecciones().redirect_request(peticion, None, 302, "Found", {}, destino) is None
 
 
 # ------------------------------------------------------------ motores sueltos

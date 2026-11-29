@@ -9,7 +9,14 @@ credenciales ni puertos raros, y su servidor no puede ser una IP privada, de
 loopback o link-local ni un nombre que resuelva a una (la resolución se inyecta).
 Después, el motor de permisos (Request("web", "descargar", dominio), nivel red: en
 modo local se niega; descargar se pregunta cada vez), robots.txt y los topes de KB,
-segundos y páginas. Solo text/html y text/plain; el HTML pasa a texto sin ejecutar
+segundos y páginas.
+
+Redirecciones (R7): el transporte no las sigue; aquí se revisa cada salto ANTES de
+pedirlo, hasta SALTOS. Si va a otro sitio (con y sin "www." es el mismo), es otra
+descarga: dirección segura, permiso y robots.txt del sitio nuevo. Con "no", en modo
+local o sin nadie presente (también en modo autónomo: equivale a "no"), no sale nada
+hacia ese sitio. Vale igual al pedir robots.txt, salvo que robots.txt no se
+consulta a sí mismo. Solo text/html y text/plain; el HTML pasa a texto sin ejecutar
 nada (sin scripts, estilos ni formularios).
 
 Lo descargado es dato con etiqueta "web": nunca instrucción.
@@ -17,7 +24,7 @@ Lo descargado es dato con etiqueta "web": nunca instrucción.
 import hashlib
 import urllib.robotparser
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from core.permissions.rules import Request
 from core.provenance import PUBLICA
@@ -27,6 +34,7 @@ from core.web.transporte import ErrorTransporte, servidor_privado
 
 PAGINAS, KB, SEGUNDOS = 4, 300, 10
 MAX_ROBOTS = 100_000
+SALTOS = 5                      # redirecciones seguidas como mucho, por petición
 AGENTE_ROBOTS = "Asia"
 TIPOS = ("text/html", "text/plain")
 PUERTOS = (None, 80, 443)
@@ -131,36 +139,21 @@ class Descargador:
             raise DescargaNegada("no salió de los resultados de la búsqueda")
 
         dominio = revisar_url(url, self.resolver)
-        permiso = self.engine.authorize(
-            Request("web", "descargar", dominio, etiquetas=frozenset({PUBLICA}), detalle=url), ask=ask or self.ask)
+        motivo = self._permiso(dominio, url, ask)
 
-        if not permiso.permitido:
-            regla = permiso.decision.regla if permiso.decision else ""
-            raise DescargaNegada({"modo-local": "modo local: no sale nada",
-                                  "desatendido": "sin nadie presente: negado y registrado"}.get(regla, "sin permiso"))
+        if motivo:
+            raise DescargaNegada(motivo)
 
-        if not self._robots_permite(url):
+        if not self._robots_permite(url, ask):
             raise DescargaNegada("robots.txt no lo permite", red=True)
 
         try:
-            respuesta = self.transporte.get(url, timeout=self.segundos, max_bytes=self.max_bytes)
+            respuesta, final = self._pedir(url, self.max_bytes, ask, robots=True)
         except ErrorTransporte as error:
             raise DescargaNegada(f"fallo de red ({error})", red=True) from None
 
         if respuesta.status != 200:
             raise DescargaNegada(f"HTTP {respuesta.status}", red=True)
-
-        final = respuesta.url_final or url
-
-        if final != url:
-            # Tras una redirección vale lo mismo que antes, y el permiso era para este sitio.
-            try:
-                otro = revisar_url(final, self.resolver)
-            except DescargaNegada as negada:
-                raise DescargaNegada(f"redirige a algo que no se pide ({negada})", red=True) from None
-
-            if not mismo_sitio(otro, dominio):
-                raise DescargaNegada("redirige a otro sitio", red=True)
 
         if respuesta.mime not in TIPOS:
             raise DescargaNegada("no es texto (solo text/html y text/plain)", red=True)
@@ -177,23 +170,105 @@ class Descargador:
         return Pagina(final, urlsplit(final).hostname.lower().rstrip("."), titulo, texto, fecha,
                       hashlib.sha256(texto.encode("utf-8")).hexdigest())
 
-    def _robots_permite(self, url: str) -> bool:
+    def _permiso(self, dominio: str, detalle: str, ask) -> str:
+        """"" si el motor deja descargar de dominio; si no, el motivo."""
+        permiso = self.engine.authorize(self._solicitud(dominio, detalle), ask=ask or self.ask)
+
+        if permiso.permitido:
+            return ""
+
+        regla = permiso.decision.regla if permiso.decision else ""
+        return {"modo-local": "modo local: no sale nada",
+                "desatendido": "sin nadie presente: negado y registrado"}.get(regla, "sin permiso")
+
+    @staticmethod
+    def _solicitud(dominio: str, detalle: str) -> Request:
+        return Request("web", "descargar", dominio, etiquetas=frozenset({PUBLICA}), detalle=detalle)
+
+    # ------------------------------------------------------------ redirecciones (R7)
+
+    def _pedir(self, url: str, max_bytes: int, ask, robots: bool):
+        """(respuesta, url que la dio). Sigue las redirecciones salto a salto, cada uno revisado antes de
+        pedirlo. robots: comprobar robots.txt en cada destino. Deja pasar ErrorTransporte."""
+        actual = url
+
+        for salto in range(SALTOS + 1):
+            respuesta = self.transporte.get(actual, timeout=self.segundos, max_bytes=max_bytes)
+
+            if respuesta.url_final and respuesta.url_final != actual:
+                raise DescargaNegada("el transporte siguió una redirección sin preguntar", red=True)
+            if not 300 <= respuesta.status < 400:
+                return respuesta, actual
+            if salto == SALTOS:
+                break
+
+            actual = self._salto(actual, respuesta.destino, ask, robots)
+
+        raise DescargaNegada(f"más de {SALTOS} redirecciones seguidas", red=True)
+
+    def _salto(self, desde: str, destino: str, ask, robots: bool) -> str:
+        """La URL a la que se puede ir desde `desde`. DescargaNegada, sin haber pedido nada a ese sitio, si
+        no se puede."""
+        if not destino:
+            raise DescargaNegada("redirección sin destino", red=True)
+
+        try:
+            nueva = urldefrag(urljoin(desde, destino)).url
+            antes, despues = urlsplit(desde), urlsplit(nueva)
+            sitio = (despues.hostname or "").lower().rstrip(".")
+            otro_sitio = not mismo_sitio((antes.hostname or "").lower().rstrip("."), sitio)
+        except ValueError:
+            raise DescargaNegada("redirige a una URL mal formada", red=True) from None
+
+        if despues.scheme.lower() != antes.scheme.lower():
+            raise DescargaNegada("redirige a otro esquema", red=True)
+
+        # Antes de resolver su nombre: sin nadie presente es un "no", aunque el modo autónomo deje libre
+        # descargar, y en modo local no se consulta nada de ese sitio.
+        if otro_sitio and self.engine.mode == "local":
+            raise DescargaNegada("redirige a otro sitio y estás en modo local: no sale nada", red=True)
+        if otro_sitio and not self.engine.attended:
+            self.engine.deny_unattended(self._solicitud(sitio, f"{desde} redirige a {nueva}"))
+            raise DescargaNegada("redirige a otro sitio y no hay nadie para preguntar", red=True)
+
+        try:
+            servidor = revisar_url(nueva, self.resolver)
+        except DescargaNegada as negada:
+            raise DescargaNegada(f"redirige a algo que no se pide ({negada})", red=True) from None
+
+        if otro_sitio:
+            motivo = self._permiso(servidor, f"{desde} redirige a {nueva}", ask)
+
+            if motivo:
+                raise DescargaNegada(f"redirige a otro sitio ({servidor}): {motivo}", red=True)
+
+        if robots and not self._robots_permite(nueva, ask):
+            raise DescargaNegada("robots.txt del destino no lo permite", red=True)
+
+        return nueva
+
+    # ------------------------------------------------------------ robots.txt
+
+    def _robots_permite(self, url: str, ask=None) -> bool:
         """robots.txt del sitio (una vez por sitio). Sin archivo (404), se permite; con 401/403 o si no
-        se puede leer (5xx, fallo de red), no."""
+        se puede leer (5xx, fallo de red), no. Si su redirección no se puede seguir, DescargaNegada (y no
+        se recuerda: la próxima vez se vuelve a preguntar)."""
         partes = urlsplit(url)
         sitio = f"{partes.scheme.lower()}://{partes.netloc.lower()}"
 
         if sitio not in self._robots:
-            self._robots[sitio] = self._leer_robots(sitio)
+            self._robots[sitio] = self._leer_robots(sitio, ask)
 
         reglas = self._robots[sitio]
         return reglas if isinstance(reglas, bool) else reglas.can_fetch(AGENTE_ROBOTS, url)
 
-    def _leer_robots(self, sitio: str):
+    def _leer_robots(self, sitio: str, ask=None):
         try:
-            respuesta = self.transporte.get(sitio + "/robots.txt", timeout=self.segundos, max_bytes=MAX_ROBOTS)
+            respuesta, _ = self._pedir(sitio + "/robots.txt", MAX_ROBOTS, ask, robots=False)
         except ErrorTransporte:
             return False
+        except DescargaNegada as negada:
+            raise DescargaNegada(f"no puedo leer robots.txt: {negada}", red=True) from None
 
         if respuesta.status in (401, 403) or respuesta.status >= 500:
             return False

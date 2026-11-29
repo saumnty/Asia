@@ -1,8 +1,10 @@
 """Transporte HTTP de la búsqueda web: el único sitio que abre una conexión.
 
-Transporte (el real) usa urllib, con tope de bytes y de tiempo, sin seguir
-redirecciones a otro esquema ni hacia una dirección privada. Las pruebas nunca lo
-usan: inyectan TransporteGrabado, que responde desde un diccionario y anota lo
+Transporte (el real) usa urllib, con tope de bytes y de tiempo. Nunca sigue una
+redirección (R7): devuelve el 3xx con su destino, y quien quiera seguirlo revisa
+antes la dirección, el permiso y robots.txt (core/web/descarga.py). Así tampoco
+viaja ninguna clave a otro sitio. Las pruebas solo lo usan contra un servidor de
+esta máquina; para lo demás inyectan TransporteGrabado, que responde desde un diccionario y anota lo
 que se le pidió.
 
 Los errores (ErrorTransporte) nunca llevan cabeceras ni parámetros: solo el
@@ -14,14 +16,12 @@ import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 TIMEOUT = 10
 MAX_BYTES = 300_000
 AGENTE = "Asia/2.0 (asistente local; busqueda web)"
 ESQUEMAS = ("http", "https")
-# Lo único que acompaña una redirección a otro servidor: nada que pueda llevar una clave.
-CABECERAS_AJENAS = ("user-agent", "accept", "accept-language")
 NOMBRES_LOCALES = ("localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback")
 SUFIJOS_LOCALES = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
 
@@ -35,8 +35,9 @@ class Respuesta:
     status: int
     cuerpo: bytes = b""
     tipo: str = ""            # Content-Type tal cual ("text/html; charset=utf-8")
-    url_final: str = ""       # tras las redirecciones
+    url_final: str = ""       # la que respondió (el transporte no sigue redirecciones)
     truncada: bool = False    # el cuerpo pasaba de max_bytes
+    destino: str = ""         # en un 3xx, la URL absoluta a la que manda (sin haberla pedido)
 
     @property
     def ok(self) -> bool:
@@ -138,32 +139,11 @@ def servidor_privado(servidor: str, resolver=None) -> bool:
     return not direcciones or any(ip_privada(ip) for ip in direcciones)
 
 
-class _Redirecciones(urllib.request.HTTPRedirectHandler):
-    """No sigue una redirección a otro esquema, ni de un servidor público a uno privado. Si va a otro
-    servidor (o puerto), las cabeceras con claves (X-Subscription-Token de Brave) no la acompañan."""
-
-    def __init__(self, resolver=None):
-        self.resolver = resolver
+class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
+    """urllib no sigue ninguna redirección: el 3xx sale como HTTPError y llega a quien pidió."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        antes, despues = urlsplit(req.full_url), urlsplit(newurl)
-
-        if despues.scheme.lower() != antes.scheme.lower() or despues.scheme.lower() not in ESQUEMAS:
-            raise ErrorTransporte("redirección a otro esquema")
-
-        if not servidor_privado(antes.hostname or "", self.resolver) \
-                and servidor_privado(despues.hostname or "", self.resolver):
-            raise ErrorTransporte("redirección a una dirección privada")
-
-        nueva = super().redirect_request(req, fp, code, msg, headers, newurl)
-
-        # urllib copia todas las cabeceras al destino de la redirección, sea quien sea.
-        if nueva is not None and antes.netloc.lower() != despues.netloc.lower():
-            for almacen in (nueva.headers, nueva.unredirected_hdrs):
-                for nombre in [n for n in almacen if n.lower() not in CABECERAS_AJENAS]:
-                    del almacen[nombre]
-
-        return nueva
+        return None
 
 
 class Transporte:
@@ -171,9 +151,8 @@ class Transporte:
 
     real = True
 
-    def __init__(self, agente: str = AGENTE, resolver=None):
+    def __init__(self, agente: str = AGENTE):
         self.agente = agente
-        self.resolver = resolver
 
     def get(self, url, params=None, headers=None, timeout=TIMEOUT, max_bytes=MAX_BYTES) -> Respuesta:
         completa = con_parametros(url, params)
@@ -183,13 +162,13 @@ class Transporte:
             raise ErrorTransporte("solo http y https")
 
         cabeceras = {"User-Agent": self.agente, **(headers or {})}
-        abridor = urllib.request.build_opener(_Redirecciones(self.resolver))
+        abridor = urllib.request.build_opener(_SinRedirecciones())
 
         try:
             with abridor.open(urllib.request.Request(completa, headers=cabeceras), timeout=timeout) as r:
-                return self._respuesta(r, r.status, max_bytes)
+                return self._respuesta(r, r.status, max_bytes, completa)
         except urllib.error.HTTPError as error:
-            return self._respuesta(error, error.code, max_bytes)
+            return self._respuesta(error, error.code, max_bytes, completa)
         except ErrorTransporte:
             raise
         except Exception as error:
@@ -197,11 +176,20 @@ class Transporte:
             raise ErrorTransporte(f"{servidor}: {type(error).__name__}") from None
 
     @staticmethod
-    def _respuesta(r, status, max_bytes) -> Respuesta:
+    def _respuesta(r, status, max_bytes, pedida) -> Respuesta:
         cuerpo = r.read(max_bytes + 1)
         cabeceras = getattr(r, "headers", None)
         tipo = cabeceras.get("Content-Type", "") if cabeceras is not None else ""
-        return Respuesta(status, cuerpo[:max_bytes], tipo or "", getattr(r, "url", "") or "", len(cuerpo) > max_bytes)
+        destino = ""
+
+        if 300 <= status < 400 and cabeceras is not None and cabeceras.get("Location"):
+            try:
+                destino = urljoin(pedida, cabeceras.get("Location").strip())
+            except ValueError:
+                destino = ""
+
+        return Respuesta(status, cuerpo[:max_bytes], tipo or "", getattr(r, "url", "") or pedida,
+                         len(cuerpo) > max_bytes, destino)
 
 
 class TransporteGrabado:
@@ -234,7 +222,7 @@ class TransporteGrabado:
         respuesta = self._respuesta(valor, completa)
         cortada = len(respuesta.cuerpo) > max_bytes
         return Respuesta(respuesta.status, respuesta.cuerpo[:max_bytes], respuesta.tipo,
-                         respuesta.url_final or completa, respuesta.truncada or cortada)
+                         respuesta.url_final or completa, respuesta.truncada or cortada, respuesta.destino)
 
     @staticmethod
     def _respuesta(valor, url) -> Respuesta:

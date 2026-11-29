@@ -234,16 +234,11 @@ def test_solo_texto_y_fallos(engine, respuesta, motivo):
     assert descargas.paginas == [] and motivo in descargas.negadas[0][1]
 
 
-def test_redirecciones(engine):
-    def a(destino):
-        return Respuesta(200, HTML.encode("utf-8"), "text/html; charset=utf-8", destino)
-
-    d, _ = descargador(engine, {"https://a.test/1": a("https://www.a.test/uno"), "https://a.test/2": a("https://b.test/x"),
-                                "https://a.test/3": a("http://10.0.0.7/admin"), "https://a.test/4": a("https://dentro.test/x")})
-    descargas = d.descargar(resultados(*[f"https://a.test/{i}" for i in range(1, 5)]))
-    assert [(p.url, p.dominio) for p in descargas.paginas] == [("https://www.a.test/uno", "www.a.test")]
-    assert [m for _, m in descargas.negadas] == ["redirige a otro sitio"] + \
-        ["redirige a algo que no se pide (dirección privada o local)"] * 2
+def test_si_el_transporte_siguiera_solo_una_redireccion_la_pagina_no_vale(engine):
+    seguida = Respuesta(200, HTML.encode("utf-8"), "text/html; charset=utf-8", "https://b.test/x")
+    d, _ = descargador(engine, {"https://a.test/1": seguida})
+    assert d.descargar(resultados("https://a.test/1")).negadas == \
+        [("https://a.test/1", "el transporte siguió una redirección sin preguntar")]
 
 
 def test_una_que_falla_no_rompe_las_demas(engine):

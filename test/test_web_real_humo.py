@@ -10,7 +10,7 @@ import pytest
 
 from core.gastos.libro import LibroGastos
 from core.permissions import audit
-from core.web.transporte import ErrorTransporte, TransporteGrabado, _Redirecciones
+from core.web.transporte import TransporteGrabado, _SinRedirecciones
 
 RAIZ = Path(__file__).resolve().parents[1]
 CLAVE = "BSA-CLAVE-FALSA-123456"
@@ -30,27 +30,14 @@ def cargar():
 def redirigir(destino, origen="https://api.search.brave.com/res/v1/web/search?q=x"):
     peticion = urllib.request.Request(origen, headers={"X-Subscription-Token": CLAVE, "Accept": "application/json",
                                                        "User-Agent": "Asia", "Authorization": "Bearer " + CLAVE})
-    return _Redirecciones(PUBLICA).redirect_request(peticion, None, 302, "Found", {}, destino)
+    return _SinRedirecciones().redirect_request(peticion, None, 302, "Found", {}, destino)
 
 
 @pytest.mark.parametrize("destino", ["https://otro.example/robo", "https://api.search.brave.com.mal.example/x",
-                                     "https://api.search.brave.com:8443/x", "https://sub.search.brave.com/x"])
-def test_a_otro_servidor_no_viaja_ninguna_clave(destino):
-    nueva = redirigir(destino)
-
-    assert CLAVE not in json.dumps({**nueva.headers, **nueva.unredirected_hdrs})
-    assert {n.lower() for n in nueva.headers} == {"accept", "user-agent"}
-
-
-def test_al_mismo_servidor_la_clave_sigue():
-    nueva = redirigir("https://API.search.brave.com/otra")
-
-    assert CLAVE in nueva.headers.values()
-
-
-def test_a_http_sin_cifrar_se_niega():
-    with pytest.raises(ErrorTransporte):
-        redirigir("http://api.search.brave.com/x")
+                                     "https://api.search.brave.com:8443/x", "https://sub.search.brave.com/x",
+                                     "https://API.search.brave.com/otra", "http://api.search.brave.com/x"])
+def test_la_clave_no_viaja_en_ninguna_redireccion(destino):
+    assert redirigir(destino) is None        # ni se arma la petición siguiente
 
 
 def test_fugas_de_clave_nombra_el_archivo_y_no_la_clave(tmp_path):

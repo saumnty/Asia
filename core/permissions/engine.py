@@ -376,6 +376,15 @@ class PermissionEngine:
         self._log(decision, "negar", f"regla:{decision.regla}")
         return decision
 
+    def deny_unattended(self, request: Request) -> Decision:
+        """Lo que sin nadie presente es un "no" aunque una regla libre lo abriría (una redirección a otro
+        sitio, R7): la decisión PROHIBIDO, ya anotada."""
+        target, key, inside = self._targets(request)
+        decision = Decision(PROHIBIDO, request.level, "desatendido", "sin nadie presente: es un no", request,
+                            target, key, inside, reversible=request.reversible)
+        self._log(decision, "negar", "sin-respuesta")
+        return decision
+
     def veto(self, request: Request, also=()) -> Decision | None:
         """B1.3, para las confirmaciones de 1.0 con el flag asia_2_0: lo que ninguna confirmación abre. Política
         fija, modo local en lo que toca la red y reglas PROHIBIDO (del código, de config/permisos.json y del
