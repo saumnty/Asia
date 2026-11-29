@@ -418,8 +418,9 @@ sin preguntar.
 
 ### Decisiones del reporte de la noche (29-nov, Santiago)
 
-Responden a la sección 4 de `NOCHE_REPORTE.md` (R1–R8). Donde chocan con las de arriba, mandan estas. **Ninguna está
-implementada todavía**, salvo la nota de B4.
+Responden a la sección 4 de `NOCHE_REPORTE.md` (R1–R8). Donde chocan con las de arriba, mandan estas. Santiago
+aprobó el orden R7, R5, R4, R3, R1/R2, R8 y **están implementadas** (R6 es un criterio y su ensayo; ver "Hecho" al
+final de esta sección). El flag sigue apagado.
 
 - **R1. Sesión del delegado:** sesión propia en una carpeta solo suya, protegida como secreto, fuera del repo y de la
   copia del proyecto. Se inicia sesión una vez y se conserva. Sustituye la copia de la sesión de Santiago (decisión 7a).
@@ -446,6 +447,25 @@ implementada todavía**, salvo la nota de B4.
 - **R8. Decisión 14:** primer paso de B8, antes de encender el flag: escritura protegida de `programados.json` y
   `gastos.jsonl` (sus propios módulos siguen guardando) y un tiempo límite del PDF que detenga de verdad la lectura.
   Cada una con sus pruebas y su commit.
+
+**Hecho (29-nov), un commit por cambio con pytest completo:** R7 `b139268`; R5 `7645b35`; R4 `1aa6cf3`; R3
+`eadaf13`; arreglos de la revisión de Opus a R7 y R3 `0d3191f`; R1/R2 `d2b70cb`; R8, la escritura protegida y, en el
+commit siguiente, el límite del PDF. Nada se probó con red, modelo, Claude Code ni herramientas instaladas.
+- **R4: los dos modos de pip-audit están desactivados** (`MODOS_PIP_AUDIT` vacío en `core/laboratorio/adaptadores.py`).
+  Confirmarlos pide instalar pip-audit y comprobar con él que no instala ni ejecuta paquetes.
+- R5: además, la prueba de humo contaba URL en vez de sitios independientes (arreglado).
+- R1/R2 está **sin probar con Claude Code real**: que acepte la carpeta propia, que `/login` guarde ahí la sesión y
+  que le baste con `.credentials.json` y `.claude.json` de una delegación a otra.
+Quedó abierto:
+- R7 vale para los saltos. La primera dirección (la de los resultados) todavía se resuelve por DNS antes de
+  preguntar, como antes. Un cambio de esquema (también de http a https) no se sigue. Los motores de búsqueda no
+  siguen ninguna redirección.
+- R1: de `.claude.json` se quitan `mcpServers` y `projects`; el resto se conserva, y un cambio de cuenta dentro de su
+  sesión no se detecta. Dos delegaciones a la vez compartirían la carpeta.
+- R8: la protección de las carpetas no ve un nombre suelto ("logs") que llegue de un servidor MCP sin carpeta raíz
+  (el motor no lo toma por ruta, y pasa igual con las demás protecciones). `run_command` no pasa por rutas.
+- Anterior a hoy, sin tocar: los demás analizadores y `run_command` buscan el programa con `shutil.which`, que en
+  Windows mira primero la carpeta actual: un `ruff.bat` en la raíz del repo ganaría si Asia corre desde ahí.
 
 ## 6. Criterios de cierre de v2.0
 

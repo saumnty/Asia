@@ -1,0 +1,135 @@
+# Mis pruebas · martes 1 a jueves 3 de diciembre
+
+Todo se corre desde `C:\Asia`, en PowerShell, con `$py = ".venv\Scripts\python.exe"`. Un modelo a la vez: cierra
+Asia antes de medir y mira con `ollama ps` que no quede otro cargado. Si algo sale mal, anótalo y sigue con lo
+siguiente: ninguna prueba depende de la anterior, salvo donde lo dice.
+
+Las pruebas con comandos `/` necesitan `"asia_2_0": true` en tu `config/settings.json`. Lo pones tú y lo
+devuelves a `false` al terminar. El martes no hace falta.
+
+## Martes 1 · Ensayo de /m (R6), sin flag
+
+Tres tareas de tipos distintos: función, refactor y script. **No cuenta como aprobado**: el mínimo sigue en ≥ 6/10
+con las diez tareas y `check_m_agente`. Sirve para saber cuánto cuesta la corrida completa.
+
+Tienes que estar delante: cada ejecución de código de M se pregunta. Son **13 preguntas como mínimo** (7 pasos y 6
+comprobaciones que ejecutan código), más una por cada reintento. Tiempo calculado: 35–40 min, sin verificar.
+
+```powershell
+& $py test\manual\check_m.py --modo local --tarea 03_slugify
+& $py test\manual\check_m.py --modo local --tarea 04_extraer_funcion
+& $py test\manual\check_m.py --modo local --tarea 05_totales_csv
+```
+
+Una tarea por comando, para que cada una deje su propio resultado en `logs\checks\check_m_<fecha>.json`. Al final
+de cada una sale una línea como `OK 03_slugify: 2/2 pasos (100%), 3 intentos, 412.0 s, exito`. Los reintentos son
+los intentos de más sobre los pasos; las preguntas están en `preguntas_pytest` del JSON.
+
+| Tarea | ¿OK? | Pasos hechos | Intentos | Reintentos | Preguntas | Tiempo (s) | motivo_fin | Notas |
+|---|---|---|---|---|---|---|---|---|
+| 03_slugify | | /2 | | | | | | |
+| 04_extraer_funcion | | /3 | | | | | | |
+| 05_totales_csv | | /2 | | | | | | |
+| **Total** | /3 | /7 | | | | | | |
+
+Anota también: `ollama ps` durante la corrida (reparto CPU/GPU) y cualquier pregunta que no se entendiera.
+
+Con esos números, la corrida de diez es aproximadamente 3,3 veces las preguntas y el tiempo de estas tres (la
+10_inventario es bastante más larga que el resto).
+
+## Miércoles 2 · Lo que no necesita instalar nada
+
+### 1. Antes de tu `git push`: qué viaja en los commits (R3), sin flag
+
+Solo lectura, sin red:
+
+```powershell
+& $py -c "from core.laboratorio import exposicion as E; h, nota, alcance = E.auditar('.'); print(nota or 'auditoría completa'); print(alcance); [print(x.codigo, x.archivo, x.linea, '|', x.mensaje) for x in h]"
+```
+
+- Debe decir "auditoría completa" y cuántos commits pendientes revisó.
+- El 29-nov salían 11 coincidencias, todas en `test/` (9 en disco y 2 en commits sin subir). Abre cada línea y
+  confirma que es una clave **falsa** de prueba. Si alguna es de verdad, no hagas push y cámbiala primero: borrarla
+  en un commit nuevo no la quita del anterior.
+- [ ] Revisadas todas. Resultado: ______
+
+### 2. Web real con Wikipedia (B4, R5 y R7), sin flag
+
+Usa la red y el 7B local. Cada consulta y cada descarga se preguntan.
+
+```powershell
+& $py test\manual\check_aprender.py --real --motor wikipedia
+```
+
+- Debe decir "Criterio de wikipedia (…1 fuente basta, sin darlo por contrastado): cumplido", el hecho marcado
+  "sin contrastar" y "Fugas de la clave en logs/: ninguna".
+- Si alguna página redirige a otro sitio, tiene que salir **una pregunta más** que nombre el sitio nuevo.
+- Brave queda pendiente: primero revisa su precio y condiciones. B4 se cierra con las dos pruebas.
+- [ ] Resultado: ______   Tiempo: ______
+
+### 3. /m a mano con una carpeta de juguete (B3), con flag
+
+En una carpeta pequeña nueva: `/m plan crea suma(a, b) con su prueba` → `/m hacer <id>` → "sí" a cada pytest →
+revisa el parche y aplícalo con el comando que te da. Repítelo diciendo "no" a una pregunta, y luego
+`/m retomar <id>`. Prueba un "sí" por voz.
+
+- [ ] Resultado: ______
+
+### 4. Conexión con Brain (B2), con flag
+
+`/permisos log hoy`; "recuerda que …" y después "deshaz eso"; y las 4 confirmaciones de 1.0 (abrir una app,
+confirmar cambio, "¿Borro…?" y ejecutar en sandbox), por texto y por voz, sin que cambien sus frases.
+
+- [ ] Resultado: ______
+
+## Jueves 3 · Delegado, laboratorio y ventanas
+
+### 1. Sesión propia del delegado (R1 y R2). Sale a Anthropic y gasta de tu plan
+
+Primero, una sola vez:
+
+```powershell
+& $py test\manual\check_delegar.py --iniciar-sesion
+```
+
+Se abre Claude Code con la carpeta del delegado (`%LOCALAPPDATA%\Asia\delegado\claude-code`): escribe `/login`,
+inicia sesión y sal con `/exit`. Debe terminar en "OK: la sesión propia quedó guardada". Después:
+
+```powershell
+& $py test\manual\check_delegar.py
+```
+
+- Todo tiene que salir OK. Si "el hook anotó llamadas" sale MAL, el hook no está protegiendo.
+- **Si algo sale MAL o Claude Code no acepta la sesión: no uses `/delegar`.** Guarda la salida y lo
+  diagnosticamos. Solo valen arreglos que mantengan la carpeta separada; nunca darle tu carpeta.
+- Abre tu Claude Code normal y comprueba que tu sesión sigue igual.
+- Si pasa todo, prueba `/delegar` en un repo de juguete (con flag).
+- [ ] Resultado: ______
+
+### 2. Laboratorio (B7), con flag
+
+`/laboratorio`. Sin instalar nada, solo la auditoría `exposicion` da un estado; las demás salen "no evaluado".
+Debe haber una sola pregunta por la corrida: responde "no" una vez y comprueba que no corre nada. Abre el reporte
+en `docs\laboratorio\` y mira que diga qué revisó y qué no. `pip-audit` dirá que su modo está desactivado.
+
+- [ ] Resultado: ______
+
+### 3. Z4 y Z3
+
+- Z4 (`docs/planes/Z4_PLAN.md`, sección 6): Bloc de notas maximizado, WhatsApp y Administrador de tareas.
+- Z3: con bocinas Realtek, no Bluetooth: `/silencio`, `/ventana`, `/escucha`, un video en español y Enter en la
+  ventanita; después, una reunión de prueba compartiendo pantalla.
+- [ ] Z4: ______   [ ] Z3: ______
+
+## Necesitan tu permiso antes (no son de esta semana si no lo das)
+
+- **Confirmar los modos de `pip-audit` (R4):** hay que instalarlo (~5 MB, sin verificar) y comprobar con él que sus
+  opciones no instalan ni ejecutan paquetes. Hasta entonces los dos modos siguen desactivados.
+- **MCP real (B5):** instalar `mcp-server-git` con versión fija. Luego copias `docs\ejemplos\mcp_git.json` fuera del
+  repo, cambias `VERSION` y las dos rutas, y corres `& $py test\manual\check_mcp.py --config <tu copia>`.
+- **Resto del laboratorio:** ruff, bandit, mypy, gitleaks y los demás (tamaños en `2_0_PLAN.md`, sección 4).
+
+## Al terminar
+
+- [ ] `config/settings.json` con `"asia_2_0": false`.
+- Pega en el chat la tabla del martes y lo que saliera MAL.

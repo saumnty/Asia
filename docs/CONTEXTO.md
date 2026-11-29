@@ -52,6 +52,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: R1–R8 implementadas en main, sin push, flag apagado, un commit por cambio (detalle y lo abierto en
+  2_0_PLAN.md, "Decisiones del reporte de la noche"). Redirecciones que preguntan antes de salir; criterio de B4
+  por motor; auditoría de lo que git sigue y de lo pendiente de push; sesión propia del delegado; programados y
+  gastos protegidos; el PDF se lee en un proceso que se mata a los 30 s. Los dos modos de pip-audit quedan
+  desactivados hasta comprobarlos con él instalado. Una revisión de Opus halló 8 puntos: arreglados 6 y parte de
+  otro (el DNS, solo en los saltos); abierto lo que cambiaría qué se conserva de la sesión del delegado. Nada probado
+  con red, modelo ni Claude Code. Mis pruebas del martes al jueves: docs/planes/PRUEBAS_SEMANA.md.
 - 29-nov: decidí las 8 preguntas del reporte de la noche (2_0_PLAN.md, "Decisiones del reporte de la
   noche", R1–R8). Solo documentos: nada implementado todavía; falta que apruebe el orden. Brave queda
   pendiente hasta que revise su precio. El ensayo de 3 tareas de /m lo hago el martes 1-dic.
@@ -345,7 +352,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - 🔄 Z (modo silencioso): ✅ Z1; ✅ Z2 (ventanita que no sale en
   capturas); ✅ Z3 (escuchar el audio de la reunión; falta probarlo en
   una reunión real); 🔄 Z4 (ocultar ventanas ajenas; falta la prueba
-  manual) ← estás aquí.
+  manual).
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
   sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
 
@@ -368,8 +375,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - 🔄 Laboratorio de seguridad: adaptadores probados con salidas
   grabadas; faltan las herramientas instaladas.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8).
-- ⬜ Implementar las decisiones del 29-nov (R1–R8 en 2_0_PLAN.md): redirecciones, pip-audit sin
-  instalar, auditoría de git, sesión propia del delegado, criterio por motor y, en B8, la decisión 14.
+- ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
+  probarlas de verdad (PRUEBAS_SEMANA.md) y confirmar los modos de pip-audit ← estás aquí.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
 ### ASIA 2.x
@@ -391,10 +398,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ L: servidor (Jetson para el robot).
 
 ## Pendientes míos
+- Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
+- Antes del push: revisar las coincidencias de la auditoría en los commits pendientes (miércoles, punto 1).
+- Decidir si se instala pip-audit para confirmar sus dos modos (R4).
+- Decidir si se arregla que los analizadores y run_command busquen el programa primero en la carpeta actual.
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
-- Aprobar el orden para implementar R1–R8 (2_0_PLAN.md, sección 5).
-- Martes 1-dic: ensayo de /m con el 7B (03_slugify y 2 tareas más de otros tipos); el mínimo sigue en
+- Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en
   6/10.
 - Revisar el precio y las condiciones de Brave antes de usarlo.
 - Pruebas manuales de la noche (sección 6 del mismo reporte): /m con juguete, check_m y
