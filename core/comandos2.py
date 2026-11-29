@@ -1,9 +1,9 @@
 """Comandos de 2.0: /permisos, /deshacer y /mcp, sobre el motor de permisos.
 
-Brain todavía no los usa (decisión 1 del maratón): viven aquí, detrás del flag `asia_2_0`
-(apagado por defecto), y no están en la tabla de core/commands.py para no cambiar /opciones ni el
-golden de 1.0. Quien los conecte llama a `Comandos2.handle(texto)`: devuelve la respuesta, o None
-si el texto no es uno de estos comandos (o el flag está apagado).
+Brain los usa desde B2 (core/actions/comandos_2_0.py), detrás del flag `asia_2_0` (apagado por
+defecto); sus nombres están en core/commands.py, COMMANDS_2_0, aparte de la tabla de 1.0.
+`Comandos2.handle(texto)` devuelve la respuesta, o None si el texto no es uno de estos comandos
+(o el flag está apagado).
 
     /permisos                      modo, reglas propias y permisos dados (sesión y siempre)
     /permisos log [n]              últimas n decisiones de logs/permisos.jsonl (10 por defecto)

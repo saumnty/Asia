@@ -8,7 +8,7 @@ guardan su ubicación (página, hoja, diapositiva, sección o líneas) para cita
   claves, el .gitignore de la fuente, binarios desconocidos y archivos de más de 1 MB (10 MB para docx, xlsx, pptx y pdf).
 - Leer la ruta pasa por el motor de permisos (libre dentro de las carpetas de trabajo, pregunta fuera).
 - Reindexar solo toca lo que cambió: mtime + tamaño, y confirma con sha256.
-- Detrás del flag `asia_2_0` (apagado por defecto); nada lo conecta a Brain todavía.
+- Detrás del flag `asia_2_0` (apagado por defecto); Brain lo usa con /saber (core/actions/comandos_2_0.py).
 """
 import hashlib
 import contextlib

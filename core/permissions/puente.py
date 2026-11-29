@@ -1,7 +1,7 @@
 """Puente entre Asia 1.0 y el motor de permisos (fase F1).
 
-Brain no usa todavía el motor para decidir (decisión 1 del maratón): sus confirmaciones siguen
-siendo las de 1.0. Este módulo es lo poco que las une con 2.0, sin cambiar lo que el usuario ve:
+Las confirmaciones de 1.0 siguen siendo las suyas; las preguntas del motor de 2.0 las lleva
+core/permissions/sesion.py. Este módulo es lo poco que las une con 2.0, sin cambiar lo que el usuario ve:
 
 - `antes(accion, objetivo, etiquetas=…)`: consulta el motor antes de una acción confirmable de 1.0
   y devuelve un motivo solo si una política fija la PROHÍBE (archivo protegido, .env, claves, lo

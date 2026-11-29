@@ -52,6 +52,15 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-nov: B2 de 2.0 (conectar a Brain) hecho en main, sin push, con el flag apagado; ningún caso del
+  golden de 1.0 cambia al encenderlo. Con el flag: mis reglas "prohibido" paran también cambiar el
+  proyecto activo, guardar el resumen e indexar; un motor por sesión que pregunta y recibe el sí en el
+  mensaje siguiente (texto o voz); /permisos, /deshacer, /mcp, /laboratorio, /gastos, /saber, /arnes,
+  /aprender, /aprendido y /programar (recordatorios cada 30 s). Opus revisó el diff: 6 hallazgos,
+  arreglados. Falta mi prueba manual; investigar en la web no aprende nada hasta B4. Abierto en
+  2_0_PLAN.md (B2). Sigue B3.
+- 28-nov: la caída de espacio en disco no era de Asia: dos archivos grandes de ese día en Descargas y
+  en %TEMP% (75 GB). Quedaban 54 GB libres. No se borró nada.
 - 28-nov: B1 de 2.0 (huecos de seguridad) hecho en main, sin push, con
   el flag apagado. El delegado ya no ve lo protegido (queda fuera de su
   copia) y su hook revisa Grep/Glob; M y el delegado nunca corren pytest
@@ -329,7 +338,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   Asia como servidor: solo diseño (docs/DISENO_MCP_SERVIDOR.md).
 - 🔄 Laboratorio de seguridad: adaptadores probados con salidas
   grabadas; faltan las herramientas instaladas.
-- ⬜ Conectarlo todo a Brain y prender asia_2_0.
+- 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8).
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
 ### ASIA 2.x
@@ -351,7 +360,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ L: servidor (Jetson para el robot).
 
 ## Pendientes míos
-- Revisar lo que quedó abierto de B1 (2_0_PLAN.md) y dar el ok para B2.
+- Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
+  "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
+- Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md), decidir si se arregla en 1.0 el nombre de
+  proyecto que escribe fuera de memory/projects, y dar el ok para B3.
+- Decidir qué hago con los dos archivos grandes de Descargas y %TEMP%.
 - Decir dónde están los 4 parches de rea (para B7).
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,

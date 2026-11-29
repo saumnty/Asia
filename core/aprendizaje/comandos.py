@@ -12,8 +12,8 @@
 cita_para_buscar(pregunta) da el bloque "Aprendido de la web (sin revisar a mano)" que /buscar
 pone aparte, nunca mezclado con el contexto de la biblioteca.
 
-TODO (Opus): registrar estos comandos en core/comandos2.py o core/commands.py y llamar a
-cita_para_buscar desde /buscar (esos archivos no se tocaron en esta fase); pruebas pytest.
+Brain (B2, core/actions/comandos_2_0.py) los despacha con asia_2_0 y llama a cita_para_buscar desde
+/buscar. Los "s/N" de aquí los pregunta Brain con el motor de permisos.
 """
 import re
 from pathlib import Path

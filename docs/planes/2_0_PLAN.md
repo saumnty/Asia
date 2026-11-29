@@ -160,6 +160,26 @@ crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desate
 - Estimación: Claude 8 h · Santiago 1 h · máquina 1,5 h (6 pytest).
 - Riesgo: el despacho nuevo intercepta textos de 1.0 → solo prefijos `/` exactos y el golden lo vigila.
 
+**Hecho (28-nov), un commit por paso con pytest completo y el flag apagado:** vetos añadidos `840b228` (proyecto
+activo), `8787ace` (resumen) y `bb931a0` (indexar); paso 1 `c5730af`, 2 `7e6cdf5`, 3 `38322ba`, 4 `c3dddbe`, 5
+`2610493`; arreglos de la revisión de Opus `601197e`; paso 6, el commit que añade esta nota. Ningún caso del golden
+de 1.0 cambia con el flag encendido. Decidido al implementar:
+- La pregunta pendiente usa un hilo por consumidor que espera en `ask` (core/permissions/sesion.py): así no se repite
+  nada de lo hecho antes de preguntar. Caduca a los 10 minutos o con cualquier otro mensaje.
+- Lo que responden los comandos de 2.0 no entra en el historial. Desde la ventanita no se hacen (tampoco "deshaz eso").
+- La oferta de investigar y el borrado de lo aprendido solo admiten "una vez". Ningún modelo ve la consulta web.
+- Con el flag, un nombre de proyecto que saldría de memory/projects no se guarda.
+Quedó abierto:
+- Falta tu prueba manual del criterio "Terminado" (con el flag puesto por ti).
+- B4: la web real nunca se ha corrido y no hay modelo local conectado para extraer afirmaciones (investigar no
+  aprende nada todavía).
+- Sin el flag, 1.0 sigue dejando escribir fuera de memory/projects con un nombre como "..\\x" (falta decidir el arreglo).
+- Una regla sobre una subcarpeta no para indexar, resumir ni /saber de la carpeta que la contiene (se compara la
+  carpeta pedida, no cada archivo).
+- Ctrl+C no corta el analizador o el pytest que ya esté corriendo; sí lo que viniera después.
+- El tick da por hecho un programado de tipo acción sin ejecutarlo (hoy Brain no puede crearlos).
+- Z4 sigue con su propio motor; una regla "preguntar" no hace preguntar en las confirmaciones de 1.0 ni en los vetos.
+
 ### B3 · F3 agente M y /m (Sonnet; Opus revisa la parte de permisos; 3 commits)
 - Hoy: dos M: `Marathon` (sandbox con git y guardia, `core/maraton/runner.py:119`; lo mide `check_m.py`) y `AgenteM`
   (carpeta del usuario, `agente.py:147`; lo mide `check_m_agente.py`, 3/3 simulado). Sin `/m`.

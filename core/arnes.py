@@ -1,7 +1,7 @@
 """Arnés de programación (2.0, bloque 7): ediciones pequeñas, verificadas y reversibles.
 
-Brain todavía no lo usa: el punto de entrada es `manejar(texto, ...)`, que devuelve None mientras el
-flag `asia_2_0` esté apagado (por defecto). No llama a ningún modelo ni a la red.
+El punto de entrada es `manejar(texto, ...)` (Brain: /arnes, core/actions/comandos_2_0.py), que devuelve
+None mientras el flag `asia_2_0` esté apagado (por defecto). No llama a ningún modelo ni a la red.
 
 Formato de edición (buscar/reemplazar). La ruta va en la línea justo antes del bloque:
 

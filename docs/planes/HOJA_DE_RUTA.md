@@ -122,7 +122,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ B0: disco, decisiones y línea base de pytest
  ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
         preguntado, reglas "prohibido" con el flag, modo autónomo)
- ⬜ B2: conectar a Brain  ← estás aquí (espera tu ok)
+ ✅ B2: conectado a Brain con el flag apagado (falta tu prueba manual)
+ ⬜ B3: agente M y /m  ← estás aquí
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0

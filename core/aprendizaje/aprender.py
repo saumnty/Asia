@@ -25,8 +25,8 @@ Las reglas PROHIBIDO del usuario siguen ganando (prohibido > libre).
 Sin nadie presente y sin modo autónomo: se niega, queda en la bitácora de permisos y la duda
 va a la cola (data/aprendizaje/cola.jsonl) para ofrecerla después.
 
-TODO (Opus): enganchar `oferta()` en /buscar y en el chat sin respaldo (core/brain.py y
-core/commands.py no se tocaron en esta fase).
+Brain (B2) hace la oferta tras el "no lo encontré" de /buscar como pregunta del motor
+(core/actions/comandos_2_0.py); falta en el chat sin respaldo.
 """
 import hashlib
 import json

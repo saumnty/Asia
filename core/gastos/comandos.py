@@ -1,4 +1,4 @@
-"""Comando /gastos (sin conectar todavía a Brain ni a comandos2)."""
+"""Comando /gastos (Brain: core/actions/comandos_2_0.py, con asia_2_0)."""
 import re
 
 PATRON = re.compile(r"^\s*/gastos\s*$", re.IGNORECASE)
