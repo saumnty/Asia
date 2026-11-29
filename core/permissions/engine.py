@@ -473,6 +473,11 @@ class PermissionEngine:
             return make(PREGUNTAR, "codigo-de-agente",
                         f"ejecuta código que escribió {self._agent(request)}: se pregunta cada vez")
 
+        if effect == LIBRE and request.herramienta == "delegado" and level == RED:
+            # Cada delegación a un externo se pregunta (DISENO 9.7): ninguna regla libre la abre.
+            effect = PREGUNTAR
+            rules = [Rule("delegacion-externa", PREGUNTAR, motivo="cada delegación a un externo se pregunta")]
+
         if effect == LIBRE and (level == DINERO or self._carries_local(request, level)):
             effect = PREGUNTAR
             rules = [Rule("contenido-local", PREGUNTAR, motivo="una regla libre no saca contenido local ni paga")]
@@ -724,6 +729,8 @@ class PermissionEngine:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
         if level in (DINERO, EJECUTAR):
             return True
+        if request.herramienta == "delegado" and level == RED:
+            return True     # y un "sí en esta sesión" no deja permiso
         # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.
         if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar"):
             return True

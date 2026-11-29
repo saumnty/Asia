@@ -55,7 +55,8 @@ class Comandos2Actions:
             self.close_comandos2()
             current = self._comandos2 = Comandos2(engine, journal=puente.diario(), settings=self.settings,
                                                   ask=self.sesion_permisos().ask,
-                                                  m_chat=getattr(self, "m_chat_factory", None))
+                                                  m_chat=getattr(self, "m_chat_factory", None),
+                                                  delegado=getattr(self, "delegate_options", None))
 
         return current
 

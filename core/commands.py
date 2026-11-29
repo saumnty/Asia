@@ -196,6 +196,7 @@ COMMANDS_2_0 = {
     "/mcp": "run_comandos2",
     "/laboratorio": "run_comandos2",
     "/m": "run_comandos2",
+    "/delegar": "run_comandos2",
     "/gastos": "run_gastos",
     "/saber": "run_saber",
     "/arnes": "run_arnes",
@@ -212,6 +213,8 @@ HELP_2_0 = [
     ("/laboratorio [repo]", "corre los analizadores instalados sobre un repo de tu lista"),
     ("/m plan|hacer|retomar|estado", "el agente M: planea, o hace la tarea en un sandbox y te propone el diff; "
                                      "pregunta antes de cada pytest"),
+    ("/delegar <tarea>", "Claude Code hace la tarea en una rama aparte; sale a Anthropic, pregunta cada vez y "
+                         "no fusiona"),
     ("/gastos", "lo gastado hoy y en el mes, y los topes"),
     ("/saber", "base de conocimiento local: /saber agregar|buscar|fuentes|quitar|reindexar"),
     ("/arnes", "ediciones verificadas y reversibles: /arnes verificar|aplicar|contexto"),

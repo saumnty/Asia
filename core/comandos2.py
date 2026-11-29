@@ -1,4 +1,4 @@
-"""Comandos de 2.0: /permisos, /deshacer, /mcp, /laboratorio y /m, sobre el motor de permisos.
+"""Comandos de 2.0: /permisos, /deshacer, /mcp, /laboratorio, /m y /delegar, sobre el motor de permisos.
 
 Brain los usa desde B2 (core/actions/comandos_2_0.py), detrás del flag `asia_2_0` (apagado por
 defecto); sus nombres están en core/commands.py, COMMANDS_2_0, aparte de la tabla de 1.0.
@@ -16,6 +16,7 @@ defecto); sus nombres están en core/commands.py, COMMANDS_2_0, aparte de la tab
     /mcp leer <ruta>               lee un archivo con el servidor de archivos
     /mcp usar <servidor> <herramienta> [json]   llama a una herramienta de un servidor de `mcp_servers`
     /m plan|hacer|retomar|estado   el agente M (core/maraton/comandos.py)
+    /delegar <tarea>               la hace Claude Code en una rama aparte de tu repo; la fusión solo se propone
 """
 import json
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ FLAG = "asia_2_0"
 FILES = "archivos"
 MAX_UNDO = 20
 MAX_LOG = 100
-NAMES = ("/permisos", "/deshacer", "/mcp", "/laboratorio", "/m")
+NAMES = ("/permisos", "/deshacer", "/mcp", "/laboratorio", "/m", "/delegar")
 
 
 def enabled(settings) -> bool:
@@ -47,6 +48,7 @@ class Comandos2:
     settings: object = field(default_factory=dict)
     files_root: str | None = None         # raíz del servidor de archivos; por defecto la carpeta de trabajo
     m_chat: object = None                 # () -> chat(prompt) de M; por defecto, el modelo local de código
+    delegado: dict | None = None          # solo pruebas: argumentos de core.delegar.delegar (ejecutor falso…)
 
     def __post_init__(self):
         if self.journal is None:
@@ -74,6 +76,8 @@ class Comandos2:
             return self.laboratorio((text or "").strip()[len(words[0]):].strip())
         if name == "/m":
             return self.maraton((text or "").strip()[len(words[0]):].strip())
+        if name == "/delegar":
+            return self.delegar((text or "").strip()[len(words[0]):].strip())
         return self.mcp(args, (text or "").strip()[len(words[0]):].strip())
 
     # ------------------------------------------------------------ /permisos
@@ -178,6 +182,37 @@ class Comandos2:
 
         return comandos.manejar(rest, self.engine, self.engine.folders[0], self.ask, self.settings,
                                 chat_factory=self.m_chat)
+
+    # ------------------------------------------------------------ /delegar
+
+    def delegar(self, tarea: str) -> str:
+        """Solo Claude Code (decisión 6), con la pregunta externa en cada delegación. Nunca fusiona."""
+        from core import delegar
+
+        if not tarea:
+            return "Uso: /delegar <tarea> (desde la carpeta de un repositorio sin cambios pendientes)"
+        if not self.engine.folders:
+            return "/delegar necesita una carpeta de trabajo."
+
+        try:
+            encargo = delegar.Encargo(self.engine.folders[0], tarea, "claude-code", modelo_local=False)
+            informe = delegar.delegar(encargo, self.engine, self.ask, settings=self.settings, **(self.delegado or {}))
+        except (delegar.DelegacionError, OSError, ValueError) as error:
+            return f"No pude delegar: {error}"
+
+        lines = [informe.mensaje]
+
+        if informe.rama and informe.resultado not in ("negado", "no_listo"):
+            lines.append(f"Su trabajo está en la rama {informe.rama}.")
+
+        fusion = informe.fusion or {}
+
+        if fusion.get("propuesta"):
+            lines.append(f"No fusiono nada. Revísalo y, si te convence, estando en {fusion['en']}: "
+                         f"{fusion['propuesta']}")
+            lines.append(f"Para descartarlo: {fusion['descartar']}")
+
+        return "\n".join(lines)
 
     # ------------------------------------------------------------ /mcp
 
