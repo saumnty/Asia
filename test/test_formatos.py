@@ -3,7 +3,7 @@ import zipfile
 
 import pytest
 
-from core import formatos
+from core import formatos, pdf_lector
 from core.formatos import detectar_tipo, leer_documento
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -357,7 +357,14 @@ def test_pdf_con_tope_de_paginas(tmp_path, monkeypatch):
             pass
 
     monkeypatch.setattr(pypdf, "PdfReader", Lector)
-    monkeypatch.setattr(formatos, "MAX_PDF_PAGINAS", 3)
-    ruta = hacer_pdf(tmp_path / "a.pdf")
-    d = leer_documento(ruta)
-    assert llamadas == [0, 1, 2] and d.paginas == 3 and any("recortado" in a for a in d.avisos)
+    # El PDF se lee en un proceso aparte (core/pdf_lector.py): aquí se prueba su función en este proceso.
+    datos = pdf_lector.extraer("pypdf", str(hacer_pdf(tmp_path / "a.pdf")), 3, 1000)
+    assert llamadas == [0, 1, 2] and len(datos["paginas"]) == 3 and datos["total"] == 10
+
+
+def test_pdf_recortado_lo_dice(tmp_path, monkeypatch):
+    monkeypatch.setattr(formatos, "pdf_disponible", lambda: "pypdf")
+    monkeypatch.setattr(formatos, "_correr_lector",
+                        lambda lector, ruta: {"cifrado": False, "paginas": ["uno"], "total": 10, "titulo": ""})
+    d = leer_documento(hacer_pdf(tmp_path / "a.pdf"))
+    assert d.paginas == 1 and any("recortado a 1 de 10" in a for a in d.avisos)

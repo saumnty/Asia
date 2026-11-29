@@ -17,8 +17,12 @@ import csv
 import importlib.util
 import io
 import json
+import os
 import posixpath
 import re
+import subprocess
+import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -34,6 +38,8 @@ MAX_ZIP_ENTRADAS = 2000
 MAX_ZIP_TOTAL = 64 * 1024 * 1024      # descomprimido, suma
 MAX_ZIP_ENTRADA = 16 * 1024 * 1024    # descomprimido, una parte
 MAX_PDF_PAGINAS = 500                 # páginas de PDF que se extraen
+PDF_SEGUNDOS = 30                     # límite de lectura de un PDF; pasado, se mata el proceso que lo lee
+LECTOR_PDF = Path(__file__).with_name("pdf_lector.py")
 MAX_SOMBRA_ESPACIOS = 1000            # espacios que puede pedir un text:c de ODF
 MAX_CELDA = 32767                     # caracteres por celda (el límite de Excel)
 MAX_FILAS = 20000                     # filas de tabla leídas por hoja/archivo
@@ -597,6 +603,50 @@ def pdf_disponible() -> str:
     return ""
 
 
+class _PdfLento(Exception):
+    pass
+
+
+def _correr_lector(lector: str, ruta) -> dict:
+    """core/pdf_lector.py en su propio proceso, con entorno mínimo y límite de tiempo (R8). La salida va a un
+    archivo y no a una tubería: así nada que quede vivo puede dejar la espera colgada."""
+    from core.maraton.aislamiento import CREATE_SUSPENDED, _Job
+    from tools.sandbox import kill_tree, minimal_env
+
+    orden = [sys.executable, "-I", str(LECTOR_PDF), lector, str(Path(ruta).resolve()), str(MAX_PDF_PAGINAS),
+             str(MAX_CHARS)]
+    # En Windows, en un job object que se cierra con Asia: ni muriendo de golpe queda un lector suelto.
+    job = _Job(None, solo_uno=False) if os.name == "nt" else None
+    opciones = {"creationflags": CREATE_SUSPENDED | subprocess.CREATE_NEW_PROCESS_GROUP} if job \
+        else {"start_new_session": True}
+
+    with tempfile.TemporaryDirectory(prefix="asia_pdf_") as carpeta, tempfile.TemporaryFile() as salida:
+        proceso = subprocess.Popen(orden, cwd=carpeta, env=minimal_env(Path(carpeta)), stdin=subprocess.DEVNULL,
+                                   stdout=salida, stderr=subprocess.DEVNULL, **opciones)
+        try:
+            if job:
+                job.adopt(proceso)          # nace suspendido: nada se le escapa antes de entrar
+            proceso.wait(timeout=PDF_SEGUNDOS)
+        except subprocess.TimeoutExpired:
+            raise _PdfLento() from None
+        finally:
+            # También con Ctrl+C: al volver no queda nada leyendo.
+            if job:
+                job.kill()
+                job.close()
+            if proceso.poll() is None:
+                kill_tree(proceso)
+                proceso.wait(timeout=10)
+
+        salida.seek(0)
+        datos = salida.read()
+
+    if proceso.returncode != 0:
+        raise ValueError(f"el lector de PDF terminó con código {proceso.returncode}")
+
+    return json.loads(datos.decode("ascii"))
+
+
 def _leer_pdf(ruta, doc):
     lector = pdf_disponible()
 
@@ -604,52 +654,25 @@ def _leer_pdf(ruta, doc):
         doc.avisos.append("PDF no disponible: no hay pypdf ni PyMuPDF instalados")
         return
 
-    paginas = []
+    try:
+        datos = _correr_lector(lector, ruta)
+    except _PdfLento:
+        doc.avisos.append(f"el PDF tardó más de {PDF_SEGUNDOS:g} s: detuve la lectura y no se usa")
+        return
 
-    if lector == "pypdf":
-        from pypdf import PdfReader
-        pdf = PdfReader(str(ruta))
+    if "error" in datos:
+        doc.avisos.append(f"no se pudo leer ({datos['error']})")
+        return
+    if datos["cifrado"]:
+        doc.avisos.append("PDF cifrado: no se lee")
+        return
 
-        if pdf.is_encrypted:
-            doc.avisos.append("PDF cifrado: no se lee")
-            return
+    paginas = datos["paginas"]
 
-        total, n = 0, len(pdf.pages)
+    if len(paginas) < datos["total"]:
+        doc.avisos.append(f"PDF recortado a {len(paginas)} de {datos['total']} páginas")
 
-        for i in range(min(n, MAX_PDF_PAGINAS)):
-            texto = pdf.pages[i].extract_text() or ""
-            paginas.append(texto)
-            total += len(texto)
-
-            if total >= MAX_CHARS:
-                break
-
-        if len(paginas) < n:
-            doc.avisos.append(f"PDF recortado a {len(paginas)} de {n} páginas")
-
-        doc.titulo = ((pdf.metadata.title if pdf.metadata else "") or "").strip()
-    else:
-        import fitz
-        with fitz.open(str(ruta)) as pdf:
-            if pdf.needs_pass:
-                doc.avisos.append("PDF cifrado: no se lee")
-                return
-
-            total, n = 0, len(pdf)
-
-            for i in range(min(n, MAX_PDF_PAGINAS)):
-                texto = pdf[i].get_text()
-                paginas.append(texto)
-                total += len(texto)
-
-                if total >= MAX_CHARS:
-                    break
-
-            if len(paginas) < n:
-                doc.avisos.append(f"PDF recortado a {len(paginas)} de {n} páginas")
-
-            doc.titulo = (pdf.metadata or {}).get("title", "") or ""
-
+    doc.titulo = datos["titulo"].strip()
     doc.paginas = len(paginas)
     doc.secciones = [(f"página {i}", t) for i, t in enumerate(paginas, 1) if t.strip()]
 
