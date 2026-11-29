@@ -13,7 +13,7 @@ from pathlib import Path
 from core import paths
 from core.laboratorio.adaptadores import (ADAPTADORES, DESCONOCIDO, EXPUESTO, LIMPIO, NO_EVALUADO, ORDEN, Hallazgo,
                                           estado_de)
-from core.permissions.rules import Request
+from core.permissions.rules import LIBRE, Request, Rule
 from core.secrets_filter import redact
 
 REPOS_SETTING = "laboratorio_repos"
@@ -97,6 +97,28 @@ def texto_reporte(informe: Informe, ahora: datetime) -> str:
     return redact("\n".join(lineas) + "\n")[0]
 
 
+def pedir_corrida(repo: Path, adaptadores: list, engine, ask=None) -> list | None:
+    """Un solo "sí" para la corrida entera, que solo cubre esos comandos y no la red. Devuelve las reglas que
+    lo aplican (para quitarlas al terminar) o None si no: entonces no se ejecuta nada, tampoco lo que sin
+    esto sería libre (pytest y mypy ejecutan código del repo)."""
+    if not adaptadores:
+        return []
+
+    comandos = "\n".join(f"  {a.comando}" for a in adaptadores)
+    detalle = (f"Correría en {repo}, una vez y sin consultar internet:\n{comandos}\n"
+               "Ojo: hypothesis corre las pruebas del repo y mypy carga sus plugins: es código del repo, con tus "
+               "permisos. Lo que consulte internet (pip-audit) se pregunta aparte.")
+    permiso = engine.authorize(Request("laboratorio", "ejecutar", f"{len(adaptadores)} analizadores en {repo.name}",
+                                       origen="laboratorio", detalle=detalle), ask)
+
+    if not permiso.permitido:
+        return None
+
+    # Con el comando exacto como objetivo. Tus reglas "prohibido" y "preguntar" siguen ganando.
+    return [Rule(f"laboratorio-corrida-{a.nombre}", LIBRE, "comando", "ejecutar", a.comando,
+                 "dijiste que sí a esta corrida del laboratorio") for a in adaptadores]
+
+
 def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=None, ahora=None) -> Informe:
     """Corre los adaptadores instalados sobre un repo permitido y escribe el reporte (con permiso del motor)."""
     ruta = repo_permitido(repo, settings)
@@ -104,10 +126,21 @@ def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=No
         return Informe(Path(repo), motivo=f"{repo} no está en la lista de repos del laboratorio ({REPOS_SETTING}).")
 
     informe = Informe(ruta)
-    for adaptador in adaptadores if adaptadores is not None else ADAPTADORES:
-        hallazgos, nota = adaptador.correr(ruta, engine, ask)
-        informe.hallazgos += [h for h in hallazgos if isinstance(h, Hallazgo)]
-        informe.notas[adaptador.nombre] = nota
+    lista = list(adaptadores if adaptadores is not None else ADAPTADORES)
+    reglas = pedir_corrida(ruta, [a for a in lista if a.entra_en_la_corrida(ruta)], engine, ask)
+
+    if reglas is None:
+        informe.motivo = "No corrí nada en el laboratorio: no dijiste que sí a la corrida."
+        return informe
+
+    engine.rules.extend(reglas)
+    try:
+        for adaptador in lista:
+            hallazgos, nota = adaptador.correr(ruta, engine, ask)
+            informe.hallazgos += [h for h in hallazgos if isinstance(h, Hallazgo)]
+            informe.notas[adaptador.nombre] = nota
+    finally:
+        engine.rules = [r for r in engine.rules if r not in reglas]
 
     ahora = ahora or datetime.now()
     destino = Path(carpeta or paths.PROJECT_ROOT / "docs" / "laboratorio") / f"{ruta.name.lower()}-{ahora:%Y-%m-%d}.md"

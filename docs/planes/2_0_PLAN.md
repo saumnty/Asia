@@ -314,6 +314,18 @@ Quedó abierto (**sin verificar** con la herramienta real):
 - Riesgo: las salidas reales no coinciden con las grabadas → grabar primero y ajustar `normalizar` después; una
   herramienta que use la red o muestre secretos → pregunta aparte y salida redactada.
 
+**Hecho hasta donde se puede sin instalar (29-nov), un commit por paso:** el falso "limpio" `9b17877`; un "sí" por
+corrida, el commit que añade esta nota. **No se instaló nada y los parches de rea siguen sin aplicar.**
+- Cada herramienta queda como expuesto, limpio, desconocido o no evaluado; limpio solo con un código esperado y un
+  informe completo. `atheris` salía limpio sin analizar nada: ahora es "no evaluado".
+- Un solo "sí" cubre los comandos de la corrida (sin red; pip-audit aparte). Sin él no corre nada, tampoco `pytest` ni
+  `mypy` del repo: cierra lo abierto en B1.
+**Falta (tú):** instalar lo aprobado (sección 4), grabar una salida real de cada herramienta en
+`test/fixtures/laboratorio/` y correrlo sobre Asia. De los parches de rea, decidir si se portan el umbral `fail_on` y
+la auditoría de lo que git sigue (recomendado: sí, la auditoría como adaptador por el motor; el ejecutor y la CLI no).
+Quedó abierto: las formas de "informe completo" y los códigos de salida de cada herramienta están **sin verificar**
+con las reales; si no coinciden, saldrá "desconocido" (nunca un falso limpio por esa vía).
+
 ### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
   (MARATON2 pregunta 12: 21 pruebas leen `defaults.json`; hoy 12 archivos lo citan). 2) Batería completa de check_*

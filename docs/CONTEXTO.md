@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: B7 de 2.0 hasta donde se puede sin instalar: una herramienta caída sale "desconocido",
+  nunca "limpio" (atheris salía limpio sin analizar nada), y un solo "sí" por corrida; sin él no
+  corre ni pytest ni mypy. Parches de rea sin aplicar.
 - 29-nov: B6 de 2.0 hasta donde se puede sin Claude Code real: /delegar (pregunta cada vez, no
   fusiona), solo se presta una copia de mi sesión en un HOME aparte y check_delegar lo comprueba
   cuando yo lo corra. Arreglado: .credentials.json no estaba protegido. Opus halló 5 fallos más,

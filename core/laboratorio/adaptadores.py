@@ -114,6 +114,10 @@ class Adaptador:
     def aplica(self, repo: Path) -> bool:
         return self.requiere is None or any(Path(repo).glob(self.requiere))
 
+    def entra_en_la_corrida(self, repo: Path) -> bool:
+        """Lo que cubre el "sí" de una corrida: lo que de verdad se va a ejecutar y no consulta internet."""
+        return not self.pendiente and not self.red and self.instalada() and self.aplica(repo)
+
     def correr(self, repo: Path, engine, ask=None, timeout=TIMEOUT):
         """(hallazgos, nota). nota: "" si corrió y su resultado vale; "desconocido: …" si corrió pero no se
         puede dar por bueno (con lo que se haya podido leer); si no, por qué no corrió."""

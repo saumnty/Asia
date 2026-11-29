@@ -157,9 +157,9 @@ class Comandos2:
     # ------------------------------------------------------------ /laboratorio
 
     def laboratorio(self, repo: str) -> str:
-        """[sin probar] Analiza un repo de la lista `laboratorio_repos` (el primero si no se dice cuál). Usa un
-        motor propio con ese repo como carpeta de trabajo (mismo modo, presencia y sesión): los analizadores de
-        la lista libre corren sin preguntar y el resto pregunta. TODO(opus): pruebas con adaptadores falsos."""
+        """Analiza un repo de la lista `laboratorio_repos` (el primero si no se dice cuál). Usa un motor propio
+        con ese repo como carpeta de trabajo (mismo modo, presencia, sesión y reglas): se pregunta una vez por
+        la corrida y aparte lo que consulte internet."""
         from core.laboratorio import analizar, repo_permitido, repos_permitidos
 
         repos = repos_permitidos(self.settings)
@@ -168,7 +168,8 @@ class Comandos2:
             listados = ", ".join(str(r) for r in repos) or "ninguno"
             return f"Ese repo no está en la lista del laboratorio (laboratorio_repos). Permitidos: {listados}."
         engine = PermissionEngine(folders=[ruta], mode=self.engine.mode, attended=self.engine.attended,
-                                  session=self.engine.session, audit_path=self.engine.audit_path)
+                                  session=self.engine.session, audit_path=self.engine.audit_path,
+                                  config_path=self.engine.config_path)
         return analizar(ruta, engine, self.ask, self.settings).resumen()
 
     # ------------------------------------------------------------ /m
