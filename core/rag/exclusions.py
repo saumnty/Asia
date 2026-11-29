@@ -12,6 +12,7 @@ un repositorio.
 import fnmatch
 import os
 import re
+import stat
 from pathlib import Path
 
 from core import paths
@@ -53,6 +54,39 @@ def too_large(path: Path) -> bool:
     return path.stat().st_size > MAX_FILE_BYTES
 
 
+def _character_class(pattern: str, start: int):
+    """(expresión, siguiente posición) de la clase "[abc]", "[a-z]" o "[!0-9]" que empieza en start; None si no
+    se cierra o no es válida (entonces el corchete cuenta como un carácter más)."""
+    end = pattern.find("]", start + 2)          # una "]" justo tras "[" es parte de la clase
+
+    if end == -1:
+        return None
+
+    body = pattern[start + 1:end]
+    negated = len(body) > 1 and body[0] in "!^"
+    body = (body[1:] if negated else body).replace("\\", "\\\\").replace("[", "\\[").replace("^", "\\^")
+    expression = f"(?!/)[{'^' if negated else ''}{body}]"
+
+    try:
+        re.compile(expression)
+    except re.error:
+        return None
+
+    return expression, end + 1
+
+
+def is_link(folder: Path) -> bool:
+    """folder es un enlace o una unión (junction) de Windows. Las carpetas de OneDrive no cuentan."""
+    try:
+        info = os.lstat(folder)
+    except OSError:
+        return False
+
+    mount_point = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", None)
+
+    return stat.S_ISLNK(info.st_mode) or (mount_point is not None and getattr(info, "st_reparse_tag", 0) == mount_point)
+
+
 def glob_to_regex(pattern: str) -> str:
     """Una línea de .gitignore (sin ! ni / final) como expresión sobre la ruta relativa."""
     anchored = "/" in pattern
@@ -73,6 +107,12 @@ def glob_to_regex(pattern: str) -> str:
         elif pattern[i] == "?":
             out += "[^/]"
             i += 1
+        elif pattern[i] == "\\" and i + 1 < len(pattern):
+            out += re.escape(pattern[i + 1])
+            i += 2
+        elif pattern[i] == "[" and (found := _character_class(pattern, i)):
+            out += found[0]
+            i = found[1]
         else:
             out += re.escape(pattern[i])
             i += 1
@@ -115,7 +155,8 @@ class GitIgnore:
 class SourceFilter:
     """Decide qué archivos de una fuente se pueden indexar."""
 
-    def __init__(self, root, extensions, ignored_dirs):
+    def __init__(self, root, extensions, ignored_dirs, follow_links: bool = True):
+        self.follow_links = follow_links    # False (M): no se entra en enlaces ni uniones de carpetas
         self.root = Path(root).resolve()
         self.extensions = extensions
         self.ignored_dirs = ignored_dirs
@@ -155,6 +196,9 @@ class SourceFilter:
 
     def skip_folder(self, folder: Path) -> bool:
         name = folder.name.lower()
+        if not self.follow_links and is_link(folder):
+            return True
+
         return name in self.ignored_dirs or is_asia_data(folder) or self.ignored_by_git(folder, True)
 
     def allows(self, path: Path) -> bool:

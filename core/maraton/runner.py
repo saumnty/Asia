@@ -13,6 +13,10 @@ envío externo) → parar con un reporte. El modelo fuerte diseña y revisa
 al crear Marathon, así que el ciclo se prueba sin modelo. Un planner externo
 pide el mismo permiso que el modelo fuerte (planner_local=True si es local).
 
+Las pruebas ejecutan código del modelo, así que nada de lo que dejen en el sandbox cuenta: tras un pytest en verde
+el commit lleva solo lo que M escribió (comprobado por sha256) y PLAN.md; si cambiaron eso u otro archivo del
+repositorio, el intento falla, y todo lo demás que hayan creado (ignorado o no) se borra.
+
 El sandbox es una carpeta propia con su repositorio git: M nunca escribe fuera de
 ella (aunque el usuario dijera que sí) ni hace push; git no sube a repositorios de
 carpetas superiores ni corre hooks. Al terminar con éxito borra PLAN.md y NOTAS.md
@@ -142,6 +146,7 @@ class Marathon:
         self.retomar_con = retomar_con   # cómo seguir después; va en el detalle de la pregunta de pytest
         self.tests_denied = False
         self._untested: list = []        # lo que el intento en curso escribió y aún no se probó
+        self._written: dict = {}         # ruta en minúsculas → (ruta, sha256 o None si se borró)
         # Motor propio, con el sandbox como única carpeta de trabajo: hereda del de Asia el modo, las reglas y
         # la bitácora, pero no sus permisos dados (mínimo privilegio), y sus reglas de sandbox no salen de aquí.
         parent = engine
@@ -178,7 +183,8 @@ class Marathon:
         for name, content in (files or {}).items():
             self._write(Edit(name, content), check=False)
 
-        if self._git("status", "--porcelain").stdout.strip():
+        if self._git("status", "--porcelain", "--ignored").stdout.strip():
+            # -f: un ignore global tuyo no deja fuera un archivo copiado (al revertir se borraría).
             self._commit("M: archivos iniciales")
 
     def _check_repo(self):
@@ -201,7 +207,10 @@ class Marathon:
 
         # El texto tras -m es el mensaje (sale de los pasos): no es parte del comando. Sin esto, un paso
         # "pila con push y pop" se tomaba por un git push. git recibe la lista: no puede colar otra cosa.
-        shown = [("(mensaje)" if i and args[i - 1] == "-m" else arg) for i, arg in enumerate(args)]
+        # Igual con las rutas tras "--" (un archivo llamado "push").
+        cut = args.index("--") + 1 if "--" in args else len(args)
+        shown = [("(mensaje)" if i and args[i - 1] == "-m" else arg) for i, arg in enumerate(args[:cut])]
+        shown += ["(rutas)"] if args[cut:] else []
         command = "git " + " ".join(shown)
         result = self.engine.authorize(Request(GIT_TOOL, "ejecutar", command, origen="M"), self.ask)
 
@@ -216,8 +225,20 @@ class Marathon:
             raise StepFailed(f"git {args[0]} falló: {done.stderr.strip()[:300]}")
         return done
 
-    def _commit(self, message):
-        self._git("add", "-A")
+    def _names(self, *args) -> list:
+        """La salida de un comando de git con -z, como lista de nombres."""
+        return [name for name in self._git(*args).stdout.split(chr(0)) if name]
+
+    def _commit(self, message, only=None):
+        """only: las rutas que entran al commit. Sin ella, todo (solo los archivos iniciales)."""
+        if only is None:
+            self._git("add", "-A", "-f")
+        else:
+            tracked = {name.casefold() for name in self._names("ls-files", "-z")}
+            present = [p for p in only if (self.sandbox / p).exists() or p.casefold() in tracked]
+            if present:
+                # Rutas literales: "a[1].py" no es un patrón que arrastre "a1.py".
+                self._git("--literal-pathspecs", "add", "-A", "-f", "--", *present)
         # NOTAS.md nunca entra a un commit (aunque un .gitignore escrito por las pruebas la deje pasar).
         self._git("rm", "-q", "--cached", "--ignore-unmatch", "--", NOTES_NAME)
         self._git("commit", "-q", "-m", message)
@@ -232,16 +253,31 @@ class Marathon:
 
     def diff(self, base: str) -> str:
         """Lo que cambió de base al último commit (solo lo que pasó las pruebas), sin PLAN.md."""
+        return self._diff(base)
+
+    def changed(self, base: str) -> list:
+        """[(estado, ruta)] de lo mismo que diff(): A creado, M cambiado, D borrado."""
+        names = self._diff(base, "--name-status", "-z").split(chr(0))
+        return list(zip(names[::2], names[1::2]))
+
+    def _diff(self, base, *options) -> str:
+        base = base or EMPTY_TREE
+        # base viene de maraton.json: solo un hash, nunca una opción de git ("--output=…").
+        if not re.fullmatch(r"[0-9a-f]{40}([0-9a-f]{24})?", base):
+            raise StepFailed("el commit de partida guardado no es válido")
         if self.head() == EMPTY_TREE:
             return ""
-        return self._git("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
-                         base or EMPTY_TREE, "HEAD", "--", ".", f":(exclude){PLAN_NAME}").stdout
+        return self._git("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", *options,
+                         base, "HEAD", "--", ".", f":(exclude){PLAN_NAME}").stdout
 
-    def _revert(self):
-        """Vuelve al último commit sin perder NOTAS.md."""
-        notes = read_notes(self.sandbox)
+    def _revert(self, notes=None):
+        """Vuelve al último commit y borra todo lo demás, también lo ignorado (un .gitignore y un conftest.py
+        escritos por las pruebas falsearían las siguientes). NOTAS.md queda como diga notes; sin él, como esté."""
+        notes = read_notes(self.sandbox) if notes is None else notes
         self._git("reset", "-q", "--hard", "HEAD")
-        self._git("clean", "-q", "-fd", "-e", NOTES_NAME)
+        self._git("clean", "-q", "-fdx", "-e", NOTES_NAME)
+        if not notes:
+            (self.sandbox / NOTES_NAME).unlink(missing_ok=True)
         for cache in self.sandbox.rglob("__pycache__"):
             if ".git" not in cache.relative_to(self.sandbox).parts:
                 shutil.rmtree(cache, ignore_errors=True)
@@ -272,16 +308,34 @@ class Marathon:
             raise StepFailed(f"{relative} es una carpeta")
         return path
 
+    def _check_untouched(self):
+        """Tras un pytest en verde: lo que M escribió sigue igual y nada más del repositorio cambió. Lo que se va
+        al commit es exactamente lo que se aprobó probar."""
+        for relative, digest in self._written.values():
+            path = self.sandbox / relative
+            now = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+            if now != digest or path.is_symlink():
+                raise StepFailed(f"las pruebas cambiaron {relative} después de escribirlo: no vale")
+
+        mine = {*self._written, PLAN_NAME.casefold()}
+        other = [n for n in self._names("diff", "--name-only", "--no-renames", "-z", "HEAD")
+                 if n.casefold() not in mine]
+        if other:
+            raise StepFailed(f"las pruebas cambiaron {', '.join(other[:3])}, que M no escribió en este paso: no vale")
+
     def _write(self, edit: Edit, check=True):
         path = self._inside(edit.path)
         relative = path.relative_to(self.sandbox).as_posix()
-
+        digest = None if edit.content is None else hashlib.sha256(edit.content.encode("utf-8")).hexdigest()
         if check:
             action = "borrar" if edit.content is None else ("escribir" if path.exists() else "crear")
-            digest = hashlib.sha256(edit.content.encode("utf-8")).hexdigest() if edit.content is not None else None
             result = self.engine.authorize(Request("archivo", action, relative, origen="M", sha256=digest), self.ask)
             if not result.permitido:
                 raise StepFailed(f"permiso negado: {action} {relative}")
+            # Lo oculto no se copia de tu carpeta y tampoco se propone (.vscode/tasks.json se ejecuta al
+            # abrirla). Va después del motor: así un .env queda anotado como secreto.
+            if any(part.startswith(".") for part in Path(relative).parts):
+                raise StepFailed(f"{relative}: M no escribe archivos ocultos")
 
         try:
             if edit.content is None:
@@ -291,6 +345,8 @@ class Marathon:
                 path.write_text(edit.content, encoding="utf-8", newline="\n")
         except OSError as error:
             raise StepFailed(f"no se pudo escribir {relative}: {error.strerror or error}")
+
+        self._written[relative.casefold()] = (relative, digest)
 
     def snapshot(self) -> dict:
         files, total = {}, 0
@@ -387,7 +443,8 @@ class Marathon:
             raise TopeAlcanzado()
 
         self.builder_calls += 1
-        self.tests_denied, self._untested = False, []
+        self.tests_denied, self._untested, self._written = False, [], {}
+        notes = read_notes(self.sandbox)         # antes de las pruebas: lo que ellas le escriban no cuenta
         step = plan.pasos[index]
         context = Context(plan.tarea, step.texto, index + 1, plan.render(), read_notes(self.sandbox),
                           self.snapshot(), list(hints), self.builder_calls)
@@ -404,19 +461,22 @@ class Marathon:
                 self._untested.append(one_line(edit.path))
             ok, output = self.run_tests()
             if ok:
+                self._check_untouched()
                 step.estado = HECHO
                 plan.save(self.sandbox)
-                commit = self._commit(f"M paso {index + 1}: {one_line(step.texto)[:60]}")
+                only = [*(path for path, _ in self._written.values()), PLAN_NAME]
+                commit = self._commit(f"M paso {index + 1}: {one_line(step.texto)[:60]}", only)
         except StepFailed as error:
             step.estado = PENDIENTE
             ok, output = False, str(error)
 
         if ok:
+            self._revert(notes)                  # fuera lo que las pruebas hayan dejado
             self.history.append((index + 1, "hecho", commit))
             self.log(f"Paso {index + 1} hecho ({commit}).")
             return True, output
 
-        self._revert()
+        self._revert(notes)
         add_note(self.sandbox, f"## Paso {index + 1}, intento {self.builder_calls}: falló\n{output}")
         self.history.append((index + 1, "falló", output))
         self.log(f"Paso {index + 1}: falló el intento ({self._last_line(output)}).")
@@ -489,6 +549,10 @@ class Marathon:
         plan = Plan(titulo, tarea)
         try:
             self.prepare(files)
+            # Una corrida cortada a medias (una pregunta sin responder, Ctrl+C, un cierre) pudo dejar archivos
+            # sin probar o un PLAN.md cambiado: se vuelve al último commit ANTES de leer el plan.
+            if self.head() != EMPTY_TREE:
+                self._revert()
             loaded = Plan.load(self.sandbox)
 
             if loaded is None or not loaded.pasos:
@@ -497,12 +561,9 @@ class Marathon:
                     return self._finish(plan, "error", "sin pasos: falta el plan (o el permiso para planear)")
                 plan.pasos = [Step(s) for s in steps]
                 plan.save(self.sandbox)
-                self._commit("M: plan")
+                self._commit("M: plan", [PLAN_NAME])
             else:
                 plan = loaded
-                # Una corrida cortada a medias (una pregunta sin responder, Ctrl+C, un cierre) pudo dejar
-                # archivos sin probar: se vuelve al último commit antes de seguir, o entrarían al siguiente.
-                self._revert()
                 if pasos and [s.texto for s in plan.pasos if not s.hijo] != [one_line(p) for p in pasos]:
                     self.log("Retomo el PLAN.md que ya estaba; los pasos nuevos no se usan.")
                 for step in plan.pasos:
@@ -515,7 +576,7 @@ class Marathon:
 
             (self.sandbox / PLAN_NAME).unlink(missing_ok=True)
             (self.sandbox / NOTES_NAME).unlink(missing_ok=True)
-            self._commit("M: tarea terminada (sin PLAN.md ni NOTAS.md)")
+            self._commit("M: tarea terminada (sin PLAN.md ni NOTAS.md)", [PLAN_NAME])
         except TopeAlcanzado:
             plan.save(self.sandbox)
             return self._finish(plan, "tope_pasos", f"llegué al tope de {self.max_builder_calls} intentos")

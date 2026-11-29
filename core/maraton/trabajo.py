@@ -43,7 +43,9 @@ def filtro(carpeta, settings=None, extensiones=None) -> SourceFilter:
 
     ignoradas = {*IGNORADAS, *(getter("ignored_dirs") or ())}
 
-    return SourceFilter(carpeta, {e.lower() for e in extensiones}, {d.lower() for d in ignoradas})
+    # Sin entrar en enlaces ni uniones: por ellos se saltaría el .gitignore (o se recorrería un disco entero).
+    return SourceFilter(carpeta, {e.lower() for e in extensiones}, {d.lower() for d in ignoradas},
+                        follow_links=False)
 
 
 def rutas(carpeta, settings=None, extensiones=None):

@@ -25,6 +25,8 @@ from core.maraton import llm, trabajo
 from core.maraton.agente import AgenteM, PlanM
 from core.maraton.plan import PLAN_NAME, Plan, one_line
 from core.maraton.runner import RESERVED_FILES, Marathon, StepFailed
+from core.permissions.engine import AUTOEXEC_NAMES
+from core.permissions.rules import glob
 
 USO = ("Uso: /m plan <tarea> · /m hacer <tarea o id de un plan> · /m retomar <id> · /m estado [id]")
 ID = re.compile(r"[0-9a-f]{12}")
@@ -209,10 +211,24 @@ def _propuesta(maraton: Marathon, meta: dict) -> str:
 
     return "\n".join([
         "Cambios propuestos (solo lo que pasó las pruebas; no he tocado tu carpeta):",
+        *_lista(maraton.changed(meta["base"])),
         "```diff", *vista, "```",
         f"Parche: {destino}",
         f'Para aplicarlo, revísalo y corre en {meta["carpeta"]}: git apply --ignore-whitespace "{destino}"',
     ])
+
+
+def _lista(cambios) -> list:
+    """Todos los archivos del parche, aunque la vista del diff se corte; se marca lo que se ejecuta solo."""
+    nombres = {"A": "nuevo", "M": "cambia", "D": "se borra"}
+    filas = []
+
+    for estado_git, ruta in cambios:
+        aviso = " ⚠ se ejecuta solo: revísalo con cuidado" \
+            if any(glob(patron, Path(ruta).name.lower()) for patron in AUTOEXEC_NAMES) else ""
+        filas.append(f"  - {ruta} ({nombres.get(estado_git, estado_git)}){aviso}")
+
+    return filas
 
 
 # ------------------------------------------------------------ estado
