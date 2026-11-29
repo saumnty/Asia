@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov (cierre de la noche): B3–B7 avanzados en main, sin push, flag apagado; ninguno cumple aún
+  su "Terminado" (piden modelo, red, instalaciones o que yo esté). Tres revisiones de Opus, con sus
+  hallazgos arreglados. Reporte, decisiones mías y pruebas: docs/planes/NOCHE_REPORTE.md. Sigue:
+  mis pruebas manuales y luego B8.
 - 29-nov: B7 de 2.0 hasta donde se puede sin instalar: una herramienta caída sale "desconocido",
   nunca "limpio" (atheris salía limpio sin analizar nada), y un solo "sí" por corrida; sin él no
   corre ni pytest ni mypy. Parches de rea sin aplicar.
@@ -384,8 +388,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
-- Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md) y dar el ok para B3.
-- Antes de B7: decidir si se portan a core/laboratorio las ideas de los parches de rea.
+- Responder las 8 decisiones de docs/planes/NOCHE_REPORTE.md (sección 4): la primera, qué pasa con
+  mi sesión de Claude Code si el delegado la renueva.
+- Pruebas manuales de la noche (sección 6 del mismo reporte): /m con juguete, check_m y
+  check_m_agente con el 7B, check_aprender --real, check_mcp, check_delegar y /laboratorio.
+- Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md).
 - Decidir qué hago con los dos archivos grandes de Descargas y %TEMP%.
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
   decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
