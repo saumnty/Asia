@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from core import delegar, programas, project_history
+from core import delegar, model_explorer, ocr, programas, project_history
 from core.maraton import runner
+from tools import app_resolver
 
 solo_windows = pytest.mark.skipif(os.name != "nt", reason="el caso es de Windows")
 
@@ -139,3 +140,53 @@ def test_el_historial_no_toma_el_git_del_proyecto(aqui, tmp_path, monkeypatch, l
     lanzado.clear()
 
     assert project_history.recent_commits(repo) == "" and lanzado == []
+
+
+# ------------------------------------------------------------ powershell y nvidia-smi
+
+
+@solo_windows
+def test_powershell_es_el_de_windows_aunque_haya_otros(aqui, tmp_path, monkeypatch):
+    senuelo(aqui, "powershell.exe")
+    otro = senuelo(tmp_path / "en_path", "powershell.exe")
+    monkeypatch.setenv("PATH", str(otro.parent))
+
+    hallado = Path(programas.powershell())
+
+    assert hallado.is_absolute() and hallado.is_relative_to(Path(os.environ["SYSTEMROOT"]) / "System32")
+
+
+@solo_windows
+def test_el_menu_inicio_y_el_ocr_lanzan_el_powershell_de_windows(aqui, tmp_path, monkeypatch):
+    ordenes = []
+
+    def anotar(orden, **kwargs):
+        ordenes.append((orden, kwargs))
+        return subprocess.CompletedProcess(orden, 0, stdout=b"texto" if "-File" in orden else "[]", stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", anotar)
+
+    app_resolver.get_start_apps()
+    assert ocr.image_text(tmp_path / "captura.png") == "texto"
+
+    for orden, kwargs in ordenes:
+        assert orden[0] == programas.powershell()
+        assert kwargs["env"]["NoDefaultCurrentDirectoryInExePath"] == "1"
+
+
+def test_sin_powershell_no_se_lanza_el_nombre_suelto(tmp_path, monkeypatch, lanzado):
+    monkeypatch.setattr(programas, "powershell", lambda: None)
+    monkeypatch.setattr(ocr.sys, "platform", "win32")
+
+    assert app_resolver.get_start_apps() == "" and app_resolver.find_start_app("word") is None
+    with pytest.raises(ocr.OcrError, match="no encuentro"):
+        ocr.image_text(tmp_path / "captura.png")
+    assert lanzado == []
+
+
+def test_nvidia_smi_nunca_el_de_la_carpeta_actual(aqui, tmp_path, monkeypatch, lanzado):
+    if os.name == "nt":
+        senuelo(aqui, "nvidia-smi.exe")
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+
+    assert model_explorer._nvidia_smi() is None and lanzado == []

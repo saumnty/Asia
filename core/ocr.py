@@ -4,11 +4,14 @@ Para capturas de texto (errores, código, enunciados): el texto va al modelo com
 adjunto, con la etiqueta "adjunto" (local por defecto). Las fotos sin texto necesitan
 un modelo con visión, que es la segunda parte. La imagen no sale de la máquina.
 """
+import os
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+from core import programas
 
 SCRIPT = Path(__file__).with_name("ocr_windows.ps1")
 TIMEOUT_S = 60
@@ -24,10 +27,15 @@ def image_text(path: Path) -> str:
     if sys.platform != "win32":
         raise OcrError("el OCR integrado solo está en Windows")
 
+    program = programas.powershell()
+
+    if not program:
+        raise OcrError("no encuentro Windows PowerShell")
+
     try:
         done = subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-Path", str(path)],
-            capture_output=True, timeout=TIMEOUT_S,
+            [program, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-Path", str(path)],
+            capture_output=True, timeout=TIMEOUT_S, env=programas.sin_carpeta_actual(os.environ),
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise OcrError(f"no pude ejecutar el OCR de Windows ({e})") from e

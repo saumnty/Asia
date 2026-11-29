@@ -31,6 +31,7 @@ from core.session import Session
 Session.set_paths(project_root=PROJECT_ROOT, user_cwd=ROOT)
 
 import launcher
+from core import programas
 from core.brain import Brain
 from core.timing import SETTING
 from providers.ollama_provider import make_repeatable
@@ -63,7 +64,12 @@ def main():
     make_repeatable()
 
     if args.descargar:
-        subprocess.run(["ollama", "stop", SettingsManager().get("intent_model")], check=False)
+        ollama = programas.buscar("ollama")
+
+        if not ollama:
+            raise SystemExit("check_speed: no encuentro ollama en el PATH")
+
+        subprocess.run([ollama, "stop", SettingsManager().get("intent_model")], check=False)
 
     lines = iter([*messages, "salir"])
     first = [True]

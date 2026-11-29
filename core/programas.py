@@ -55,6 +55,13 @@ def git(evitar=None) -> str | None:
     return buscar("git.exe" if os.name == "nt" else "git", evitar=evitar)
 
 
+def powershell() -> str | None:
+    """Windows PowerShell por su sitio fijo dentro de Windows: ni siquiera por el PATH."""
+    raiz = os.environ.get("SYSTEMROOT") or "C:/Windows"
+    programa = Path(raiz) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    return str(programa) if os.path.isabs(raiz) and programa.is_file() else None
+
+
 def sin_carpeta_actual(env) -> dict:
     """El entorno dado para algo que se lanza: que tampoco busque programas en su carpeta actual (Windows)."""
     return {**env, "NoDefaultCurrentDirectoryInExePath": "1"}

@@ -13,11 +13,12 @@ import argparse
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from core import programas
 
 GIB = 1024 ** 3
 _CUANT_ORDEN = {"Q8_0": 0, "Q5_K_M": 1, "Q4_K_M": 2}
@@ -141,10 +142,11 @@ def _jetson():
 
 def _nvidia_smi():
     try:
-        if not shutil.which("nvidia-smi"):
+        programa = programas.buscar("nvidia-smi.exe" if os.name == "nt" else "nvidia-smi")
+        if not programa:
             return None
         r = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,memory.total,memory.free",
+            [programa, "--query-gpu=name,memory.total,memory.free",
              "--format=csv,noheader,nounits"],
             timeout=5, capture_output=True, text=True)
         return parse_nvidia_smi(r.stdout)

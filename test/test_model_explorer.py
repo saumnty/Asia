@@ -111,13 +111,13 @@ def test_es_jetson():
 # 6. detect_hardware sin psutil, sin nvidia-smi y con timeout
 def test_detect_hardware_no_lanza(monkeypatch):
     monkeypatch.setitem(sys.modules, "psutil", None)
-    monkeypatch.setattr(me.shutil, "which", lambda _n: None)
+    monkeypatch.setattr(me.programas, "buscar", lambda _n: None)
     h = me.detect_hardware()
     assert h.vram_total_gb == 0 and h.fuentes["vram"] == "ninguna"
     assert h.fuentes["ram"] in ("ctypes", "proc", "ninguna")
     assert h.nucleos_logicos >= 1
 
-    monkeypatch.setattr(me.shutil, "which", lambda _n: "nvidia-smi")
+    monkeypatch.setattr(me.programas, "buscar", lambda _n: "nvidia-smi")
 
     def timeout(*a, **k):
         raise subprocess.TimeoutExpired("nvidia-smi", 5)
@@ -127,7 +127,7 @@ def test_detect_hardware_no_lanza(monkeypatch):
 
 
 def test_detect_hardware_con_nvidia_smi_simulado(monkeypatch):
-    monkeypatch.setattr(me.shutil, "which", lambda _n: "nvidia-smi")
+    monkeypatch.setattr(me.programas, "buscar", lambda _n: "nvidia-smi")
     monkeypatch.setattr(me, "_jetson", lambda: False)
     monkeypatch.setattr(me.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
         a, 0, stdout="RTX Falsa, 4096, 3500\n", stderr=""))

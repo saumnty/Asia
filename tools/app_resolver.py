@@ -1,12 +1,20 @@
 import difflib
+import os
 import re
 import subprocess
 import unicodedata
 
+from core import programas
+
 
 def get_start_apps():
+    program = programas.powershell()
+
+    if not program:
+        return ""
+
     command = [
-        "powershell",
+        program,
         "-NoProfile",
         "-Command",
         "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json"
@@ -17,7 +25,8 @@ def get_start_apps():
         capture_output=True,
         text=True,
         encoding="utf-8",
-        errors="ignore"
+        errors="ignore",
+        env=programas.sin_carpeta_actual(os.environ)
     )
 
     return result.stdout
