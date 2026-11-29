@@ -63,7 +63,7 @@ DOCUMENT_SUFFIXES = frozenset("." + tipo for tipo in TIPOS_DOCUMENTO)
 WINDOWS = os.name == "nt"
 
 SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
-                "id_ed25519*", "id_ecdsa*", "credentials", "credentials.json", ".netrc", "_netrc", ".npmrc",
+                "id_ed25519*", "id_ecdsa*", "credentials", "credentials.json", ".credentials.json", ".netrc", "_netrc", ".npmrc",
                 ".pypirc", ".git-credentials")
 PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/permisos.json", "logs/permisos.jsonl",
                    "logs/external_audit.jsonl")

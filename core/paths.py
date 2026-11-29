@@ -55,6 +55,8 @@ WIKIPEDIA_CACHE_FILE = DATA_DIR / "wikipedia" / "embeddings.sqlite3"
 
 # La extensión de Claude Code para VS Code trae su claude.exe (core/delegar.py lo busca aquí).
 VSCODE_EXTENSIONS_DIR = Path.home() / ".vscode" / "extensions"
+# El archivo de sesión de Claude Code: lo único tuyo que se copia al HOME falso de un delegado (decisión 7a).
+CLAUDE_CREDENTIALS_FILE = Path.home() / ".claude" / ".credentials.json"
 
 LOGS_DIR = PROJECT_ROOT / "logs"
 # Resultados de las mediciones con modelo (test/manual/check_m*.py): éxito, tokens y tiempo, sin contenido.

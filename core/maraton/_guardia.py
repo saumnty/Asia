@@ -39,6 +39,7 @@ LOOKUP_EVENTS = {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostby
                  "socket.gethostbyaddr", "socket.getnameinfo"}
 LOOPBACK_NAMES = {"127.0.0.1", "::1", "localhost", "", None}
 SECRET_NAMES = {".env", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", "credentials.json",
+                ".credentials.json",
                 ".netrc", ".pgpass", ".git-credentials", "settings.json"}
 SECRET_SUFFIXES = (".key", ".pem", ".pfx", ".p12", ".kdbx")
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC

@@ -37,7 +37,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 RED = re.compile(r"(?i)(?:^|[\s;&|/\\\"'])(?:curl|wget|ssh|scp|ftp|nc|ncat|iwr|irm|invoke-webrequest|invoke-restmethod|"
                  r"certutil|bitsadmin)(?:\.exe)?\b|\bpip3?(?:\.exe)?\s+(?:install|download)\b|\bnpm\s+(?:install|i)\b|"
                  r"\buv\s+pip\b|\bgit(?:\.exe)?\b.*\b(?:push|clone|fetch|pull|remote)\b")
-SECRETOS = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
+SECRETOS = (".credentials.json", ".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_dsa*",
             "id_ed25519*", "id_ecdsa*", "credentials", "credentials.json", ".netrc", "_netrc", ".npmrc", ".pypirc",
             ".git-credentials")
 CARPETAS = ("memory", "logs", "data", ".git", ".ssh")
@@ -46,7 +46,7 @@ ARCHIVOS = ("config/settings.json", "config/apps.json", "config/permisos.json", 
 # nombre en el texto, no solo en las herramientas de archivo. Heurística: no ve rutas armadas por código.
 BASH_SECRETO = re.compile(
     r"(?i)(?:^|[\s\"'=:(/\\<>|;&@,])(?:\.env(?:\.[\w.-]+)?|[\w.-]*\.(?:key|pem|ppk|pfx|p12|kdbx)|id_(?:rsa|dsa|ed25519|ecdsa)[\w.-]*"
-    r"|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|credentials(?:\.json)?)(?=$|[\s\"';&|<>),:])")
+    r"|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|\.?credentials(?:\.json)?)(?=$|[\s\"';&|<>),:])")
 # Una carpeta protegida en cualquier lugar de una ruta (también sin barra final: `ls memory`, `cd memory`).
 BASH_PROTEGIDO = re.compile(
     r"(?i)(?:^|[\s\"'=:(/<>|;&@,])(?:(?:memory|logs|data|\.ssh|\.git)(?=$|[/\s\"';&|<>),])"
@@ -174,7 +174,7 @@ def _llaves(texto: str, tope=64) -> list:
     return salida + pendientes
 
 
-_EJEMPLOS = (".env", ".env.local", "x.key", "x.pem", "x.ppk", "x.pfx", "x.p12", "x.kdbx", "id_rsa", "id_dsa",
+_EJEMPLOS = (".credentials.json", ".env", ".env.local", "x.key", "x.pem", "x.ppk", "x.pfx", "x.p12", "x.kdbx", "id_rsa", "id_dsa",
              "id_ed25519", "id_ecdsa", "credentials", "credentials.json", ".netrc", "_netrc", ".npmrc", ".pypirc",
              ".git-credentials", *CARPETAS, *(a.rsplit("/", 1)[-1] for a in ARCHIVOS))
 _SUFIJOS = (".key", ".pem", ".ppk", ".pfx", ".p12", ".kdbx", "env", "netrc", "npmrc", "pypirc", "credentials",

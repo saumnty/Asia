@@ -21,7 +21,8 @@ from core.rag.simulink import is_model, is_model_name
 MAX_FILE_BYTES = 1024 * 1024
 BINARY_SAMPLE = 8192
 
-SECRET_NAMES = {".env", ".envrc", ".npmrc", ".pypirc", ".netrc", "credentials", "credentials.json", "secrets.json"}
+SECRET_NAMES = {".env", ".envrc", ".npmrc", ".pypirc", ".netrc", "credentials", "credentials.json",
+                ".credentials.json", "secrets.json"}
 SECRET_PATTERNS = (
     ".env.*", "*.env", "*.key", "*.pem", "*.p12", "*.pfx", "*.crt", "*.cer", "*.der", "*.keystore", "*.jks",
     "*.asc", "*.gpg", "*.ppk", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",

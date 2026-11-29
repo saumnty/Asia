@@ -14,13 +14,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from core import delegar_hook, paths
 from core.permissions import Request
-from core.permissions.engine import PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
+from core.permissions.engine import GUARD, PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
 from core.provenance import PROYECTO
 from tools.sandbox import kill_tree, minimal_env
 
@@ -47,6 +49,9 @@ PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
 # Lista cerrada de lo que cuenta como modelo local: proveedor Ollama (en localhost) y nunca sus modelos de nube.
 PROVEEDORES_LOCALES = ("ollama",)
 SUFIJOS_NUBE = (":cloud", "-cloud")
+AVISO_SESION = ("Para eso copio tu archivo de sesión de Claude Code a la carpeta temporal del delegado y lo borro al "
+                "terminar; mientras corre, sus herramientas están en la misma máquina que esa copia.")
+MIN_SECRETO = 20              # los tokens de la sesión son largos; con menos habría falsos positivos
 MODELO_VALIDO = re.compile(r"^[A-Za-z0-9][\w.:/-]*$")
 OLLAMA_URL = "http://localhost:11434/v1"
 
@@ -164,9 +169,12 @@ def autorizar(encargo: Encargo, engine, ask=None):
         return False, "el proyecto es confidencial: no se delega a un externo"
 
     etiquetas = {PROYECTO} | set(encargo.etiquetas)
+    detalle = f"Delegar a {encargo.delegado} en «{encargo.nombre}»: {encargo.tarea[:200]}"
+    if encargo.delegado == "claude-code":
+        detalle += f". {AVISO_SESION}"
     resultado = engine.authorize(
         Request("delegado", "delegar", encargo.objetivo(), origen="asia", etiquetas=frozenset(etiquetas),
-                detalle=f"Delegar a {encargo.delegado} en «{encargo.nombre}»: {encargo.tarea[:200]}"), ask)
+                detalle=detalle), ask)
     return bool(resultado.permitido), resultado.mensaje or ""
 
 
@@ -511,20 +519,117 @@ def preparar_comando(encargo: Encargo, prep: Preparacion, ejecutable: str = "") 
     return comando, archivos, env_extra
 
 
+# ---------------------------------------------------------------- la sesión de Claude Code
+
+def secretos_de(texto: str) -> list:
+    """Las cadenas largas y sin espacios de la sesión (los tokens). Solo para comprobar que no se filtran:
+    nunca se imprimen ni se guardan."""
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        return [palabra for palabra in texto.split() if len(palabra) >= MIN_SECRETO]
+
+    hallados, pila = [], [datos]
+    while pila:
+        valor = pila.pop()
+        if isinstance(valor, dict):
+            pila.extend(valor.values())
+        elif isinstance(valor, list):
+            pila.extend(valor)
+        elif isinstance(valor, str) and len(valor) >= MIN_SECRETO and " " not in valor:
+            hallados.append(valor)
+    return hallados
+
+
+@contextmanager
+def sesion_prestada(home: Path, origen):
+    """Copia SOLO el archivo de sesión al HOME falso y lo borra al salir, pase lo que pase. Da sus secretos.
+    Sin origen no presta nada. Tu archivo no se modifica nunca."""
+    if origen is None:
+        yield []
+        return
+
+    origen = Path(origen)
+    if not origen.is_file():
+        raise DelegacionError("no encuentro tu sesión de Claude Code (~/.claude/.credentials.json): inicia sesión "
+                              "en Claude Code y vuelve a pedirlo. No uso tu carpeta personal entera.")
+    destino = home / ".claude" / origen.name
+    destino.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        datos = origen.read_bytes()
+        destino.write_bytes(datos)
+        yield secretos_de(datos.decode("utf-8", errors="replace"))
+    finally:
+        destino.unlink(missing_ok=True)
+
+
+def borrar_sesiones_olvidadas(mas_viejas_que: float, temporal=None, ahora=None) -> int:
+    """Si Asia se cerró de golpe, la copia pudo quedar en %TEMP%: se borra al delegar otra vez."""
+    limite = (time.time() if ahora is None else ahora) - mas_viejas_que
+    borradas = 0
+
+    for copia in Path(temporal or tempfile.gettempdir()).glob("asia-delegado-*/home/.claude/.credentials.json"):
+        try:
+            if copia.stat().st_mtime < limite:
+                copia.unlink()
+                borradas += 1
+        except OSError:
+            continue
+
+    return borradas
+
+
+def contiene_secreto(secretos: list, *textos) -> bool:
+    return any(secreto in (texto or "") for secreto in secretos for texto in textos)
+
+
+def _commits_con_contenido(prep: Preparacion) -> str:
+    """El texto de todo lo que la rama del delegado añadió: parches y mensajes."""
+    return git(prep.repo, "log", "-p", "--no-ext-diff", "--no-textconv", "--text",
+               f"{prep.base_sha}..refs/heads/{prep.rama}", check=False)
+
+
 # ---------------------------------------------------------------- ejecutor
 
 def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
-    """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida).
-    No se usa en las pruebas."""
+    """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida). Si la
+    corrida se cancela (Ctrl+C: core/permissions/sesion.py) o algo falla, mata el árbol de procesos."""
+    guardia = GUARD.get()
+    limite = time.monotonic() + timeout
     proceso = subprocess.Popen(comando, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
-        salida, _ = proceso.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        kill_tree(proceso)
-        proceso.communicate()
-        raise TiempoAgotado(f"pasó de {timeout:.0f} s")
+        while True:
+            try:
+                salida, _ = proceso.communicate(timeout=max(0.0, min(1.0, limite - time.monotonic())))
+                break
+            except subprocess.TimeoutExpired:
+                if guardia is not None:
+                    guardia()
+                if time.monotonic() >= limite:
+                    raise TiempoAgotado(f"pasó de {timeout:.0f} s")
+    except BaseException:
+        if proceso.poll() is None:
+            kill_tree(proceso)
+            proceso.communicate()
+        raise
     return proceso.returncode, (salida or "")[-TOPE_SALIDA:]
+
+
+def entorno_delegado(prep: Preparacion, env_extra: dict) -> dict:
+    """Entorno mínimo sin claves, con un HOME propio aparte (lo que el delegado escriba ahí no cuenta como
+    "fuera del proyecto" en la auditoría) y una identidad de git para sus commits."""
+    home = prep.contenedor / "home"
+    temporal = home / "tmp"
+    temporal.mkdir(parents=True, exist_ok=True)
+    env = _git_env(prep.contenedor)
+    env.update({"HOME": str(home), "USERPROFILE": str(home), "TEMP": str(temporal), "TMP": str(temporal),
+                "TMPDIR": str(temporal), "GIT_AUTHOR_NAME": "Delegado (Asia)",
+                "GIT_AUTHOR_EMAIL": "delegado@asia.local", "GIT_COMMITTER_NAME": "Delegado (Asia)",
+                "GIT_COMMITTER_EMAIL": "delegado@asia.local"})
+    env.update(env_extra)
+    return env
 
 
 # ---------------------------------------------------------------- auditoría
@@ -697,7 +802,7 @@ def relanzar(encargo: Encargo, permitir, engine, **kw) -> "Informe":
 
 
 def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings=None, contenedor=None,
-            registro=None, conservar_worktree=False, localizar=None) -> Informe:
+            registro=None, conservar_worktree=False, localizar=None, credenciales=None) -> Informe:
     """Flujo completo: flag → permiso → preparar → configurar → ejecutar → auditar → registrar → proponer."""
     if not habilitada(settings):
         return Informe("apagado", "La delegación es de Asia 2.0 y está apagada.")
@@ -713,6 +818,18 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         registrar(encargo, "", "no_listo", [], registro)
         return Informe("no_listo", str(exc))
 
+    # Decisión 7a: con el delegado de verdad se presta tu sesión de Claude Code; credenciales es para las pruebas.
+    if encargo.delegado != "claude-code":
+        credenciales = None
+    elif credenciales is None and ejecutor is ejecutor_real:
+        credenciales = paths.CLAUDE_CREDENTIALS_FILE
+    borrar_sesiones_olvidadas(encargo.tope_s + 300)
+
+    if credenciales is not None and not Path(credenciales).is_file():
+        registrar(encargo, "", "no_listo", [], registro)
+        return Informe("no_listo", "no encuentro tu sesión de Claude Code (~/.claude/.credentials.json): inicia "
+                                   "sesión en Claude Code y vuelve a pedirlo. No uso tu carpeta personal entera.")
+
     permitido, motivo = autorizar(encargo, engine, ask)
     if not permitido:
         registrar(encargo, "", "negado", [], registro)
@@ -724,19 +841,26 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         registrar(encargo, "", "no_listo", [], registro)
         return Informe("no_listo", str(exc))
 
+    limpiar_rama = False
     try:
         comando, archivos, env_extra = preparar_comando(encargo, prep, ejecutable)
         for ruta, texto in archivos.items():
             ruta.write_text(texto, encoding="utf-8")
         prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
 
-        env = _git_env(prep.contenedor)
-        env.update(env_extra)
-        codigo, resultado = None, "ok"
+        env = entorno_delegado(prep, env_extra)
+        prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
+        codigo, resultado, salida, secretos = None, "ok", "", []
         try:
-            codigo, _salida = ejecutor(comando, prep.worktree, env, encargo.tope_s)
-        except (TiempoAgotado, subprocess.TimeoutExpired):
-            resultado = "tiempo"
+            with sesion_prestada(prep.contenedor / "home", credenciales) as secretos:
+                try:
+                    codigo, salida = ejecutor(comando, prep.worktree, env, encargo.tope_s)
+                except (TiempoAgotado, subprocess.TimeoutExpired):
+                    resultado = "tiempo"
+        except DelegacionError as exc:
+            registrar(encargo, prep.rama, "no_listo", [], registro)
+            limpiar_rama = True
+            return Informe("no_listo", str(exc))
         except OSError as exc:
             registrar(encargo, prep.rama, "error", [], registro)
             return Informe("error", f"no se pudo lanzar {encargo.delegado}: {exc}", prep.rama)
@@ -745,7 +869,20 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         negados = delegar_hook.importar(prep.contenedor / "config" / "hook.jsonl", encargo.delegado,
                                         getattr(engine, "session", ""), getattr(engine, "audit_path", None))
         aud = auditar(prep)
-        if resultado == "tiempo":
+        registro_hook = prep.contenedor / "config" / "hook.jsonl"
+        anotado = registro_hook.read_text(encoding="utf-8", errors="replace") if registro_hook.is_file() else ""
+        filtrado = contiene_secreto(secretos, salida, anotado, _commits_con_contenido(prep) if secretos else "")
+        if filtrado:
+            # La rama es del delegado y lleva (o puede llevar) tu sesión: se borra y no se propone nada.
+            aud.aceptable = False
+            aud.motivos.append("tu sesión de Claude Code apareció en su salida, en el registro o en sus commits")
+            limpiar_rama = True
+        if filtrado:
+            final = "rechazado"
+            mensaje = (aud.resumen() + " Borré su rama. Cierra la sesión de Claude Code y vuelve a entrar para "
+                       "invalidar ese token (git aún guarda sus objetos hasta el próximo gc).")
+            fusion = {"propuesta": None, "ejecutada": False, "motivo": "rechazada por la auditoría"}
+        elif resultado == "tiempo":
             final, mensaje = "tiempo", f"{encargo.delegado} pasó del tope de {encargo.tope_s} s; no se propone fusionar."
             fusion = {"propuesta": None, "ejecutada": False, "motivo": "tiempo agotado"}
         elif codigo != 0:
@@ -762,4 +899,4 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         return Informe(final, texto, prep.rama, codigo, aud, fusion, negados, list(prep.excluidos))
     finally:
         if not conservar_worktree:
-            limpiar(prep)
+            limpiar(prep, borrar_rama=limpiar_rama)
