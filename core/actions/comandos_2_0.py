@@ -114,6 +114,33 @@ class Comandos2Actions:
 
         return arnes.manejar(text, Session.get_user_cwd(), engine, puente.diario(), self.settings, ask)
 
+    # ------------------------------------------------------------ recordatorios
+
+    def run_programar(self, text, engine, ask) -> str:
+        from core import programacion
+
+        scheduler = programacion.Programador(engine)
+        return programacion.manejar(text, scheduler, self.settings, ask) or "Uso: /programar <cuándo>: <texto>"
+
+    def reminder_tick(self, now=None) -> list:
+        """Los avisos de los recordatorios que toquen; [] sin el flag. Desde el hilo del launcher: motor sin
+        nadie presente (no toca la pregunta pendiente) y sin ejecutor, así que no corre ninguna acción. En modo
+        silencioso no mira nada: lo que venza se avisa al salir de él."""
+        if not puente.activo(self.settings) or self.silent():
+            return []
+
+        from datetime import datetime
+
+        from core import programacion
+
+        now = now or datetime.now()
+        scheduler = programacion.Programador(self.sesion_permisos().motor_desatendido())
+
+        if not scheduler.almacen.ruta.exists():
+            return []
+
+        return [notice["mensaje"] for notice in scheduler.tick(now)]
+
     # ------------------------------------------------------------ aprendizaje de la web
 
     def new_learner(self, engine):

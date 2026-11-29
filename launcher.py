@@ -1043,6 +1043,63 @@ class HideWatcher:
         self.thread.join(timeout=HIDE_STOP_TIMEOUT)
 
 
+class ReminderWatcher:
+    """B2: cada 30 s, los recordatorios que toquen (brain.reminder_tick, solo con el flag asia_2_0). Si se está
+    esperando a que escribas, se muestran al momento; si no, al volver al prompt."""
+
+    def __init__(self, brain, interval, show=print):
+        self.brain, self.interval, self.show = brain, interval, show
+        self.notices, self.lock = [], threading.Lock()
+        self.waiting = False
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self.run, name="asia-recordatorios", daemon=True)
+
+    def start(self):
+        self.thread.start()
+        return self
+
+    def run(self):
+        while not self.stopping.wait(self.interval):
+            self.once()
+
+    def once(self):
+        try:
+            found = self.brain.reminder_tick()
+        except Exception:
+            return
+
+        with self.lock:
+            self.notices += found
+
+        if self.waiting:
+            self.flush()
+
+    def flush(self):
+        """Muestra lo pendiente. En modo silencioso se guarda: la terminal puede estar compartida."""
+        if getattr(self.brain, "silent", lambda: False)():
+            return
+
+        with self.lock:
+            notices, self.notices = self.notices, []
+
+        for notice in notices:
+            self.show(f"\n{notice}")
+
+    def stop(self):
+        self.stopping.set()
+        self.thread.join(timeout=HIDE_STOP_TIMEOUT)
+
+
+REMINDER_INTERVAL = 30
+
+
+def start_reminder_watcher(brain):
+    if not hasattr(brain, "reminder_tick"):
+        return None
+
+    return ReminderWatcher(brain, REMINDER_INTERVAL).start()
+
+
 HIDE_STOP_TIMEOUT = 3
 MIN_HIDE_INTERVAL = 0.5
 
@@ -1112,6 +1169,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
     permission_asked = None
     brain.permisos_interactivos = True
     watcher = start_hide_watcher(brain)
+    reminders = start_reminder_watcher(brain)
 
     try:
         while True:
@@ -1126,6 +1184,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
             permission_asked = None
             print_hide_message(brain, "take_hide_notice")
+
+            if reminders is not None:
+                reminders.flush()
 
             if window is not None:
                 closing = None
@@ -1190,6 +1251,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
             # La respuesta anterior puede seguir sonando: Ctrl+C la corta (sin
             # cerrar Asia) y cualquier Enter también, antes de atender la línea.
+            if reminders is not None:
+                reminders.waiting = True
+
             try:
                 user, block = messages.next_message()
             except KeyboardInterrupt:
@@ -1199,6 +1263,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 raise
             finally:
+                if reminders is not None:
+                    reminders.waiting = False
+
                 # El micrófono queda libre para Whisper.
                 stop_wake(wake)
 
@@ -1340,6 +1407,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
         if watcher is not None:
             watcher.stop()
+
+        if reminders is not None:
+            reminders.stop()
 
         if getattr(brain, "pending_permiso", None) is not None:
             brain.olvidar_permiso()

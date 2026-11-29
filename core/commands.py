@@ -200,6 +200,9 @@ COMMANDS_2_0 = {
     "/arnes": "run_arnes",
     "/aprender": "run_aprender",
     "/aprendido": "run_aprender",
+    "/programar": "run_programar",
+    "/programados": "run_programar",
+    "/desprogramar": "run_programar",
 }
 HELP_2_0 = [
     ("/permisos", "modo, reglas y permisos dados; /permisos log [hoy], /permisos revocar <n>|sesion"),
@@ -211,6 +214,7 @@ HELP_2_0 = [
     ("/arnes", "ediciones verificadas y reversibles: /arnes verificar|aplicar|contexto"),
     ("/aprendido", "lo aprendido de la web (o \"qué aprendiste hoy\"): ver, aceptar, rechazar, borrar, exportar"),
     ("/aprender auto on|off", "modo autónomo del aprendizaje en esta sesión"),
+    ("/programar <cuándo>: <texto>", "un recordatorio; /programados los lista y /desprogramar <id> quita uno"),
 ]
 
 
