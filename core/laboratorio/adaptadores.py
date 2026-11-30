@@ -201,10 +201,12 @@ class Adaptador:
             return "su salida no es un informe completo"
         return ""
 
-    def instalada(self) -> bool:
+    def instalada(self, repo=None) -> bool:
         if self.solo_linux and not sys.platform.startswith("linux"):
             return False
-        if self.ejecutable and programas.buscar(self.ejecutable):
+        # Con repo, la misma búsqueda con la que se lanzará: uno de dentro del repo no cuenta.
+        evitar = programas.raiz_del_proyecto(repo) if repo else None
+        if self.ejecutable and programas.buscar(self.ejecutable, evitar=evitar):
             return True
         return bool(self.modulo and _modulo(self.modulo))
 
@@ -213,7 +215,7 @@ class Adaptador:
 
     def entra_en_la_corrida(self, repo: Path) -> bool:
         """Lo que cubre el "sí" de una corrida: lo que de verdad se va a ejecutar y no consulta internet."""
-        return not self.pendiente and not self.red and self.instalada() and self.aplica(repo)
+        return not self.pendiente and not self.red and self.instalada(repo) and self.aplica(repo)
 
     def correr(self, repo: Path, engine, ask=None, timeout=TIMEOUT, alcances=None):
         """(hallazgos, nota). nota: "" si corrió y su resultado vale; "desconocido: …" si corrió pero no se
@@ -226,7 +228,7 @@ class Adaptador:
 
         if isinstance(plan, str):
             return [], plan
-        if not self.instalada():
+        if not self.instalada(repo):
             como = self.como_instalar()
             return [], "no instalada" + (f" (para usarla: {como})" if como else "")
         if not self.aplica(repo):

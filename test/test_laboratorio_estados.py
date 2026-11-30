@@ -37,7 +37,7 @@ def corre(tmp_path, monkeypatch):
     (tmp_path / "test" / "test_propiedades.py").write_text("", encoding="utf-8")
     (tmp_path / "Dockerfile").write_text("FROM x\n", encoding="utf-8")
     venv_confirmado(tmp_path, monkeypatch)
-    monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
+    monkeypatch.setattr(A.Adaptador, "instalada", lambda self, repo=None: True)
 
     def correr(nombre, codigo, salida, **extra):
         resultado = ResultadoComando(True, codigo, salida, **extra)

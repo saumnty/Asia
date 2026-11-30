@@ -59,6 +59,9 @@ class StdioClient:
     def start(self):
         # Nunca un nombre suelto: Windows lo buscaría en la carpeta actual antes que en el PATH.
         command = [program_path(self.command[0]), *self.command[1:]]
+        if programas.argumentos_para_cmd(command):
+            raise MCPError("el servidor es un .cmd o .bat y sus argumentos llevan caracteres que cmd.exe "
+                           "interpretaría: usa su .exe o quítalos")
         if self.cwd:
             Path(self.cwd).mkdir(parents=True, exist_ok=True)
         env = programas.sin_carpeta_actual(os.environ if self.env is None else self.env)

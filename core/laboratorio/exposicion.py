@@ -384,7 +384,7 @@ def auditar(repo: Path) -> tuple:
 class AuditoriaGit(Adaptador):
     """El adaptador de la auditoría: no lanza una herramienta, pero pide al motor el mismo permiso."""
 
-    def instalada(self) -> bool:
+    def instalada(self, repo=None) -> bool:
         return programa_git() is not None
 
     def correr(self, repo: Path, engine, ask=None, timeout=None, alcances=None):

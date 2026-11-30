@@ -113,7 +113,8 @@ def _argumentos(tokens: list[str], cwd: Path) -> list[str] | None:
     if head.lower() in INTERPRETERS:
         return [sys.executable, *tokens[1:]]
 
-    found = programas.buscar(head, evitar=cwd, extra=[Path(sys.executable).parent])
+    # Nada de dentro del proyecto, tampoco si se corre desde una subcarpeta.
+    found = programas.buscar(head, evitar=programas.raiz_del_proyecto(cwd), extra=[Path(sys.executable).parent])
 
     return [found, *tokens[1:]] if found else None
 
@@ -173,6 +174,10 @@ def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, orig
     if argumentos is None:
         return ResultadoComando(True, motivo=f"no se pudo lanzar: no encuentro «{tokens[0]}» en el PATH "
                                              "(en la carpeta actual no se busca)")
+
+    if programas.argumentos_para_cmd(argumentos):
+        return ResultadoComando(True, motivo=f"no se pudo lanzar: «{tokens[0]}» es un .cmd o .bat y sus argumentos "
+                                             "llevan caracteres que cmd.exe interpretaría como otra orden")
 
     return _correr(argumentos, work, timeout, max_chars, carpeta)
 

@@ -326,16 +326,31 @@ class PermissionEngine:
         """carpeta contiene a otra (sin ser ella misma), sin distinguir mayúsculas en Windows."""
         return any(cls._same(carpeta, padre) for padre in otra.parents)
 
-    def _enlazado_a_protegido(self, path: Path) -> bool:
-        """Un enlace duro es el mismo archivo con otro nombre: escribir en él cambia el protegido."""
+    def _protegidos_en_disco(self, level: str):
+        """Los archivos que de verdad existen con algo protegido para ese nivel."""
+        yield from (self.project_root / r for r in PROTECTED_READ)
+        # Los secretos de la raíz de cada carpeta; los de subcarpetas no se buscan (habría que recorrerlo todo).
+        for carpeta in {self.project_root, *self.folders}:
+            for patron in SECRET_NAMES:
+                yield from carpeta.glob(patron)
+        sesion = Path(paths.DELEGATE_SESSION_DIR)
+        if sesion.is_dir():
+            yield from sesion.rglob("*")
+        if level == ESCRIBIR:
+            yield from (self.project_root / r for r in PROTECTED_WRITE)
+            yield from self.project_root.glob("memory/*.json")
+            yield from (Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE))
+
+    def _enlazado_a_protegido(self, path: Path, level: str) -> bool:
+        """Un enlace duro es el mismo archivo con otro nombre: por él se lee o se cambia el protegido. El
+        propio protegido, con su nombre, lo juzgan las reglas de su nombre."""
         try:
             if not path.is_file() or path.stat().st_nlink < 2:
                 return False
-            suyos = [self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)]
-            return any(Path(p).is_file() and os.path.samefile(path, p)
-                       for p in (*suyos, paths.SPEND_FILE, paths.SCHEDULE_FILE))
+            return any(p.is_file() and os.path.samefile(path, p) and not self._same(path, p.resolve())
+                       for p in self._protegidos_en_disco(level))
         except OSError:
-            return False
+            return True     # tiene varios nombres y no se pudo comprobar cuáles
 
     @staticmethod
     def _key(path: Path) -> str:
@@ -594,7 +609,7 @@ class PermissionEngine:
                      self.project_root / "data" / "programacion" / "programados.json", paths.DELEGATE_SESSION_DIR)
             if any(self._contiene(path, Path(p).resolve()) for p in suyos):
                 return "protegido", f"{path.name} contiene algo que solo escribe su módulo"
-        if level == ESCRIBIR and self._enlazado_a_protegido(path):
+        if level in (LEER, ESCRIBIR) and self._enlazado_a_protegido(path, level):
             return "protegido", f"{path.name} está enlazado con un archivo protegido"
         if relative in PROTECTED_READ:
             return "protegido", f"{relative} es un archivo protegido"

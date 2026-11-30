@@ -14,6 +14,10 @@ ROADMAP_CHARS = 6000
 ROW_CHARS = 160
 COMMITS = 30
 GIT_TIMEOUT_S = 10
+# La configuración es la del proyecto y puede venir de otro: nada de lo que diga ejecuta un programa ni
+# contacta otra máquina (con log.showSignature, git lanzaba el gpg.program del repo).
+GIT_SOLO_LEER = ("-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false",
+                 "-c", "log.showSignature=false", "-c", "protocol.allow=never")
 
 
 def roadmap_outline(text: str, max_chars: int = ROADMAP_CHARS) -> str:
@@ -59,9 +63,10 @@ def recent_commits(folder: Path, count: int = COMMITS) -> str:
 
     try:
         done = subprocess.run(
-            [program, "-C", str(folder), "log", "--no-merges", f"-n{count}", "--format=%as %s"],
+            [program, "--no-pager", *GIT_SOLO_LEER, "-C", str(folder), "log", "--no-show-signature", "--no-merges",
+             f"-n{count}", "--format=%as %s"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT_S,
-            env=programas.sin_carpeta_actual(os.environ),
+            env=programas.sin_carpeta_actual({**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}),
         )
     except (OSError, subprocess.SubprocessError):
         return ""

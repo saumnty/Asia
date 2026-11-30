@@ -393,7 +393,12 @@ class Marathon:
 
         reason = "comando de pruebas propio"
         command_line = self.test_command or self.DEFAULT_TESTS
-        command = " ".join(["python" if i == 0 else part for i, part in enumerate(command_line)])
+        program = self._test_program(command_line[0])
+        if not program:
+            return False, f"no encuentro «{command_line[0]}» en el PATH (en el sandbox no se busca)"
+        # La pregunta nombra lo que de verdad se lanza.
+        shown = "python" if program == sys.executable else program.replace(os.sep, "/")
+        command = " ".join([shown, *command_line[1:]])
         request = Request("comando", "ejecutar", command, origen="M",
                           detalle=f"pruebas SIN aislar: {reason}; el código de M corre con tus permisos"
                                   f"{self._question_notes()}")
@@ -407,9 +412,6 @@ class Marathon:
             # Sin .pyc: un archivo revertido y reescrito en el mismo segundo con el mismo tamaño no debe
             # cargarse de un bytecode viejo.
             env = programas.sin_carpeta_actual({**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-            program = self._test_program(command_line[0])
-            if not program:
-                return False, f"no encuentro «{command_line[0]}» en el PATH (en el sandbox no se busca)"
             done = subprocess.run([program, *command_line[1:]], cwd=self.sandbox, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S, env=env)
         except subprocess.TimeoutExpired:
@@ -418,11 +420,10 @@ class Marathon:
         return self._judge(done.returncode, (done.stdout + done.stderr).strip())
 
     def _test_program(self, name: str) -> str | None:
-        """El programa de un comando de pruebas propio. "python" es el de Asia; una ruta escrita va tal cual."""
+        """El programa de un comando de pruebas propio. "python" es el de Asia; una ruta absoluta va tal cual;
+        una relativa no vale (saldría del sandbox donde escribe el modelo)."""
         if name in ("python", "python3"):
             return sys.executable
-        if any(separator in name for separator in ("/", os.sep, ":")):
-            return name
         return programas.buscar(name, evitar=self.sandbox)
 
     def _question_notes(self) -> str:

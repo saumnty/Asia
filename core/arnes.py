@@ -348,6 +348,8 @@ def _correr(nombre: str, argumentos: list[str], proyecto: Path, engine, ask, tim
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         opciones = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" \
             else {"start_new_session": True}
+        if programas.argumentos_para_cmd(real or argumentos):
+            return Paso(nombre, False, "no verificado: cmd.exe interpretaría un nombre de archivo", aviso=aviso)
         try:
             proceso = subprocess.Popen(real or argumentos, cwd=proyecto, env=env, stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **opciones)
@@ -417,19 +419,20 @@ def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout
             pasos.append(_correr("ruff", args, proyecto, engine, ask, timeout, real=[ruff, *args[1:]]))
         else:
             pasos.append(Paso("ruff", True, "ruff no está instalado: se salta", omitido=True))
-        if _hay_modulo("mypy"):
-            pasos.append(_correr("mypy", [python, "-I", "-m", "mypy", *map(str, py)], proyecto, engine, ask, timeout,
-                                 aviso=True))
-        else:
-            pasos.append(Paso("mypy", True, "mypy no está instalado: se salta", omitido=True, aviso=True))
         pruebas = _pruebas_relacionadas(py, proyecto)
         objetivo = list(map(str, pruebas)) if pruebas else []
         nombre = "pytest" + (" (relacionadas)" if pruebas else " (suite del proyecto)")
+        # El sí va antes de mypy, que carga los plugins que diga la configuración del proyecto.
         if codigo_nuevo is not None:
             motivo = _autorizar_codigo(py, proyecto, engine, ask, codigo_nuevo)
             if motivo:
                 pasos.append(Paso(nombre, False, f"no autorizado: ejecutar código nuevo necesita un sí ({motivo})"))
                 return pasos
+        if _hay_modulo("mypy"):
+            pasos.append(_correr("mypy", [python, "-I", "-m", "mypy", *map(str, py)], proyecto, engine, ask, timeout,
+                                 aviso=True))
+        else:
+            pasos.append(Paso("mypy", True, "mypy no está instalado: se salta", omitido=True, aviso=True))
         paso = _correr("pytest", [python, "-m", "pytest", "-q", "-x", "--tb=short", "--no-header",
                                   "-p", "no:cacheprovider", *objetivo], proyecto, engine, ask, timeout)
         paso.nombre = nombre

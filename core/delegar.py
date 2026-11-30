@@ -207,15 +207,17 @@ def _git_env(carpeta: Path, repo: Path | None = None) -> dict:
 
 
 def git(repo: Path, *args, check=True) -> str:
-    """git sin shell, sin hooks ni fsmonitor y sin terminal interactiva (no ejecuta lo que plante el repo)."""
-    carpeta = Path(tempfile.gettempdir())
+    """git sin shell, sin hooks, fsmonitor, comprobación de firmas ni terminal interactiva. Lo demás que su
+    configuración podría ejecutar (filtros…) lo mira estado_limpio antes de delegar."""
     programa = programas.git(evitar=repo)
     if not programa:
         raise DelegacionError("no encuentro git en el PATH")
     comando = [programa, "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false",
-               "-c", "diff.external=", "-C", str(repo), *args]
-    proceso = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             env=_git_env(carpeta, repo), timeout=120)
+               "-c", "diff.external=", "-c", "log.showSignature=false", "-C", str(repo), *args]
+    # Un HOME nuevo cada vez: con %TEMP% como HOME, git leía el .gitconfig que cualquiera dejara ahí.
+    with tempfile.TemporaryDirectory(prefix="asia_git_") as temporal:
+        proceso = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 env=_git_env(Path(temporal), repo), timeout=120)
     if check and proceso.returncode != 0:
         raise DelegacionError(f"git {args[0]} falló: {(proceso.stderr or proceso.stdout).strip()[:300]}")
     return proceso.stdout
@@ -231,10 +233,31 @@ def _remotos(repo: Path) -> dict:
     return dict(linea.split(" ", 1) for linea in salida.splitlines() if linea)
 
 
+# Claves con las que la configuración de un repo hace que git ejecute un programa y que no se pueden anular
+# una por una con -c (su nombre es libre). include trae otras que no se ven aquí (includeIf puede activarse
+# solo en la rama del delegado).
+CONFIG_QUE_EJECUTA = re.compile(
+    r"(?i)^(filter\..+\.(clean|smudge|process)|diff\..+\.(command|textconv)|merge\..+\.driver|"
+    r"core\.(sshcommand|alternaterefscommand|gitproxy|askpass)|gpg\.(.+\.)?(program|defaultkeycommand)|"
+    r"credential\.(.+\.)?helper|include(if)?\..+)$")
+
+
+def config_que_ejecuta(repo: Path) -> list:
+    """Las claves de la configuración del repo (la suya, no la de tu sistema) que ejecutan programas. Leerla
+    no ejecuta nada."""
+    campos = git(repo, "config", "--list", "--show-scope", "--no-includes", "--name-only", "-z").split("\0")
+    return sorted({clave for ambito, clave in zip(campos[::2], campos[1::2])
+                   if ambito in ("local", "worktree") and CONFIG_QUE_EJECUTA.match(clave)})
+
+
 def estado_limpio(repo: Path):
     """(limpio, mensaje). Cambios sin commit (incluidos archivos nuevos) no se delegan."""
     if not (Path(repo) / ".git").exists():
         return False, f"«{Path(repo).name}» no es un repositorio git"
+    peligrosas = config_que_ejecuta(repo)     # antes del status: es él quien correría un filtro
+    if peligrosas:
+        return False, (f"no delego «{Path(repo).name}»: su configuración de git ejecuta programas o incluye "
+                       f"otros archivos ({', '.join(peligrosas[:5])})")
     cambios = git(repo, "status", "--porcelain", "--untracked-files=all").splitlines()
     if cambios:
         return False, f"hay {len(cambios)} cambios sin commit en «{Path(repo).name}»: haz commit o guárdalos antes de delegar"

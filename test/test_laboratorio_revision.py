@@ -13,7 +13,7 @@ POR_NOMBRE = {a.nombre: a for a in A.ADAPTADORES}
 
 def test_pip_audit_nunca_resuelve_requirements_y_sin_nada_que_auditar_no_corre(tmp_path, monkeypatch):
     pip = POR_NOMBRE["pip-audit"]
-    monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
+    monkeypatch.setattr(A.Adaptador, "instalada", lambda self, repo=None: True)
     monkeypatch.setattr(run_command, "ejecutar", lambda *a, **k: pytest.fail("no debía correr"))
 
     hallazgos, nota = pip.correr(tmp_path, PermissionEngine(folders=[tmp_path]))
@@ -38,7 +38,7 @@ def motor(tmp_path, **kw):
 
 def preparar_pip(tmp_path, monkeypatch):
     venv_confirmado(tmp_path, monkeypatch)
-    monkeypatch.setattr(A.Adaptador, "instalada", lambda self: True)
+    monkeypatch.setattr(A.Adaptador, "instalada", lambda self, repo=None: True)
     lanzados = []
     monkeypatch.setattr(run_command, "_correr",
                         lambda *a: lanzados.append(a) or ResultadoComando(True, 0, "[]"))

@@ -69,6 +69,34 @@ def explorador() -> str | None:
     return str(programa) if os.path.isabs(raiz) and programa.is_file() else None
 
 
+# Lo que cmd.exe interpreta dentro de los argumentos de un .cmd o .bat, aunque se lance sin shell.
+DE_CMD = set('"%&|<>^!\r\n')
+
+
+def argumentos_para_cmd(orden) -> bool:
+    """True si la orden es un .cmd o .bat y algún argumento lleva algo que cmd.exe interpretaría: podría
+    ejecutar otra cosa o expandir una variable."""
+    if os.name != "nt" or not str(orden[0]).rstrip(". ").lower().endswith((".cmd", ".bat")):
+        return False
+
+    return any(DE_CMD & set(str(argumento)) for argumento in orden[1:])
+
+
+def raiz_del_proyecto(carpeta) -> Path:
+    """La carpeta con .git que contiene a `carpeta` (sin llegar a tu carpeta personal); si no hay, ella."""
+    carpeta = Path(carpeta).resolve()
+    casa = Path.home().resolve()
+
+    for candidata in (carpeta, *carpeta.parents):
+        if candidata == casa or candidata == candidata.parent:
+            break
+
+        if (candidata / ".git").exists():
+            return candidata
+
+    return carpeta
+
+
 def sin_carpeta_actual(env) -> dict:
     """El entorno dado para algo que se lanza: que tampoco busque programas en su carpeta actual (Windows)."""
     return {**env, "NoDefaultCurrentDirectoryInExePath": "1"}
