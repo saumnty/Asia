@@ -11,7 +11,7 @@ import pytest
 
 from core import delegar, model_explorer, ocr, programas, project_history
 from core.maraton import runner
-from tools import app_resolver
+from tools import app_resolver, app_tool
 
 solo_windows = pytest.mark.skipif(os.name != "nt", reason="el caso es de Windows")
 
@@ -190,3 +190,97 @@ def test_nvidia_smi_nunca_el_de_la_carpeta_actual(aqui, tmp_path, monkeypatch, l
     monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
 
     assert model_explorer._nvidia_smi() is None and lanzado == []
+
+
+# ------------------------------------------------------------ abrir apps
+
+
+@pytest.fixture
+def abierto(monkeypatch):
+    """Lo que llegaría a Windows al abrir una app, sin abrir nada."""
+    hechos = []
+    monkeypatch.setattr(os, "startfile", lambda ruta, **kw: hechos.append((ruta, kw.get("cwd"))), raising=False)
+    monkeypatch.setattr(app_tool.subprocess, "Popen", lambda orden, **kw: hechos.append((orden, None)))
+    monkeypatch.setattr(app_tool, "registry_values", lambda nombre: [])
+    return hechos
+
+
+def programa_de_prueba(carpeta: Path, nombre: str) -> Path:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    archivo = carpeta / (f"{nombre}.exe" if os.name == "nt" else nombre)
+    archivo.write_bytes(b"x")
+    archivo.chmod(0o755)
+    return archivo
+
+
+@pytest.mark.parametrize("entrada", ["asia-sonda-xyz", "asia-sonda-xyz.exe", "./asia-sonda-xyz.exe",
+                                     "sub/asia-sonda-xyz.exe", os.path.join("..", "asia-sonda-xyz.exe"), "C:asia-sonda-xyz.exe",
+                                     "file:asia-sonda-xyz.exe"])
+def test_abrir_no_toma_nada_de_la_carpeta_actual(aqui, tmp_path, monkeypatch, abierto, entrada):
+    for carpeta in (aqui, aqui / "sub", aqui.parent):
+        programa_de_prueba(carpeta, "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+
+    with pytest.raises(FileNotFoundError):
+        app_tool.launch(entrada)
+
+    assert abierto == []
+
+
+def test_abrir_un_nombre_usa_la_ruta_del_path_y_tu_carpeta(aqui, tmp_path, monkeypatch, abierto):
+    programa_de_prueba(aqui, "asia-sonda-xyz")
+    bueno = programa_de_prueba(tmp_path / "en_path", "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", str(bueno.parent))
+
+    app_tool.launch("asia-sonda-xyz")
+
+    (ruta, carpeta), = abierto
+    assert Path(ruta).samefile(bueno) and carpeta == str(Path.home())
+
+
+@solo_windows
+def test_abrir_una_app_registrada_que_no_esta_en_el_path(aqui, tmp_path, monkeypatch, abierto):
+    registrada = programa_de_prueba(tmp_path / "Archivos de programa", "asia-sonda-xyz")
+    pedidos = []
+
+    def registro(nombre):
+        pedidos.append(nombre)
+        return ["asia-sonda-xyz.exe", str(tmp_path / "no-esta.exe"), f'"{registrada}"']
+
+    monkeypatch.setattr(app_tool, "registry_values", registro)
+    programa_de_prueba(aqui, "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+
+    app_tool.launch("asia-sonda-xyz")
+
+    assert pedidos == ["asia-sonda-xyz.exe"] and abierto[0][0] == str(registrada)
+
+
+@pytest.mark.parametrize("entrada", ["spotify:", "ms-settings:display"])
+def test_abrir_una_direccion_o_una_ruta_absoluta_va_tal_cual(tmp_path, abierto, entrada):
+    app_tool.launch(entrada)
+    app_tool.launch(str(tmp_path))
+
+    assert [ruta for ruta, _ in abierto] == [entrada, str(tmp_path)]
+
+
+@solo_windows
+def test_abrir_desde_el_menu_inicio_usa_el_explorador_de_windows(aqui, abierto):
+    senuelo(aqui, "explorer.exe")
+
+    destino = "\\".join(["shell:AppsFolder", "Una.App!App"])
+
+    app_tool.launch(f"explorer.exe {destino}")
+
+    orden = abierto[0][0]
+    assert Path(orden[0]).samefile(Path(os.environ["SYSTEMROOT"]) / "explorer.exe")
+    assert orden[1] == destino
+
+
+def test_si_no_se_encuentra_la_app_lo_dice(tmp_path, monkeypatch, abierto):
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+    herramienta = app_tool.AppTool(config_file=tmp_path / "apps.json")
+
+    respuesta = herramienta.start("Sonda", "asia-sonda-xyz")
+
+    assert respuesta.startswith("No pude abrir Sonda") and "no encuentro" in respuesta and abierto == []

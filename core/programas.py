@@ -62,6 +62,13 @@ def powershell() -> str | None:
     return str(programa) if os.path.isabs(raiz) and programa.is_file() else None
 
 
+def explorador() -> str | None:
+    """explorer.exe, que está en la carpeta de Windows."""
+    raiz = os.environ.get("SYSTEMROOT") or "C:/Windows"
+    programa = Path(raiz) / "explorer.exe"
+    return str(programa) if os.path.isabs(raiz) and programa.is_file() else None
+
+
 def sin_carpeta_actual(env) -> dict:
     """El entorno dado para algo que se lanza: que tampoco busque programas en su carpeta actual (Windows)."""
     return {**env, "NoDefaultCurrentDirectoryInExePath": "1"}

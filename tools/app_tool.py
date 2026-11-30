@@ -1,10 +1,10 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
+from core import programas
 from core.atomic_write import write_json_atomic
 from core.paths import APPS_FILE, APPS_LEARNED_NAME
 from tools.app_resolver import clarification, close_app, find_start_app, is_alias, normalize, resolve_known_app
@@ -25,15 +25,80 @@ def launch(entry: str):
     match = APPS_FOLDER_PATTERN.match(entry)
 
     if match:
+        explorer = programas.explorador()
+
+        if not explorer:
+            raise FileNotFoundError("no encuentro el Explorador de Windows")
+
         subprocess.Popen([
-            "explorer.exe",
+            explorer,
             f"shell:AppsFolder\\{match.group('app_id')}"
         ])
         return
 
-    # Nombre de programa ("chrome", "code") o ruta: Windows lo resuelve por
-    # PATH o por "App Paths", sin interpretar el texto como un comando.
-    os.startfile(shutil.which(entry) or entry)
+    program = target_of(entry)
+
+    if not program:
+        # Nunca el nombre suelto: Windows lo buscaría primero en la carpeta actual.
+        raise FileNotFoundError(f"no encuentro «{entry}» en el PATH ni entre las apps registradas")
+
+    # La app abre en tu carpeta personal, no en la de donde llamaste a Asia: lo que ella lance por nombre
+    # (el atajo .cmd de un programa, una terminal) no toma nada del proyecto.
+    os.startfile(program, cwd=str(Path.home()))
+
+
+# "spotify:", "ms-settings:". Dos letras o más: "C:" es una unidad. "file:" admite rutas relativas.
+URI_PATTERN = re.compile(r"^(?!file:)[A-Za-z][A-Za-z0-9+.\-]+:", re.IGNORECASE)
+APP_PATHS_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+
+
+def target_of(entry: str) -> str | None:
+    """Qué se le da a Windows para abrir una entrada: una dirección ("spotify:"), una ruta absoluta o la ruta
+    completa de un nombre ("chrome", "code"). None: una ruta relativa o un nombre que no se encontró."""
+    if URI_PATTERN.match(entry):
+        return entry
+
+    if os.path.isabs(entry):
+        # En Windows, "\carpeta\x.exe" depende de la unidad actual.
+        return entry if os.name != "nt" or os.path.splitdrive(entry)[0] else None
+
+    if any(separator in entry for separator in ("/", os.sep, ":")):
+        return None
+
+    return programas.buscar(entry) or registered_app(entry)
+
+
+def registry_values(name: str) -> list:
+    """Lo que dicen las "App Paths" del registro para name.exe: la tuya y luego la del equipo."""
+    if os.name != "nt":
+        return []
+
+    import winreg
+
+    values = []
+
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            values.append(winreg.QueryValue(root, f"{APP_PATHS_KEY}\\{name}"))
+        except OSError:
+            continue
+
+    return values
+
+
+def registered_app(name: str) -> str | None:
+    """Las apps que no están en el PATH ("chrome") se registran en "App Paths". Solo vale una ruta absoluta
+    de un archivo que exista."""
+    if not name.lower().endswith(".exe"):
+        name += ".exe"
+
+    for value in registry_values(name):
+        path = os.path.expandvars(str(value or "").strip().strip('"'))
+
+        if os.path.isabs(path) and os.path.splitdrive(path)[0] and Path(path).is_file():
+            return path
+
+    return None
 
 
 class AppTool:
