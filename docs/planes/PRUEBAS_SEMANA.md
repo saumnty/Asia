@@ -172,8 +172,9 @@ juguete y corre:
 
 ### 5. `/arnes verificar` y `mypy`, con flag
 
-`/arnes verificar <un .py de un proyecto de juguete>`: debe preguntar aparte por `mypy` nombrando los plugins. Con
-"no", dice "no corrí mypy" y sigue con `pytest`. Con "sí", corre los dos.
+`/arnes verificar <un .py de un proyecto de juguete>`: debe preguntar una sola vez "¿Ejecuto código del proyecto?"
+(el detalle nombra las pruebas, el conftest y los plugins de mypy). Con "no", solo corren py_compile y ruff, no corre
+ni `mypy` ni `pytest` y dice "Verificación con fallos" (no verificado). Con "sí", corre los dos sin más preguntas.
 
 - [ ] Resultado: ______
 

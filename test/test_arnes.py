@@ -374,6 +374,17 @@ def test_hallazgo1_codigo_nuevo_pregunta_antes_de_pytest(proy, motor, diario):
     assert any("Ejecuto" in q for q in vistas)
 
 
+def test_verificar_sin_si_no_ejecuta_codigo_del_proyecto(proy, motor):
+    marca = proy.parent / "conftest_corrio.txt"
+    (proy / "conftest.py").write_text(f"import pathlib\npathlib.Path({str(marca)!r}).write_text('x')\n", encoding="utf-8")
+    for ask in (no, None):
+        r = arnes.verificar(["mod.py"], proy, motor, ask, timeout=120)
+        assert not r.ok and "correcta" not in r.mensaje and not marca.exists()
+    vistas, ask = _preguntas()
+    r = arnes.verificar(["mod.py"], proy, motor, ask, timeout=120)
+    assert r.ok and marca.exists() and vistas == ["Esto no se puede deshacer. ¿Ejecuto código del proyecto?"]
+
+
 def test_hallazgo8_revertir_no_pide_un_si_que_crear_no_pidio(proy, motor, diario):
     r = arnes.aplicar([Edicion("test_malo.py", "", "def test_x():\n    assert False\n")], proy, motor, diario, no,
                       timeout=60)

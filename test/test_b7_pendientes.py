@@ -204,10 +204,10 @@ def test_mcp_por_ruta_tampoco(raiz, tmp_path, enlazado):
 
 # ------------------------------------------------------------ 2: mypy en /arnes
 
-def preguntando(si_a_mypy, preguntas):
+def preguntando(respuesta, preguntas):
     def ask(pregunta, detalle=""):
         preguntas.append(pregunta)
-        return ("no" if "mypy" in pregunta and not si_a_mypy else "sí"), "texto"
+        return ("sí" if respuesta is True else respuesta or "no"), "texto"
     return ask
 
 
@@ -229,26 +229,75 @@ def arnes_proy(raiz, tmp_path, monkeypatch):
     return arnes, raiz, motor(raiz, tmp_path, rules=[]), corridos
 
 
-@pytest.mark.parametrize("si_a_mypy", [True, False])
-def test_verificar_sin_codigo_nuevo_pregunta_aparte_por_mypy(arnes_proy, si_a_mypy):
+def test_verificar_sin_codigo_nuevo_una_sola_pregunta_y_con_si_corren_los_dos(arnes_proy):
     arnes, raiz, engine, corridos = arnes_proy
     preguntas = []
 
-    resultado = arnes.verificar(["mod.py"], raiz, engine, preguntando(si_a_mypy, preguntas))
+    resultado = arnes.verificar(["mod.py"], raiz, engine, preguntando(True, preguntas))
 
-    assert len([p for p in preguntas if "mypy" in p]) == 1
-    assert ("mypy" in corridos) is si_a_mypy and resultado.ok
-    assert any(n.startswith("pytest") for n in corridos)        # un "no" a mypy no quita lo demás
-    if not si_a_mypy:
-        assert "no corrí mypy" in resultado.mensaje
+    assert preguntas == ["Esto no se puede deshacer. ¿Ejecuto código del proyecto?"]
+    assert "mypy" in corridos and "pytest" in corridos and resultado.ok
+    assert "correcta" in resultado.mensaje
 
 
-def test_sin_nadie_que_responda_mypy_no_corre(arnes_proy):
+@pytest.mark.parametrize("respuesta", ["no", None])
+def test_verificar_con_no_o_sin_respuesta_no_corre_ninguno_ni_es_correcta(arnes_proy, respuesta):
     arnes, raiz, engine, corridos = arnes_proy
+    preguntas = []
+    ask = preguntando(respuesta, preguntas) if respuesta else None
 
-    arnes.verificar(["mod.py"], raiz, engine, None)
+    resultado = arnes.verificar(["mod.py"], raiz, engine, ask)
 
-    assert "mypy" not in corridos
+    assert corridos == ["py_compile"]            # ruff no está (fixture): ni mypy ni pytest
+    assert not resultado.ok and "correcta" not in resultado.mensaje and "no verificado" in resultado.mensaje
+    assert len(preguntas) == (1 if respuesta else 0)
+
+
+def test_verificar_sin_motor_no_corre_nada(arnes_proy):
+    arnes, raiz, _, corridos = arnes_proy
+
+    pasos = arnes.verificar_archivos([raiz / "mod.py"], raiz, None, preguntando(True, []))
+
+    # El _correr de verdad falla sin motor en py_compile; aquí es falso, así que lo frena la pregunta.
+    assert "mypy" not in corridos and "pytest" not in corridos and not arnes._veredicto(pasos)
+
+
+def test_el_si_no_queda_recordado(arnes_proy):
+    arnes, raiz, engine, _ = arnes_proy
+    preguntas = []
+
+    for respuesta in ("sí siempre", "sí en esta sesión", "sí a todo"):
+        arnes.verificar(["mod.py"], raiz, engine, preguntando(respuesta, preguntas))
+
+    assert len(preguntas) == 3 and not engine.grants and not engine.always
+    assert not arnes.verificar(["mod.py"], raiz, engine, None).ok      # la siguiente vuelve a preguntar
+
+
+def test_regla_del_usuario_sobre_pytest_sigue_ganando(raiz, tmp_path):
+    from core import arnes
+
+    crear(raiz / "mod.py", "VALOR = 1\n")
+    crear(raiz / "test_mod.py", "def test_nada():\n    assert True\n")
+    for efecto, preguntas_esperadas in ((PROHIBIDO, 1), (PREGUNTAR, 2)):
+        engine = motor(raiz, tmp_path, rules=[Rule("sin-pytest", efecto, "comando", "ejecutar", "* -m pytest *", "")])
+        preguntas = []
+        pasos = arnes.verificar_archivos([raiz / "mod.py"], raiz, engine, preguntando("sí", preguntas), timeout=60)
+        pytest_ = next(p for p in pasos if p.nombre.startswith("pytest"))
+        assert len(preguntas) == preguntas_esperadas
+        assert pytest_.ok is (efecto == PREGUNTAR)
+
+
+def test_un_agente_no_se_salta_nada(arnes_proy, raiz, tmp_path):
+    arnes, _, _, corridos = arnes_proy
+    engine = motor(raiz, tmp_path, origin="claude-code")       # con la regla libre "todo"
+    preguntas = []
+
+    arnes.verificar(["mod.py"], raiz, engine, None)            # sin nadie presente: se niega
+    assert "mypy" not in corridos and "pytest" not in corridos
+
+    arnes.verificar(["mod.py"], raiz, engine, preguntando(True, preguntas))
+    assert len(preguntas) == 1 and "Pregunto cada vez" in preguntas[0]
+    assert not engine.grants and not engine.always
 
 
 def test_con_codigo_nuevo_no_se_pregunta_dos_veces(arnes_proy):
