@@ -150,7 +150,11 @@ class Comandos2Actions:
         self._reminders_warned = getattr(self, "_reminders_warned", None) or set()
         scheduler._avisados = self._reminders_warned
 
-        return [notice["mensaje"] for notice in scheduler.tick(now)]
+        notices = [notice["mensaje"] for notice in scheduler.tick(now)]
+        # Un programados.json roto se aparta a ".roto" y el tick no ve nada: sin esto, se perderían en silencio.
+        broken = scheduler.almacen.error
+
+        return ([f"Recordatorios: {broken}."] if broken else []) + notices
 
     # ------------------------------------------------------------ aprendizaje de la web
 

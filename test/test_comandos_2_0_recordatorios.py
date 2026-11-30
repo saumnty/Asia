@@ -115,6 +115,7 @@ def test_el_vigilante_no_imprime_en_silencio_y_un_fallo_no_lo_para():
 
     falso.quiet, falso.queue = False, []
     watcher.once()                                   # reminder_tick falla (lista vacía): no lanza
+    assert "IndexError" in shown.pop()                # y lo dice
     watcher.flush()
     assert shown == ["\nuno"]
 
@@ -122,3 +123,66 @@ def test_el_vigilante_no_imprime_en_silencio_y_un_fallo_no_lo_para():
 @pytest.mark.parametrize("brain_sin", [object()])
 def test_sin_reminder_tick_no_hay_vigilante(brain_sin):
     assert launcher.start_reminder_watcher(brain_sin) is None
+
+
+class Roto:
+    """reminder_tick falla mientras fallos tenga errores; None = una vuelta que va bien."""
+
+    def __init__(self, *fallos):
+        self.fallos, self.quiet = list(fallos), False
+
+    def reminder_tick(self):
+        error = self.fallos.pop(0)
+
+        if error is not None:
+            raise error
+
+        return []
+
+    def silent(self):
+        return self.quiet
+
+
+def vigilar(falso, vueltas):
+    shown = []
+    watcher = launcher.ReminderWatcher(falso, 30, show=shown.append)
+    watcher.waiting = True
+
+    for _ in range(vueltas):
+        watcher.once()
+
+    return watcher, shown
+
+
+def test_un_fallo_de_los_recordatorios_se_avisa_una_vez_con_su_tipo_y_sin_su_texto():
+    _, shown = vigilar(Roto(*[TypeError("sacar la ropa de C:/privado")] * 3), 3)
+
+    assert len(shown) == 1 and "TypeError" in shown[0] and "recordatorios" in shown[0]
+    assert "ropa" not in shown[0] and "privado" not in shown[0]
+
+
+def test_otro_fallo_distinto_o_uno_que_vuelve_tras_ir_bien_se_avisan_otra_vez():
+    _, shown = vigilar(Roto(TypeError(), OSError(), None, OSError()), 4)
+
+    assert ["TypeError" in shown[0], "OSError" in shown[1], "OSError" in shown[2]] == [True] * 3 and len(shown) == 3
+
+
+def test_en_silencio_el_aviso_del_fallo_espera():
+    falso = Roto(TypeError(), TypeError())
+    falso.quiet = True
+    watcher, shown = vigilar(falso, 2)
+    assert shown == []
+
+    falso.quiet = False
+    watcher.flush()
+    assert len(shown) == 1
+
+
+def test_un_programados_roto_se_avisa_en_vez_de_desaparecer_en_silencio(brain):  # noqa: F811
+    programar(brain)
+    paths.SCHEDULE_FILE.write_text("{esto no es json", encoding="utf-8")
+
+    avisos = brain.reminder_tick(datetime.now() + LUEGO)
+
+    assert len(avisos) == 1 and "estaba roto" in avisos[0] and "programados.json.roto" in avisos[0]
+    assert brain.reminder_tick(datetime.now() + LUEGO) == []

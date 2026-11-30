@@ -1051,6 +1051,8 @@ class ReminderWatcher:
         self.brain, self.interval, self.show = brain, interval, show
         self.notices, self.lock = [], threading.Lock()
         self.waiting = False
+        # El tipo del último fallo ya avisado: el mismo error no se repite cada 30 s.
+        self.failure = None
         self.stopping = threading.Event()
         self.thread = threading.Thread(target=self.run, name="asia-recordatorios", daemon=True)
 
@@ -1065,8 +1067,16 @@ class ReminderWatcher:
     def once(self):
         try:
             found = self.brain.reminder_tick()
-        except Exception:
-            return
+        except Exception as error:
+            # Solo el tipo: el mensaje de un error puede llevar el texto de un recordatorio o una ruta.
+            kind = type(error).__name__
+
+            if kind == self.failure:
+                return
+
+            self.failure, found = kind, [REMINDERS_FAILED.format(kind)]
+        else:
+            self.failure = None
 
         with self.lock:
             self.notices += found
@@ -1091,6 +1101,8 @@ class ReminderWatcher:
 
 
 REMINDER_INTERVAL = 30
+REMINDERS_FAILED = ("Los recordatorios fallaron ({}): puede que alguno no haya sonado. Los sigo intentando; "
+                    "revisa data/programacion/programados.json.")
 
 
 def start_reminder_watcher(brain):
