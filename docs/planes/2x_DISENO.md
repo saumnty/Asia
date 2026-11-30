@@ -16,8 +16,7 @@ comportamiento de red están **sin verificar**. Las dos piezas van detrás de `a
 
 **"Prohibido en modo confidencial" (decisión V1).** El modo confidencial de Asia tiene tres modos: `local`, `normal` y
 `abierto`. Se diseña así: en `local`, prohibido; en `normal` y `abierto`, pregunta, y el contenido local nunca llega a
-ninguna de las dos piezas, tampoco en `abierto`. Si querías "solo en `abierto`" o un modo por proyecto, cambia esto
-antes de implementar.
+ninguna de las dos piezas, tampoco en `abierto`. Confirmado por Santiago el 30-nov.
 
 ## 1. Obscura: leer páginas con JavaScript
 
@@ -158,9 +157,9 @@ un commit con instrucciones no cambia nada.
 1) Alta, bare propio y fetch. 2) Auditoría estática. 3) Informe sin modelo. 4) Resumen local. 5) Aplicar.
 Revisión de Opus tras 1 y tras 5.
 
-## 3. Decisiones para ti (si no respondes, la recomendada)
+## 3. Decisiones (Santiago aceptó el 30-nov las recomendadas en las siete)
 
-| | Pregunta | Recomendada |
+| | Pregunta | Decidido |
 |---|---|---|
 | V1 | ¿Qué es "prohibido en modo confidencial"? | prohibido en `local`; en los otros pregunta, y lo local nunca entra |
 | O1 | Si Obscura no admite un control de red externo | no integrarlo |

@@ -25,7 +25,7 @@ La directa no da las mismas cifras que el informe: usa otras exclusiones y un á
 ### Merece una decisión o un cambio aparte
 | Qué | Recomendación |
 |---|---|
-| `ReminderWatcher.once` (launcher.py) se traga cualquier error: así quedaba oculto el fallo de `tick()` | avisar una vez en pantalla con el tipo del error. Sí, en un cambio aparte |
+| ~~`ReminderWatcher.once` se tragaba cualquier error~~ | hecho el 30-nov (`5e8ccef`) |
 | Un `tipo` desconocido, una `accion` de tamaño distinto de 3 o una entrada sin `texto` mandan **todo** `programados.json` a `.roto` | apartar solo esa entrada. No lo cambié: `test_estructura_invalida_cuenta_como_rota` lo fija a propósito |
 | `de_dict` acepta `accion: "abc"` como `('a','b','c')` (hoy termina en "necesita tu sí") | exigir una lista, junto con el punto anterior |
 | Un `programados.json` con ~100 000 listas anidadas lanza `RecursionError` en `cargar` | añadirlo al `except`; solo pasa con un archivo hecho a propósito |

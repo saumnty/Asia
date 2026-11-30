@@ -52,6 +52,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 30-nov (tarde), sin push, flag apagado, sin red ni modelo ni instalaciones, un commit por paso con pytest completo en
+  verde. Opus revisó D3 y los dos últimos arreglos de pip-audit: D3 dejaba un falso "limpio" en bandit (una carpeta
+  llamada "," lo dejaba sin revisar código); arreglado y revisado otra vez. El launcher ya avisa cuando fallan los
+  recordatorios. PRUEBAS_SEMANA.md, reordenado de martes a jueves con códigos (Mar 1, Mié 1…), y el plan de 2.0
+  recalculado con 25 min por pytest completo.
+- 30-nov, mis decisiones: acepto las recomendadas de V1, O1–O3 y W1–W3 de 2x_DISENO.md y las 3 que tomó Claude
+  ("prohibido en modo confidencial" = prohibido en local; el vigía usa un repo propio; un tipo desconocido en
+  programados.json sigue marcando todo el archivo como roto). Brave: sin decidir.
 - 30-nov (analizadores y planes), sin push, flag apagado, sin red ni modelo ni instalaciones. B8 quedó listo para
   ejecutarse (docs/planes/B8_ACTIVACION.md: lista de encendido y vuelta atrás; nada ejecutado). 1.1: arreglados los
   hallazgos seguros de ruff, bandit y mypy en 6 commits con pytest completo en verde (dos fallos reales: la
@@ -444,14 +452,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
 - Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
-- Correr la prueba 7 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.
+- Correr Mié 6 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.
 - B8: decidir si "Brave con ≥ 2 fuentes" pasa a 2.x (si no, B4 no cierra y v2.0 no sale).
-- Responder las decisiones V1, O1–O3 y W1–W3 de docs/planes/2x_DISENO.md (si no, las recomendadas).
 - Mirar la tabla "Merece una decisión" de docs/planes/1_1_ANALIZADORES.md.
 - Probar lo nuevo del 30-nov (PRUEBAS_SEMANA.md): laboratorio, MCP de git, /arnes verificar y el veto de
   defaults.json.
 - Probar a mano que "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify" siguen abriendo (cambió
-  también en 1.0), y pegar una captura con /pegar (OCR): PRUEBAS_SEMANA.md, miércoles, punto 5.
+  también en 1.0), y pegar una captura con /pegar (OCR): PRUEBAS_SEMANA.md, Mié 3.
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
 - Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en

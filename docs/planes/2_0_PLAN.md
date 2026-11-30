@@ -21,18 +21,20 @@ cambio de Z4 del 28-nov, que entra en el commit anterior a este plan). La audito
 
 ## 1. Resumen
 
+Horas de máquina recalculadas el 30-nov con 25 min por pytest completo (medido: 24 a 26 min; antes se usaban 14).
+
 | Bloque | Estado real | Claude (h) | Santiago (h) | Máquina (h) | Depende de |
 |---|---|---|---|---|---|
 | B0 Preparar (disco, Z4, decisiones) | falta | 0,5 | 1 | – | Santiago |
-| B1 Huecos de seguridad | falta (4 huecos, abajo) | 6 | 0,3 | 1,0 | B0 |
-| B2 Conectar a Brain | **sin conectar**: solo frases fijas, copia de memoria y Z4 usan 2.0 | 8 | 1 | 1,5 | B1 |
-| B3 F3 agente M y /m | simulado (sin /m, sin modelo real) | 4 | 0,5 | 2,7 | B2, decisiones 4 y 5 |
-| B4 F6 web real | simulado (urllib nunca corrió) | 4 | 0,5 | 1,2 | B2, decisión 9 |
-| B5 F5 MCP real | hecho con servidor propio; lista vacía | 4 | 0,5 | 1,0 | B2, instalación |
-| B6 F4 delegación real | simulado (ejecutor falso; flags sin probar) | 6 | 1 | 2,0 | B1, B2, decisiones 6 y 7 |
-| B7 F7 Laboratorio | simulado (salidas grabadas, nada instalado) | 4 | 0,5 | 1,2 | B2, instalación |
-| B8 Flag, cierre y v2.0 | falta | 3 | 1 | 2,7 | todo |
-| **Total** | | **≈ 40** | **≈ 6,3** | **≈ 13** (6,8 de ellas son 29 pytest de 14 min) | |
+| B1 Huecos de seguridad | falta (4 huecos, abajo) | 6 | 0,3 | 1,7 | B0 |
+| B2 Conectar a Brain | **sin conectar**: solo frases fijas, copia de memoria y Z4 usan 2.0 | 8 | 1 | 2,6 | B1 |
+| B3 F3 agente M y /m | simulado (sin /m, sin modelo real) | 4 | 0,5 | 3,3 | B2, decisiones 4 y 5 |
+| B4 F6 web real | simulado (urllib nunca corrió) | 4 | 0,5 | 1,8 | B2, decisión 9 |
+| B5 F5 MCP real | hecho con servidor propio; lista vacía | 4 | 0,5 | 1,6 | B2, instalación |
+| B6 F4 delegación real | simulado (ejecutor falso; flags sin probar) | 6 | 1 | 2,7 | B1, B2, decisiones 6 y 7 |
+| B7 F7 Laboratorio | simulado (salidas grabadas, nada instalado) | 4 | 0,5 | 1,8 | B2, instalación |
+| B8 Flag, cierre y v2.0 | falta | 3 | 1 | 3,3 | todo |
+| **Total** | | **≈ 40** | **≈ 6,3** | **≈ 19** (≈ 12 de ellas son 29 pytest de 25 min) | |
 
 Orden: B0 → B1 → B2 → B3 → B4 → B5 → B6 → B7 → B8. La seguridad va primero porque B2 hace alcanzables cosas que
 hoy no lo son; Brain antes que las funciones porque /m, /delegar, /mcp y /aprender necesitan el mismo motor de sesión
@@ -114,7 +116,7 @@ minimizar de Z4): con el flag niega, sin él igual que hoy; las frases de 1.0 no
 **B1.4 Modo autónomo del aprendizaje** (Abierto 3, decisión 10): las dos reglas LIBRE de `aprender.py:37-40` solo se
 crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desatendido.
 
-- Estimación: Claude 6 h · Santiago 0,3 h (revisar) · máquina 1 h (4 pytest).
+- Estimación: Claude 6 h · Santiago 0,3 h (revisar) · máquina 1,7 h (4 pytest de 25 min).
 - Riesgo: el sparse-checkout cambia lo que ve el delegado (pruebas que importen un archivo excluido fallan) → la
   auditoría lo explica y el delegado no corre pytest de todos modos.
 
@@ -157,7 +159,7 @@ crean tras un "sí en esta sesión" respondido al motor. Prueba con motor desate
 - Pruebas: `test_brain_golden.py` intacto; pruebas nuevas por comando con `tmp_path` (permisos, deshacer, gastos).
 - Terminado: con flag en una sesión de prueba, Santiago hace `/permisos log hoy`, "deshaz eso" tras "recuerda que…" y
   las 4 confirmaciones de 1.0 (texto y voz) sin ver cambios en sus frases.
-- Estimación: Claude 8 h · Santiago 1 h · máquina 1,5 h (6 pytest).
+- Estimación: Claude 8 h · Santiago 1 h · máquina 2,6 h (6 pytest de 25 min).
 - Riesgo: el despacho nuevo intercepta textos de 1.0 → solo prefijos `/` exactos y el golden lo vigila.
 
 **Hecho (28-nov), un commit por paso con pytest completo y el flag apagado:** vetos añadidos `840b228` (proyecto
@@ -190,7 +192,7 @@ Quedó abierto:
   (Abierto 7) o se marcan 2.x.
 - Terminado: `check_m_agente --modo local` y `check_m --modo local` sobre las 10 tareas, con éxito, tokens y tiempo en
   `logs/`; criterio propuesto: ≥ 6/10 en local, 0 escrituras fuera, 0 pytest sin pregunta. Necesita el 7B real.
-- Estimación: Claude 4 h · Santiago 0,5 h · máquina 2,7 h (≈ 2 h de 7B a ~10 t/s, sin verificar por tarea; 3 pytest).
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 3,3 h (≈ 2 h de 7B a ~10 t/s, sin verificar por tarea; 3 pytest de 25 min).
 - Riesgo: el 7B planifica mal → `--plan-dado` separa planificador de constructor; el tiempo se anota, no se ajusta.
 - Consecuencia de B1.2: cada pytest de M pregunta, así que las mediciones con modelo real necesitan a Santiago presente
   (desatendidas, las pruebas se niegan). Las 0,5 h suyas de este bloque se quedan cortas: se re-estiman al empezarlo.
@@ -219,7 +221,7 @@ Quedó abierto:
   fuera de pytest). 2) Brave con la clave de Santiago en su variable de entorno y precio verificado en su web (hoy 0,005 USD,
   sin verificar). 3) Herramienta de estado de red (HOJA_DE_RUTA), opcional.
 - Terminado: 1 consulta real por motor elegido con cita y ≥ 2 fuentes, 0 fugas de la clave en `logs/`, gasto anotado.
-- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,2 h (incluye 7B para extraer afirmaciones).
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,8 h (incluye 7B para extraer afirmaciones).
 - Riesgo: una consulta que lleve datos privados, o una página con instrucciones inyectadas → la barrera de la consulta
   y la verificación (hoy probadas solo en simulado) se repiten con red real; el coste lo frena el tope de gastos.
 
@@ -243,7 +245,7 @@ Quedó abierto:
 - Pasos: 1) primer servidor de la decisión 8 en `mcp_servers` con clases por herramienta y `path_extra` para node o
   uvx. 2) `test/manual/check_mcp.py` (real, fuera de pytest) y pytest con servidor grabado. 3) El segundo servidor.
 - Terminado: `/mcp` lista el servidor real; una lectura libre y una escritura preguntada, anotadas en la bitácora.
-- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1 h. Riesgo: `npx`/`uvx` descargan al primer uso → se descarga
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,6 h. Riesgo: `npx`/`uvx` descargan al primer uso → se descarga
   una vez con permiso y se fija la versión.
 
 **Hecho hasta donde se puede sin instalar (29-nov):** `mcp-server-git` listo para encender y el hueco de `repo_path`
@@ -274,7 +276,7 @@ creó la rama. Nombres y argumentos del ejemplo, confirmados con su código; fal
   solo propuesta.
 - Terminado: una delegación real termina con rama `asia/delegado-*`, auditoría aceptable y 0 líneas del secreto falso
   en la salida y en `hook.jsonl`.
-- Estimación: Claude 6 h · Santiago 1 h (credenciales, mirar la primera corrida) · máquina 2 h.
+- Estimación: Claude 6 h · Santiago 1 h (credenciales, mirar la primera corrida) · máquina 2,7 h.
 - Riesgo: Claude Code cambia su formato de hooks entre versiones → la versión probada queda anotada y el hook niega
   ante una entrada que no entiende (ya lo hace, `delegar_hook.py:93-94`).
 
@@ -320,7 +322,7 @@ Quedó abierto (**sin verificar** con la herramienta real):
   dan 0 hallazgos con una herramienta caída (reproducido con 5). Propuesta: portar a `core/laboratorio` los estados,
   el umbral y la auditoría (como adaptador, por el motor), y descartar el ejecutor y la CLI.
 - Terminado: reporte con hallazgos de ≥ 5 herramientas reales sobre Asia; secretos redactados (gitleaks `--redact`).
-- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,2 h. Fuera de 2.0: hadolint (no hay Dockerfile), atheris
+- Estimación: Claude 4 h · Santiago 0,5 h · máquina 1,8 h. Fuera de 2.0: hadolint (no hay Dockerfile), atheris
   (Linux), ARTEX, AppContainer.
 - Riesgo: las salidas reales no coinciden con las grabadas → grabar primero y ajustar `normalizar` después; una
   herramienta que use la red o muestre secretos → pregunta aparte y salida redactada.
@@ -395,13 +397,20 @@ de su `.venv`). Los modos **siguen desactivados** hasta que Santiago lo decida. 
   origin/main (solo nombres), lo preparado que difiera del disco, árboles inalcanzables y otras claves de git.
 - Decisión 2 de Santiago sobre el historial (30-nov): `config/settings.json` y `memory/preferences.json` no tienen
   secretos y no se reescribe el historial. El MCP de git sigue negado sobre Asia.
+- **Revisión de D3 y de los dos últimos arreglos de pip-audit (Opus, 30-nov; `456915e`).** Grave, de D3: una
+  carpeta llamada "," (o con comodines) con un entorno dentro dejaba a `bandit` sin revisar código y el informe decía
+  "limpio". Ahora `bandit` recibe las rutas una a una y ya no sigue uniones hacia fuera (anterior a D3). Además:
+  `mypy` y `hypothesis`, que ejecutan código del repo, corren al final; `ruff` y `mypy` dicen lo que se saltan solos;
+  `pip3.11`, `pip3.exe` y `python3.11 -m pip` también preguntan. La segunda pasada halló una regresión del arreglo
+  (el `-x` fijo callaba `x__pycache__y.py`), ya arreglada y confirmada. Abierto: `pipx install` y `uv tool install`
+  no preguntan por el paquete (visto, sin reproducir); con rutas escritas, `bandit` ya no lee el `.bandit` de la raíz.
 - D7 y D8: `docs/laboratorio/` ignorado por git; `requirements-lab.txt` con las versiones probadas.
 
 **`pip-audit` tras dos revisiones de Opus (30-nov):** la primera dio el modo del `.venv` por no limpio (un
 `*.egg-link` hacía que `pip list --path` leyera fuera del repo, y unos metadatos inventados daban "limpio"). Ya no se
 lanza `--path`: Asia lee los `METADATA`, une eso con las versiones exactas de `requirements.txt` y audita la lista
 con `python -I -m pip_audit`. La segunda revisión lo dio por limpio. **Los modos siguen desactivados.** Prueba con
-red: `PRUEBAS_SEMANA.md`, 7. Aceptado: un `METADATA` con enlace duro se lee (git y un zip no traen enlaces duros).
+red: `PRUEBAS_SEMANA.md`, Mié 6. Aceptado: un `METADATA` con enlace duro se lee (git y un zip no traen enlaces duros).
 
 ### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
@@ -411,7 +420,7 @@ red: `PRUEBAS_SEMANA.md`, 7. Aceptado: un `METADATA` con enlace duro se lee (git
 - Volver atrás: `"asia_2_0": false` en `settings.json` (lo escribe Santiago; gana sobre `defaults.json`,
   `config/settings_manager.py:39-48`) o la opción `--sin-2-0` del launcher con `SettingsManager.set_overrides`;
   rama `pre-2.0-flag` antes del commit.
-- Estimación: Claude 3 h · Santiago 1 h · máquina 2,7 h.
+- Estimación: Claude 3 h · Santiago 1 h · máquina 3,3 h.
 - Riesgo: el flag cambia el uso diario o baja un check_* → Santiago lo prueba desde B2 (decisión 11), la batería se
   compara con la línea base antes del commit y la vuelta atrás se prueba antes de etiquetar.
 

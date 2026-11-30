@@ -16,8 +16,8 @@ Hoy **no**: no marques el paso 2 hasta que cada fila diga "cumplido" o la muevas
 | Golden de 1.0 y golden con flag | cumplido en pytest | – |
 | `check_m --modo local` ≥ 6/10 y `check_m_agente` | sin medir | ensayo del 1-dic y las 10 tareas |
 | Web real: Wikipedia (1 fuente) y Brave (≥ 2) | sin red | Wikipedia; **Brave está pendiente de su precio** |
-| Servidor MCP real usado | cumplido con `check_mcp` en un juguete (29-nov) | repetirlo (PRUEBAS_SEMANA.md, 4) |
-| Delegación real a Claude Code | sin probar | PRUEBAS_SEMANA.md, jueves 1 |
+| Servidor MCP real usado | cumplido con `check_mcp` en un juguete (29-nov) | repetirlo (PRUEBAS_SEMANA.md, Mié 5) |
+| Delegación real a Claude Code | sin probar | PRUEBAS_SEMANA.md, Jue 1 y Jue 4 |
 | `/laboratorio` con ≥ 5 herramientas | 7 con resultado, corridas sin `/laboratorio` | tu corrida |
 | Ningún check_* baja | sin medir desde el 16/17-nov | paso 4 |
 
@@ -38,7 +38,8 @@ fallo de la activación y no se relaja para cerrar B8.
       `Copy-Item config\settings.json, memory\*.json <carpeta tuya fuera de C:\Asia>`
 - [ ] Punto de partida: `git rev-parse --short HEAD` → ______
 - [ ] Rama de respaldo: `git branch pre-2.0-flag`
-- [ ] pytest completo en el punto de partida, mirando el código de salida: `& $py -m pytest; echo "rc=$LASTEXITCODE"`
+- [ ] pytest completo en el punto de partida (~25 min; cada pytest completo de esta lista tarda eso), mirando el
+      código de salida: `& $py -m pytest; echo "rc=$LASTEXITCODE"`
       → pasan ______, saltadas ______, rc ______
 
 ## 2. Encender (un commit)
@@ -117,7 +118,7 @@ orden con `"asia_2_0": false` en `settings.json` (lo pones y lo quitas tú). Si 
 2. `git status --short` limpio salvo `.vscode/` y `docs/parches/`.
 3. `git tag -a v2.0 -m "Asia 2.0"` (local). Comprobar: `git tag --points-at HEAD` dice `v2.0`.
 4. El push de `main` y de la etiqueta lo haces tú, cuando quieras. Antes, la auditoría de PRUEBAS_SEMANA.md,
-   miércoles 1.
+   Mié 1.
 
 ## Vuelta atrás
 
