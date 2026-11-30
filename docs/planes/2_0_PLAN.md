@@ -393,6 +393,8 @@ de su `.venv`). Los modos **siguen desactivados** hasta que Santiago lo decida. 
 - D6: el MCP de git pasa antes la auditoría de exposición (`puerta_git`) y niega un repo con secretos versionados o
   que no se pueda auditar. Suma 5–7 s por llamada en Asia. Abierto: contenido del historial anterior a
   origin/main (solo nombres), lo preparado que difiera del disco, árboles inalcanzables y otras claves de git.
+- Decisión 2 de Santiago sobre el historial (30-nov): `config/settings.json` y `memory/preferences.json` no tienen
+  secretos y no se reescribe el historial. El MCP de git sigue negado sobre Asia.
 - D7 y D8: `docs/laboratorio/` ignorado por git; `requirements-lab.txt` con las versiones probadas.
 
 **`pip-audit` tras dos revisiones de Opus (30-nov):** la primera dio el modo del `.venv` por no limpio (un

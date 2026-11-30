@@ -52,6 +52,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 30-nov (analizadores y planes), sin push, flag apagado, sin red ni modelo ni instalaciones. B8 quedó listo para
+  ejecutarse (docs/planes/B8_ACTIVACION.md: lista de encendido y vuelta atrás; nada ejecutado). 1.1: arreglados los
+  hallazgos seguros de ruff, bandit y mypy en 6 commits con pytest completo en verde (dos fallos reales: la
+  programación se caía con una entrada mal formada y un chart UTF-16 esquivaba el filtro XML); lo dudoso, en
+  docs/planes/1_1_ANALIZADORES.md. Opus revisó en solo lectura. 2.x: diseño de Obscura y del vigía de repos
+  (docs/planes/2x_DISENO.md), sin código.
+- 30-nov, mi decisión 2: config/settings.json y memory/preferences.json no tienen secretos; no se reescribe el
+  historial. El MCP de git sigue negado sobre C:\Asia.
 - 30-nov (después, con mis respuestas): implementadas las decisiones 2 a 8, un commit cada una con pytest completo en
   verde, sin push. Opus revisó en solo lectura: los arreglos anteriores, limpios; pip-audit no (el modo del .venv
   leía fuera del repo). Arreglado y revisado otra vez: limpio. Sus modos siguen desactivados hasta que yo lo diga.
@@ -404,13 +412,16 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   Asia como servidor: solo diseño (docs/DISENO_MCP_SERVIDOR.md).
 - 🔄 Laboratorio de seguridad: herramientas instaladas y 7 con resultado real sobre Asia (30-nov); falta mi
   /laboratorio y confirmar pip-audit.
-- 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8).
+- 🔄 1.1: analizadores (6 commits); quedan los dudosos de docs/planes/1_1_ANALIZADORES.md.
+- 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8, lista en docs/planes/B8_ACTIVACION.md).
 - ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
   probarlas de verdad (PRUEBAS_SEMANA.md), y decidir pip-audit y las dos decisiones nuevas del 30-nov
   ← estás aquí.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
 ### ASIA 2.x
+- 📄 Obscura y vigía de repos: diseño en docs/planes/2x_DISENO.md (sin código; Obscura no se integra si no se puede
+  controlar su red desde fuera).
 - 🔄 N / Knowledge Manager: FTS5 y lectores de formatos.
   - 💡 Autoaprendizaje web: búsqueda (Wikipedia, Brave, SearXNG sin
     Google), barrera de la consulta, verificación con citas y varias
@@ -434,8 +445,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
 - Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
 - Correr la prueba 7 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.
-- Mirar qué llevan config/settings.json y memory/preferences.json en el historial público (si hay claves,
-  cambiarlas) y decidir si se reescribe el historial.
+- B8: decidir si "Brave con ≥ 2 fuentes" pasa a 2.x (si no, B4 no cierra y v2.0 no sale).
+- Responder las decisiones V1, O1–O3 y W1–W3 de docs/planes/2x_DISENO.md (si no, las recomendadas).
+- Mirar la tabla "Merece una decisión" de docs/planes/1_1_ANALIZADORES.md.
 - Probar lo nuevo del 30-nov (PRUEBAS_SEMANA.md): laboratorio, MCP de git, /arnes verificar y el veto de
   defaults.json.
 - Probar a mano que "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify" siguen abriendo (cambió

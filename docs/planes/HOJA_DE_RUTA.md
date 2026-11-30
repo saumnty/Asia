@@ -128,7 +128,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  🔄 B5: mcp-server-git preparado y check_mcp (falta instalarlo y probarlo)
  🔄 B6: /delegar y sesión prestada listos (falta check_delegar con Claude Code)
  🔄 B7: sin falso "limpio" y un "sí" por corrida (falta instalar y correrlo)
- ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí
+ ⬜ B8: pruebas manuales, encender el flag y v2.0 (lista y vuelta atrás: B8_ACTIVACION.md)  ← estás aquí
  ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
@@ -161,6 +161,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            de inyecciones, como dato y nunca como orden; lo importante se me
            propone antes de guardar). Siempre --obey-robots, nunca --stealth;
            nivel Red; prohibido en modo confidencial.
+           📄 diseño: 2x_DISENO.md
         ⬜ prueba con red real; precio de Brave verificado
         ⬜ conectar a Brain
         ⬜ herramienta de estado de red (hoy Asia no sabe si hay WiFi)
@@ -297,7 +298,7 @@ ASIA 2.x · después del núcleo
            exfiltración, prueba en sandbox sin red). Propone qué adaptar a
            Asia. Aplicar siempre requiere mi sí, en una rama con pytest y
            revisión de Opus. Nunca copia código AGPL dentro de Asia. Nivel
-           Red; prohibido en modo confidencial.
+           Red; prohibido en modo confidencial. 📄 diseño: 2x_DISENO.md
  🔄 Explorador de modelos según el hardware (tamaños sin verificar)
  ⬜ Especialistas destilados de 0,5–1,5B (primero el IntentEngine)
  💡 Lentes (pospuesto hasta tener Asia completa): Mentra Live + auricular
