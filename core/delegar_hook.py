@@ -108,7 +108,8 @@ def _resolver(crudo: str, cwd: Path, raiz: Path):
     if "~" in crudo:
         return "ruta con ~ (carpeta personal o nombre corto 8.3)", crudo[:80], None
     sin_unidad = re.sub(r"^[A-Za-z]:", "", crudo)
-    if ":" in sin_unidad or crudo.startswith(("\\\\?\\", "\\\\.\\", "//?/", "//./")):
+    # Con las barras igualadas: "\/servidor" también es de red, y resolverla ya contactaría con él.
+    if ":" in sin_unidad or crudo.replace("\\", "/").startswith("//"):
         return "ruta con flujo NTFS o de dispositivo", crudo[:80], None
     ruta = Path(crudo)
     ruta = (ruta if ruta.is_absolute() else cwd / ruta).resolve()

@@ -247,7 +247,13 @@ class MCPHub:
         repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str)), "")
         if repo and self._is_relative(repo):
             repo = str(Path(root) / repo)
-        for path in path_arguments(arguments):
+        rutas = path_arguments(arguments)
+        # "~" no significa lo mismo para todos: el motor lo expande y un servidor puede tomarlo como una carpeta,
+        # y entonces abriría otra ruta que la juzgada.
+        if any(r.strip().startswith("~") for r in rutas):
+            return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
+                                                                "permiso negado: una ruta que empieza por ~ no"))
+        for path in rutas:
             action = path_action
             is_repo = any(arguments.get(k) == path for k in REPO_KEYS)
             base = repo or root
@@ -278,8 +284,8 @@ class MCPHub:
 
     @staticmethod
     def _is_relative(path: str) -> bool:
-        """Cuelga de la base del servidor: no es absoluta, ni empieza por ~ (el motor la expande), ni es una URL."""
-        return not (Path(path).is_absolute() or path.startswith(("\\", "/", "~")) or URL.match(path))
+        """Cuelga de la base del servidor: no es absoluta ni es una URL."""
+        return not (Path(path).is_absolute() or path.startswith(("\\", "/")) or URL.match(path))
 
     def _server_dir(self, name) -> Path:
         return Path(self.work_dir or paths.DATA_DIR / "mcp") / name

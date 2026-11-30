@@ -85,7 +85,7 @@ def install(config: dict):
         text = raw(path)
         if is_null(path):
             return
-        if text.startswith(("\\\\", "//")):
+        if text.replace("/", "\\").startswith("\\\\"):
             deny(f"ruta de dispositivo o de red: {text}")
 
     def check_write(path, what="escribir"):

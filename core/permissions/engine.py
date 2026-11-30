@@ -313,6 +313,11 @@ class PermissionEngine:
         rest = text[4:]
         return not (len(rest) >= 3 and rest[0].isalpha() and rest[1:3] == ":" + BS)
 
+    @classmethod
+    def _is_network_path(cls, target: str) -> bool:
+        """Windows toma cualquier mezcla de las dos barras como una ruta de red: se igualan antes de mirar."""
+        return cls._raw(target).replace("/", BS).startswith(BS * 2)
+
     @staticmethod
     def _raw(target: str) -> str:
         text = (target or "").strip()
@@ -377,7 +382,7 @@ class PermissionEngine:
 
     def _targets(self, request: Request):
         """(objetivo para las reglas, clave para los permisos, dentro de una carpeta de trabajo)."""
-        if not self._is_path(request) or not self._raw(request.objetivo):
+        if not self._is_path(request) or not self._raw(request.objetivo) or self._is_network_path(request.objetivo):
             text = " ".join((request.objetivo or "").split())
             return text, text, False
 
@@ -482,6 +487,8 @@ class PermissionEngine:
         """Una ruta como la puede escribir una regla: tal cual, absoluta con / y con \\, y relativa a su carpeta."""
         if not self._raw(text):
             return set()
+        if self._is_network_path(text):
+            return {text, text.replace(BS, "/")}
         try:
             path = self._absolute(text).resolve()
         except (OSError, ValueError, RuntimeError):
@@ -589,7 +596,7 @@ class PermissionEngine:
         raw = self._raw(request.objetivo)
         if not raw:
             return "sin-objetivo", "falta la ruta"
-        if raw.startswith((BS * 2, "//")):
+        if self._is_network_path(request.objetivo):
             return "unc", "rutas de red (UNC) no"
         parts = Path(raw).parts
         if any(":" in part for part in parts[1 if Path(raw).drive else 0:]):
@@ -597,6 +604,9 @@ class PermissionEngine:
 
         absolute = self._absolute(request.objetivo)
         path = absolute.resolve()
+        # Un enlace simbólico o una unidad de red que lleven fuera de esta máquina.
+        if path.drive.startswith(BS * 2):
+            return "unc", "rutas de red (UNC) no"
         name = path.name.lower()
         lowered = [p.lower() for p in path.parts]
 

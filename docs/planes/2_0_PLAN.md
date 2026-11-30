@@ -519,6 +519,14 @@ Quedó abierto:
   ✅ (29-nov, noche) `config/defaults.json` es escritura protegida en el motor (`test/test_config_protegida.py`);
   leerlo sigue libre. Abierto: git-lfs no se probó con red; no se comprobó si algún servidor MCP acepta las rutas de
   dispositivo. Estos arreglos no pasaron por otra revisión.
+- ✅ (29-nov, noche) Quinta revisión de Opus (solo lectura) sobre `179a986` y la protección de `defaults.json`:
+  dos fallos reproducidos, arreglados (`test/test_revision_opus_5.py`). **El grave era anterior y tocaba 1.0:** una
+  ruta de red con las barras mezcladas (`\/equipo\c$\…`) esquivaba todas las protecciones por ruta. Ahora se
+  igualan las barras, no se resuelve (resolverla ya contacta con el equipo) y tampoco pasa lo que termine en una ruta
+  de red por un enlace o una unidad de red (una carpeta de trabajo en una unidad de red deja de valer). La misma
+  comprobación, en la guardia de M y en el hook del delegado. El segundo: un MCP con una ruta con `~` se juzgaba
+  expandida y el servidor podía abrir otra; ahora no se llama. Visible en 1.0: ya no se le puede pedir a Asia que
+  edite `config/defaults.json`.
 
 ## 6. Criterios de cierre de v2.0
 
