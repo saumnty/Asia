@@ -218,6 +218,6 @@ def test_un_chart_en_utf16_que_declara_entidades_tampoco_se_lee(codificacion):
     datos = xml.encode(codificacion)
 
     if codificacion != "utf-16":
-        datos = "﻿".encode(codificacion) + datos
+        datos = "\ufeff".encode(codificacion) + datos
 
     assert simulink.parsed(datos) is None

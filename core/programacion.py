@@ -189,7 +189,12 @@ class Almacen:
         try:
             datos = json.loads(self.ruta.read_text(encoding="utf-8"))
             lista, apartados = [], []
+            if not isinstance(datos["programados"], list):
+                raise TypeError("programados no es una lista")
             for d in datos["programados"]:
+                if not isinstance(d, dict):
+                    apartados.append(d)
+                    continue
                 try:
                     lista.append(Programado.de_dict(d))
                 except EntradaApartada:

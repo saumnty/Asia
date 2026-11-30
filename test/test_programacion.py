@@ -419,3 +419,26 @@ def test_una_accion_sin_accion_se_aparta_y_los_demas_avisos_salen(engine, reloj,
     assert sorted(a["estado"] for a in avisos) == ["aviso", "error"]
     assert not ruta.with_name("t18.json.roto").exists()
     assert json.loads(ruta.read_text(encoding="utf-8"))["programados"][0]["texto"] == "malo"      # conservado
+
+
+@pytest.mark.parametrize("basura", [5, None, "x", [1]])
+def test_una_entrada_que_no_es_un_objeto_se_aparta_sin_tumbar_el_tick(engine, reloj, tmp_path, basura):
+    ruta = tmp_path / "t19.json"
+    p = Programador(engine, ruta=ruta, registro=tmp_path / "reg.jsonl", reloj=reloj)
+    p.crear("en 1 minutos", "bueno", ask=si)
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    datos["programados"].insert(0, basura)
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    reloj.t = datetime(2026, 11, 11, 12, 30)
+
+    assert sorted(a["estado"] for a in p.tick(reloj.t)) == ["aviso", "error"]
+    assert not ruta.with_name("t19.json.roto").exists()
+    assert json.loads(ruta.read_text(encoding="utf-8"))["programados"] == [basura]               # conservada
+
+
+@pytest.mark.parametrize("lista", ["abc", {"a": 1}, 7])
+def test_si_programados_no_es_una_lista_el_archivo_cuenta_como_roto(tmp_path, lista):
+    ruta = tmp_path / "p.json"
+    ruta.write_text(json.dumps({"programados": lista}), encoding="utf-8")
+
+    assert Almacen(ruta).cargar() == [] and (tmp_path / "p.json.roto").exists()
