@@ -46,12 +46,13 @@ def entorno(tmp_path, repo):
         hub.close()
 
 
+# git_merge y git_remote salieron al probar el paquete real (mcp-server-git 2026.11.27).
 def test_la_configuracion_de_ejemplo_es_valida_y_no_esta_encendida():
     assert validate_servers(ejemplo()) == []
     defaults = json.loads((RAIZ / "config" / "defaults.json").read_text(encoding="utf-8"))
     assert defaults["mcp_servers"] == {}
     escrituras = {t for t, c in ejemplo()["git"]["herramientas"].items() if c != "leer"}
-    assert escrituras == {"git_add", "git_commit", "git_checkout", "git_create_branch", "git_reset"}
+    assert escrituras == {"git_add", "git_commit", "git_checkout", "git_create_branch", "git_reset", "git_merge"}
 
 
 def test_leer_dentro_es_libre(entorno, repo):
@@ -120,3 +121,34 @@ def test_cada_llamada_queda_en_la_bitacora_sin_argumentos(entorno, repo):
     lineas = paths.MCP_AUDIT_FILE.read_text(encoding="utf-8")
 
     assert len(lineas.splitlines()) == 2 and "mensaje secreto" not in lineas
+
+
+@pytest.mark.parametrize("revision", ["HEAD:.env", "HEAD:./.env", "main~1:claves/id_rsa", "HEAD:~/x"])
+def test_git_show_de_un_secreto_del_historial_no_pasa(entorno, repo, revision):
+    crear, _ = entorno
+
+    resultado = crear().call("git", "git_show", {"repo_path": str(repo), "revision": revision})
+
+    assert not resultado.permitido and resultado.texto == ""
+
+
+def test_la_ruta_de_una_revision_se_juzga_desde_la_raiz_del_repo(entorno, repo, tmp_path):
+    """Con repo_path en una subcarpeta, git sigue contando "HEAD:config/settings.json" desde la raíz."""
+    crear, _ = entorno
+    (repo / ".git").mkdir()
+    (repo / "config").mkdir()
+    hub = crear()
+    hub.engine.project_root = repo
+
+    resultado = hub.call("git", "git_show", {"repo_path": str(repo / "config"), "revision": "HEAD:config/settings.json"})
+
+    assert not resultado.permitido and resultado.texto == ""
+
+
+@pytest.mark.parametrize("revision", ["HEAD", "HEAD:a.py", "HEAD:"])
+def test_una_revision_normal_sigue_libre(entorno, repo, revision):
+    crear, preguntas = entorno
+
+    resultado = crear().call("git", "git_show", {"repo_path": str(repo), "revision": revision})
+
+    assert resultado.permitido and preguntas == []

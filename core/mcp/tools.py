@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from core import paths
+from core import paths, programas
 from core.mcp.client import MCPError, StdioClient, program_path
 from core.permissions import PermissionEngine, Request, Rule
 from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER, LIBRE, URL
@@ -133,6 +133,17 @@ def path_arguments(arguments) -> list[str]:
             found.append(value[7:] if value.startswith("file://") else value)
 
     walk(arguments or {})
+    return found
+
+
+def revision_paths(arguments) -> list[str]:
+    """La ruta de cada "revisión:ruta" (git show HEAD:.env enseña el archivo): hay que poder leerla."""
+    found = []
+    for key, value in (arguments or {}).items():
+        if str(key).lower() == "revision" and isinstance(value, str):
+            path = value.partition(":")[2]
+            if path:
+                found.append(path)
     return found
 
 
@@ -248,9 +259,10 @@ class MCPHub:
         if repo and self._is_relative(repo):
             repo = str(Path(root) / repo)
         rutas = path_arguments(arguments)
+        de_revision = revision_paths(arguments)
         # "~" no significa lo mismo para todos: el motor lo expande y un servidor puede tomarlo como una carpeta,
         # y entonces abriría otra ruta que la juzgada.
-        if any(r.strip().startswith("~") for r in rutas):
+        if any(r.strip().startswith("~") for r in [*rutas, *de_revision]):
             return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
                                                                 "permiso negado: una ruta que empieza por ~ no"))
         for path in rutas:
@@ -269,6 +281,21 @@ class MCPHub:
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
                                                                     f"permiso negado para {Path(path).name}"))
+
+        # git cuenta la ruta de "revisión:ruta" desde la raíz del repositorio ("./x", desde repo_path): se
+        # juzgan las dos.
+        base = Path(repo or root)
+        for path in de_revision:
+            if self._is_relative(path):
+                candidatas = dict.fromkeys(str(carpeta / path) for carpeta in (base, programas.raiz_del_proyecto(base)))
+            else:
+                candidatas = [path]
+            for candidata in candidatas:
+                check = self.engine.authorize(Request(f"mcp:{name}", "leer", candidata, origen=request.origen),
+                                              self.ask)
+                if not check.permitido:
+                    return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
+                                                                        f"permiso negado para {Path(path).name}"))
 
         try:
             result = client.call_tool(tool, arguments)

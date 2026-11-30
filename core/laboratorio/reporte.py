@@ -107,7 +107,9 @@ def pedir_corrida(repo: Path, adaptadores: list, engine, ask=None) -> list | Non
     if not adaptadores:
         return []
 
-    comandos = "\n".join(f"  {a.comando}" for a in adaptadores)
+    # El que de verdad se lanzará en este repo: algunos listan sus carpetas.
+    planeados = [(a.nombre, a.comando_para(repo) if hasattr(a, "comando_para") else a.comando) for a in adaptadores]
+    comandos = "\n".join(f"  {c}" for _, c in planeados)
     detalle = (f"Correría en {repo}, una vez y sin consultar internet:\n{comandos}\n"
                "Ojo: hypothesis corre las pruebas del repo y mypy carga sus plugins: es código del repo, con tus "
                "permisos. Lo que consulte internet (pip-audit) se pregunta aparte.")
@@ -118,8 +120,8 @@ def pedir_corrida(repo: Path, adaptadores: list, engine, ask=None) -> list | Non
         return None
 
     # Con el comando exacto como objetivo. Tus reglas "prohibido" y "preguntar" siguen ganando.
-    return [Rule(f"laboratorio-corrida-{a.nombre}", LIBRE, "comando", "ejecutar", a.comando,
-                 "dijiste que sí a esta corrida del laboratorio", exacto=True) for a in adaptadores]
+    return [Rule(f"laboratorio-corrida-{nombre}", LIBRE, "comando", "ejecutar", comando,
+                 "dijiste que sí a esta corrida del laboratorio", exacto=True) for nombre, comando in planeados]
 
 
 def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=None, ahora=None) -> Informe:
@@ -129,7 +131,8 @@ def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=No
         return Informe(Path(repo), motivo=f"{repo} no está en la lista de repos del laboratorio ({REPOS_SETTING}).")
 
     informe = Informe(ruta)
-    lista = list(adaptadores if adaptadores is not None else ADAPTADORES)
+    lista = [a.fijado(ruta) if hasattr(a, "fijado") else a
+             for a in (adaptadores if adaptadores is not None else ADAPTADORES)]
     reglas = pedir_corrida(ruta, [a for a in lista if a.entra_en_la_corrida(ruta)], engine, ask)
 
     if reglas is None:

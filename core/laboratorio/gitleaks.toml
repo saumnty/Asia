@@ -1,0 +1,7 @@
+# Las reglas de gitleaks, sin las dependencias, las cachés ni las copias del repo (FUERA en adaptadores.py).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "dependencias, caches y copias del repo"
+paths = ['''(^|[\\/])(\.git|\.venv|venv|node_modules|__pycache__|\.mypy_cache|\.ruff_cache|\.pytest_cache|\.claude[\\/]worktrees)[\\/]''']

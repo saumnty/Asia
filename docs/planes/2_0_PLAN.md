@@ -256,6 +256,14 @@ Quedó abierto: los nombres de herramientas y argumentos de `mcp-server-git` est
 paquete real; `git_diff` usa `target` (una revisión) y se revisa como si fuera una ruta; el servidor corre git con la
 configuración del repositorio (hooks, fsmonitor).
 
+**Con el paquete real (29-nov, noche): `mcp-server-git` 2026.11.27 en el `.venv`.** `check_mcp` sobre Asia: 4 de 4 OK
+(14 herramientas; lectura libre; la escritura preguntó y, sin respuesta, no se hizo) y en un repo de juguete, con "sí",
+creó la rama. Nombres y argumentos del ejemplo, confirmados con su código; faltaban `git_merge` y `git_remote`.
+- Arreglado (reproducido con el servidor real): `git_show "HEAD:.env"` era libre; la ruta de "revisión:ruta" ahora la
+  juzga el motor, desde `repo_path` y desde la raíz del repo.
+- Abierto: el diff de un commit (`git_show <commit>`, `git_diff`, `git_log`) sigue mostrando el contenido de cualquier
+  archivo, también de un `.env` versionado; solo lo frena el filtro de secretos, que reconoce algunos formatos.
+
 ### B6 · F4 delegación real (Opus; 4 commits)
 - Hoy: `claude -p --permission-mode dontAsk --settings … --setting-sources local` (`delegar.py:383-384`) y
   `OPENCODE_CONFIG_CONTENT` (`:378`) sin probar; `PATH` y `HOME` mínimos (D9).
@@ -332,6 +340,19 @@ la auditoría de lo que git sigue (recomendado: sí, la auditoría como adaptado
   Arreglados. Ojo: `pip-audit -r` puede descargar paquetes y ejecutar su código de instalación (lo dice la pregunta).
 Quedó abierto: las formas de "informe completo" y los códigos de salida de cada herramienta están **sin verificar**
 con las reales; si no coinciden, saldrá "desconocido" (nunca un falso limpio por esa vía).
+
+**Con las herramientas reales (29-nov, noche).** Primera corrida sobre Asia: solo `exposicion`, `ruff` y `yamllint`
+daban un resultado; `bandit`, `gitleaks` y `detect-secrets` no terminaban (el `.venv`: 58 000 archivos), `mypy` paraba
+por un módulo con dos nombres y, después, `gitleaks` no se leía (sus avisos delante del JSON). `hadolint` se caía sin
+`AppData` en la carpeta personal temporal. Todo arreglado (`test/test_laboratorio_rutas.py` y
+`test_laboratorio_salidas_reales.py`, con salidas reales en `test/fixtures/laboratorio/`).
+- Quedan fuera, y el informe lo dice: `.git`, `.venv`, `venv`, `node_modules`, cachés y `.claude/worktrees`; en los
+  buscadores de secretos, además, los archivos de más de 10 MB. `gitleaks` usa la configuración de Asia, no la del repo.
+- `detect-secrets` y `yamllint` reciben las rutas escritas una a una, planeadas una sola vez: el "sí" cubre esa orden.
+- Última corrida: 7 herramientas con resultado válido (`exposicion` 9, `ruff` 645, `bandit` 6229, `mypy` 484,
+  `gitleaks` 7, `detect-secrets` 50, `yamllint` limpio). **Cumple "≥ 5 herramientas reales"** (falta tu corrida con
+  `/laboratorio`). Los de `exposicion` y `gitleaks` caen en `test/`; los de `detect-secrets` fuera de `test/` no se
+  revisaron uno por uno. `pip-audit`: sus modos siguen desactivados.
 
 **Anotado en B7 (29-nov, Santiago): 3 puntos abiertos de la tercera revisión.** Ninguno está arreglado.
 - [ ] **Enlace duro a un secreto de una subcarpeta:** no se reconoce. Solo se detecta si el secreto está en la raíz del

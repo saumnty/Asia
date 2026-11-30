@@ -271,9 +271,11 @@ def test_ruff_ausente_se_salta_con_aviso(proy, motor, monkeypatch):
 def test_mypy_que_falla_solo_avisa(proy, motor, monkeypatch):
     monkeypatch.setattr(arnes, "_ejecutable", lambda nombre, proyecto: None)
     monkeypatch.setattr(arnes, "_hay_modulo", lambda nombre: True)
+    with open(proy / "mod.py", "a", encoding="utf-8") as f:      # un error de tipos de verdad
+        f.write('\nMAL: int = "texto"\n')
     pasos = arnes.verificar_archivos([proy / "mod.py"], proy, motor, si, timeout=120)
     mypy = next(p for p in pasos if p.nombre == "mypy")
-    assert mypy.aviso                       # nunca bloquea, falle o no
+    assert not mypy.ok and mypy.aviso                       # nunca bloquea, falle o no
     assert arnes._veredicto(pasos)
 
 

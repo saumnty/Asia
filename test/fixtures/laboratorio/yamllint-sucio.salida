@@ -1,0 +1,3 @@
+./ci.yml:1:1: [warning] missing document start "---" (document-start)
+./ci.yml:2:1: [error] duplication of key "clave" in mapping (key-duplicates)
+./ci.yml:4:4: [error] too many spaces after hyphen (hyphens)

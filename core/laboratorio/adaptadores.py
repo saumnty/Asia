@@ -27,7 +27,7 @@ import re
 import shlex
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from core import programas
@@ -39,6 +39,15 @@ EXPUESTO, LIMPIO, DESCONOCIDO, NO_EVALUADO = "expuesto", "limpio", "desconocido"
 ORDEN = {ALTA: 0, MEDIA: 1, BAJA: 2}
 MAX_SALIDA = 400_000
 TIMEOUT = 300
+
+# Dependencias, cachés y copias del propio repo: no son su código, y recorrerlas no termina en el límite de tiempo
+# (el .venv de Asia: 58 000 archivos).
+FUERA = (".git", ".venv", "venv", "node_modules", "__pycache__", ".mypy_cache", ".ruff_cache", ".pytest_cache",
+         ".claude/worktrees")
+MAX_MB = 10               # lo que pesa más no lo revisan los buscadores de secretos
+MAX_ORDEN = 30_000        # caracteres: Windows no admite una orden de más de 32 767
+SIN_DEPENDENCIAS = f"No revisé dependencias, cachés ni copias del repo ({', '.join(FUERA)})."
+GITLEAKS_CONFIG = Path(__file__).with_name("gitleaks.toml")
 
 # Los modos de pip-audit confirmados: "venv" y/o "lista". Vacío hasta comprobar con el pip-audit instalado
 # que no instalan ni ejecutan paquetes (R4). Añadir uno es una decisión del usuario, con su prueba.
@@ -166,6 +175,70 @@ def planear_pip_audit(repo: Path):
         ORDEN_PIP_AUDIT["lista"], alcance, tuple(exactas), "la lista sola no revisa el proyecto entero")
 
 
+def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
+    """(["./ruta"], cuántos archivos quedaron fuera por tamaño). Las carpetas enteras que se puedan; la que
+    contenga algo de FUERA (o un archivo mayor que max_bytes) se abre y se listan sus partes. Los enlaces no se
+    siguen."""
+    grandes = 0
+
+    def recorrer(carpeta: Path, relativa: str):
+        """(rutas que cubren la carpeta, True si va entera)."""
+        nonlocal grandes
+        partes, entera = [], True
+
+        for entrada in sorted(os.scandir(carpeta), key=lambda e: e.name.lower()):
+            nombre = f"{relativa}{entrada.name}"
+            es_carpeta = entrada.is_dir(follow_symlinks=False)
+            camino = Path(entrada.path)
+
+            if nombre.lower() in FUERA or (es_carpeta and entrada.name.lower() in FUERA):
+                entera = False
+            # Un enlace o una unión: su destino puede estar fuera del repo.
+            elif os.path.normcase(str(camino.resolve())) != os.path.normcase(str(camino.absolute())):
+                entera = False
+            elif es_carpeta:
+                dentro, completa = recorrer(camino, nombre + "/")
+                partes.extend([f"./{nombre}"] if completa else dentro)
+                entera = entera and completa
+            elif max_bytes is not None and entrada.stat().st_size > max_bytes:
+                grandes, entera = grandes + 1, False
+            else:
+                partes.append(f"./{nombre}")
+
+        return partes, entera
+
+    return recorrer(Path(repo).resolve(), "")[0], grandes
+
+
+def _con_rutas(orden: str, rutas: list, alcance: str):
+    comando = f"{orden} {' '.join(shlex.quote(r) for r in rutas)}"
+    return "son demasiadas rutas para una sola orden" if len(comando) > MAX_ORDEN else Plan(comando, alcance)
+
+
+def planear_detect_secrets(repo: Path):
+    """Las rutas del proyecto escritas una a una: con "." recorre también el .venv, y lee entero cualquier
+    archivo, por grande que sea."""
+    rutas, grandes = rutas_del_proyecto(repo, MAX_MB * 1024 * 1024)
+
+    if not rutas:
+        return "no hay archivos que revisar"
+
+    extra = f" Tampoco {grandes} archivo(s) de más de {MAX_MB} MB." if grandes else ""
+    return _con_rutas("detect-secrets scan --all-files", rutas, SIN_DEPENDENCIAS + extra)
+
+
+def planear_yamllint(repo: Path):
+    """Solo carpetas y YAML: un archivo escrito en la orden se revisa como YAML, sea lo que sea."""
+    repo = Path(repo).resolve()
+    rutas = [r for r in rutas_del_proyecto(repo)[0]
+             if (repo / r).is_dir() or r.lower().endswith((".yml", ".yaml", "/.yamllint"))]
+
+    if not rutas:
+        return "no hay archivos YAML"
+
+    return _con_rutas("yamllint -f parsable", rutas, SIN_DEPENDENCIAS)
+
+
 @dataclass
 class Adaptador:
     nombre: str
@@ -185,6 +258,20 @@ class Adaptador:
     pendiente: str = ""                # aún no analiza nada: no se corre
     aviso: str = ""                    # lo que hay que saber antes de decir que sí (va en la pregunta)
     planear: object = None             # (repo) -> Plan, o por qué no corre; manda sobre `comando`
+    alcance: str = ""                  # qué deja sin revisar `comando` (va al informe)
+
+    def comando_para(self, repo: Path) -> str:
+        """El comando que de verdad se lanzará en el repo (el que se enseña y cubre el "sí" de la corrida)."""
+        plan = self.planear(Path(repo)) if self.planear else None
+        return plan.comando if isinstance(plan, Plan) and plan.lineas is None else self.comando
+
+    def fijado(self, repo: Path) -> "Adaptador":
+        """El mismo adaptador con su plan ya hecho: lo que se enseña al preguntar es lo que se lanza, aunque
+        aparezca un archivo mientras corren las herramientas anteriores."""
+        if self.planear is None or self.red:      # pip-audit se pregunta aparte, cuando le toca
+            return self
+        plan = self.planear(Path(repo))
+        return replace(self, planear=lambda _repo: plan)
 
     def como_instalar(self) -> str:
         return self.instalar or (f"pip install {self.modulo.replace('_', '-')}" if self.modulo else "")
@@ -215,7 +302,9 @@ class Adaptador:
 
     def entra_en_la_corrida(self, repo: Path) -> bool:
         """Lo que cubre el "sí" de una corrida: lo que de verdad se va a ejecutar y no consulta internet."""
-        return not self.pendiente and not self.red and self.instalada(repo) and self.aplica(repo)
+        if self.pendiente or self.red or not self.instalada(repo) or not self.aplica(repo):
+            return False
+        return self.planear is None or isinstance(self.planear(Path(repo)), Plan)
 
     def correr(self, repo: Path, engine, ask=None, timeout=TIMEOUT, alcances=None):
         """(hallazgos, nota). nota: "" si corrió y su resultado vale; "desconocido: …" si corrió pero no se
@@ -224,7 +313,7 @@ class Adaptador:
         if self.pendiente:
             return [], self.pendiente
 
-        plan = self.planear(Path(repo)) if self.planear else Plan(self.comando, "")
+        plan = self.planear(Path(repo)) if self.planear else Plan(self.comando, self.alcance)
 
         if isinstance(plan, str):
             return [], plan
@@ -389,22 +478,29 @@ def _nada(salida, repo):
 
 
 ADAPTADORES = [
-    Adaptador("ruff", "ruff check --output-format json .", _ruff, ejecutable="ruff", modulo="ruff",
-              informe_vacio=_lista_vacia),
-    Adaptador("bandit", "bandit -r . -f json -q", _bandit, ejecutable="bandit", modulo="bandit",
-              informe_vacio=_sin_resultados([])),
+    Adaptador("ruff", "ruff check --output-format json --extend-exclude .claude/worktrees .", _ruff,
+              ejecutable="ruff", modulo="ruff", informe_vacio=_lista_vacia),
+    # -x sustituye a las exclusiones de bandit; sin el .venv en la lista entra en él y no termina.
+    Adaptador("bandit", f"bandit -r . -f json -q -x {','.join('./' + f for f in FUERA)}", _bandit,
+              ejecutable="bandit", modulo="bandit", informe_vacio=_sin_resultados([]), alcance=SIN_DEPENDENCIAS),
     # Nunca sin --path ni -r: auditaría el entorno donde está instalado pip-audit (el de Asia).
     Adaptador("pip-audit", "pip-audit", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True,
               informe_vacio=_pip_audit_completo, planear=planear_pip_audit,
               aviso="consulta internet (PyPI y su base de vulnerabilidades); no instala nada"),
-    Adaptador("mypy", "mypy . --no-error-summary", _mypy, ejecutable="mypy", modulo="mypy",
+    # --explicit-package-bases: sin él, mypy para si un módulo se puede importar con dos nombres (pasa en Asia).
+    Adaptador("mypy", "mypy . --no-error-summary --explicit-package-bases", _mypy, ejecutable="mypy", modulo="mypy",
               informe_vacio=_sin_texto),
-    Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --report-format json --report-path -",
+    # Con --config, además, el repo auditado no decide con su .gitleaks.toml qué se le perdona.
+    # Sin sus avisos: van mezclados con el informe, y con sus códigos de color delante no se encontraba el JSON.
+    Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --no-color --log-level error "
+              "--report-format json --report-path - "
+              f"--max-target-megabytes {MAX_MB} --config {shlex.quote(GITLEAKS_CONFIG.as_posix())}",
               _gitleaks, ejecutable="gitleaks", informe_vacio=_lista_vacia,
+              alcance=f"{SIN_DEPENDENCIAS} Tampoco los archivos de más de {MAX_MB} MB.",
               instalar="descarga el binario de https://github.com/gitleaks/gitleaks/releases y ponlo en el PATH"),
-    Adaptador("detect-secrets", "detect-secrets scan --all-files --exclude-files .venv", _detect_secrets,
-              ejecutable="detect-secrets",
-              modulo="detect_secrets", codigos=(0,), con_hallazgos=(), informe_vacio=_sin_resultados({})),
+    Adaptador("detect-secrets", "detect-secrets scan --all-files", _detect_secrets,
+              ejecutable="detect-secrets", modulo="detect_secrets", codigos=(0,), con_hallazgos=(),
+              informe_vacio=_sin_resultados({}), planear=planear_detect_secrets),
     Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
               modulo="hypothesis", requiere="test/test_propiedades.py", informe_vacio=_pytest_en_verde),
     Adaptador("atheris", "python -c pass", _nada, modulo="atheris", solo_linux=True,    # TODO: arnés de fuzzing
@@ -413,7 +509,7 @@ ADAPTADORES = [
               informe_vacio=_lista_vacia,
               instalar="descarga el binario de https://github.com/hadolint/hadolint/releases y ponlo en el PATH"),
     Adaptador("yamllint", "yamllint -f parsable .", _yamllint, ejecutable="yamllint", modulo="yamllint",
-              informe_vacio=_sin_texto),
+              informe_vacio=_sin_texto, planear=planear_yamllint),
 ]
 
 

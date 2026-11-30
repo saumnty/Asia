@@ -193,6 +193,11 @@ def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta)
     temporal = Path(tempfile.mkdtemp(prefix="asia_cmd_"))
 
     try:
+        # Vacías, como el resto de esta carpeta personal: sin ellas, un programa que pregunte a Windows por
+        # AppData se cae (hadolint).
+        for sub in ("Roaming", "Local"):
+            (temporal / "AppData" / sub).mkdir(parents=True)
+
         try:
             process = subprocess.Popen(
                 args, cwd=cwd, env=minimal_env(temporal), shell=False,

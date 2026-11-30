@@ -171,7 +171,7 @@ def test_correr_normaliza_y_marca_origen_laboratorio(repo, tmp_path, monkeypatch
     llamadas = []
     monkeypatch.setattr(run_command, "ejecutar", falso(RUFF, llamadas=llamadas))
     hs, nota = adaptador().correr(repo, engine_de(repo, tmp_path))
-    assert nota == "" and len(hs) == 2 and llamadas == [("ruff check --output-format json .", "laboratorio")]
+    assert nota == "" and len(hs) == 2 and llamadas == [(POR_NOMBRE["ruff"].comando, "laboratorio")]
 
 
 def test_no_aplica_sin_dockerfile(repo, tmp_path):
@@ -239,6 +239,7 @@ def test_reporte_priorizado_y_sin_valor_de_secretos(repo, tmp_path, monkeypatch)
             return super().correr(repo, engine, ask, timeout, alcances)
 
     venv_confirmado(repo, monkeypatch)
+    (repo / "app.py").write_text("x = 1", encoding="utf-8")      # detect-secrets: algo que revisar
 
     adaptadores = [Orden(**adaptador(n).__dict__) for n in salidas] + [
         adaptador("hadolint", ejecutable="no-existe-xyz", requiere=None)]

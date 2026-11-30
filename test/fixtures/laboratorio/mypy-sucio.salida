@@ -1,0 +1,1 @@
+app.py:7: error: Incompatible return value type (got "str", expected "int")  [return-value]
