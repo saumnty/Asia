@@ -12,7 +12,7 @@ from core.provenance import USUARIO, Fragment, current_fragments, request_source
 from providers.ollama_models import drop_client
 from providers.ollama_provider import OllamaProvider
 from test_confidencial import make_brain
-from test_launcher import FakeBrain, reader
+from test_launcher import FakeBrain
 
 
 def press_ctrl_c_after(seconds):

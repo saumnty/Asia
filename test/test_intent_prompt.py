@@ -2,7 +2,7 @@
 import json
 import re
 
-from core.intent_engine import INTENT_PROMPT, IntentEngine
+from core.intent_engine import INTENT_PROMPT
 
 PROMPT = INTENT_PROMPT
 LISTED = {

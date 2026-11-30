@@ -7,7 +7,7 @@ from core.voice import DEFAULT_VOICE_SETTINGS, project_path
 from core.voice.speakable import to_speakable
 from core.voice.tts import MissingVoice, PiperTTS
 from test_launcher import FakeBrain, reader
-from test_voice_input import FakeSpeaker, FakeTTS, session, silence, speech
+from test_voice_input import session, silence, speech
 
 
 # --- Qué se lee ------------------------------------------------------------------

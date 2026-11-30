@@ -6,7 +6,7 @@ import launcher
 from config.settings_manager import SettingsManager
 from core.actions.voice import VOICE_SETTING
 from providers.provider_router import ProviderRouter
-from test_document_prompts import Actions, Router
+from test_document_prompts import Actions
 from test_launcher import FakeBrain
 from test_voice_input import session
 from test_voice_output import patient

@@ -17,10 +17,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 from urllib.parse import urlparse
 
-from core import paths
 from core.audit import log_external_send, prompt_hash
 from core.gastos.libro import LibroGastos
 from core.permissions import Request

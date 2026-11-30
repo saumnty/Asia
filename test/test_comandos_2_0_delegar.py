@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from core import delegar
 from core.commands import unknown_message
 from core.permissions import PermissionEngine, Request
 from core.session import Session

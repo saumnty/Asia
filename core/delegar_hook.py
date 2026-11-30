@@ -32,7 +32,7 @@ import shlex
 import sys
 from datetime import datetime
 from fnmatch import fnmatch, translate
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path, PureWindowsPath
 
 RED = re.compile(r"(?i)(?:^|[\s;&|/\\\"'])(?:curl|wget|ssh|scp|ftp|nc|ncat|iwr|irm|invoke-webrequest|invoke-restmethod|"
                  r"certutil|bitsadmin)(?:\.exe)?\b|\bpip3?(?:\.exe)?\s+(?:install|download)\b|\bnpm\s+(?:install|i)\b|"

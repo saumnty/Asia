@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core import delegar, paths
+from core import delegar
 from core.mcp.tools import MCPHub
 from core.permissions import LIBRE, PREGUNTAR, PROHIBIDO, PermissionEngine, Request
 from core.permissions.undo import MOVER, UndoEntry, UndoJournal, file_sha

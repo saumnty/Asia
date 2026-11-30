@@ -42,7 +42,7 @@ import time
 import unicodedata
 import wave
 import zipfile
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 

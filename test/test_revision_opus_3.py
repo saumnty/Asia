@@ -3,7 +3,6 @@ protegido, los argumentos que cmd.exe interpretaría, el proyecto entero fuera d
 pregunta de las pruebas de M dice que lanza."""
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest

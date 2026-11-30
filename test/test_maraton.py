@@ -3,7 +3,7 @@ import subprocess
 import pytest
 
 from core.maraton import Edit, Marathon, Plan
-from core.maraton.plan import HECHO, PARADO, PENDIENTE, Step, add_note, read_notes
+from core.maraton.plan import HECHO, PARADO, Step, add_note, read_notes
 from core.permissions import PermissionEngine, Request
 from core.permissions import audit
 

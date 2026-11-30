@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core.maraton.agente import FALLIDO, HECHO, NEGADO, PENDIENTE, PROPUESTO, AgenteM, Paso, PlanM
+from core.maraton.agente import FALLIDO, HECHO, NEGADO, PROPUESTO, AgenteM, Paso, PlanM
 from core.permissions import PermissionEngine
 from core.permissions.undo import UndoJournal
 

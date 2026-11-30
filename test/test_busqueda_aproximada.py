@@ -1,6 +1,5 @@
 """Punto 4: Whisper oyó "con texto" por "contexto"; el vocabulario y la búsqueda aproximada lo toleran."""
 import json
-from pathlib import Path
 
 import pytest
 

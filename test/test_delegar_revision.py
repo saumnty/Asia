@@ -2,7 +2,6 @@
 detectan, y la copia olvidada de la versión anterior se borra al arrancar. Sesión falsa; no se lanza ningún delegado."""
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path

@@ -40,7 +40,6 @@ def test_buscar_traduce_con_el_glosario(monkeypatch):
     from types import SimpleNamespace
 
     from core.actions.explore import ExploreActions
-    from core.rag import library
 
     asked = []
     explorer = SimpleNamespace(

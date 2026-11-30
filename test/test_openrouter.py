@@ -9,7 +9,7 @@ import pytest
 
 from core import audit, paths
 from core.permissions import PermissionEngine
-from providers import capa, openrouter_provider
+from providers import capa
 from providers.capa import Capa, ErrorProveedores, OpenRouterAdaptador, Proveedor, RegistroGastos
 from providers.openrouter_provider import OpenRouterClient, OpenRouterError
 

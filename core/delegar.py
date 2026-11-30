@@ -26,7 +26,7 @@ from core.permissions import Request
 from core.permissions.engine import GUARD, PROTECTED_READ, PROTECTED_WRITE, SECRET_NAMES
 from core.provenance import PROYECTO
 from core.secrets_filter import redact
-from tools.sandbox import kill_tree, minimal_env
+from tools.sandbox import minimal_env
 
 FLAG = "asia_2_0"
 DELEGADOS = ("opencode", "claude-code")

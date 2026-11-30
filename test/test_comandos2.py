@@ -1,7 +1,6 @@
 """Bloque 2 del maratón 2: /permisos, /deshacer y /mcp sobre el motor (detrás del flag asia_2_0)."""
 import json
 import os
-import subprocess
 import sys
 from datetime import datetime, timedelta
 

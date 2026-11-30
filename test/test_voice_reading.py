@@ -4,14 +4,13 @@ import signal
 import sys
 import threading
 
-import numpy as np
 import pytest
 
 import launcher
 from core import timing
 from core.timing import Timings, summary
 from core.voice.reading import END, Reading, SentenceSplitter
-from test_launcher import FakeBrain, reader
+from test_launcher import FakeBrain
 from test_voice_input import FakeSpeaker, FakeTTS, session, silence, speech
 from test_voice_output import patient
 
