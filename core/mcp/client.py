@@ -10,10 +10,14 @@ una carpeta de trabajo propia. La conexión no decide permisos: eso lo hace core
 con el motor de permisos antes de cada llamada.
 """
 import json
+import os
 import queue
 import subprocess
+import sys
 import threading
 from pathlib import Path
+
+from core import programas
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "asia", "version": "2.0"}
@@ -24,6 +28,20 @@ MAX_PAGES = 20
 
 class MCPError(Exception):
     pass
+
+
+def program_path(name: str, avoid=None, first=()) -> str:
+    """La ruta completa del programa de un servidor. "python" es el de Asia; una ruta absoluta va tal cual;
+    un nombre se busca en `first` (el path_extra del servidor) y en el PATH, nunca dentro de `avoid`. Una ruta
+    relativa no vale: dependería de la carpeta desde la que llamaste a Asia."""
+    if name in ("python", "python3"):
+        return sys.executable
+    if os.path.isabs(name):
+        return name
+    found = programas.buscar(name, evitar=avoid, antes=first)
+    if not found:
+        raise MCPError(f"no encuentro «{name}» en el PATH (pon un nombre o su ruta completa)")
+    return found
 
 
 class StdioClient:
@@ -39,11 +57,14 @@ class StdioClient:
     # ------------------------------------------------------------ proceso
 
     def start(self):
+        # Nunca un nombre suelto: Windows lo buscaría en la carpeta actual antes que en el PATH.
+        command = [program_path(self.command[0]), *self.command[1:]]
         if self.cwd:
             Path(self.cwd).mkdir(parents=True, exist_ok=True)
+        env = programas.sin_carpeta_actual(os.environ if self.env is None else self.env)
         try:
             self.process = subprocess.Popen(
-                self.command, cwd=self.cwd, env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                command, cwd=self.cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
             )
         except OSError as error:

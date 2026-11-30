@@ -11,6 +11,9 @@ import pytest
 
 from core import delegar, model_explorer, ocr, programas, project_history
 from core.maraton import runner
+from core.mcp import MCPHub
+from core.mcp import client as mcp_client
+from core.permissions import PermissionEngine
 from tools import app_resolver, app_tool
 
 solo_windows = pytest.mark.skipif(os.name != "nt", reason="el caso es de Windows")
@@ -284,3 +287,76 @@ def test_si_no_se_encuentra_la_app_lo_dice(tmp_path, monkeypatch, abierto):
     respuesta = herramienta.start("Sonda", "asia-sonda-xyz")
 
     assert respuesta.startswith("No pude abrir Sonda") and "no encuentro" in respuesta and abierto == []
+
+
+# ------------------------------------------------------------ servidores MCP
+
+
+@pytest.fixture
+def popen(monkeypatch):
+    """Lo que llegaría a lanzarse; ningún servidor arranca de verdad."""
+    ordenes = []
+
+    def anotar(orden, **kwargs):
+        ordenes.append((orden, kwargs))
+        raise OSError("prueba: no se lanza")
+
+    monkeypatch.setattr(mcp_client.subprocess, "Popen", anotar)
+    return ordenes
+
+
+@pytest.mark.parametrize("nombre", ["asia-sonda-xyz", "./asia-sonda-xyz", "sub/asia-sonda-xyz"])
+def test_un_servidor_mcp_no_sale_de_la_carpeta_actual(aqui, tmp_path, monkeypatch, popen, nombre):
+    programa_de_prueba(aqui, "asia-sonda-xyz")
+    programa_de_prueba(aqui / "sub", "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+
+    with pytest.raises(mcp_client.MCPError, match="no encuentro"):
+        mcp_client.StdioClient([nombre]).start()
+
+    assert popen == []
+
+
+def test_un_servidor_mcp_del_path_va_con_su_ruta_y_sin_carpeta_actual(aqui, tmp_path, monkeypatch, popen):
+    programa_de_prueba(aqui, "asia-sonda-xyz")
+    bueno = programa_de_prueba(tmp_path / "en_path", "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", str(bueno.parent))
+
+    with pytest.raises(mcp_client.MCPError, match="no se pudo arrancar"):
+        mcp_client.StdioClient(["asia-sonda-xyz", "--una"], env={}).start()
+
+    orden, kwargs = popen[0]
+    assert Path(orden[0]).samefile(bueno) and orden[1:] == ["--una"]
+    assert kwargs["env"] == {"NoDefaultCurrentDirectoryInExePath": "1"}
+
+
+def test_el_path_extra_va_primero_y_la_raiz_del_servidor_no_cuenta(aqui, tmp_path, monkeypatch, popen):
+    raiz = tmp_path / "repo"
+    del_repo = programa_de_prueba(raiz / "bin", "asia-sonda-xyz")
+    del_path = programa_de_prueba(tmp_path / "en_path", "asia-sonda-xyz")
+    suyo = programa_de_prueba(tmp_path / "suyo", "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(del_repo.parent), str(del_path.parent)]))
+
+    def arrancar(**cambios):
+        hub = MCPHub({"s": {"comando": ["asia-sonda-xyz"], "raiz": str(raiz), **cambios}},
+                     PermissionEngine(folders=[tmp_path], project_root=tmp_path / "asia"), work_dir=tmp_path / "mcp")
+        with pytest.raises(mcp_client.MCPError):
+            hub.connect("s")
+        return Path(popen[-1][0][0])
+
+    assert arrancar().samefile(del_path)
+    assert arrancar(path_extra=[str(suyo.parent)]).samefile(suyo)
+    # Una entrada relativa del path_extra dependería de la carpeta actual: ni se busca ni llega al servidor.
+    assert arrancar(path_extra=["."]).samefile(del_path)
+    assert "." not in popen[-1][1]["env"]["PATH"].split(os.pathsep)
+
+
+def test_check_mcp_no_da_por_instalado_lo_de_la_carpeta_actual(aqui, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "manual"))
+    import check_mcp
+
+    programa_de_prueba(aqui, "asia-sonda-xyz")
+    monkeypatch.setenv("PATH", str(tmp_path / "vacia"))
+
+    assert "no encuentro" in check_mcp.disponible({"comando": ["asia-sonda-xyz"]})
+    assert check_mcp.disponible({"comando": ["python"]}) == ""

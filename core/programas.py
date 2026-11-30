@@ -74,11 +74,13 @@ def sin_carpeta_actual(env) -> dict:
     return {**env, "NoDefaultCurrentDirectoryInExePath": "1"}
 
 
-def buscar(nombre: str, evitar=None, extra=()) -> str | None:
+def buscar(nombre: str, evitar=None, extra=(), antes=()) -> str | None:
     """La ruta completa de `nombre`, o None.
 
     evitar: una carpeta (el proyecto sobre el que se va a correr) de la que no se acepta nada, aunque esté en
-    el PATH. extra: carpetas de confianza que se miran después del PATH.
+    el PATH. extra: carpetas de confianza que se miran después del PATH. antes: carpetas que el usuario
+    escribió para esto (el path_extra de un servidor MCP): van primero, valen aunque estén dentro de la
+    evitada y, como las demás, solo si son absolutas.
     Una ruta absoluta se devuelve si existe. Una relativa ("./x", "a/b", "C:x") no se busca.
     """
     if not nombre:
@@ -92,12 +94,14 @@ def buscar(nombre: str, evitar=None, extra=()) -> str | None:
 
     evitar = Path(evitar).resolve() if evitar is not None else None
 
-    for carpeta in [*_carpetas(), *map(Path, extra)]:
+    suyas = [(Path(carpeta), None) for carpeta in antes if os.path.isabs(carpeta)]
+
+    for carpeta, vetada in [*suyas, *((c, evitar) for c in [*_carpetas(), *map(Path, extra)])]:
         for con_extension in _nombres(nombre):
             candidato = carpeta / con_extension
 
             try:
-                if _vale(candidato, evitar):
+                if _vale(candidato, vetada):
                     return str(candidato)
             except OSError:
                 continue

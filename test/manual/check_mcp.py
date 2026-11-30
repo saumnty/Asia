@@ -13,8 +13,6 @@ pide crear la rama asia/prueba-mcp.
 """
 import argparse
 import json
-import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -22,7 +20,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))
 
 from core import paths  # noqa: E402
-from core.mcp.client import MCPError  # noqa: E402
+from core.mcp.client import MCPError, program_path  # noqa: E402
 from core.mcp.tools import MCPHub, validate_servers  # noqa: E402
 from core.permissions import PermissionEngine, audit  # noqa: E402
 
@@ -57,12 +55,13 @@ def disponible(server: dict) -> str:
     if any("VERSION" in c or "\\ruta\\al\\" in c for c in comando):
         return "el ejemplo todavía tiene VERSION o la ruta de muestra: cámbialas por las tuyas"
 
-    if comando[0] in ("python", "python3"):
-        return ""
+    # La misma búsqueda con la que Asia lo arranca: la carpeta actual no cuenta.
+    try:
+        programa = program_path(comando[0], server.get("raiz"), [str(p) for p in server.get("path_extra") or []])
+    except MCPError as error:
+        return str(error)
 
-    busqueda = os.pathsep.join([*(server.get("path_extra") or []), os.environ.get("PATH", "")])
-
-    return "" if shutil.which(comando[0], path=busqueda) else f"no encuentro «{comando[0]}» en el PATH"
+    return "" if Path(programa).is_file() else f"no encuentro «{comando[0]}»"
 
 
 def probar(nombre: str, server: dict, hub: MCPHub, preguntas: list) -> list:

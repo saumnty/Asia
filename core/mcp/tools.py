@@ -23,13 +23,12 @@ políticas del motor (.env, claves, archivos protegidos, fuera de la carpeta de 
 import hashlib
 import json
 import os
-import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from core import paths
-from core.mcp.client import MCPError, StdioClient
+from core.mcp.client import MCPError, StdioClient, program_path
 from core.permissions import PermissionEngine, Request, Rule
 from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER, LIBRE
 from core.secrets_filter import redact
@@ -190,10 +189,9 @@ class MCPHub:
         cwd = Path(self.work_dir or paths.DATA_DIR / "mcp") / name
         cwd.mkdir(parents=True, exist_ok=True)
         env = minimal_env(cwd)
-        extra = [str(p) for p in server.get("path_extra") or []]
+        extra = [str(p) for p in server.get("path_extra") or [] if os.path.isabs(str(p))]
         env["PATH"] = os.pathsep.join([*extra, env["PATH"]])
-        command = [sys.executable if i == 0 and c in ("python", "python3") else c
-                   for i, c in enumerate(server["comando"])]
+        command = [program_path(server["comando"][0], server.get("raiz"), extra), *server["comando"][1:]]
 
         client = StdioClient(command, cwd=cwd, env=env).start()
         self.clients[name] = client
