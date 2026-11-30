@@ -1,5 +1,6 @@
 """Sexta revisión de Opus (sobre los 3 puntos de B7 y lo que salió al probar las herramientas reales)."""
 import os
+import subprocess
 from datetime import datetime
 
 import pytest
@@ -15,6 +16,9 @@ from test_b7_pendientes import crear, motor, raiz  # noqa: F401  (raiz es un fix
 @pytest.fixture
 def mcp(raiz, tmp_path):
     llamadas, preguntas = [], []
+    # La puerta de git solo deja pasar un repositorio auditado: uno vacío, para que lo probado sea la defensa de cada
+    # prueba y no la puerta.
+    subprocess.run(["git", "-C", str(raiz), "init", "-q", "-b", "main"], check=True, capture_output=True)
 
     class Cliente:
         def call_tool(self, tool, arguments):

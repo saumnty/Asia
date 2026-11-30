@@ -167,6 +167,16 @@ juguete y corre:
 ```
 
 - 4 OK. A la escritura, responde "sí" una vez: debe crear la rama `asia/prueba-mcp` en el juguete.
+- **Aviso (decisión: no conectar el MCP de git a un repo sin pasarle antes la auditoría `exposicion`, ni si versiona
+  secretos).** `git_show`, `git_diff` y `git_log` enseñan cualquier archivo versionado, también un `.env`. Asia lo
+  hace cumplir en `MCPHub.call`: antes de arrancar el servidor y de preguntar nada, audita la raíz de cada repositorio
+  (`repo_path`/`repository`/`repo` y el `--repository` del comando) y niega la llamada si encuentra un `.env`, llaves,
+  secretos en texto (aunque la línea lleve `gitleaks:allow` o `lab: permitido`), datos personales o un archivo de más
+  de 1 MB, en el disco, en lo preparado, en cualquier rama, etiqueta o stash que no esté en origin/main (sin origin/main,
+  en todo), o un `.env`/llave/dato personal por su nombre en todo el historial. Si la auditoría no se completa, también
+  niega. El juguete tiene que ser un repositorio git sin nada de eso. **Asia hoy no pasaría** (datos personales en su
+  historial y claves falsas sin marcar en cuatro pruebas). No mira: el contenido del historial anterior a origin/main
+  (solo los nombres), lo preparado que difiera del disco, ni objetos sueltos que alguien pida por su hash.
 - Para usarlo en Asia tendrías que copiar `mcp_servers` a tus ajustes (lo decides tú; antes, decisión 6 del reporte).
 - [ ] Resultado: ______
 

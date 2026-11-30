@@ -199,6 +199,7 @@ class _Auditoria:
     repo: Path
     hallazgos: list
     permitidas: int = 0          # líneas con una marca de "secreto falso a propósito"
+    puerta: bool = False         # para la puerta del MCP de git (puerta_git), no para el informe
 
     def anotar(self, chequeo, ruta, linea=0, extra="", donde=""):
         severidad, mensaje = CHEQUEOS[chequeo]
@@ -207,7 +208,9 @@ class _Auditoria:
 
     def contenido(self, ruta: str, datos: bytes, donde=""):
         if b"\x00" in datos[:8192]:
-            self.anotar("exposicion.binario_grande", ruta, extra="binario", donde=donde)
+            # git_show y git_diff no enseñan el contenido de un binario ("Binary files differ"): la puerta no lo cuenta.
+            if not self.puerta:
+                self.anotar("exposicion.binario_grande", ruta, extra="binario", donde=donde)
             return
 
         self.secretos(ruta, _texto(datos), donde)
@@ -219,7 +222,8 @@ class _Auditoria:
             for hallado in patron.finditer(texto):
                 numero = texto.count("\n", 0, hallado.start()) + 1
 
-                if any(marca in lineas[numero - 1] for marca in MARCAS):
+                # En la puerta, el repo no calla a la auditoría (como en la decisión 2): git_show enseña esa línea.
+                if not self.puerta and any(marca in lineas[numero - 1] for marca in MARCAS):
                     self.permitidas += 1
                     continue
 
@@ -275,6 +279,16 @@ class _Auditoria:
         if _texto(git(self.repo, "rev-parse", "--is-shallow-repository")).strip() != "false":
             raise ErrorGit("el repositorio es superficial (shallow)")
 
+        if self.puerta:
+            # git_log y git_show llegan a cualquier rama, etiqueta o stash: todo lo alcanzable que no esté en
+            # origin/main (sin origin/main no se ha subido nada: todo), con los mismos topes.
+            try:
+                git(self.repo, "rev-parse", "--verify", "--quiet", REMOTO + "^{commit}")
+                hasta = ["--not", REMOTO]
+            except ErrorGit:
+                hasta = []
+            return _texto(git(self.repo, "rev-list", "--reverse", "--all", *hasta, "--")).split()
+
         for referencia in (REMOTO, LOCAL):
             try:
                 git(self.repo, "rev-parse", "--verify", "--quiet", referencia + "^{commit}")
@@ -323,8 +337,21 @@ class _Auditoria:
 
                 self.contenido(ruta, git(self.repo, "cat-file", "blob", blob), donde)
 
+    def historial_por_nombre(self):
+        """Para la puerta: el nombre de cada archivo de cualquier commit (todas las ramas, etiquetas, stash y
+        reflog, también antes de origin/main). Solo nombres, sin abrir nada: un solo git, sin tope."""
+        anotados = {(h.codigo, h.archivo) for h in self.hallazgos}
+        salida = _texto(git(self.repo, "log", "--all", "--reflog", "--format=", "--name-only", "--no-renames",
+                            "--diff-merges=separate", "--no-show-signature", "--no-ext-diff", "--no-textconv", "-z"))
 
-def auditar(repo: Path) -> tuple:
+        for ruta in dict.fromkeys(r.strip("\n") for r in salida.split("\0")):
+            for chequeo in por_nombre(ruta) if ruta else ():
+                if (chequeo, ruta) not in anotados:
+                    anotados.add((chequeo, ruta))
+                    self.anotar(chequeo, ruta, donde="en el historial")
+
+
+def auditar(repo: Path, puerta: bool = False) -> tuple:
     """(hallazgos, nota, alcance). nota: "" si las dos partes se completaron; si no, "desconocido: …" (o, si
     ni siquiera es un repositorio, por qué no se evaluó)."""
     repo = Path(repo).resolve()
@@ -351,7 +378,7 @@ def auditar(repo: Path) -> tuple:
     if os.path.normcase(str(raiz)) != os.path.normcase(str(repo)):
         return [], "no evaluado: la carpeta no es la raíz de su repositorio git", ""
 
-    auditoria = _Auditoria(repo, [])
+    auditoria = _Auditoria(repo, [], puerta=puerta)
     revisado, dudas = [], []
 
     try:
@@ -372,6 +399,12 @@ def auditar(repo: Path) -> tuple:
     except (ErrorGit, ValueError) as error:
         dudas.append(f"lo pendiente de subir: {error}")
 
+    if puerta:
+        try:
+            auditoria.historial_por_nombre()
+        except (ErrorGit, ValueError) as error:
+            dudas.append(f"el historial: {error}")
+
     fuera = ["el historial anterior a origin/main", "otras ramas, etiquetas y stash",
              "lo preparado sin commit que difiera del disco", "los archivos que git no sigue"]
     if auditoria.permitidas:
@@ -379,6 +412,44 @@ def auditar(repo: Path) -> tuple:
     alcance = f"Revisé: {'; '.join(revisado) or 'nada completo'}. No revisé: {'; '.join(fuera)}."
     nota = f"{DESCONOCIDO}: {'; '.join(dudas)}" if dudas else ""
     return auditoria.hallazgos, nota, alcance
+
+
+# Decisión: no conectar el MCP de git a un repo sin pasarle antes esta auditoría, ni si versiona secretos (git_show,
+# git_diff y git_log enseñan cualquier archivo versionado). Niegan el paso: .env, llaves, secretos en texto (también
+# en líneas marcadas como permitidas), datos personales de Asia (el modelo los leería) y un archivo de más de 1 MB
+# (no se revisó y git lo enseñaría). No lo niegan un binario (git no enseña su contenido) ni un ignorado que git
+# sigue (su contenido sí se revisó).
+NIEGAN_LA_PUERTA = {"exposicion.env", "exposicion.llave", "exposicion.secreto", "exposicion.datos_personales",
+                    "exposicion.binario_grande"}
+
+
+def puerta_git(carpeta) -> str:
+    """"" si el MCP de git puede trabajar sobre el repositorio de `carpeta` (git sube desde una subcarpeta hasta
+    su raíz); si no, por qué: chequeo y archivo, nunca el valor, y qué hacer. Sin caché: cada llamada mira el repo
+    como está (un git_add o un git_commit del propio MCP lo cambia)."""
+    repo = programas.raiz_del_proyecto(carpeta)
+
+    try:
+        hallazgos, nota, _ = auditar(repo, puerta=True)
+    except Exception as error:                      # un formato inesperado tampoco es "pasó"
+        hallazgos, nota = [], f"{DESCONOCIDO}: la auditoría falló ({type(error).__name__})"
+
+    if nota:
+        return (f"el MCP de git no trabaja en {repo.name} sin pasar antes la auditoría de exposición, y no se "
+                f"completó ({nota}). Revísalo con /laboratorio o apunta a la raíz de un repositorio con git 2.44+")
+
+    malos = sorted({(h.codigo, h.archivo + (f":{h.linea}" if h.linea else ""), h.mensaje)
+                    for h in hallazgos if h.codigo in NIEGAN_LA_PUERTA})
+
+    if not malos:
+        return ""
+
+    lista = "; ".join(f"{codigo.removeprefix('exposicion.')} en {archivo}: {mensaje}"
+                      for codigo, archivo, mensaje in malos[:5])
+    mas = f" (y {len(malos) - 5} más)" if len(malos) > 5 else ""
+    return (f"el MCP de git no trabaja en {repo.name}: versiona lo que git_show, git_diff o git_log enseñarían. "
+            f"{lista}{mas}. Si ya está en un commit, quitarlo del disco no basta: reescribe el historial (git "
+            "filter-repo) y cambia esas claves, o usa el MCP en un repositorio sin secretos")
 
 
 class AuditoriaGit(Adaptador):

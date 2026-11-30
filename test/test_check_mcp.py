@@ -1,6 +1,7 @@
 """B5: test/manual/check_mcp.py contra el servidor grabado. Sin instalar ni descargar nada."""
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,6 +21,8 @@ def config(tmp_path, monkeypatch):
 
     repo = tmp_path / "repo"
     repo.mkdir()
+    # La puerta de git solo deja pasar un repositorio auditado: uno de juguete, vacío y sin secretos.
+    subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True)
     monkeypatch.setattr(paths, "DATA_DIR", tmp_path / "data")
 
     def crear(**cambios):

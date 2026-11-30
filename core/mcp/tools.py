@@ -21,6 +21,7 @@ es dato del servidor y no baja el nivel. Los argumentos con forma de ruta pasan 
 políticas del motor (.env, claves, archivos protegidos, fuera de la carpeta de trabajo).
 """
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -44,6 +45,9 @@ PATH_KEYS = {"path", "paths", "file", "filename", "filepath", "file_path", "ruta
              "repo_path", "repository", "repo", "files"}
 # La clave cuya carpeta es la base de las demás rutas relativas (en git_add, "files" cuelga del repositorio).
 REPO_KEYS = ("repo_path", "repository", "repo")
+# Un servidor de git no se reconoce por el nombre que le pusiste: "git" como palabra en su comando
+# (mcp-server-git, mcp_server_git, git-mcp-server; no github-…), --repository o herramientas git_….
+GIT_PALABRA = re.compile(r"(?<![a-z])git(?![a-z])")
 MAX_RESULT_CHARS = 20_000
 RANGO = re.compile(r"\.{2,3}(?![/\\.])")
 DISCO = re.compile(r"^[A-Za-z]:[\\/]")
@@ -121,7 +125,7 @@ def describe_call(name, tool, action, arguments) -> str:
     return "\n".join(lines)
 
 
-def path_arguments(arguments) -> list[str]:
+def path_arguments(arguments, keys=PATH_KEYS) -> list[str]:
     """Los valores de texto de las claves con nombre de ruta (también dentro de listas y objetos)."""
     found = []
 
@@ -132,7 +136,7 @@ def path_arguments(arguments) -> list[str]:
         elif isinstance(value, list):
             for item in value:
                 walk(item, key)
-        elif isinstance(value, str) and key in PATH_KEYS:
+        elif isinstance(value, str) and key in keys:
             found.append(value[7:] if value.startswith("file://") else value)
 
     walk(arguments or {})
@@ -155,6 +159,24 @@ def revision_values(arguments) -> dict:
         # Un rango son dos revisiones. ".." seguido de una barra es parte de una ruta, no un rango.
         paths_in_value = [extremo.partition(":")[2] for extremo in RANGO.split(value)]
         found[value] = [p for p in paths_in_value if p]
+    return found
+
+
+def es_de_git(server: dict, anunciadas=()) -> bool:
+    """El servidor trabaja sobre repositorios git: lo dice su comando o el nombre de alguna herramienta (de la
+    lista o de las que anuncia). Ante la duda, sí: lo peor es una puerta de más."""
+    comando = [str(parte).lower() for parte in server.get("comando") or []]
+    if any(GIT_PALABRA.search(Path(parte).name) or parte.startswith("--repository") for parte in comando):
+        return True
+    nombres = [*(server.get("herramientas") or {}), *(server.get("permisos") or {}), *anunciadas]
+    return any(re.match(r"git(?![a-z])", str(n).lower()) for n in nombres)
+
+
+def repos_del_comando(server: dict) -> list[str]:
+    """Las rutas de --repository (o -r, o --repository=…) del comando del servidor."""
+    comando = [str(parte) for parte in server.get("comando") or []]
+    found = [parte.partition("=")[2] for parte in comando if parte.startswith("--repository=")]
+    found += [siguiente for parte, siguiente in itertools.pairwise(comando) if parte in ("--repository", "-r")]
     return found
 
 
@@ -264,7 +286,23 @@ class MCPHub:
     def call(self, name, tool, arguments=None, etiquetas=frozenset({"usuario"})) -> ToolResult:
         """Pide permiso (la herramienta y cada ruta de sus argumentos), llama y registra."""
         arguments = arguments or {}
+        # La puerta de git, antes de arrancar el servidor y de preguntar nada (no se pregunta por lo que se va a
+        # negar). Si solo las herramientas que anuncia lo delatan como de git, justo después de arrancarlo.
+        # Lo que se rechaza sin mirar el disco va antes de la puerta: no se lanza git sobre una ruta que la llamada
+        # va a rechazar ("~" no significa lo mismo para el motor, que lo expande, que para un servidor).
+        if any(r.strip().startswith("~") for r in [*path_arguments(arguments),
+                                                    *(r for rs in revision_values(arguments).values() for r in rs)]):
+            return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
+                                                                "permiso negado: una ruta que empieza por ~ no"))
+        leidas = set()          # lo que la puerta ya preguntó para leer en esta llamada: no se pregunta dos veces
+        de_git = name in self.servers and (es_de_git(self.servers[name]) or "repo_path" in arguments)
+        if de_git and (negado := self._puerta_git(name, tool, arguments, leidas)):
+            return negado
         client = self.connect(name)
+
+        if not de_git and es_de_git(self.servers[name], self.tools[name]) and (
+                negado := self._puerta_git(name, tool, arguments, leidas)):
+            return negado
 
         if tool not in self.tools[name]:
             return self._done(name, tool, arguments, ToolResult(name, tool, "", True, False,
@@ -327,6 +365,8 @@ class MCPHub:
             # comprueba que se pueda leer (si no, un git_reset preguntaría además "¿Borro el repositorio?").
             if is_repo and self._in_work_folder(path):
                 action = "leer"
+            if action == "leer" and os.path.normcase(os.path.abspath(path)) in leidas:
+                continue
             check = self.engine.authorize(Request(f"mcp:{name}", action, path, origen=request.origen), self.ask)
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
@@ -343,6 +383,72 @@ class MCPHub:
         return self._done(name, tool, arguments, ToolResult(name, tool, text[:MAX_RESULT_CHARS],
                                                             bool(result.get("isError")), True, recortado=trimmed,
                                                             etiqueta=etiqueta_resultado(self.servers[name], tool)))
+
+    def _puerta_git(self, name, tool, arguments, leidas=None) -> ToolResult | None:
+        """Decisión: el MCP de git no llega a un repositorio que no pase la auditoría de exposición
+        (core/laboratorio/exposicion.puerta_git). Se audita la raíz de cada repositorio que nombren los argumentos
+        (repo_path, repository, repo, en cualquier nivel) y el --repository del comando; sin ninguno, la carpeta del
+        servidor ("raiz" o su carpeta de trabajo), de la que git sube a buscar. Antes, el motor puede prohibir la
+        ruta sin preguntar: entonces no se lanza git. Lo que cae fuera de tus carpetas (la ruta o la raíz a la que git
+        sube) pregunta antes como cualquier lectura: sin un sí no se lanza git ni se dice nada de su contenido (si no,
+        un modelo podría sondear cualquier repo del disco). Sin caché: cada llamada ve el repo como está."""
+        leidas = set() if leidas is None else leidas
+        from core.laboratorio.exposicion import puerta_git
+
+        server = self.servers[name]
+        base = [server["raiz"]] if server.get("raiz") else []
+        trabajo = str(self._server_dir(name))
+        nombrados = [*repos_del_comando(server), *path_arguments(arguments, REPO_KEYS)]
+        candidatas = []
+        for repo in nombrados:
+            if self._is_relative(repo):
+                # El servidor la resuelve contra su carpeta de trabajo; "raiz" dice que contra ella: las dos.
+                existentes = [str(Path(c) / repo) for c in (*base, trabajo) if (Path(c) / repo).exists()]
+                if not existentes:
+                    return self._negar_git(name, tool, arguments, f"no encuentro el repositorio {Path(repo).name}")
+                candidatas += existentes
+            else:
+                candidatas.append(repo)
+        if not nombrados:
+            candidatas = [*base] or [trabajo]
+
+        revisadas = set()
+        for candidata in candidatas:
+            # Primero la ruta nombrada (una de red ni se toca buscando su .git); después, la raíz que git usaría.
+            if negado := self._vetada(name, tool, arguments, candidata) or self._leer_fuera(name, tool, arguments,
+                                                                                            candidata, leidas):
+                return negado
+            raiz = programas.raiz_del_proyecto(candidata)
+            if negado := self._vetada(name, tool, arguments, str(raiz)) or self._leer_fuera(name, tool, arguments,
+                                                                                             str(raiz), leidas):
+                return negado
+            if os.path.normcase(str(raiz)) in revisadas:
+                continue
+            revisadas.add(os.path.normcase(str(raiz)))
+            motivo = puerta_git(raiz)
+            if motivo:
+                return self._negar_git(name, tool, arguments, f"permiso negado: {motivo}")
+        return None
+
+    def _vetada(self, name, tool, arguments, ruta) -> ToolResult | None:
+        """Lo que el motor prohíbe sin preguntar (política fija o regla PROHIBIDO): ni se audita."""
+        if self.engine.veto(Request(f"mcp:{name}", "leer", ruta, origen=self.engine.origin)):
+            return self._negar_git(name, tool, arguments, f"permiso negado para {Path(ruta).name}")
+        return None
+
+    def _leer_fuera(self, name, tool, arguments, ruta, leidas) -> ToolResult | None:
+        """Fuera de tus carpetas, leer pregunta (y sin nadie presente es un no). Un sí vale para esta llamada."""
+        clave = os.path.normcase(os.path.abspath(ruta))
+        if clave in leidas or self._in_work_folder(ruta):
+            return None
+        check = self.engine.authorize(Request(f"mcp:{name}", "leer", ruta, origen=self.engine.origin), self.ask)
+        if not check.permitido:
+            return self._negar_git(name, tool, arguments, f"permiso negado para {Path(ruta).name}")
+        leidas.add(clave)
+        return None
+
+    def _negar_git(self, name, tool, arguments, mensaje) -> ToolResult:
+        return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False, mensaje))
 
     @staticmethod
     def _is_relative(path: str) -> bool:
