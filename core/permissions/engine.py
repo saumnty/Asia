@@ -379,6 +379,22 @@ class PermissionEngine:
         # None: tiene varios nombres y no se pudo saber cuáles.
         return otros is None or any(self._nombre_protegido(otro, level) for otro in otros)
 
+    def _enlazado_fuera(self, path: Path) -> bool:
+        """Un archivo de dentro con otro nombre (enlace duro) fuera de todas las carpetas de trabajo es también
+        de fuera: leerlo pregunta y escribirlo no se puede. Un nombre en otra carpeta de trabajo cuenta como dentro.
+        Si no se pueden saber sus nombres ya es protegido (_policy); aquí, por si acaso, cuenta como de fuera."""
+        try:
+            if self._inside(path) is None or not path.is_file():
+                return False
+        except OSError:
+            return True
+
+        otros = self._otros_nombres(path)
+        return otros is None or any(self._inside(otro) is None for otro in otros)
+
+    def _pide_enlazado_fuera(self, request: Request) -> bool:
+        return self._is_path(request) and self._enlazado_fuera(self._absolute(request.objetivo).resolve())
+
     def _otros_nombres(self, path: Path) -> list | None:
         return enlaces.otros_nombres(path, [self.project_root, *self.folders, Path(paths.DELEGATE_SESSION_DIR)])
 
@@ -528,9 +544,13 @@ class PermissionEngine:
     def _decide(self, request: Request) -> Decision:
         level = request.level
         target, key, inside = self._targets(request)
+        # Con otro nombre fuera de las carpetas de trabajo es de fuera: ni reglas libres ni permisos lo abren
+        # (_once_only); las que prohíben o preguntan siguen valiendo con su objetivo de dentro.
+        fuera = inside and self._pide_enlazado_fuera(request)
 
         def make(effect, rule, reason):
-            return Decision(effect, level, rule, reason, request, target, key, inside, reversible=request.reversible)
+            return Decision(effect, level, rule, reason, request, target, key, inside and not fuera,
+                            reversible=request.reversible)
 
         policy = self._policy(request, level)
         if policy:
@@ -539,7 +559,8 @@ class PermissionEngine:
         if self.mode == "local" and (level == RED or request.network):
             return make(PROHIBIDO, "modo-local", "en modo local no sale nada")
 
-        rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules) if r.matches(request, target, inside)]
+        rules = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules)
+                 if r.matches(request, target, inside) and not (fuera and r.efecto == LIBRE)]
         effect = strongest(r.efecto for r in rules)
 
         if effect != PROHIBIDO and self.agent_runs_code(request):
@@ -564,7 +585,7 @@ class PermissionEngine:
             rule = next(r for r in rules if r.efecto == PREGUNTAR)
             return self._granted(request, key, inside, level, exact_only=True) or make(PREGUNTAR, rule.id, rule.motivo)
 
-        default = make(*self._default(request, inside, level))
+        default = make(*self._default(request, inside and not fuera, level))
 
         if default.efecto == PREGUNTAR:
             return self._granted(request, key, inside, level) or default
@@ -668,6 +689,8 @@ class PermissionEngine:
 
         if level == ESCRIBIR and self._inside(Path(os.path.abspath(absolute))) and not self._inside(path):
             return "enlace", "la ruta sale de la carpeta de trabajo por un enlace"
+        if level == ESCRIBIR and self._enlazado_fuera(path):
+            return "enlace", f"{path.name} es también un archivo de fuera de tus carpetas de trabajo (enlace duro)"
 
         if level == LEER and path.is_file():
             documento = path.suffix.lower() in DOCUMENT_SUFFIXES
@@ -829,7 +852,11 @@ class PermissionEngine:
         return True
 
     def _inside_arg(self, arg: str) -> bool:
-        return bool(arg) and self._inside(self._absolute(arg).resolve()) is not None
+        """Una ruta dentro; un archivo con otro nombre fuera no (ruff y py_compile leerían lo de fuera)."""
+        if not arg:
+            return False
+        path = self._absolute(arg).resolve()
+        return self._inside(path) is not None and not self._enlazado_fuera(path)
 
     def _once_only(self, request: Request, level: str) -> bool:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
@@ -839,6 +866,9 @@ class PermissionEngine:
             return True     # y un "sí en esta sesión" no deja permiso
         # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.
         if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar"):
+            return True
+        # Un archivo de dentro con otro nombre fuera: un permiso con su clave de dentro no basta.
+        if level in (LEER, ESCRIBIR) and self._pide_enlazado_fuera(request):
             return True
         return level == RED and (request.accion == "descargar" or self._carries_local(request, level))
 

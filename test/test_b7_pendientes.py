@@ -5,12 +5,23 @@ from pathlib import Path
 
 import pytest
 
-from core.permissions import LIBRE, PROHIBIDO, PermissionEngine, Request, Rule, enlaces
+from core.permissions import (
+    LIBRE,
+    PREGUNTAR,
+    PROHIBIDO,
+    Grant,
+    PermissionEngine,
+    Request,
+    Rule,
+    enlaces,
+)
+from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ
 
 
 def motor(raiz, tmp_path, **extra):
     extra.setdefault("rules", [Rule("todo", LIBRE, "*", "*", "*", "todo vale")])
-    return PermissionEngine(folders=[raiz], project_root=raiz, audit_path=tmp_path / "bitacora.jsonl",
+    extra.setdefault("folders", [raiz])
+    return PermissionEngine(project_root=raiz, audit_path=tmp_path / "bitacora.jsonl",
                             config_path=tmp_path / "permisos.json", **extra)
 
 
@@ -93,6 +104,102 @@ def test_recorriendo_carpetas_con_demasiados_archivos_no_se_sabe(tmp_path, monke
     assert [n.name for n in enlaces.otros_nombres((tmp_path / "uno.txt").resolve(), [tmp_path])] == ["dos.txt"]
     monkeypatch.setattr(enlaces, "MAX_ENTRADAS", 1)
     assert enlaces.otros_nombres((tmp_path / "uno.txt").resolve(), [tmp_path]) is None
+
+
+# ------------------------------------------------------------ 1b: enlace duro a un archivo de fuera
+
+solo_windows = pytest.mark.skipif(os.name != "nt", reason="fuera de Windows no se ven los nombres de fuera")
+
+
+@pytest.fixture
+def enlazado(raiz, tmp_path):
+    """raiz/otra.md es el mismo archivo que fuera/nota.md, fuera de las carpetas de trabajo."""
+    os.link(crear(tmp_path / "fuera" / "nota.md"), raiz / "otra.md")
+    return raiz / "otra.md"
+
+
+@solo_windows
+@pytest.mark.parametrize("reglas", [[], [Rule("todo", LIBRE, "*", "*", "*", "todo vale")],
+                                    [Rule("dentro", LIBRE, "archivo", "leer", "@dentro")],
+                                    [Rule("md", LIBRE, "archivo", "leer", "otra.md")]])
+def test_leer_un_enlace_a_un_archivo_de_fuera_pregunta(raiz, tmp_path, enlazado, reglas):
+    engine = motor(raiz, tmp_path, rules=reglas)
+
+    hecho = engine.check(Request("archivo", "leer", str(enlazado)))
+
+    assert hecho.efecto == PREGUNTAR and hecho.regla == "leer-fuera" and not hecho.dentro
+    # Con otras mayúsculas o relativa, igual.
+    assert engine.check(Request("archivo", "leer", str(enlazado).upper())).efecto == PREGUNTAR
+    assert engine.check(Request("archivo", "leer", "otra.md")).efecto == PREGUNTAR
+    # Sin nadie presente, no.
+    assert motor(raiz, tmp_path, rules=reglas, attended=False).check(
+        Request("archivo", "leer", str(enlazado))).efecto == PROHIBIDO
+
+
+@solo_windows
+def test_ni_permisos_de_dentro_ni_si_a_todo_lo_abren(raiz, tmp_path, enlazado):
+    engine = motor(raiz, tmp_path, rules=[])
+    clave = engine._key(enlazado.resolve())
+    engine.grants += [Grant("archivo", "leer", "*", SESION, todo=True),
+                      Grant("archivo", "leer", engine._key(raiz.resolve()), CARPETA, carpeta=True),
+                      Grant("archivo", "leer", clave, SESION)]
+    engine.always += [Grant("archivo", "leer", clave, SIEMPRE)]
+
+    assert engine.check(Request("archivo", "leer", str(enlazado))).efecto == PREGUNTAR
+    # Un archivo normal de dentro sí lo cubren.
+    assert engine.check(Request("archivo", "leer", str(crear(raiz / "x.md")))).efecto == LIBRE
+
+    for respuesta in ("sí en esta sesión", "sí a todo", "sí, siempre", "sí a todo en ."):
+        engine.check(Request("archivo", "leer", str(enlazado)))
+        resultado = engine.answer(respuesta)
+        assert resultado.permitido and resultado.alcance == UNA_VEZ, respuesta
+
+
+@solo_windows
+@pytest.mark.parametrize("accion", ["escribir", "anexar", "borrar", "mover", "crear"])
+def test_escribir_un_enlace_a_un_archivo_de_fuera_no_se_puede(raiz, tmp_path, enlazado, accion):
+    engine = motor(raiz, tmp_path)
+    pedido = Request("archivo", accion, str(enlazado))
+
+    assert engine.check(pedido).regla == "enlace"
+    assert engine.forbidden(pedido).regla == "enlace"          # el camino de 1.0
+    assert engine.veto(Request("asia", "apply_change", str(enlazado))).regla == "enlace"
+
+
+@solo_windows
+def test_una_regla_que_prohibe_por_el_nombre_de_dentro_sigue_valiendo(raiz, tmp_path, enlazado):
+    engine = motor(raiz, tmp_path, rules=[Rule("no", PROHIBIDO, "archivo", "leer", "otra.md")])
+
+    assert engine.check(Request("archivo", "leer", str(enlazado))).regla == "no"
+
+
+@solo_windows
+def test_un_nombre_en_otra_carpeta_de_trabajo_cuenta_como_dentro(raiz, tmp_path):
+    otra = tmp_path / "otra_carpeta"
+    os.link(crear(otra / "hondo" / "nota.md"), raiz / "otra.md")
+    engine = motor(raiz, tmp_path, folders=[raiz, otra / "hondo"])
+
+    assert engine.check(Request("archivo", "leer", str(raiz / "otra.md"))).efecto == LIBRE
+    assert engine.check(Request("archivo", "escribir", str(raiz / "otra.md"))).efecto == LIBRE
+
+
+@solo_windows
+@pytest.mark.parametrize("comando", ["ruff check otra.md", "python -I -m py_compile otra.md",
+                                     "python -m pytest otra.md"])
+def test_los_comandos_libres_no_lo_toman_como_de_dentro(raiz, tmp_path, enlazado, comando):
+    engine = motor(raiz, tmp_path, rules=[])
+    crear(raiz / "normal.md")
+
+    assert engine.check(Request("comando", "ejecutar", comando)).regla != "comando-permitido"
+    assert engine.check(Request("comando", "ejecutar", comando.replace("otra.md", "normal.md"))).efecto == LIBRE
+
+
+@solo_windows
+def test_mcp_por_ruta_tampoco(raiz, tmp_path, enlazado):
+    engine = motor(raiz, tmp_path)
+
+    assert engine.authorize(Request("mcp:fs", "leer", str(enlazado))).permitido is False
+    assert engine.authorize(Request("mcp:fs", "leer", str(crear(raiz / "x.md")))).permitido is True
 
 
 # ------------------------------------------------------------ 2: mypy en /arnes
