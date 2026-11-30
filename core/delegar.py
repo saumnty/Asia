@@ -203,6 +203,8 @@ def _git_env(carpeta: Path, repo: Path | None = None) -> dict:
     if programa:
         env["PATH"] = os.pathsep.join([env.get("PATH", ""), str(Path(programa).parent)])
     env["GIT_TERMINAL_PROMPT"] = "0"
+    # Si tu git del sistema tiene git-lfs, al sacar archivos leería el .lfsconfig del repo y contactaría su servidor.
+    env["GIT_LFS_SKIP_SMUDGE"] = "1"
     return env
 
 
@@ -213,7 +215,8 @@ def git(repo: Path, *args, check=True) -> str:
     if not programa:
         raise DelegacionError("no encuentro git en el PATH")
     comando = [programa, "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false",
-               "-c", "diff.external=", "-c", "log.showSignature=false", "-C", str(repo), *args]
+               "-c", "diff.external=", "-c", "log.showSignature=false", "-c", "submodule.recurse=false",
+               "-C", str(repo), *args]
     # Un HOME nuevo cada vez: con %TEMP% como HOME, git leía el .gitconfig que cualquiera dejara ahí.
     with tempfile.TemporaryDirectory(prefix="asia_git_") as temporal:
         proceso = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -258,7 +261,11 @@ def estado_limpio(repo: Path):
     if peligrosas:
         return False, (f"no delego «{Path(repo).name}»: su configuración de git ejecuta programas o incluye "
                        f"otros archivos ({', '.join(peligrosas[:5])})")
-    cambios = git(repo, "status", "--porcelain", "--untracked-files=all").splitlines()
+    # Un submódulo tiene su propia configuración (.git/modules), con sus filtros, y status entraría en él. Leer el
+    # índice no los ejecuta.
+    if any(fila.startswith("160000 ") for fila in git(repo, "ls-files", "-s", "-z").split("\0")):
+        return False, f"no delego «{Path(repo).name}»: tiene submódulos, y su configuración de git podría ejecutar programas"
+    cambios = git(repo, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=all").splitlines()
     if cambios:
         return False, f"hay {len(cambios)} cambios sin commit en «{Path(repo).name}»: haz commit o guárdalos antes de delegar"
     return True, ""

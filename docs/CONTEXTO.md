@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: cuarta revisión de Opus (solo lectura) sobre los dos últimos commits: 6 hallazgos de 2.0, arreglados en
+  main, sin push. Los dos graves: unas rutas especiales de Windows esquivaban las políticas del motor (se podía
+  leer settings.json) y el delegado ejecutaba el filtro de git de un submódulo (ahora no delega un repo con
+  submódulos). Sin otra revisión. Los 3 puntos abiertos de la revisión anterior quedan anotados en B7, y
+  PRUEBAS_SEMANA.md ya incluye abrir apps y /pegar.
 - 29-nov: terminado en main, sin push: ningún lanzamiento toma ya programas de la carpeta actual (git, powershell,
   nvidia-smi, abrir apps y MCP) y config/ tiene la protección de carpetas. Opus hizo una tercera revisión en solo
   lectura; lo más serio (anterior): un proyecto ajeno podía hacer que git ejecutara un programa suyo al resumirlo
@@ -418,7 +423,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Antes del push: correr la auditoría (miércoles, punto 1) y mirar solo lo que no sean las 12 ya revisadas.
 - Decidir si se instala pip-audit para confirmar sus dos modos (R4).
 - Probar a mano que "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify" siguen abriendo (cambió
-  también en 1.0), y pegar una captura con /pegar (OCR).
+  también en 1.0), y pegar una captura con /pegar (OCR): PRUEBAS_SEMANA.md, miércoles, punto 5.
+- Decidir si config/defaults.json (lleva mcp_servers) pasa a protegido en el motor (hoy pregunta).
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
 - Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en

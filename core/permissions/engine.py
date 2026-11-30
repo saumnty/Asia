@@ -67,8 +67,9 @@ SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "
                 ".pypirc", ".git-credentials")
 # Los programados y el libro de gastos (R8): solo los escriben sus módulos (core/programacion.py y
 # core/gastos/libro.py, que no pasan por aquí). Ninguna herramienta, regla ni respuesta los abre.
-PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/permisos.json", "logs/permisos.jsonl",
-                   "logs/external_audit.jsonl", "logs/gastos.jsonl", "data/programacion/programados.json")
+PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/apps_learned.json", "config/permisos.json",
+                   "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
+                   "data/programacion/programados.json")
 PROTECTED_READ = ("config/settings.json",)
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
 AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth", "mypy.ini",
@@ -84,6 +85,11 @@ PATH_TOOLS = {"archivo"}
 NON_PATH_ASIA_ACTIONS = {"set_active_project"}
 NON_PATH_TOOLS = {"comando", "proveedor", "web", "red", "app", "servicio"}
 LONG_PREFIXES = (BS * 2 + "?" + BS, "//?/", BS * 2 + "." + BS, "//./")
+# Con "\" o "/". Tras uno de estos solo se admite una unidad ("\\?\C:\…"): con Volume{…}, GLOBALROOT o UNC, el
+# motor juzgaría una ruta relativa inventada mientras la herramienta abre la de verdad. "\??\" (la forma de NT)
+# no se admite con nada.
+DEVICE_PREFIXES = (BS * 2 + "?" + BS, BS * 2 + "." + BS)
+NT_PREFIX = BS + "??" + BS
 
 # Comandos que se corren sin preguntar dentro de las carpetas de trabajo (sección 3.4), con opciones contadas.
 PYTEST_FLAGS = {"-q", "-x", "-v", "-s", "-qq", "-vv", "--tb=short", "--tb=line", "--tb=no", "--no-header"}
@@ -297,6 +303,16 @@ class PermissionEngine:
         return request.herramienta in PATH_TOOLS or looks_like_path(request.objetivo)
 
     @staticmethod
+    def _is_device_path(target: str) -> bool:
+        text = (target or "").strip().replace("/", BS)
+        if text.startswith(NT_PREFIX):
+            return True
+        if not text.startswith(DEVICE_PREFIXES):
+            return False
+        rest = text[4:]
+        return not (len(rest) >= 3 and rest[0].isalpha() and rest[1:3] == ":" + BS)
+
+    @staticmethod
     def _raw(target: str) -> str:
         text = (target or "").strip()
         for prefix in LONG_PREFIXES:
@@ -338,6 +354,7 @@ class PermissionEngine:
             yield from sesion.rglob("*")
         if level == ESCRIBIR:
             yield from (self.project_root / r for r in PROTECTED_WRITE)
+            yield self.config_path
             yield from self.project_root.glob("memory/*.json")
             yield from (Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE))
 
@@ -566,6 +583,8 @@ class PermissionEngine:
         if not self._is_path(request):
             return None
 
+        if self._is_device_path(request.objetivo):
+            return "dispositivo", "rutas de dispositivo (volumen, GLOBALROOT o UNC con prefijo largo) no"
         raw = self._raw(request.objetivo)
         if not raw:
             return "sin-objetivo", "falta la ruta"
@@ -599,6 +618,8 @@ class PermissionEngine:
         if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
                                      for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE)):
             return "protegido", f"{path.name} solo lo escribe su módulo"
+        if level == ESCRIBIR and self._same(path, self.config_path.resolve()):
+            return "protegido", f"{path.name} son tus reglas de permisos"
         # Ni cambiando una carpeta que los contenga (el tope de gasto volvería a cero, y la sesión del delegado
         # saldría de su sitio). También con "escribir": es lo que pide una herramienta MCP sin clase, que puede
         # ser mover. De las acciones de 1.0 (herramienta "asia"), solo borrar y mover: resumir o indexar un
@@ -607,7 +628,9 @@ class PermissionEngine:
                                   or (request.herramienta != "asia" and request.accion != "crear")):
             # Y lo mismo config/ (settings.json, apps.json, permisos.json): moverla o borrarla se los lleva, y
             # con ellos tus ajustes y tus reglas "prohibido".
+            # Igual memory/: moverla o borrarla se lleva memory/*.json, que solo cambian sus acciones.
             suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DELEGATE_SESSION_DIR, self.config_path,
+                     self.project_root / "memory" / "memory.json",
                      *(self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)))
             if any(self._contiene(path, Path(p).resolve()) for p in suyos):
                 return "protegido", f"{path.name} contiene un archivo protegido"

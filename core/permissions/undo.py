@@ -219,6 +219,12 @@ class UndoJournal:
             request = Request("archivo", "escribir", str(current_path), origen=engine.origin, existe=True,
                               deshacer=entry.id, detalle=f"deshacer: volver {name} a como estaba antes")
 
+        # El motor juzga el sitio al que vuelve; lo que se mueve desde donde está también pasa por las prohibiciones.
+        if entry.tipo == MOVER:
+            veto = engine.veto(Request("archivo", "mover", str(current_path), origen=engine.origin))
+            if veto is not None:
+                return UndoOutcome(entry, False, veto.motivo or f"No muevo {name}.")
+
         if covered:
             decision = engine.check(request)
             if decision.efecto == PROHIBIDO:

@@ -333,6 +333,12 @@ la auditoría de lo que git sigue (recomendado: sí, la auditoría como adaptado
 Quedó abierto: las formas de "informe completo" y los códigos de salida de cada herramienta están **sin verificar**
 con las reales; si no coinciden, saldrá "desconocido" (nunca un falso limpio por esa vía).
 
+**Anotado en B7 (29-nov, Santiago): 3 puntos abiertos de la tercera revisión.** Ninguno está arreglado.
+- [ ] **Enlace duro a un secreto de una subcarpeta:** no se reconoce. Solo se detecta si el secreto está en la raíz del
+  proyecto o de una carpeta de trabajo.
+- [ ] **`/arnes` sin código nuevo:** corre `mypy` con los plugins del proyecto sin una pregunta aparte.
+- [ ] **Servidor MCP sin `raiz`:** si en el PATH hay una carpeta del proyecto actual, puede tomar de ahí su programa.
+
 ### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
   (MARATON2 pregunta 12: 21 pruebas leen `defaults.json`; hoy 12 archivos lo citan). 2) Batería completa de check_*
@@ -499,6 +505,20 @@ Quedó abierto:
   `mypy` en `/arnes` sin código nuevo sigue cargando los plugins del proyecto sin preguntarlo aparte; un servidor
   MCP sin `raiz` puede tomar un programa del PATH que esté dentro del proyecto actual; no se probó abriendo apps de
   verdad (solo que `chrome`, `code`, `notepad` y `calc` resuelven a su ruta).
+- ✅ (29-nov) Cuarta revisión de Opus (solo lectura) sobre `cba3fbb` y `a8186b5`: 6 hallazgos, arreglados
+  (`test/test_revision_opus_4.py`). Todos son de 2.0; ninguno toca 1.0. Los dos graves (reproducidos): las rutas
+  `\\?\Volume{…}`, `\\?\GLOBALROOT\…` y `\\?\UNC\…` esquivaban las políticas por ruta (se podía leer
+  `settings.json`), y el delegado ejecutaba el filtro de git de un submódulo (ahora no delega un repo con
+  submódulos). Además: un MCP sin `raiz` con `..` se juzgaba en otra carpeta; una entrada falsa del diario de
+  deshacer movía un archivo protegido; `memory/` como carpeta, `config/apps_learned.json` y el archivo de reglas
+  fuera de `config/` solo preguntaban; y git-lfs podía contactar el servidor que dijera el repo
+  (`GIT_LFS_SKIP_SMUDGE=1`).
+  Efecto: sin `raiz`, una ruta relativa de un MCP se juzga en su carpeta (`data/mcp/<nombre>`), así que ahora
+  pregunta; eso incluye el nombre suelto ("logs") anotado en R8. Tres pruebas de `test_mcp.py` suponían lo
+  contrario y ahora declaran `raiz`.
+  Abierto: `config/defaults.json` (lleva `mcp_servers`) solo pregunta al escribirlo, aunque `/arnes` y el delegado lo
+  tratan como protegido; git-lfs no se probó con red; no se comprobó si algún servidor MCP acepta las rutas de
+  dispositivo. Estos arreglos no pasaron por otra revisión.
 
 ## 6. Criterios de cierre de v2.0
 

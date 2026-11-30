@@ -86,6 +86,29 @@ confirmar cambio, "¿Borro…?" y ejecutar en sandbox), por texto y por voz, sin
 
 - [ ] Resultado: ______
 
+### 5. Abrir apps y `/pegar` (cambiaron también en 1.0), sin flag
+
+Hazla con `"asia_2_0": false`: antes de poner el flag para los puntos 3 y 4, o después de quitarlo. Los lanzamientos
+ya no toman programas de la carpeta actual y abrir apps nunca se probó abriendo una de verdad. Abre `asia` desde
+una carpeta que no sea `C:\Asia`.
+
+Escribe uno por uno: "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify". Cada una debe
+responder "Abriendo …" y abrirse de verdad.
+
+| App | ¿Se abrió? | Mensaje o error |
+|---|---|---|
+| chrome | | |
+| bloc de notas | | |
+| vscode | | |
+| spotify | | |
+
+Después, `/pegar` (usa el OCR de Windows, que se lanza con el `powershell` del sistema):
+
+- Copia una captura con texto (`Win + Shift + S` sobre un mensaje de error) y escribe `/pegar qué dice este error`.
+  La respuesta debe citar texto que esté en la captura.
+- Copia solo texto y escribe `/pegar`: debe decir que no hay una imagen en el portapapeles.
+- [ ] Captura: ______   [ ] Sin imagen: ______
+
 ## Jueves 3 · Delegado, laboratorio y ventanas
 
 ### 1. Sesión propia del delegado (R1 y R2). Sale a Anthropic y gasta de tu plan

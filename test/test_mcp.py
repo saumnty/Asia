@@ -81,7 +81,8 @@ def work(tmp_path):
 
 
 def make_hub(server_file, work, tmp_path, ask=None, **server):
-    config = {"notas": {"comando": ["python", str(server_file)],
+    # "raiz": estas pruebas suponen un servidor que resuelve las rutas relativas en la carpeta de trabajo.
+    config = {"notas": {"comando": ["python", str(server_file)], "raiz": str(work),
                         "herramientas": {"leer_nota": "leer", "borrar_nota": "borrar"}, **server}}
     engine = PermissionEngine(folders=[work], project_root=tmp_path / "asia")
     return MCPHub(config, engine, ask=ask, work_dir=tmp_path / "mcp")

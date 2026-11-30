@@ -30,7 +30,7 @@ from pathlib import Path
 from core import paths
 from core.mcp.client import MCPError, StdioClient, program_path
 from core.permissions import PermissionEngine, Request, Rule
-from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER, LIBRE
+from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER, LIBRE, URL
 from core.secrets_filter import redact
 from core.provenance import DESCONOCIDO, HERRAMIENTA, como_dato
 from tools.sandbox import minimal_env
@@ -186,7 +186,7 @@ class MCPHub:
             return self.clients[name]
 
         server = self.servers[name]
-        cwd = Path(self.work_dir or paths.DATA_DIR / "mcp") / name
+        cwd = self._server_dir(name)
         cwd.mkdir(parents=True, exist_ok=True)
         env = minimal_env(cwd)
         extra = [str(p) for p in server.get("path_extra") or [] if os.path.isabs(str(p))]
@@ -242,9 +242,10 @@ class MCPHub:
             path_action = request.accion
         else:
             path_action = "escribir"
-        root = self.servers[name].get("raiz")
+        # Sin "raiz", el servidor resuelve las rutas relativas contra su carpeta de trabajo: el motor juzga esa.
+        root = self.servers[name].get("raiz") or str(self._server_dir(name))
         repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str)), "")
-        if repo and root and not self._is_absolute(repo):
+        if repo and self._is_relative(repo):
             repo = str(Path(root) / repo)
         for path in path_arguments(arguments):
             action = path_action
@@ -252,7 +253,7 @@ class MCPHub:
             base = repo or root
             if is_repo:
                 path = repo or path
-            elif base and not self._is_absolute(path):
+            elif self._is_relative(path):
                 path = str(Path(base) / path)
             # Lo que se escribe ya lo preguntó la herramienta: de un repositorio dentro de tu carpeta solo se
             # comprueba que se pueda leer (si no, un git_reset preguntaría además "¿Borro el repositorio?").
@@ -276,8 +277,12 @@ class MCPHub:
                                                             etiqueta=etiqueta_resultado(self.servers[name], tool)))
 
     @staticmethod
-    def _is_absolute(path: str) -> bool:
-        return Path(path).is_absolute() or path.startswith(("\\", "/"))
+    def _is_relative(path: str) -> bool:
+        """Cuelga de la base del servidor: no es absoluta, ni empieza por ~ (el motor la expande), ni es una URL."""
+        return not (Path(path).is_absolute() or path.startswith(("\\", "/", "~")) or URL.match(path))
+
+    def _server_dir(self, name) -> Path:
+        return Path(self.work_dir or paths.DATA_DIR / "mcp") / name
 
     def _in_work_folder(self, path: str) -> bool:
         try:
