@@ -21,7 +21,8 @@ Ciclo de `aplicar`:
    archivos protegidos, creación sobre algo que existe). Si una falla no se escribe ninguna.
 2. Escribe con `write_file` del motor de permisos (permiso + copia para deshacer). Si una escritura
    falla a mitad, revierte las ya hechas con el diario.
-3. Verifica: py_compile, `ruff check` (si ruff está instalado), mypy (solo aviso, si está) y pytest
+3. Verifica: py_compile, `ruff check` (si ruff está instalado), mypy (solo aviso, si está; sin código nuevo
+   pregunta aparte, porque carga los plugins del proyecto) y pytest
    (las pruebas test_<modulo>.py de lo tocado; si no hay ninguna, la suite del proyecto) con timeout.
    Cada comando se autoriza con el motor, sin shell y con entorno mínimo.
 4. Por defecto, CONSERVADOR: si la verificación falla, revierte y lo explica (`revertir_si_falla=True`).
@@ -399,6 +400,19 @@ def _autorizar_codigo(archivos: list[Path], proyecto: Path, engine, ask, detalle
     return "" if permiso.permitido else (permiso.mensaje or "el motor no dejó ejecutarlo")
 
 
+def _autorizar_mypy(archivos: list[Path], proyecto: Path, engine, ask) -> str:
+    """mypy ejecuta los plugins que diga la configuración del proyecto. Con código nuevo lo cubre el "sí" a
+    ejecutarlo; sin él (/arnes verificar) se pregunta aparte. Devuelve "" si se permite, o el motivo."""
+    if engine is None:
+        return "sin motor de permisos no se ejecuta nada"
+    nombres = ", ".join(a.relative_to(proyecto).as_posix() if proyecto in a.parents else a.name for a in archivos)
+    detalle = (f"mypy en {proyecto.name} carga los plugins que diga su configuración (mypy.ini, pyproject.toml o "
+               "setup.cfg): es código del proyecto y corre con tus permisos. Si dices que no, sigo sin mypy.")
+    permiso = engine.authorize(Request("comando", "ejecutar", "mypy con los plugins del proyecto: " + nombres,
+                                       detalle=detalle), ask)
+    return "" if permiso.permitido else (permiso.mensaje or "el motor no dejó ejecutarlo")
+
+
 def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout: float = TIMEOUT,
                        codigo_nuevo: str | None = None) -> list[Paso]:
     """py_compile, ruff, mypy (aviso) y pytest sobre esos archivos. Con `codigo_nuevo` (el diff del lote)
@@ -427,11 +441,13 @@ def verificar_archivos(archivos: list[Path], proyecto, engine, ask=None, timeout
             if motivo:
                 pasos.append(Paso(nombre, False, f"no autorizado: ejecutar código nuevo necesita un sí ({motivo})"))
                 return pasos
-        if _hay_modulo("mypy"):
+        if not _hay_modulo("mypy"):
+            pasos.append(Paso("mypy", True, "mypy no está instalado: se salta", omitido=True, aviso=True))
+        elif codigo_nuevo is None and (motivo := _autorizar_mypy(py, proyecto, engine, ask)):
+            pasos.append(Paso("mypy", True, f"no corrí mypy ({motivo})", omitido=True, aviso=True))
+        else:
             pasos.append(_correr("mypy", [python, "-I", "-m", "mypy", *map(str, py)], proyecto, engine, ask, timeout,
                                  aviso=True))
-        else:
-            pasos.append(Paso("mypy", True, "mypy no está instalado: se salta", omitido=True, aviso=True))
         paso = _correr("pytest", [python, "-m", "pytest", "-q", "-x", "--tb=short", "--no-header",
                                   "-p", "no:cacheprovider", *objetivo], proyecto, engine, ask, timeout)
         paso.nombre = nombre

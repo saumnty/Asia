@@ -210,6 +210,33 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
     return recorrer(Path(repo).resolve(), "")[0], grandes
 
 
+def carpetas_excluidas(repo: Path, tope: int = 40) -> list:
+    """Las carpetas de FUERA que de verdad existen en el repo, estén a la profundidad que estén: una "venv" o
+    "node_modules" honda podría ser código suyo, y el informe tiene que decir que no se miró."""
+    repo = Path(repo).resolve()
+    halladas = []
+
+    for actual, subcarpetas, _ in os.walk(repo):
+        relativa = Path(actual).relative_to(repo).as_posix()
+        quedan = []
+
+        for sub in sorted(subcarpetas):
+            nombre = sub if relativa == "." else f"{relativa}/{sub}"
+
+            if nombre.lower() in FUERA or sub.lower() in FUERA:
+                if sub != "__pycache__":
+                    halladas.append(nombre)
+            else:
+                quedan.append(sub)
+
+        subcarpetas[:] = quedan
+
+        if len(halladas) >= tope:
+            return [*halladas[:tope], "y más"]
+
+    return halladas
+
+
 def _con_rutas(orden: str, rutas: list, alcance: str):
     comando = f"{orden} {' '.join(shlex.quote(r) for r in rutas)}"
     return "son demasiadas rutas para una sola orden" if len(comando) > MAX_ORDEN else Plan(comando, alcance)

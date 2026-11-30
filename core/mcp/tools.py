@@ -23,6 +23,7 @@ políticas del motor (.env, claves, archivos protegidos, fuera de la carpeta de 
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -44,6 +45,8 @@ PATH_KEYS = {"path", "paths", "file", "filename", "filepath", "file_path", "ruta
 # La clave cuya carpeta es la base de las demás rutas relativas (en git_add, "files" cuelga del repositorio).
 REPO_KEYS = ("repo_path", "repository", "repo")
 MAX_RESULT_CHARS = 20_000
+RANGO = re.compile(r"\.{2,3}(?![/\\.])")
+DISCO = re.compile(r"^[A-Za-z]:[\\/]")
 FILE_ACTIONS = {"crear", "escribir", "anexar", "borrar", "mover"}
 UNCLASSIFIED = "usar"   # acción desconocida para el motor → nivel red → pregunta
 
@@ -136,15 +139,31 @@ def path_arguments(arguments) -> list[str]:
     return found
 
 
-def revision_paths(arguments) -> list[str]:
-    """La ruta de cada "revisión:ruta" (git show HEAD:.env enseña el archivo): hay que poder leerla."""
-    found = []
-    for key, value in (arguments or {}).items():
-        if str(key).lower() == "revision" and isinstance(value, str):
-            path = value.partition(":")[2]
-            if path:
-                found.append(path)
+def revision_values(arguments) -> dict:
+    """{valor: [rutas]} de cada "revisión:ruta" (git_show HEAD:.env enseña el archivo, y git_diff
+    HEAD:.env..HEAD:a también): esas rutas hay que poder leerlas. "target" solo cuenta en una herramienta de git
+    (con repositorio) y si no es una ruta de disco como C:\\x."""
+    arguments = arguments or {}
+    de_git = any(k in arguments for k in REPO_KEYS)
+    found = {}
+    for key, value in arguments.items():
+        name = str(key).lower()
+        if not isinstance(value, str) or ":" not in value or not (name == "revision" or name == "target" and de_git):
+            continue
+        if DISCO.match(value):
+            continue
+        # Un rango son dos revisiones. ".." seguido de una barra es parte de una ruta, no un rango.
+        paths_in_value = [extremo.partition(":")[2] for extremo in RANGO.split(value)]
+        found[value] = [p for p in paths_in_value if p]
     return found
+
+
+def _por_un_enlace(path: str) -> bool:
+    """La ruta pasa por un enlace en el disco: lo que se juzgaría no es lo que git guarda con ese nombre."""
+    try:
+        return os.path.normcase(str(Path(path).resolve())) != os.path.normcase(os.path.abspath(path))
+    except (OSError, ValueError, RuntimeError):
+        return True
 
 
 def result_text(result: dict) -> str:
@@ -202,12 +221,23 @@ class MCPHub:
         env = minimal_env(cwd)
         extra = [str(p) for p in server.get("path_extra") or [] if os.path.isabs(str(p))]
         env["PATH"] = os.pathsep.join([*extra, env["PATH"]])
-        command = [program_path(server["comando"][0], server.get("raiz"), extra), *server["comando"][1:]]
+        try:
+            programa = program_path(server["comando"][0], self.proyectos_vetados(server), extra)
+        except MCPError as error:
+            raise MCPError(f"{error}. No tomo programas de las carpetas en las que trabajas; si es tuyo y está en "
+                           "una de ellas, ponlo en path_extra") from error
+        command = [programa, *server["comando"][1:]]
 
         client = StdioClient(command, cwd=cwd, env=env).start()
         self.clients[name] = client
         self.tools[name] = {t["name"]: t for t in client.list_tools()}
         return client
+
+    def proyectos_vetados(self, server: dict) -> list:
+        """De dónde no sale el programa de un servidor: su "raiz" y, tenga o no, los proyectos en los que estás
+        trabajando (una carpeta suya en el PATH no puede suplantarlo). Lo que escribas en path_extra sí vale."""
+        raiz = [server["raiz"]] if server.get("raiz") else []
+        return [*raiz, *programas.proyectos_de(self.engine.folders)]
 
     def close(self):
         for client in self.clients.values():
@@ -258,13 +288,33 @@ class MCPHub:
         repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str)), "")
         if repo and self._is_relative(repo):
             repo = str(Path(root) / repo)
-        rutas = path_arguments(arguments)
-        de_revision = revision_paths(arguments)
+        revisiones = revision_values(arguments)
+        de_revision = [path for found in revisiones.values() for path in found]
+        # Un "revisión:ruta" no es una ruta de disco: se juzga abajo, por la ruta que nombra.
+        rutas = [r for r in path_arguments(arguments) if r not in revisiones]
         # "~" no significa lo mismo para todos: el motor lo expande y un servidor puede tomarlo como una carpeta,
         # y entonces abriría otra ruta que la juzgada.
         if any(r.strip().startswith("~") for r in [*rutas, *de_revision]):
             return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
                                                                 "permiso negado: una ruta que empieza por ~ no"))
+        # git cuenta la ruta de "revisión:ruta" desde la raíz del repositorio ("./x", desde repo_path): se
+        # juzgan las dos.
+        base = Path(repo or root)
+        for path in de_revision:
+            if self._is_relative(path):
+                candidatas = dict.fromkeys(str(carpeta / path) for carpeta in (base, programas.raiz_del_proyecto(base)))
+            else:
+                candidatas = [path]
+            for candidata in candidatas:
+                if _por_un_enlace(candidata):
+                    return self._done(name, tool, arguments, ToolResult(
+                        name, tool, "", False, False, f"permiso negado: {Path(path).name} pasa por un enlace"))
+                check = self.engine.authorize(Request(f"mcp:{name}", "leer", candidata, origen=request.origen),
+                                              self.ask)
+                if not check.permitido:
+                    return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
+                                                                        f"permiso negado para {Path(path).name}"))
+
         for path in rutas:
             action = path_action
             is_repo = any(arguments.get(k) == path for k in REPO_KEYS)
@@ -281,21 +331,6 @@ class MCPHub:
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
                                                                     f"permiso negado para {Path(path).name}"))
-
-        # git cuenta la ruta de "revisión:ruta" desde la raíz del repositorio ("./x", desde repo_path): se
-        # juzgan las dos.
-        base = Path(repo or root)
-        for path in de_revision:
-            if self._is_relative(path):
-                candidatas = dict.fromkeys(str(carpeta / path) for carpeta in (base, programas.raiz_del_proyecto(base)))
-            else:
-                candidatas = [path]
-            for candidata in candidatas:
-                check = self.engine.authorize(Request(f"mcp:{name}", "leer", candidata, origen=request.origen),
-                                              self.ask)
-                if not check.permitido:
-                    return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
-                                                                        f"permiso negado para {Path(path).name}"))
 
         try:
             result = client.call_tool(tool, arguments)

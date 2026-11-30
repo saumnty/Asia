@@ -19,7 +19,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))
 
-from core import paths  # noqa: E402
+from core import paths, programas  # noqa: E402
 from core.mcp.client import MCPError, program_path  # noqa: E402
 from core.mcp.tools import MCPHub, validate_servers  # noqa: E402
 from core.permissions import PermissionEngine, audit  # noqa: E402
@@ -48,7 +48,7 @@ def cargar_servidores(config) -> dict:
     return SettingsManager().get("mcp_servers") or {}
 
 
-def disponible(server: dict) -> str:
+def disponible(server: dict, vetados=()) -> str:
     """"" si el comando se puede arrancar; si no, lo que falta."""
     comando = server["comando"]
 
@@ -57,7 +57,8 @@ def disponible(server: dict) -> str:
 
     # La misma búsqueda con la que Asia lo arranca: la carpeta actual no cuenta.
     try:
-        programa = program_path(comando[0], server.get("raiz"), [str(p) for p in server.get("path_extra") or []])
+        programa = program_path(comando[0], [*filter(None, [server.get("raiz")]), *vetados],
+                                [str(p) for p in server.get("path_extra") or []])
     except MCPError as error:
         return str(error)
 
@@ -103,7 +104,7 @@ def main(argv=None, ask=preguntar) -> int:
         print(f"{args.servidor} no está en mcp_servers. Hay: {', '.join(servidores) or 'ninguno'}.")
         return 2
 
-    falta = disponible(server)
+    falta = disponible(server, programas.proyectos_de([Path.cwd()]))
 
     if falta:
         print(f"No puedo probar {args.servidor}: {falta}. No instalo nada por ti.")

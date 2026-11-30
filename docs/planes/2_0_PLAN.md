@@ -354,11 +354,27 @@ por un módulo con dos nombres y, después, `gitleaks` no se leía (sus avisos d
   `/laboratorio`). Los de `exposicion` y `gitleaks` caen en `test/`; los de `detect-secrets` fuera de `test/` no se
   revisaron uno por uno. `pip-audit`: sus modos siguen desactivados.
 
-**Anotado en B7 (29-nov, Santiago): 3 puntos abiertos de la tercera revisión.** Ninguno está arreglado.
-- [ ] **Enlace duro a un secreto de una subcarpeta:** no se reconoce. Solo se detecta si el secreto está en la raíz del
-  proyecto o de una carpeta de trabajo.
-- [ ] **`/arnes` sin código nuevo:** corre `mypy` con los plugins del proyecto sin una pregunta aparte.
-- [ ] **Servidor MCP sin `raiz`:** si en el PATH hay una carpeta del proyecto actual, puede tomar de ahí su programa.
+**Anotado en B7 (29-nov, Santiago): 3 puntos abiertos de la tercera revisión.** Arreglados el 29-nov por la noche
+(`test/test_b7_pendientes.py`).
+- [x] **Enlace duro a un secreto de una subcarpeta:** Windows lista todos los nombres del archivo
+  (`core/permissions/enlaces.py`) y el motor prohíbe si alguno está protegido, esté donde esté; si no se pueden
+  saber, también prohíbe.
+- [x] **`/arnes` sin código nuevo:** pregunta aparte antes de `mypy`; con un "no" sigue sin él.
+- [x] **Servidor MCP sin `raiz`:** su programa no sale de ningún proyecto de las carpetas de trabajo, tenga `raiz` o
+  no. Tu carpeta personal, las que la contienen y la raíz de una unidad no cuentan; `path_extra` sigue valiendo.
+
+**Sexta revisión de Opus (solo lectura, pasos 3 y 4): 10 puntos** (`test/test_revision_opus_6.py`).
+- Arreglados: una ruta de "revisión:ruta" que pasa por un enlace ya no pasa; `git_diff` con `HEAD:.env..HEAD:x`
+  pedía un "sí" en vez de prohibirse; el informe del laboratorio lista las carpetas que deja fuera y avisa de que el
+  repo tiene sus propias exclusiones; mensajes del servidor MCP no encontrado y del enlace que no se puede saber.
+- Abiertos, **piden tu decisión** (NOCHE_REPORTE.md): (1, anterior) el repo auditado puede callar hallazgos
+  (`.gitleaksignore`, `.bandit`, `ruff.toml`, pragmas); (2) una `venv` o `node_modules` honda se excluye aunque sea
+  código; (5, anterior) un enlace duro a un archivo de fuera de tus carpetas se juzga como de dentro; (6) la pregunta
+  de `mypy` no protege mucho: justo después `pytest` corre libre y ejecuta código del proyecto.
+- Abiertos menores: (7) un archivo llamado como un `git push` deja a `detect-secrets` "no evaluado"; (8) una carpeta
+  de trabajo sin `.git` que contenga carpetas del PATH deja de dar programas a un MCP (el error lo dice);
+  (9) en un volumen montado en una carpeta, un archivo con enlaces queda prohibido.
+Estos arreglos no pasaron por otra revisión.
 
 ### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"

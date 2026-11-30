@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 from core import paths
 from core.atomic_write import write_json_atomic
 from core.formatos import MAX_BYTES_DOCUMENTO, TIPOS_DOCUMENTO
-from core.permissions import audit
+from core.permissions import audit, enlaces
 from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, parse_answer
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
                                     Request, Rule, glob, strongest)
@@ -348,32 +348,39 @@ class PermissionEngine:
         """carpeta contiene a otra (sin ser ella misma), sin distinguir mayúsculas en Windows."""
         return any(cls._same(carpeta, padre) for padre in otra.parents)
 
-    def _protegidos_en_disco(self, level: str):
-        """Los archivos que de verdad existen con algo protegido para ese nivel."""
-        yield from (self.project_root / r for r in PROTECTED_READ)
-        # Los secretos de la raíz de cada carpeta; los de subcarpetas no se buscan (habría que recorrerlo todo).
-        for carpeta in {self.project_root, *self.folders}:
-            for patron in SECRET_NAMES:
-                yield from carpeta.glob(patron)
-        sesion = Path(paths.DELEGATE_SESSION_DIR)
-        if sesion.is_dir():
-            yield from sesion.rglob("*")
+    def _nombre_protegido(self, path: Path, level: str) -> bool:
+        """Si un archivo con ese nombre (ruta ya real) tiene algo protegido para ese nivel."""
+        if any(glob(pattern, path.name.lower()) for pattern in SECRET_NAMES) \
+                or ".ssh" in (p.lower() for p in path.parts):
+            return True
+        if path.is_relative_to(Path(paths.DELEGATE_SESSION_DIR).resolve()):
+            return True
+
+        sueltos = [self.project_root / r for r in PROTECTED_READ]
         if level == ESCRIBIR:
-            yield from (self.project_root / r for r in PROTECTED_WRITE)
-            yield self.config_path
-            yield from self.project_root.glob("memory/*.json")
-            yield from (Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE))
+            sueltos += [self.project_root / r for r in PROTECTED_WRITE]
+            sueltos += [self.config_path, Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE)]
+        if any(self._same(path, p.resolve()) for p in sueltos):
+            return True
+
+        memoria = (self.project_root / "memory").resolve()
+        return level == ESCRIBIR and self._same(path.parent, memoria) and path.suffix.lower() == ".json"
 
     def _enlazado_a_protegido(self, path: Path, level: str) -> bool:
-        """Un enlace duro es el mismo archivo con otro nombre: por él se lee o se cambia el protegido. El
-        propio protegido, con su nombre, lo juzgan las reglas de su nombre."""
+        """Un enlace duro es el mismo archivo con otro nombre: por él se lee o se cambia el protegido, esté ese
+        otro nombre en la carpeta que esté. El propio protegido, con su nombre, lo juzgan las reglas de su nombre."""
         try:
-            if not path.is_file() or path.stat().st_nlink < 2:
+            if not path.is_file():
                 return False
-            return any(p.is_file() and os.path.samefile(path, p) and not self._same(path, p.resolve())
-                       for p in self._protegidos_en_disco(level))
         except OSError:
-            return True     # tiene varios nombres y no se pudo comprobar cuáles
+            return True
+
+        otros = self._otros_nombres(path)
+        # None: tiene varios nombres y no se pudo saber cuáles.
+        return otros is None or any(self._nombre_protegido(otro, level) for otro in otros)
+
+    def _otros_nombres(self, path: Path) -> list | None:
+        return enlaces.otros_nombres(path, [self.project_root, *self.folders, Path(paths.DELEGATE_SESSION_DIR)])
 
     @staticmethod
     def _key(path: Path) -> str:
@@ -646,6 +653,8 @@ class PermissionEngine:
             if any(self._contiene(path, Path(p).resolve()) for p in suyos):
                 return "protegido", f"{path.name} contiene un archivo protegido"
         if level in (LEER, ESCRIBIR) and self._enlazado_a_protegido(path, level):
+            if self._otros_nombres(path) is None:
+                return "protegido", f"{path.name} tiene enlaces duros y no pude saber con qué: lo trato como protegido"
             return "protegido", f"{path.name} está enlazado con un archivo protegido"
         if relative in PROTECTED_READ:
             return "protegido", f"{relative} es un archivo protegido"

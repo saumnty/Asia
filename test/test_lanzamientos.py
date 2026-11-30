@@ -339,7 +339,8 @@ def test_el_path_extra_va_primero_y_la_raiz_del_servidor_no_cuenta(aqui, tmp_pat
 
     def arrancar(**cambios):
         hub = MCPHub({"s": {"comando": ["asia-sonda-xyz"], "raiz": str(raiz), **cambios}},
-                     PermissionEngine(folders=[tmp_path], project_root=tmp_path / "asia"), work_dir=tmp_path / "mcp")
+                     PermissionEngine(folders=[tmp_path / "trabajo"], project_root=tmp_path / "asia"),
+                     work_dir=tmp_path / "mcp")
         with pytest.raises(mcp_client.MCPError):
             hub.connect("s")
         return Path(popen[-1][0][0])

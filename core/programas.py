@@ -42,12 +42,12 @@ def _dentro(candidato: Path, carpeta: Path) -> bool:
     return any(c.is_relative_to(carpeta) for c in (candidato.absolute(), candidato.resolve()))
 
 
-def _vale(candidato: Path, evitar: Path | None) -> bool:
+def _vale(candidato: Path, evitar: list) -> bool:
     if not candidato.is_file() or (os.name != "nt" and not os.access(candidato, os.X_OK)):
         return False
 
-    # El .venv de la propia Asia es suyo aunque la carpeta evitada lo contenga (al auditar Asia misma).
-    return evitar is None or not _dentro(candidato, evitar) or candidato.absolute().is_relative_to(Path(sys.prefix))
+    # El .venv de la propia Asia es suyo aunque una carpeta evitada lo contenga (al auditar Asia misma).
+    return not any(_dentro(candidato, c) for c in evitar) or candidato.absolute().is_relative_to(Path(sys.prefix))
 
 
 def git(evitar=None) -> str | None:
@@ -97,6 +97,14 @@ def raiz_del_proyecto(carpeta) -> Path:
     return carpeta
 
 
+def proyectos_de(carpetas) -> list:
+    """Las raíces de proyecto de esas carpetas, para no tomar programas de ellas. Tu carpeta personal, las que la
+    contienen y la raíz de una unidad no cuentan: ahí están los programas que instalaste tú."""
+    casa = Path.home().resolve()
+    raices = (raiz_del_proyecto(carpeta) for carpeta in carpetas)
+    return list(dict.fromkeys(r for r in raices if r != casa and r not in casa.parents and r != r.parent))
+
+
 def sin_carpeta_actual(env) -> dict:
     """El entorno dado para algo que se lanza: que tampoco busque programas en su carpeta actual (Windows)."""
     return {**env, "NoDefaultCurrentDirectoryInExePath": "1"}
@@ -105,8 +113,8 @@ def sin_carpeta_actual(env) -> dict:
 def buscar(nombre: str, evitar=None, extra=(), antes=()) -> str | None:
     """La ruta completa de `nombre`, o None.
 
-    evitar: una carpeta (el proyecto sobre el que se va a correr) de la que no se acepta nada, aunque esté en
-    el PATH. extra: carpetas de confianza que se miran después del PATH. antes: carpetas que el usuario
+    evitar: una carpeta (el proyecto sobre el que se va a correr), o varias, de las que no se acepta nada,
+    aunque estén en el PATH. extra: carpetas de confianza que se miran después del PATH. antes: carpetas que el usuario
     escribió para esto (el path_extra de un servidor MCP): van primero, valen aunque estén dentro de la
     evitada y, como las demás, solo si son absolutas.
     Una ruta absoluta se devuelve si existe. Una relativa ("./x", "a/b", "C:x") no se busca.
@@ -120,9 +128,14 @@ def buscar(nombre: str, evitar=None, extra=(), antes=()) -> str | None:
     if any(separador in nombre for separador in "/\\:"):
         return None
 
-    evitar = Path(evitar).resolve() if evitar is not None else None
+    if evitar is None:
+        evitar = []
+    elif isinstance(evitar, (str, os.PathLike)):
+        evitar = [evitar]
 
-    suyas = [(Path(carpeta), None) for carpeta in antes if os.path.isabs(carpeta)]
+    evitar = [Path(carpeta).resolve() for carpeta in evitar]
+
+    suyas = [(Path(carpeta), []) for carpeta in antes if os.path.isabs(carpeta)]
 
     for carpeta, vetada in [*suyas, *((c, evitar) for c in [*_carpetas(), *map(Path, extra)])]:
         for con_extension in _nombres(nombre):

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from core import paths
 from core.laboratorio.adaptadores import (ADAPTADORES, DESCONOCIDO, EXPUESTO, LIMPIO, NO_EVALUADO, ORDEN, Hallazgo,
-                                          estado_de)
+                                          carpetas_excluidas, estado_de)
 from core.permissions.rules import LIBRE, Request, Rule
 from core.secrets_filter import redact
 
@@ -42,6 +42,7 @@ class Informe:
     ruta: Path | None = None
     motivo: str = ""                                 # si no se analizó
     alcances: dict = field(default_factory=dict)     # herramienta → qué revisó (y qué no)
+    excluidas: list = field(default_factory=list)    # carpetas de dependencias, cachés y copias que existen
 
     def estado(self, herramienta: str) -> str:
         """expuesto, limpio, desconocido o no evaluado."""
@@ -70,6 +71,10 @@ def texto_reporte(informe: Informe, ahora: datetime) -> str:
               "Hallazgos de los analizadores instalados, de mayor a menor prioridad. Nunca se copia el valor "
               "de un secreto: solo su tipo, archivo y línea.", "",
               "Un resultado limpio no prueba que el código sea seguro; uno desconocido no es limpio.", "",
+              "Las herramientas respetan la configuración y las exclusiones del propio repo (sus archivos de "
+              "ajustes e ignorados y los comentarios en el código): lo que el repo se perdona no aparece aquí.", "",
+              *([f"Carpetas del repo que se dejan fuera (salvo lo que alguna herramienta revise por su cuenta): "
+                 f"{', '.join(informe.excluidas)}.", ""] if informe.excluidas else []),
               "## Herramientas", ""]
     for nombre, nota in informe.notas.items():
         cuantos = sum(1 for h in informe.hallazgos if h.herramienta == nombre)
@@ -130,7 +135,7 @@ def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=No
     if ruta is None:
         return Informe(Path(repo), motivo=f"{repo} no está en la lista de repos del laboratorio ({REPOS_SETTING}).")
 
-    informe = Informe(ruta)
+    informe = Informe(ruta, excluidas=carpetas_excluidas(ruta))
     lista = [a.fijado(ruta) if hasattr(a, "fijado") else a
              for a in (adaptadores if adaptadores is not None else ADAPTADORES)]
     reglas = pedir_corrida(ruta, [a for a in lista if a.entra_en_la_corrida(ruta)], engine, ask)
