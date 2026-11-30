@@ -50,8 +50,29 @@ def test_la_carpeta_de_las_reglas_que_use_el_motor_tambien(raiz, tmp_path):
     assert hecho.efecto == PROHIBIDO
 
 
-@pytest.mark.parametrize("accion, ruta", [("escribir", "config/defaults.json"), ("borrar", "docs"),
-                                          ("escribir", "config/nuevo.json")])
+@pytest.mark.parametrize("herramienta, accion", [("archivo", "crear"), ("archivo", "escribir"), ("archivo", "anexar"),
+                                                 ("archivo", "borrar"), ("archivo", "mover"),
+                                                 ("mcp:archivos", "escribir"), ("asia", "apply_change")])
+def test_defaults_json_no_se_cambia_ni_con_una_regla_libre(raiz, tmp_path, herramienta, accion):
+    (raiz / "config" / "defaults.json").write_text("{}", encoding="utf-8")
+    engine = motor(raiz, tmp_path, rules=[Rule("todo", LIBRE, "*", "*", "*", "todo vale")])
+
+    hecho = engine.check(Request(herramienta, accion, str(raiz / "config" / "defaults.json")))
+
+    assert hecho.efecto == PROHIBIDO and "protegido" in hecho.motivo
+
+
+def test_defaults_json_ni_por_un_enlace_duro_y_se_puede_leer(raiz, tmp_path):
+    defaults = raiz / "config" / "defaults.json"
+    defaults.write_text("{}", encoding="utf-8")
+    os.link(defaults, raiz / "docs" / "copia.json")
+    engine = motor(raiz, tmp_path)
+
+    assert engine.check(Request("archivo", "escribir", str(raiz / "docs" / "copia.json"))).efecto == PROHIBIDO
+    assert engine.check(Request("archivo", "leer", str(defaults))).efecto == LIBRE
+
+
+@pytest.mark.parametrize("accion, ruta", [("borrar", "docs"), ("escribir", "config/nuevo.json")])
 def test_lo_demas_sigue_preguntando(raiz, tmp_path, accion, ruta):
     assert motor(raiz, tmp_path).check(Request("archivo", accion, str(raiz / ruta))).efecto == PREGUNTAR
 

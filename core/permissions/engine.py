@@ -4,7 +4,7 @@ Lo decide el código, nunca el modelo (docs/DISENO_PERMISOS.md, principio 3). Or
 
 1. Políticas fijas (solo prohíben; ninguna regla ni respuesta las abre), para
    cualquier herramienta cuyo objetivo sea una ruta: .env y claves, archivos
-   protegidos (config/settings.json, config/apps.json, config/permisos.json y las
+   protegidos (config/settings.json, config/defaults.json, config/apps.json, config/permisos.json y las
    bitácoras), memory/*.json (salvo las acciones de memoria), .git, rutas UNC o
    con ":" en un nombre, enlaces que escapan, objetivos vacíos y archivos de más
    de 1 MB como lectura (10 MB solo para .docx, .xlsx, .pptx y .pdf). Además: git push en cualquier forma, lo emocional hacia
@@ -67,8 +67,9 @@ SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "
                 ".pypirc", ".git-credentials")
 # Los programados y el libro de gastos (R8): solo los escriben sus módulos (core/programacion.py y
 # core/gastos/libro.py, que no pasan por aquí). Ninguna herramienta, regla ni respuesta los abre.
-PROTECTED_WRITE = ("config/settings.json", "config/apps.json", "config/apps_learned.json", "config/permisos.json",
-                   "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
+# defaults.json está versionado, pero decide qué servidores MCP se lanzan (mcp_servers) y los topes de gasto.
+PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.json", "config/apps_learned.json",
+                   "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
                    "data/programacion/programados.json")
 PROTECTED_READ = ("config/settings.json",)
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.

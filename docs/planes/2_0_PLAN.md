@@ -516,8 +516,8 @@ Quedó abierto:
   Efecto: sin `raiz`, una ruta relativa de un MCP se juzga en su carpeta (`data/mcp/<nombre>`), así que ahora
   pregunta; eso incluye el nombre suelto ("logs") anotado en R8. Tres pruebas de `test_mcp.py` suponían lo
   contrario y ahora declaran `raiz`.
-  Abierto: `config/defaults.json` (lleva `mcp_servers`) solo pregunta al escribirlo, aunque `/arnes` y el delegado lo
-  tratan como protegido; git-lfs no se probó con red; no se comprobó si algún servidor MCP acepta las rutas de
+  ✅ (29-nov, noche) `config/defaults.json` es escritura protegida en el motor (`test/test_config_protegida.py`);
+  leerlo sigue libre. Abierto: git-lfs no se probó con red; no se comprobó si algún servidor MCP acepta las rutas de
   dispositivo. Estos arreglos no pasaron por otra revisión.
 
 ## 6. Criterios de cierre de v2.0

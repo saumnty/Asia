@@ -47,7 +47,7 @@ COMANDOS_PRUEBAS = (
     "python -I -m pytest", "python3 -m pytest", "py -m pytest", "pytest", "py.test",
 )
 # Lo que el delegado no debe tocar ni leer (además de SECRET_NAMES y PROTECTED_WRITE del motor).
-PROTEGIDOS_EXTRA = ("memory/*.json", "config/defaults.json", ".git/*", ".git")
+PROTEGIDOS_EXTRA = ("memory/*.json", ".git/*", ".git")
 # Lista cerrada de lo que cuenta como modelo local: proveedor Ollama (en localhost) y nunca sus modelos de nube.
 PROVEEDORES_LOCALES = ("ollama",)
 SUFIJOS_NUBE = (":cloud", "-cloud")
@@ -467,7 +467,7 @@ def limpiar(prep: Preparacion, borrar_rama=False):
 # ---------------------------------------------------------------- configuración del delegado
 
 def _protegidos_glob() -> list:
-    return [*PROTECTED_WRITE, *PROTECTED_READ, "memory/*.json", "memory/**", "config/defaults.json",
+    return [*PROTECTED_WRITE, *PROTECTED_READ, "memory/*.json", "memory/**",
             "logs/**", "data/**", *SECRET_NAMES, *(f"**/{n}" for n in SECRET_NAMES)]
 
 

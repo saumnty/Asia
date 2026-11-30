@@ -54,7 +54,6 @@ MAX_BYTES = 1_000_000          # un archivo mayor no se edita
 MAX_SALIDA = 1500              # caracteres que se guardan de la salida de cada paso (la cola)
 MAX_DIFF = 80                  # líneas del diff resumido
 TIMEOUT = 300                  # segundos por paso de verificación
-EXTRA_PROTEGIDOS = ("config/defaults.json", "config/permisos.json")
 CARPETAS_IGNORADAS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".mypy_cache", ".ruff_cache"}
 
 MARCA_BUSCAR = re.compile(r"^<{7}[ \t]*BUSCAR[ \t]*$")
@@ -169,7 +168,7 @@ def _protegida(rel: str) -> bool:
     nombre = rel.rsplit("/", 1)[-1]
     if any(fnmatch.fnmatch(nombre, p.lower()) for p in SECRET_NAMES):
         return True
-    if any(rel == p.lower() or rel.endswith("/" + p.lower()) for p in tuple(PROTECTED_WRITE) + EXTRA_PROTEGIDOS):
+    if any(rel == p.lower() or rel.endswith("/" + p.lower()) for p in PROTECTED_WRITE):
         return True
     if re.fullmatch(r"(.*/)?memory/[^/]*\.json", rel):
         return True
