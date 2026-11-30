@@ -46,3 +46,6 @@ data/programacion/
 data/conocimiento/
 # Z4: tu lista de apps a ocultar y las ventanas minimizadas por Asia.
 data/ventanas/
+
+# Informes del laboratorio: listan rutas locales y hallazgos; el repo es público.
+docs/laboratorio/
