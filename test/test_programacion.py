@@ -342,7 +342,7 @@ def test_repetir_invalido_se_aparta_y_los_demas_siguen(engine, reloj, tmp_path, 
     ruta.write_text(json.dumps(datos), encoding="utf-8")
     reloj.t = datetime(2026, 11, 11, 12, 30)
     for _ in range(2):                                     # tick repetido: no revienta
-        avisos = p.tick(reloj.t)
+        p.tick(reloj.t)
     primero = p.tick(reloj.t)
     assert primero == [] and not ruta.with_name("t17.json.roto").exists()
     assert [x.texto for x in p.listar()] == []             # "bueno" ya se avisó

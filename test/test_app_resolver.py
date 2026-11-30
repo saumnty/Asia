@@ -158,7 +158,7 @@ def test_lo_aprendido_va_a_apps_learned_y_no_a_apps_json(tool):
     assert tool.config_file.read_bytes() == before
     assert tool.learned_file == tool.config_file.with_name("apps_learned.json")
     assert json.loads(tool.learned_file.read_text(encoding="utf-8")) == {
-        "excel": "explorer.exe shell:AppsFolder\Microsoft.Office.EXCEL.EXE.15"
+        "excel": r"explorer.exe shell:AppsFolder\Microsoft.Office.EXCEL.EXE.15"
     }
 
 
@@ -169,7 +169,7 @@ def test_lo_aprendido_se_usa_sin_volver_al_menu_inicio(tool):
 
     tool.open_app("Excel")
 
-    assert tool.launched == ["explorer.exe shell:AppsFolder\Excel.App"] * 2
+    assert tool.launched == [r"explorer.exe shell:AppsFolder\Excel.App"] * 2
 
 
 def test_apps_json_gana_a_lo_aprendido(tool):

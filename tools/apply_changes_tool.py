@@ -136,7 +136,6 @@ cancelar cambio
             return "No hay ningún cambio pendiente por aplicar."
 
         file_path = pending_change["file_path"]
-        old_content = pending_change.get("old_content", "")
         new_content = pending_change["new_content"]
 
         path = self.pending_path(pending_change)

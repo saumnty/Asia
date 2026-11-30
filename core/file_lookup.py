@@ -143,7 +143,7 @@ def find_named(root, name: str, limit: int = MAX_MATCHES + 1) -> list:
 
 def which_question(name: str, matches: list) -> str:
     options = "\n".join(f"  {number}. {path}" for number, path in enumerate(matches[:MAX_MATCHES], 1))
-    more = f"\n  (y más; di la ruta si no está)" if len(matches) > MAX_MATCHES else ""
+    more = "\n  (y más; di la ruta si no está)" if len(matches) > MAX_MATCHES else ""
     return f"Hay varios {name}:\n{options}{more}\n¿Cuál? (número o no)"
 
 

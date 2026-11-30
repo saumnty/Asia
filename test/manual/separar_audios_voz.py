@@ -24,7 +24,7 @@ from pathlib import Path
 
 AUDIO_EXTENSIONS = {".opus", ".ogg", ".m4a", ".mp3", ".aac", ".amr", ".wav"}
 # Marcas invisibles que WhatsApp pone delante de adjuntos y nombres.
-INVISIBLE = dict.fromkeys(map(ord, "‎‏‪‫‬﻿"), None)
+INVISIBLE = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\ufeff"), None)
 
 HEADER = re.compile(
     r"^\[?(?P<date>\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}),?\s+"

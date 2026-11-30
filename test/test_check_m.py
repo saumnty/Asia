@@ -321,7 +321,6 @@ def test_correr_tarea_con_m_y_un_constructor_falso(tmp_path):
 
 
 def test_main_modo_local_con_chat_falso(tmp_path, capsys):
-    tarea = json.loads((CARPETA_REAL / "01_division_cero.json").read_text(encoding="utf-8"))
     solucion = SOLUCIONES["01_division_cero"]["calc.py"]
     respuestas = ["1. Arreglar dividir", f"=== ARCHIVO: calc.py ===\n{solucion}=== FIN ===\n"]
     chat = lambda prompt: respuestas.pop(0) if len(respuestas) > 1 else respuestas[0]

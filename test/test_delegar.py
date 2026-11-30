@@ -376,7 +376,7 @@ def test_h2_auditoria_ve_config_hooks_etiquetas_e_ignorados(repo, engine, activo
         (repo / ".env").write_text("K=1", encoding="utf-8")
         g(cwd, "tag", "v1")
         g(cwd, "config", "core.fsmonitor", f"echo x > '{marca.as_posix()}'")
-    inf = malo(guion, ".git/config", repo, engine, activo, tmp_path)
+    malo(guion, ".git/config", repo, engine, activo, tmp_path)
     assert not marca.exists()                       # la auditoría no ejecutó lo plantado
     # Sin tocar la configuración, el resto de señales aparece una por una.
     def guion2(cwd):

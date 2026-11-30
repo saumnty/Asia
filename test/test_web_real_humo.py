@@ -56,8 +56,8 @@ def brave_grabado():
     filas = [{"url": f"https://{d}/hermite", "title": "Hermite", "description": "x"} for d in
              ("uno.example", "dos.example")]
     cita = "Charles Hermite publicó su fórmula de interpolación en 1878."
-    paginas = {f"https://uno.example/hermite": f"<html><body><p>{cita} Era matemático francés.</p></body></html>",
-               f"https://dos.example/hermite": f"<html><body><h1>Historia</h1><p>Se sabe que: {cita}</p></body></html>"}
+    paginas = {"https://uno.example/hermite": f"<html><body><p>{cita} Era matemático francés.</p></body></html>",
+               "https://dos.example/hermite": f"<html><body><h1>Historia</h1><p>Se sabe que: {cita}</p></body></html>"}
     transporte = TransporteGrabado({"https://api.search.brave.com/res/v1/web/search": {"web": {"results": filas}},
                                     **paginas})
     modelo = lambda prompt: json.dumps([{"afirmacion": "Charles Hermite publicó su fórmula de interpolación en 1878",

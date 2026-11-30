@@ -320,7 +320,6 @@ def test_odf_text_c_enorme_se_acota(tmp_path):
 def test_xlsx_cadenas_compartidas_repetidas_se_cortan(tmp_path, monkeypatch):
     ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    celdas = "".join(f'<c r="A{i}" t="s"><v>0</v></c>' for i in range(1, 201))
     filas = "".join(f'<row r="{i}"><c r="A{i}" t="s"><v>0</v></c></row>' for i in range(1, 201))
     ruta = zip_de(tmp_path / "b.xlsx", {
         "[Content_Types].xml": CT,

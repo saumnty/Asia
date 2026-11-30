@@ -89,7 +89,7 @@ def test_el_turno_cortado_no_queda_en_el_historial(capsys):
 
 def test_con_voz_el_primero_corta_la_lectura_y_la_respuesta_sigue(capsys):
     voice, _ = session([])
-    voice._speaker = speaker = BlockingSpeaker()
+    voice._speaker = BlockingSpeaker()
     brain = brain_with(CutRouter(), **{launcher.VOICE_SETTING: True})
 
     launcher.interactive_mode(brain, read=reader(["hola", "salir"]), voice=voice)
