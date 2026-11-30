@@ -1,4 +1,4 @@
-# Contexto de Asia · 29-nov-2026
+# Contexto de Asia · 30-nov-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 30-nov (noche sin mí): 5 pasos en main, sin push, flag apagado, un commit por paso con pytest completo en verde.
+  `config/defaults.json` protegido; dos revisiones de Opus (la grave, anterior y también de 1.0: una ruta de red con
+  barras mezcladas esquivaba las protecciones; arreglada); instaladas las herramientas de B5 y B7; `check_mcp` real
+  4/4 y el laboratorio sobre Asia da resultado en 7 herramientas (tras arreglar que 4 no funcionaban); los 3 puntos
+  de B7 cerrados; `pip-audit` ya no ejecuta código del repo, con sus modos aún desactivados. Nada probado con modelo,
+  Claude Code ni web. Decisiones que me tocan y pruebas: docs/planes/NOCHE_REPORTE.md.
 - 29-nov: cuarta revisión de Opus (solo lectura) sobre los dos últimos commits: 6 hallazgos de 2.0, arreglados en
   main, sin push. Los dos graves: unas rutas especiales de Windows esquivaban las políticas del motor (se podía
   leer settings.json) y el delegado ejecutaba el filtro de git de un submódulo (ahora no delega un repo con
@@ -83,7 +89,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   pendiente hasta que revise su precio. El ensayo de 3 tareas de /m lo hago el martes 1-dic.
 - 29-nov (cierre de la noche): B3–B7 avanzados en main, sin push, flag apagado; ninguno cumple aún
   su "Terminado" (piden modelo, red, instalaciones o que yo esté). Tres revisiones de Opus, con sus
-  hallazgos arreglados. Reporte, decisiones mías y pruebas: docs/planes/NOCHE_REPORTE.md. Sigue:
+  hallazgos arreglados. Reporte, decisiones mías y pruebas: docs/planes/NOCHE_REPORTE_2026-11-29.md. Sigue:
   mis pruebas manuales y luego B8.
 - 29-nov: B7 de 2.0 hasta donde se puede sin instalar: una herramienta caída sale "desconocido",
   nunca "limpio" (atheris salía limpio sin analizar nada), y un solo "sí" por corrida; sin él no
@@ -389,13 +395,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   con un modelo.
 - 🔄 Delegación a OpenCode / Claude Code: hook PreToolUse y relanzar;
   flags sin verificar con las herramientas reales.
-- 🔄 N (MCP) cliente: lista vacía, lectura libre, escritura preguntada.
+- 🔄 N (MCP) cliente: lista vacía, lectura libre, escritura preguntada; mcp-server-git real probado (30-nov).
   Asia como servidor: solo diseño (docs/DISENO_MCP_SERVIDOR.md).
-- 🔄 Laboratorio de seguridad: adaptadores probados con salidas
-  grabadas; faltan las herramientas instaladas.
+- 🔄 Laboratorio de seguridad: herramientas instaladas y 7 con resultado real sobre Asia (30-nov); falta mi
+  /laboratorio y confirmar pip-audit.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8).
 - ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
-  probarlas de verdad (PRUEBAS_SEMANA.md) y confirmar los modos de pip-audit ← estás aquí.
+  probarlas de verdad (PRUEBAS_SEMANA.md), decidir los modos de pip-audit y las 8 decisiones del 30-nov
+  ← estás aquí.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
 ### ASIA 2.x
@@ -420,11 +427,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
-- Antes del push: correr la auditoría (miércoles, punto 1) y mirar solo lo que no sean las 12 ya revisadas.
-- Decidir si se instala pip-audit para confirmar sus dos modos (R4).
+- Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
+- Responder las 8 decisiones de docs/planes/NOCHE_REPORTE.md (sección 7); la primera, los modos de pip-audit.
+- Probar lo nuevo del 30-nov (PRUEBAS_SEMANA.md): laboratorio, MCP de git, /arnes verificar y el veto de
+  defaults.json.
 - Probar a mano que "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify" siguen abriendo (cambió
   también en 1.0), y pegar una captura con /pegar (OCR): PRUEBAS_SEMANA.md, miércoles, punto 5.
-- Decidir si config/defaults.json (lleva mcp_servers) pasa a protegido en el motor (hoy pregunta).
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
 - Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en
@@ -434,9 +442,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   check_m_agente con el 7B, check_aprender --real, check_mcp, check_delegar y /laboratorio.
 - Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md).
 - Decidir qué hago con los dos archivos grandes de Descargas y %TEMP%.
-- Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto") y
-  decidir si se instala lo de la sección 1 (ruff, bandit, pip-audit,
-  mypy, detect-secrets, hypothesis, yamllint, mcp, gitleaks, hadolint).
+- Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto"). De su sección 1 solo falta hypothesis.
 - Revisar lo que quedó abierto de la revisión de Fable (sección "No
   arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
   indexar como "leer", tiempo del PDF).

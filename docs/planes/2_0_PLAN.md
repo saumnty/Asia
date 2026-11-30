@@ -376,6 +376,11 @@ por un módulo con dos nombres y, después, `gitleaks` no se leía (sus avisos d
   (9) en un volumen montado en una carpeta, un archivo con enlaces queda prohibido.
 Estos arreglos no pasaron por otra revisión.
 
+**`pip-audit` instalado (30-nov, 2.10.1), comprobado sin red** (`test/test_pip_audit_sin_codigo_del_repo.py`): los
+dos modos ejecutaban una carpeta `pip/` del repo auditado (lanza `python -m pip` desde ella). Con
+`PYTHONSAFEPATH=1`, que ahora lleva siempre, no se ejecuta nada del repo (tampoco `.pth`, `sitecustomize` ni paquetes
+de su `.venv`). Los modos **siguen desactivados** hasta que Santiago lo decida. No se probó con red.
+
 ### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
   (MARATON2 pregunta 12: 21 pruebas leen `defaults.json`; hoy 12 archivos lo citan). 2) Batería completa de check_*
@@ -461,7 +466,7 @@ sin preguntar.
 
 ### Decisiones del reporte de la noche (29-nov, Santiago)
 
-Responden a la sección 4 de `NOCHE_REPORTE.md` (R1–R8). Donde chocan con las de arriba, mandan estas. Santiago
+Responden a la sección 4 de `NOCHE_REPORTE_2026-11-29.md` (R1–R8). Donde chocan con las de arriba, mandan estas. Santiago
 aprobó el orden R7, R5, R4, R3, R1/R2, R8 y **están implementadas** (R6 es un criterio y su ensayo; ver "Hecho" al
 final de esta sección). El flag sigue apagado.
 

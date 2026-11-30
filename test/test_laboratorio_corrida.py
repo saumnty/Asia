@@ -34,7 +34,7 @@ def lanzados(monkeypatch):
     """Los comandos que llegaron a lanzarse (después del permiso del motor)."""
     hechos = []
 
-    def correr(args, cwd, timeout, max_chars, carpeta):
+    def correr(args, cwd, timeout, max_chars, carpeta, entorno=None):
         hechos.append(args)
         return ResultadoComando(True, 0, "[]\n")
 

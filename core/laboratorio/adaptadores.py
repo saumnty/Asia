@@ -11,8 +11,8 @@ pip-audit (decisión R4) audita sin instalar nada: el .venv del repo si existe y
 exactas de requirements.txt sin resolver dependencias; si no hay ni lo uno ni lo otro, "no evaluado". El
 informe dice qué revisó y la lista sola nunca presenta el proyecto como limpio. No existe otra forma de
 correrlo: si falla, no se vuelve a `pip-audit -r requirements.txt`, que resuelve y puede ejecutar código de
-instalación. Un modo solo se usa si está en MODOS_PIP_AUDIT, que está VACÍO: nadie ha comprobado todavía que
-sus opciones no instalen ni ejecuten paquetes.
+instalación. Un modo solo se usa si está en MODOS_PIP_AUDIT, que sigue VACÍO: añadir uno lo decide el usuario
+(la comprobación sin red está en test/test_pip_audit_sin_codigo_del_repo.py).
 
 TODO(opus): [sin probar] validar el formato real de salida de cada herramienta con una muestra
 grabada (test/fixtures) y pruebas pytest de cada `normalizar`; pip-audit consulta PyPI (es nivel
@@ -286,6 +286,7 @@ class Adaptador:
     aviso: str = ""                    # lo que hay que saber antes de decir que sí (va en la pregunta)
     planear: object = None             # (repo) -> Plan, o por qué no corre; manda sobre `comando`
     alcance: str = ""                  # qué deja sin revisar `comando` (va al informe)
+    entorno: tuple = ()                # ((variable, valor), ...) que se suman al entorno mínimo
 
     def comando_para(self, repo: Path) -> str:
         """El comando que de verdad se lanzará en el repo (el que se enseña y cubre el "sí" de la corrida)."""
@@ -364,11 +365,11 @@ class Adaptador:
     def _lanzar(self, plan, comando, repo, engine, ask, timeout, alcances):
         from tools.run_command import ejecutar
 
-        extra = {}
+        extra = {"entorno": dict(self.entorno)} if self.entorno else {}
 
         if self.red:
             revisa = f" Revisa {plan.alcance}." if plan.alcance else ""
-            extra = {"nivel": RED, "detalle": f"{self.nombre}: {self.aviso or 'consulta internet'}.{revisa}"}
+            extra.update(nivel=RED, detalle=f"{self.nombre}: {self.aviso or 'consulta internet'}.{revisa}")
 
         resultado = ejecutar(comando, engine, repo, ask=ask, timeout=timeout, origen="laboratorio",
                              max_chars=MAX_SALIDA, **extra)
@@ -511,7 +512,10 @@ ADAPTADORES = [
     Adaptador("bandit", f"bandit -r . -f json -q -x {','.join('./' + f for f in FUERA)}", _bandit,
               ejecutable="bandit", modulo="bandit", informe_vacio=_sin_resultados([]), alcance=SIN_DEPENDENCIAS),
     # Nunca sin --path ni -r: auditaría el entorno donde está instalado pip-audit (el de Asia).
+    # PYTHONSAFEPATH: pip-audit lanza "python -m pip" desde la carpeta del repo, y sin esto una carpeta "pip/" suya
+    # se ejecutaba, en los dos modos (comprobado con pip-audit 2.10.1).
     Adaptador("pip-audit", "pip-audit", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True,
+              entorno=(("PYTHONSAFEPATH", "1"),),
               informe_vacio=_pip_audit_completo, planear=planear_pip_audit,
               aviso="consulta internet (PyPI y su base de vulnerabilidades); no instala nada"),
     # --explicit-package-bases: sin él, mypy para si un módulo se puede importar con dos nombres (pasa en Asia).

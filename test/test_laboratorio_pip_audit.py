@@ -60,7 +60,7 @@ def lanzados(monkeypatch):
     """Lo que llegó a lanzarse, con el contenido del archivo temporal en ese momento."""
     hechos, respuesta = [], {"codigo": 0, "salida": LIMPIA}
 
-    def correr(args, cwd, timeout, max_chars, carpeta):
+    def correr(args, cwd, timeout, max_chars, carpeta, entorno=None):
         archivo = Path(args[args.index("-r") + 1]) if "-r" in args else None
         hechos.append({"args": args, "archivo": archivo,
                        "lineas": archivo.read_text(encoding="utf-8").split() if archivo else None})

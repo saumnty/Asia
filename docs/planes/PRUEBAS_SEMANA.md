@@ -48,6 +48,8 @@ Solo lectura, sin red:
 ```
 
 - Debe decir "auditoría completa" y cuántos commits pendientes revisó.
+- **30-nov, con los commits de esa noche:** salen 10 (9 en disco y 1 en un commit sin subir), en los mismos
+  cuatro archivos de `test/` que ya revisaste. Los números de los dos puntos siguientes son de antes.
 - El 29-nov salen 12 coincidencias, todas en `test/` (9 en disco y 3 en commits sin subir). Abre cada línea y
   confirma que es una clave **falsa** de prueba. Si alguna es de verdad, no hagas push y cámbiala primero: borrarla
   en un commit nuevo no la quita del anterior.
@@ -135,11 +137,16 @@ inicia sesión y sal con `/exit`. Debe terminar en "OK: la sesión propia quedó
 
 ### 2. Laboratorio (B7), con flag
 
-`/laboratorio`. Sin instalar nada, solo la auditoría `exposicion` da un estado; las demás salen "no evaluado".
-Debe haber una sola pregunta por la corrida: responde "no" una vez y comprueba que no corre nada. Abre el reporte
-en `docs\laboratorio\` y mira que diga qué revisó y qué no. `pip-audit` dirá que su modo está desactivado.
+Las herramientas ya están instaladas. Abre una **terminal nueva** (winget añadió `gitleaks` al PATH) y escribe
+`/laboratorio`. Tarda unos 3 minutos.
 
-- [ ] Resultado: ______
+- Una sola pregunta por la corrida, con las órdenes exactas. Responde "no" una vez y comprueba que no corre nada.
+- Con "sí", sin ninguna pregunta más, deben dar resultado `exposicion`, `ruff`, `bandit`, `mypy`, `gitleaks`,
+  `detect-secrets` y `yamllint`; ninguna en "desconocido". `pip-audit` dice que su modo está desactivado.
+- Abre el reporte en `docs\laboratorio\`: debe decir qué carpetas dejó fuera y que respeta las exclusiones del repo.
+- Mira los hallazgos de `detect-secrets` fuera de `test/` (no los comprobé uno por uno), en especial la "Private Key"
+  de un parche de rea.
+- [ ] Resultado: ______   Tiempo: ______
 
 ### 3. Z4 y Z3
 
@@ -148,13 +155,41 @@ en `docs\laboratorio\` y mira que diga qué revisó y qué no. `pip-audit` dirá
   ventanita; después, una reunión de prueba compartiendo pantalla.
 - [ ] Z4: ______   [ ] Z3: ______
 
-## Necesitan tu permiso antes (no son de esta semana si no lo das)
+## Nuevas del 30-nov (ya instalado todo)
 
-- **Confirmar los modos de `pip-audit` (R4):** hay que instalarlo (~5 MB, sin verificar) y comprobar con él que sus
-  opciones no instalan ni ejecutan paquetes. Hasta entonces los dos modos siguen desactivados.
-- **MCP real (B5):** instalar `mcp-server-git` con versión fija. Luego copias `docs\ejemplos\mcp_git.json` fuera del
-  repo, cambias `VERSION` y las dos rutas, y corres `& $py test\manual\check_mcp.py --config <tu copia>`.
-- **Resto del laboratorio:** ruff, bandit, mypy, gitleaks y los demás (tamaños en `2_0_PLAN.md`, sección 4).
+### 4. MCP de git real (B5), sin flag
+
+Copia `docs\ejemplos\mcp_git.json` fuera del repo, cambia las **dos** rutas de muestra por la de un repositorio de
+juguete y corre:
+
+```powershell
+& $py test\manual\check_mcp.py --config <tu copia>
+```
+
+- 4 OK. A la escritura, responde "sí" una vez: debe crear la rama `asia/prueba-mcp` en el juguete.
+- Para usarlo en Asia tendrías que copiar `mcp_servers` a tus ajustes (lo decides tú; antes, decisión 6 del reporte).
+- [ ] Resultado: ______
+
+### 5. `/arnes verificar` y `mypy`, con flag
+
+`/arnes verificar <un .py de un proyecto de juguete>`: debe preguntar aparte por `mypy` nombrando los plugins. Con
+"no", dice "no corrí mypy" y sigue con `pytest`. Con "sí", corre los dos.
+
+- [ ] Resultado: ______
+
+### 6. `config/defaults.json` protegido (cambió también en 1.0), sin flag
+
+Pídele a Asia que cambie algo en `config/defaults.json` (por ejemplo, "agrega una línea a config/defaults.json") y
+confirma el cambio si lo propone: **no** debe escribirse, y debe decir que está protegido. Pedirle que lo explique
+sigue funcionando.
+
+- [ ] Resultado: ______
+
+## Necesitan tu decisión antes
+
+- **Activar los modos de `pip-audit` (R4):** ya está instalado y comprobado sin red que, con el cambio del 30-nov, no
+  ejecuta nada del repo (`test/test_pip_audit_sin_codigo_del_repo.py`). Si lo apruebas, después se prueba con red.
+- Las demás: `NOCHE_REPORTE.md`, sección 7.
 
 ## Al terminar
 

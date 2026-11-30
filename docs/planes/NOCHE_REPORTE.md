@@ -1,142 +1,149 @@
-# Reporte de la noche · 29-nov-2026
+# Reporte de la noche · 29 al 30-nov-2026
 
-B3 y el trabajo nocturno (B4 a B7). Todo en `main`, **sin push**, con `asia_2_0` **apagado**.
+Los 5 pasos que pediste. Todo en `main`, **sin push**, con `asia_2_0` **apagado**. El reporte de la noche anterior
+está en `NOCHE_REPORTE_2026-11-29.md`.
 
-**Respetado:** no instalé nada, no descargué modelos, no usé red, no corrí ningún modelo ni lancé Claude Code, no leí
-tu sesión, no toqué `config/` ni `memory/*.json` y no apliqué los parches de rea. En C: hubo siempre más de 53 GB
-libres. No hizo falta revertir ningún paso.
+**Respetado:** sin push, sin modelos (ni descargas ni corridas), sin Claude Code real, sin leer ni pedir la clave de
+Brave, sin cambiar `config/` ni `memory/*.json`. La red solo se usó para las instalaciones (PyPI, winget y GitHub).
+No abrí `config/settings.json`; el laboratorio sí lo recorrió, en local. En C: hubo 106 GB libres o más cada vez que
+miré (antes de las instalaciones y de varios pytest, no de todas las corridas parciales). No hubo que revertir pasos.
 
 ## 1. Commits
 
-| Commit | Paso | pytest completo (pasan, 2 saltadas, rc=0) |
+| Commit | Paso | pytest completo |
 |---|---|---|
-| (previo) | línea base, con la nota de B7 sin confirmar | 5075 |
-| `6d08bd5` | Nota en B7: primero el falso "limpio" | el de la línea base |
-| `22082e8` | Regla de modelos en CLAUDE.md | sin pytest, como pediste |
-| `8a7beda` | B3: un "no" a pytest para a M; retomar y diff | 5082 |
-| `74f89b1` | B3.1: `/m` | 5102 |
-| `8632a58` | B3: arreglos de la revisión | 5120 |
-| `5c6ced8` | B3.2: un solo modelo (pruebas; el código entró en B3.1) | 5126 |
-| `4c6dc72` | B3.3: `check_m` y cierre de B3 | 5130 |
-| `88bb5ea` | B4.1: extractor local de afirmaciones | 5133 |
-| `9fc8eda` | B4.2: `check_aprender --real` y la clave en redirecciones | 5144 |
-| `23380e5` | B5.1: `mcp-server-git` y `repo_path` | 5158 |
-| `26818aa` | B5.2: `check_mcp` | 5164 |
-| `d2f1e0c` | B6.1: ruta absoluta del delegado | 5172 |
-| `e5507c9` | B6.2: sesión prestada (decisión 7a) | 5196 |
-| `b178567` | B6.3: `check_delegar` | 5201 |
-| `fc59203` | B6.4: `/delegar` | 5212 |
-| `9e12aec` | B6: arreglos de la revisión | 5225 |
-| `9b17877` | B7.1: sin falso "limpio" | 5321 |
-| `1710050` | B7.2: un "sí" por corrida | 5331 |
-| `19ddc16` | B7: arreglos de la revisión | 5339 |
+| `e6ef5b2` | 1. `config/defaults.json` protegido | rc=0 · 5717 pasan, 2 saltadas |
+| `5679880` | 2. Arreglos de la revisión de Opus | rc=0 · 5739 pasan, 2 saltadas |
+| `9f3276d` | 3. Instalaciones, `check_mcp`, laboratorio y sus arreglos | 1.º rc=1 (1 falló) · 2.º rc=0 · 5784 pasan, 2 saltadas |
+| `850fbc8` | 4. Los 3 puntos de B7 y la segunda revisión de Opus | rc=0 · 5824 pasan, 2 saltadas |
+| (este) | 5. `pip-audit` sin código del repo y documentos | rc=0 · 5828 pasan, 2 saltadas |
 
-El commit de este reporte lleva su resultado en el mensaje. En dos mensajes (`23380e5` y `9b17877`) puse la cifra antes
-de leerla; los corregí con `--amend` en el momento, siendo el último commit y sin push.
+El fallo del paso 3 era de una prueba que daba por hecho que `mypy` no estaba instalado.
 
 ## 2. Lo más importante que apareció
 
-Fallos que ya estaban en el código, todos arreglados y con prueba:
+1. **Anterior y también en 1.0:** una ruta de red con las barras mezcladas (`\/equipo\c$\…`) esquivaba todas las
+   protecciones por ruta. Arreglado.
+2. **`mcp-server-git` real:** `git_show HEAD:.env` pasaba sin preguntar. Arreglado, junto con sus variantes.
+3. **`pip-audit`:** sus dos modos ejecutaban una carpeta `pip/` del repo auditado, también el de "solo la lista".
+   Estaban desactivados, así que nunca pasó. Con `PYTHONSAFEPATH=1` no se ejecuta nada del repo.
+4. **El laboratorio no funcionaba con las herramientas reales:** en la primera corrida solo 3 daban resultado. Ninguna
+   se dio por limpia sin serlo.
+5. Otro de MCP: una ruta con `~` se juzgaba distinta de la que abría el servidor. Arreglado.
 
-| Dónde | Qué pasaba |
-|---|---|
-| Secretos | `.credentials.json`, tu sesión de Claude Code, no estaba en ninguna lista de secretos |
-| Brave | tu clave viajaba a cualquier servidor al que Brave redirigiera (nunca llegó a correr con red) |
-| MCP | con `repo_path`, leer un repositorio fuera de tu carpeta era libre |
-| Laboratorio | una herramienta caída salía "limpio"; `atheris` salía limpio sin analizar nada; `pip-audit` auditaba el entorno de Asia y no el repo |
-| `.gitignore` de la biblioteca | no entendía `[...]` ni `\#`: un archivo ignorado así sí se indexaba |
-| M | un paso con la palabra "push" se bloqueaba como `git push` |
+## 3. Instalado
 
-Las tres revisiones de Opus hallaron además fallos en lo nuevo (arreglados): en `/m`, lo que las pruebas del modelo
-dejaban en el sandbox entraba al parche o falseaba las siguientes (3 graves reproducidos y 5 menores); en `/delegar`,
-un `claude.cmd` dejaba que la tarea ejecutara órdenes en tu máquina, y quedaban procesos vivos (5 en total); en el
-laboratorio, 4.
+| Qué | Versión | Origen | Peso instalado |
+|---|---|---|---|
+| mcp-server-git (Anthropic) | 2026.11.27 | PyPI, `.venv` | 0,4 MB (y su SDK `mcp` 2.3.0, 2,8 MB) |
+| pip-audit | 2.10.1 | PyPI, `.venv` | 0,5 MB |
+| ruff | 0.17.6 | PyPI, `.venv` | 27,4 MB |
+| bandit | 1.9.4 | PyPI, `.venv` | 1,2 MB |
+| mypy | 2.4.1 | PyPI, `.venv` | 42,9 MB |
+| detect-secrets | 1.5.0 | PyPI, `.venv` | 0,9 MB |
+| yamllint | 1.38.0 | PyPI, `.venv` | 0,5 MB |
+| gitleaks | 8.30.1 | winget → GitHub oficial (hash verificado) | 21,6 MB |
+| hadolint | 2.15.1 | winget → GitHub oficial (hash verificado) | 81,4 MB |
 
-## 3. Lo que quedó a medias
+- Con dependencias, en el `.venv` son 38 paquetes y **97 MB**; solo ruedas binarias. Antes ocupaba 2568 MB.
+- El único paquete que ya estaba y cambió: `idna` 3.16 → 3.20 (lo exige `mcp`).
+- `pip check` sigue marcando `gtts` con `click` 8.5.0; ese aviso ya estaba.
+- winget instaló para tu usuario, sin administrador, y **añadió `WinGet\Links` a tu PATH de usuario**: abre una
+  terminal nueva para que `gitleaks` y `hadolint` aparezcan.
+- No instalé `hypothesis` (no estaba en tu lista). No añadí nada a `requirements*.txt`.
 
-Ningún bloque cumple todavía su criterio "Terminado": todos piden modelo, red, instalaciones o que estés delante.
+## 4. `check_mcp` y `/laboratorio`
 
-| Bloque | Hecho | Falta |
-|---|---|---|
-| B3 | `/m` completo con modelo falso y la guardia real | medir con el 7B: **48 preguntas como mínimo**, ~2 h |
-| B4 | extractor local y prueba de humo | red real; precio de Brave; paso 3 (estado de red, opcional) sin hacer |
-| B5 | configuración de ejemplo y `check_mcp` | instalar `mcp-server-git`; el segundo servidor no se hizo |
-| B6 | `/delegar` y todas sus defensas, con delegado falso | `check_delegar` con Claude Code real |
-| B7 | sin falso "limpio" y un "sí" por corrida | instalar herramientas, grabar salidas reales y correrlo |
-| B8 | no tocado (enciende el flag) | todo |
+**`check_mcp` sobre Asia:** 4/4 OK. 14 herramientas, `git_status` libre y la escritura preguntó (sin terminal cuenta
+como "no": no se creó la rama). En un repo de juguete, respondiendo "sí", sí la creó. Usé una copia del ejemplo en
+mi carpeta temporal.
 
-**Sin verificar contra las herramientas reales:** nombres de herramientas de `mcp-server-git`; formato del hook de
-Claude Code y que acepte la sesión copiada; códigos de salida y forma de los informes de cada analizador (si no
-coinciden, saldrán "desconocido").
+**Laboratorio sobre Asia** (última corrida; llamé a `analizar()` con el flag apagado y respondí "sí" a la corrida):
 
-La decisión 14 del plan (proteger `programados.json` y `gastos.jsonl`, y tiempo límite del PDF) no pertenece a ningún
-bloque y no la hice.
+| Herramienta | Estado | Hallazgos | Tiempo |
+|---|---|---|---|
+| exposicion | expuesto | 9 | — |
+| ruff | expuesto | 645 | 1 s |
+| bandit | expuesto | 6229 | 28 s |
+| mypy | expuesto | 484 | 10 s (91 s sin caché) |
+| gitleaks | expuesto | 7 | 3 s |
+| detect-secrets | expuesto | 50 | 65 s |
+| yamllint | limpio | 0 | 1 s |
+| pip-audit | no evaluado | — | modos desactivados |
+| hadolint | no aplica | — | no hay Dockerfile |
+| hypothesis, atheris | no evaluado | — | sin instalar; sin arnés |
 
-## 4. Decisiones que necesito de ti
+- Total 7424: alta 137, media 503, baja 6784. No revisé la calidad de los hallazgos de ruff, bandit y mypy.
+- `exposicion` y `gitleaks`: todo en `test/` (y una copia en `.claude/worktrees` en una corrida previa).
+- `detect-secrets` fuera de `test/`: cadenas hexadecimales en `logs/`, `data/deshacer/` y `runner.py` (parecen
+  hashes), la palabra "secret" en `defaults.json`, un documento y dos salidas del propio laboratorio, y una "Private
+  Key" en un parche de rea sin versionar. **No los comprobé uno por uno.**
+- El informe está en `docs/laboratorio/asia-2026-11-30.md`, **sin versionar** (lista rutas locales; el repo es
+  público). Es anterior a los arreglos del paso 4: no trae la lista de carpetas excluidas.
+- Estas corridas y `check_mcp` dejaron líneas en `logs/permisos.jsonl` y `logs/mcp.jsonl`, salidas en
+  `data/comandos/` (se borran a los 7 días) y cachés de mypy y ruff.
 
-1. **Renovación de tu sesión al delegar.** Si Claude Code renueva el token dentro de la copia, la copia se borra y tu
-   sesión real podría quedar invalidada. *Recomiendo:* correr `check_delegar` una vez; si después Claude Code te pide
-   iniciar sesión, pasar a una sesión propia para el delegado (inicias sesión una vez en un `HOME` suyo que se
-   conserva). No recomiendo copiar el archivo de vuelta: dejaría que el delegado escriba en tu sesión.
-2. **Si Claude Code no acepta la copia:** la alternativa b del plan (tu `HOME` real) no la implementé. *Recomiendo* la
-   misma sesión propia del punto 1 antes que darle tu `HOME`.
-3. **Parches de rea:** ya porté los estados. *Recomiendo* portar la auditoría de lo que git sigue como un adaptador más
-   (por el motor) y el umbral `fail_on` solo si vas a usarlo en un script; descartar su ejecutor y su CLI.
-4. **`pip-audit -r`** puede descargar paquetes y ejecutar su código de instalación (la pregunta ya lo dice).
-   *Recomiendo* dejarlo así y contestar que no en repos que no sean tuyos.
-5. **Criterio de B4 ("cita y ≥ 2 fuentes").** Con Wikipedia sola no se puede: cuenta como una fuente. *Recomiendo*
-   medirlo con Brave, o aceptar para Wikipedia una cita con una fuente.
-6. **Criterio de B3.** ¿Mantienes ≥ 6/10 con 48 preguntas o más? *Recomiendo* empezar con 3 tareas y decidir con esos
-   tiempos.
-7. **Redirecciones al descargar páginas:** una a otro dominio público se sigue sin volver a preguntar. *Recomiendo*
-   tratar el dominio nuevo como otra descarga (una pregunta más), antes de encender el aprendizaje.
-8. **Decisión 14:** *recomiendo* hacerla como primer paso de B8, antes de encender el flag.
+**Qué cambié para que funcionaran:** fuera dependencias, cachés y copias (`.venv` eran 58 000 archivos); tope de
+10 MB en los buscadores de secretos (hay un ZIM de 13 GB); `mypy --explicit-package-bases`; `gitleaks` sin avisos
+mezclados con su JSON; `AppData` vacío en la carpeta temporal (para `hadolint`). Las salidas reales de las 7, sobre
+proyectos de juguete, quedaron como muestras de prueba.
 
-## 5. Decisiones que tomé sin preguntarte
+## 5. Cambios que vas a notar
 
-- `/m plan` solo propone los pasos; `/m hacer` copia tu carpeta (tope 300 archivos y 3 MB; si no cabe, se niega) a un
-  sandbox en `%LOCALAPPDATA%\Asia\m` y deja un parche que no aplica. Dentro de `data/`, la guardia habría tenido que
-  dejar leer todo `data/`.
-- M no escribe archivos ocultos. openrouter y directo, en los `check_m`, quedan para 2.x.
-- Un "no", u otro mensaje, a la pregunta de pytest para la corrida; se retoma con `/m retomar <id>`.
-- El extractor de B4 es el 7B (1024 tokens). Los resultados MCP salen con los secretos redactados.
-- El delegado tiene que ser un `.exe`. Delegar a un externo pregunta siempre, aunque tengas una regla libre.
-- Cambié una prueba existente en B3 (sin respuesta, M ya no sigue hasta el modelo fuerte) y otra en B7 (el tiempo
-  agotado ahora es "desconocido"). El golden de 2.0 solo cambió por las líneas nuevas de `/opciones`; el de 1.0, nada.
-- Los cierres de bloque van en el commit de su último paso. B3.2 es un commit solo de pruebas.
+- **También en 1.0:** ya no puedes pedirle a Asia que edite `config/defaults.json`; y una carpeta de trabajo en una
+  unidad de red deja de valer.
+- 2.0: un enlace duro a un secreto en cualquier carpeta no pasa; `/arnes verificar` pregunta antes de `mypy`; un
+  servidor MCP no toma su programa de un proyecto en el que trabajas (usa `path_extra` si es tuyo).
 
-## 6. Pruebas manuales nuevas para ti
+## 6. Lo que quedó a medias
 
-Desde `C:\Asia`, con `$py = ".venv\Scripts\python.exe"`. Las que usan `/` necesitan que pongas `"asia_2_0": true` en
-tu `config/settings.json` (y volver a `false`). Todas preguntan por la terminal.
+- **B5:** falta el segundo servidor (GitHub, pide token) y tu "Terminado". Sigue abierto que el diff de un commit
+  (`git_show`, `git_diff`, `git_log`) enseña el contenido de cualquier archivo, también de un `.env` versionado.
+- **B7:** cumple "≥ 5 herramientas reales" con mi llamada directa; falta tu `/laboratorio`.
+- **B3, B4 y B6:** no avancé: lo que queda pide modelo, red o Claude Code.
+- La revisión de Opus del paso 4 dejó abiertos sus puntos 1, 2, 5 y 6 (abajo) y tres menores (`2_0_PLAN.md`, B7).
+- **Sin segunda revisión:** los arreglos de las dos revisiones de esta noche y el cambio de `pip-audit`.
+- Con `pip-audit` no comprobé nada con red: solo lo que lanza antes de consultar PyPI.
 
-1. **`/m` (B3).** En una carpeta pequeña de juguete: `/m plan crea suma(a, b) con su prueba` → `/m hacer <id>` → "sí" a
-   cada pytest → revisar el parche y aplicarlo con el comando que te da. Prueba también a decir "no" y luego
-   `/m retomar <id>`, y un "sí" por voz.
-2. **Medir M con el 7B.** Primero una tarea: `& $py test\manual\check_m.py --modo local --tarea 03_slugify`. Luego
-   `& $py test\manual\check_m.py --modo local` y `& $py test\manual\check_m_agente.py --modo local`. Resultados en
-   `logs\checks\`.
-3. **Web real (B4).** `& $py test\manual\check_aprender.py --real --motor wikipedia`; con `BRAVE_API_KEY` puesta (y su
-   precio verificado en su web), `--motor brave`. Debe decir "Fugas de la clave en logs/: ninguna".
-4. **MCP (B5).** Instala `mcp-server-git` con versión fija (pide descarga). **Copia** `docs\ejemplos\mcp_git.json`
-   fuera del repo, cambia `VERSION` y las dos rutas, y `& $py test\manual\check_mcp.py --config <tu copia>`. Responde
-   "no" a la escritura si no quieres la rama de prueba.
-5. **Delegación real (B6).** `& $py test\manual\check_delegar.py` (sale a Anthropic). Tiene que dar todo OK; si "el
-   hook anotó llamadas" sale MAL, **no uses `/delegar`**: el hook no está protegiendo. Lee la salida completa que
-   indica y **abre Claude Code después para ver si tu sesión sigue viva** (decisión 1). Luego, `/delegar` en un repo de
-   juguete.
-6. **Laboratorio (B7).** Tras instalar lo aprobado: `/laboratorio`. Debe haber una sola pregunta por la corrida más la
-   de `pip-audit`; responde "no" una vez y comprueba que no corre nada. Revisa qué sale "desconocido".
+## 7. Decisiones que necesito de ti
 
-Siguen pendientes las de antes: B2 (`/permisos log hoy`, "deshaz eso" y las 4 confirmaciones), Z3 y Z4.
+1. **¿Activar los modos de `pip-audit`?** Recomiendo activar los dos. Sin red comprobé que no ejecutan nada del repo,
+   y el código del modo "lista" solo lee las versiones. Después, una corrida contigo con red.
+2. **El repo auditado puede callar hallazgos** (`.gitleaksignore`, `.bandit`, `ruff.toml`, comentarios). Recomiendo
+   ignorarlos en `gitleaks` y `detect-secrets` y respetarlos en las demás. Saldrán más falsos positivos en `test/`.
+   El comentario `gitleaks:allow` no se puede ignorar: recomiendo marcar "desconocido" si aparece.
+3. **`venv` o `node_modules` dentro de una subcarpeta** se excluyen aunque sean código. Recomiendo excluir una
+   `venv` solo si tiene `pyvenv.cfg` y dejar `node_modules` como está.
+4. **Enlace duro a un archivo de fuera de tus carpetas:** hoy se juzga como de dentro. Recomiendo tratarlo como de
+   fuera: leer pregunta y escribir se prohíbe.
+5. **`/arnes verificar`:** aunque digas "no" a `mypy`, `pytest` corre libre y ejecuta código del proyecto. Recomiendo
+   una sola pregunta, "ejecutar código del proyecto", que cubra los dos.
+6. **MCP de git y secretos versionados:** recomiendo no conectarlo a un repo sin pasarle antes `exposicion`, y no
+   conectarlo si versiona secretos.
+7. **`docs/laboratorio/`:** recomiendo añadirlo a `.gitignore`.
+8. **Fijar las herramientas:** recomiendo un `requirements-lab.txt` con las versiones de arriba.
 
-## 7. Modelos
+## 8. Decisiones que tomé sin preguntarte
+
+- `defaults.json`: protegida la escritura; leerlo sigue libre (no lleva claves).
+- Rutas de MCP que empiezan por `~`: se rechazan, en vez de juzgar las dos formas.
+- Ejemplo de MCP: ejecutable del `.venv`, `path_extra` con git, `git_merge` como escribir y `git_remote` como leer.
+- Laboratorio: las exclusiones y el tope de 10 MB; `gitleaks` usa la configuración de Asia, no la del repo.
+- `pip-audit`: añadí `PYTHONSAFEPATH=1`, pero los modos siguen desactivados.
+- Archivé el reporte anterior con su fecha en vez de añadir encima.
+
+## 9. Pruebas nuevas para ti
+
+Añadidas a `PRUEBAS_SEMANA.md`: laboratorio con las herramientas reales, MCP de git real, `/arnes verificar` y, sin
+flag, el veto de `defaults.json`. `pip-audit` con red queda para cuando decidas.
+
+## 10. Modelos
 
 | Parte | Modelo |
 |---|---|
-| Diseño, implementación, pruebas, documentos y arreglos de las revisiones | Sonnet 5.5 (sesión) |
-| Revisiones de seguridad y permisos: B3, B4–B6 y B7 (solo lectura) | Opus 5.5 (tres subagentes) |
-| pytest | en segundo plano, sin subagente |
+| Implementación, instalaciones, diagnósticos, pruebas, pytest y documentos | Sonnet 5.5 |
+| Revisión del paso 2 (`179a986` y paso 1), en solo lectura | Opus 5.5 (subagente) |
+| Revisión de permisos de los pasos 3 y 4, en solo lectura | Opus 5.5 (subagente) |
 
-No usé Haiku ni ningún modelo superior a Opus 5.5. B6 estaba planeado como "Opus"; lo implementó Sonnet y Opus lo
-revisó.
+No usé Haiku ni Fable. Dos desvíos de tus reglas: el cambio de permisos del paso 1 lo escribió Sonnet y lo revisó
+Opus después; y el de `pip-audit` (paso 5) no tuvo revisión de Opus. pytest lo corrí yo en segundo plano.

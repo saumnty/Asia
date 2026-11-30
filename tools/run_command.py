@@ -134,8 +134,9 @@ def _pregunta_pip(paquetes: list[str]) -> tuple[str, str]:
 
 def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, origen: str = "asia",
              max_chars: int = MAX_CHARS, carpeta=None, nivel: str | None = None,
-             detalle: str = "") -> ResultadoComando:
-    """nivel: para subirlo (lo que se sabe que usa la red); detalle: lo que acompaña a la pregunta."""
+             detalle: str = "", entorno: dict | None = None) -> ResultadoComando:
+    """nivel: para subirlo (lo que se sabe que usa la red); detalle: lo que acompaña a la pregunta;
+    entorno: variables que se suman al entorno mínimo (las pone Asia, nunca el comando)."""
     limpiar(DIAS, carpeta)
     work = Path(cwd).resolve()
     tokens = _tokens(comando)
@@ -179,10 +180,11 @@ def ejecutar(comando: str, engine, cwd, ask=None, timeout: float = TIMEOUT, orig
         return ResultadoComando(True, motivo=f"no se pudo lanzar: «{tokens[0]}» es un .cmd o .bat y sus argumentos "
                                              "llevan caracteres que cmd.exe interpretaría como otra orden")
 
-    return _correr(argumentos, work, timeout, max_chars, carpeta)
+    return _correr(argumentos, work, timeout, max_chars, carpeta, entorno)
 
 
-def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta) -> ResultadoComando:
+def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta,
+            entorno: dict | None = None) -> ResultadoComando:
     options = {}
 
     if os.name == "nt":
@@ -200,7 +202,7 @@ def _correr(args: list[str], cwd: Path, timeout: float, max_chars: int, carpeta)
 
         try:
             process = subprocess.Popen(
-                args, cwd=cwd, env=minimal_env(temporal), shell=False,
+                args, cwd=cwd, env={**minimal_env(temporal), **(entorno or {})}, shell=False,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
         except OSError as error:
             return ResultadoComando(True, motivo=f"no se pudo lanzar: {type(error).__name__}")
