@@ -109,12 +109,12 @@ def test_fuera_de_windows_una_carpeta_que_no_se_abre_es_no_saber(raiz, monkeypat
 
 def test_el_informe_dice_que_carpetas_no_miro_y_que_el_repo_tiene_sus_exclusiones(raiz, tmp_path):
     for relativa in (".venv/x.py", "src/node_modules/conf.py", "src/venv/oculto.py", "core/__pycache__/a.pyc",
-                     ".claude/worktrees/c/a.py", "src/app.py"):
+                     ".claude/worktrees/c/a.py", "src/app.py", ".venv/pyvenv.cfg"):
         crear(raiz / relativa)
 
     excluidas = lab.carpetas_excluidas(raiz)
     texto = reporte.texto_reporte(reporte.Informe(raiz, excluidas=excluidas), datetime(2026, 11, 30))
 
-    assert sorted(excluidas) == [".claude/worktrees", ".venv", "src/node_modules", "src/venv"]
-    assert "src/venv" in texto and "lo que el repo se perdona no aparece" in texto
+    assert sorted(excluidas) == [".claude/worktrees", ".venv", "src/node_modules"]      # src/venv no es un entorno
+    assert "src/node_modules" in texto and "src/venv" not in texto and "lo que el repo se perdona no aparece" in texto
     assert lab.carpetas_excluidas(raiz, tope=2)[-1] == "y más"

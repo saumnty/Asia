@@ -25,7 +25,7 @@ def repo(tmp_path):
     raiz = tmp_path / "proyecto"
     for relativa in ("core/a.py", "core/__pycache__/a.pyc", ".venv/Lib/dependencia.py", ".claude/settings.json",
                      ".claude/worktrees/copia/core/a.py", ".git/config", "datos/pequeno.txt", "con espacio/b.py",
-                     "ci.yml", "LEEME.md", ".env"):
+                     "ci.yml", "LEEME.md", ".env", ".venv/pyvenv.cfg"):
         escribir(raiz, relativa)
     with open(raiz / "datos" / "enorme.bin", "wb") as f:
         f.truncate(lab.MAX_MB * 1024 * 1024 + 1)
@@ -63,6 +63,7 @@ def test_yamllint_solo_recibe_carpetas_y_yaml(repo):
 
 def test_sin_nada_que_revisar_no_corre(tmp_path):
     escribir(tmp_path, ".venv/x.py")
+    escribir(tmp_path, ".venv/pyvenv.cfg")
 
     assert isinstance(POR_NOMBRE["detect-secrets"].planear(tmp_path), str)
     assert isinstance(POR_NOMBRE["yamllint"].planear(tmp_path), str)
@@ -108,8 +109,8 @@ def test_el_si_de_la_corrida_cubre_el_comando_planeado_y_se_ensena(repo, tmp_pat
     assert engine.check(Request("comando", "ejecutar", planeado + " ../otro", origen="laboratorio")).efecto != LIBRE
 
 
-def test_las_ordenes_fijas_dejan_fuera_el_venv():
-    bandit = shlex.split(POR_NOMBRE["bandit"].comando)
+def test_las_ordenes_dejan_fuera_el_venv(repo):
+    bandit = shlex.split(POR_NOMBRE["bandit"].comando_para(repo))
     gitleaks = shlex.split(POR_NOMBRE["gitleaks"].comando)
 
     assert "./.venv" in bandit[bandit.index("-x") + 1].split(",")
@@ -121,7 +122,7 @@ def test_las_ordenes_fijas_dejan_fuera_el_venv():
 
 
 @pytest.mark.parametrize("ruta, fuera", [
-    (".venv/Lib/x.py", True), ("a\\node_modules\\b.js", True), (".claude\\worktrees\\copia\\a.py", True),
+    (".venv/Lib/x.py", False), ("a\\node_modules\\b.js", True), (".claude\\worktrees\\copia\\a.py", True),
     (".claude/worktrees/a.py", True), ("core/venvs.py", False), (".claude/settings.json", False),
     ("docs/.env", False), ("mi.venv.md", False),
 ])

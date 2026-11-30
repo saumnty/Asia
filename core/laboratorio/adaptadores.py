@@ -20,6 +20,7 @@ red: hoy se salta en modo local y pregunta en los demás por no estar en la list
 libres); atheris solo se detecta (Linux), falta el arnés de fuzzing; hypothesis corre
 test/test_propiedades.py.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -44,9 +45,13 @@ TIMEOUT = 300
 # (el .venv de Asia: 58 000 archivos).
 FUERA = (".git", ".venv", "venv", "node_modules", "__pycache__", ".mypy_cache", ".ruff_cache", ".pytest_cache",
          ".claude/worktrees")
+# Estas dos solo si de verdad son un entorno (llevan pyvenv.cfg): sin él pueden ser código del repo.
+ENTORNOS = ("venv", ".venv")
+FIJAS = tuple(f for f in FUERA if f not in ENTORNOS)
 MAX_MB = 10               # lo que pesa más no lo revisan los buscadores de secretos
 MAX_ORDEN = 30_000        # caracteres: Windows no admite una orden de más de 32 767
-SIN_DEPENDENCIAS = f"No revisé dependencias, cachés ni copias del repo ({', '.join(FUERA)})."
+SIN_DEPENDENCIAS = (f"No revisé dependencias, cachés ni copias del repo ({', '.join(FIJAS)}, y las carpetas "
+                    f"{' y '.join(ENTORNOS)} que tengan pyvenv.cfg).")
 GITLEAKS_CONFIG = Path(__file__).with_name("gitleaks.toml")
 # El repo auditado no decide qué secretos se le perdonan: gitleaks y detect-secrets no hacen caso de sus
 # comentarios ("gitleaks:allow", "pragma: allowlist secret", "whitelist", "nextline"). Comprobado con gitleaks
@@ -112,6 +117,7 @@ class Plan:
     alcance: str                  # qué se revisa (va al informe)
     lineas: tuple | None = None   # un archivo temporal que Asia escribe y borra
     parcial: str = ""             # sin hallazgos no es "limpio": por qué
+    archivos: tuple = ()          # ((ruta, texto), ...) de Asia que hay que escribir antes de lanzar
 
 
 def versiones_exactas(requisitos: Path) -> tuple:
@@ -180,6 +186,16 @@ def planear_pip_audit(repo: Path):
         ORDEN_PIP_AUDIT["lista"], alcance, tuple(exactas), "la lista sola no revisa el proyecto entero")
 
 
+def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool) -> bool:
+    """Si esa entrada se deja fuera. relativa: desde la raíz del repo, con "/"."""
+    corto = nombre.lower()
+
+    if corto in ENTORNOS:
+        return es_carpeta and os.path.isfile(os.path.join(camino, "pyvenv.cfg"))
+
+    return relativa.lower() in FUERA or (es_carpeta and corto in FUERA)
+
+
 def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
     """(["./ruta"], cuántos archivos quedaron fuera por tamaño). Las carpetas enteras que se puedan; la que
     contenga algo de FUERA (o un archivo mayor que max_bytes) se abre y se listan sus partes. Los enlaces no se
@@ -196,7 +212,7 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
             es_carpeta = entrada.is_dir(follow_symlinks=False)
             camino = Path(entrada.path)
 
-            if nombre.lower() in FUERA or (es_carpeta and entrada.name.lower() in FUERA):
+            if _fuera(entrada.path, entrada.name, nombre, es_carpeta):
                 entera = False
             # Un enlace o una unión: su destino puede estar fuera del repo.
             elif os.path.normcase(str(camino.resolve())) != os.path.normcase(str(camino.absolute())):
@@ -215,12 +231,8 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
     return recorrer(Path(repo).resolve(), "")[0], grandes
 
 
-def carpetas_excluidas(repo: Path, tope: int = 40) -> list:
-    """Las carpetas de FUERA que de verdad existen en el repo, estén a la profundidad que estén: una "venv" o
-    "node_modules" honda podría ser código suyo, y el informe tiene que decir que no se miró."""
-    repo = Path(repo).resolve()
-    halladas = []
-
+def _excluidas_en(repo: Path):
+    """Las carpetas del repo que se dejan fuera, estén a la profundidad que estén (sin entrar en ellas)."""
     for actual, subcarpetas, _ in os.walk(repo):
         relativa = Path(actual).relative_to(repo).as_posix()
         quedan = []
@@ -228,18 +240,71 @@ def carpetas_excluidas(repo: Path, tope: int = 40) -> list:
         for sub in sorted(subcarpetas):
             nombre = sub if relativa == "." else f"{relativa}/{sub}"
 
-            if nombre.lower() in FUERA or sub.lower() in FUERA:
-                if sub != "__pycache__":
-                    halladas.append(nombre)
+            if _fuera(os.path.join(actual, sub), sub, nombre, True):
+                yield nombre
             else:
                 quedan.append(sub)
 
         subcarpetas[:] = quedan
 
+
+def carpetas_excluidas(repo: Path, tope: int = 40) -> list:
+    """Las que de verdad existen en el repo, para el informe: una "node_modules" honda podría ser código suyo, y
+    hay que decir que no se miró."""
+    halladas = []
+
+    for nombre in _excluidas_en(Path(repo).resolve()):
+        if nombre.rsplit("/", 1)[-1] != "__pycache__":
+            halladas.append(nombre)
         if len(halladas) >= tope:
-            return [*halladas[:tope], "y más"]
+            return [*halladas, "y más"]
 
     return halladas
+
+
+def entornos(repo: Path) -> list:
+    """Todas las carpetas venv o .venv del repo que son un entorno (con pyvenv.cfg)."""
+    return [n for n in _excluidas_en(Path(repo).resolve()) if n.rsplit("/", 1)[-1].lower() in ENTORNOS]
+
+
+def _orden_bandit(carpetas) -> str:
+    # -x sustituye a las exclusiones de bandit. Solo carpetas que existen: de una que no, bandit descarta todo lo
+    # que contenga ese texto ("./venv" se llevaría "./venvs").
+    return f"bandit -r . -f json -q -x {shlex.quote(','.join('./' + c for c in carpetas))}"
+
+
+def planear_bandit(repo: Path):
+    comando = _orden_bandit([*FIJAS, *entornos(repo)])
+    return "son demasiadas rutas para una sola orden" if len(comando) > MAX_ORDEN else Plan(comando, SIN_DEPENDENCIAS)
+
+
+def _literal(ruta: str) -> str:
+    """Una ruta como expresión regular de Go (que no admite todos los escapes de re.escape), con las dos barras."""
+    return r"[\\/]".join(re.sub(r"([\\.^$*+?()\[\]{}|])", r"\\\1", parte) for parte in ruta.split("/"))
+
+
+def _orden_gitleaks(config: Path) -> str:
+    return ("gitleaks detect --no-git --redact --no-banner --no-color --log-level error "
+            "--report-format json --report-path - "
+            f"--max-target-megabytes {MAX_MB} --config {shlex.quote(config.as_posix())} {SIN_PERMITIDOS_GITLEAKS}")
+
+
+def planear_gitleaks(repo: Path):
+    """La configuración de gitleaks no sabe mirar si hay un pyvenv.cfg: con entornos en el repo se escribe una que
+    los nombra uno a uno. Su nombre sale de su contenido, así la orden que apruebas dice cuál es."""
+    alcance = f"{SIN_DEPENDENCIAS} Tampoco los archivos de más de {MAX_MB} MB."
+    hay = entornos(repo)
+
+    if not hay:
+        return Plan(_orden_gitleaks(GITLEAKS_CONFIG), alcance)
+    if any("'''" in e for e in hay):
+        return "una carpeta del repo tiene un nombre que no puedo escribir en la configuración de gitleaks"
+
+    lista = ",\n         ".join(f"'''^{_literal(e)}[\\\\/]'''" for e in hay)
+    texto = (GITLEAKS_CONFIG.read_text(encoding="utf-8")
+             + f'\n[[allowlists]]\ndescription = "entornos con pyvenv.cfg"\npaths = [{lista}]\n')
+    config = Path(tempfile.gettempdir()) / "asia_lab" / f"gitleaks-{hashlib.sha256(texto.encode()).hexdigest()[:16]}.toml"
+    return Plan(_orden_gitleaks(config), alcance, archivos=((str(config), texto),))
 
 
 def _con_rutas(orden: str, rutas: list, alcance: str):
@@ -371,6 +436,13 @@ class Adaptador:
             return [], f"no aplica (no hay {self.requiere})"
         if self.red and getattr(engine, "mode", "normal") == "local":
             return [], "consulta internet: no corre en modo local"
+
+        try:
+            for destino, texto in plan.archivos:      # se reescriben siempre: lo que hubiera ahí no cuenta
+                Path(destino).parent.mkdir(parents=True, exist_ok=True)
+                Path(destino).write_text(texto, encoding="utf-8")
+        except OSError as error:
+            return [], f"no pude preparar su configuración ({type(error).__name__})"
 
         if plan.lineas is None:
             return self._lanzar(plan, plan.comando, repo, engine, ask, timeout, alcances)
@@ -531,9 +603,9 @@ def _nada(salida, repo):
 ADAPTADORES = [
     Adaptador("ruff", "ruff check --output-format json --extend-exclude .claude/worktrees .", _ruff,
               ejecutable="ruff", modulo="ruff", informe_vacio=_lista_vacia),
-    # -x sustituye a las exclusiones de bandit; sin el .venv en la lista entra en él y no termina.
-    Adaptador("bandit", f"bandit -r . -f json -q -x {','.join('./' + f for f in FUERA)}", _bandit,
-              ejecutable="bandit", modulo="bandit", informe_vacio=_sin_resultados([]), alcance=SIN_DEPENDENCIAS),
+    # Sin los entornos en -x, bandit entra en ellos y no termina.
+    Adaptador("bandit", _orden_bandit(FIJAS), _bandit, ejecutable="bandit", modulo="bandit",
+              informe_vacio=_sin_resultados([]), alcance=SIN_DEPENDENCIAS, planear=planear_bandit),
     # Nunca sin --path ni -r: auditaría el entorno donde está instalado pip-audit (el de Asia).
     # PYTHONSAFEPATH: pip-audit lanza "python -m pip" desde la carpeta del repo, y sin esto una carpeta "pip/" suya
     # se ejecutaba, en los dos modos (comprobado con pip-audit 2.10.1).
@@ -546,11 +618,8 @@ ADAPTADORES = [
               informe_vacio=_sin_texto),
     # Con --config, además, el repo auditado no decide con su .gitleaks.toml qué se le perdona.
     # Sin sus avisos: van mezclados con el informe, y con sus códigos de color delante no se encontraba el JSON.
-    Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --no-color --log-level error "
-              "--report-format json --report-path - "
-              f"--max-target-megabytes {MAX_MB} --config {shlex.quote(GITLEAKS_CONFIG.as_posix())} "
-              f"{SIN_PERMITIDOS_GITLEAKS}",
-              _gitleaks, ejecutable="gitleaks", informe_vacio=_lista_vacia, callado=gitleaksignore,
+    Adaptador("gitleaks", _orden_gitleaks(GITLEAKS_CONFIG), _gitleaks, ejecutable="gitleaks",
+              informe_vacio=_lista_vacia, callado=gitleaksignore, planear=planear_gitleaks,
               alcance=f"{SIN_DEPENDENCIAS} Tampoco los archivos de más de {MAX_MB} MB.",
               instalar="descarga el binario de https://github.com/gitleaks/gitleaks/releases y ponlo en el PATH"),
     Adaptador("detect-secrets", f"detect-secrets scan --all-files {SIN_PERMITIDOS_DETECT_SECRETS}", _detect_secrets,

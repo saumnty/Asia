@@ -1,7 +1,9 @@
-# Las reglas de gitleaks, sin las dependencias, las cachés ni las copias del repo (FUERA en adaptadores.py).
+# Las reglas de gitleaks, sin las dependencias, las cachés ni las copias del repo (FIJAS en adaptadores.py).
+# Las carpetas venv y .venv no están aquí: solo se dejan fuera las que tienen pyvenv.cfg, y adaptadores.py las
+# añade a una copia de este archivo.
 [extend]
 useDefault = true
 
 [[allowlists]]
 description = "dependencias, caches y copias del repo"
-paths = ['''(^|[\\/])(\.git|\.venv|venv|node_modules|__pycache__|\.mypy_cache|\.ruff_cache|\.pytest_cache|\.claude[\\/]worktrees)[\\/]''']
+paths = ['''(^|[\\/])(\.git|node_modules|__pycache__|\.mypy_cache|\.ruff_cache|\.pytest_cache|\.claude[\\/]worktrees)[\\/]''']
