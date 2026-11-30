@@ -38,7 +38,7 @@ def model_options(settings, model: str) -> dict:
     return {"num_ctx": settings.get("ollama_num_ctx"), **own}
 
 
-def ollama_options(settings, messages: list[dict], model: str = None, **extra) -> dict:
+def ollama_options(settings, messages: list[dict], model: str | None = None, **extra) -> dict:
     """Opciones de Ollama para model (sin él, ollama_model), con su ventana de contexto.
 
     Si el prompt más la respuesta no caben, Ollama recorta el principio del

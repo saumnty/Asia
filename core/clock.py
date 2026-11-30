@@ -23,7 +23,7 @@ def day_period(hour: int) -> str:
     return "de la noche"
 
 
-def spoken_time(moment: datetime = None) -> str:
+def spoken_time(moment: datetime | None = None) -> str:
     """"Son las 2 con 35 minutos de la tarde."; "Es la 1 en punto de la tarde."; "Son las 12 en punto del mediodía"."""
     moment = moment or now()
     hour12 = moment.hour % 12 or 12

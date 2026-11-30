@@ -46,7 +46,7 @@ class Chunk:
     label: str = ""
 
 
-def python_pieces(text: str, lines: list) -> list:
+def python_pieces(text: str, lines: list) -> list | None:
     """Funciones, métodos y lo demás. None si el archivo no se puede analizar."""
     try:
         tree = ast.parse(text)
@@ -126,7 +126,7 @@ def document_pieces(lines: list, heading) -> list:
     return [piece for piece in pieces if piece.end >= piece.start]
 
 
-def rst_pieces(lines: list) -> list:
+def rst_pieces(lines: list) -> list | None:
     """Una pieza por sección de un .rst. En rst el nivel lo da el orden en que aparece cada subrayado."""
     pieces = [Piece(1, 0)]
     trail, levels = [], []

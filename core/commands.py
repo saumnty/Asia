@@ -24,12 +24,12 @@ class Command:
     description: str
     example: str
     # Frase equivalente que reconocen los atajos ({arg}: lo que va tras el comando).
-    phrase: str = None
+    phrase: str | None = None
     aliases: tuple = ()
     # (acción, parámetro) de Brain.HANDLERS, para comandos sin frase fija.
-    action: tuple = None
+    action: tuple | None = None
     # Sin frase: "salir" (launcher), "carpeta" y "opciones" (Brain y launcher).
-    special: str = None
+    special: str | None = None
     # Sintaxis del mensaje (@ruta, << ... FIN), no un comando.
     syntax: bool = False
 
@@ -233,9 +233,9 @@ def name_2_0(text) -> str | None:
 
 @dataclass
 class Resolved:
-    command: Command = None
+    command: Command | None = None
     arg: str = ""
-    unknown: str = None
+    unknown: str | None = None
 
     @property
     def phrase(self):

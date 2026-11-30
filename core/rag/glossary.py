@@ -61,7 +61,7 @@ def read_parts(name: str) -> tuple:
     return as_terms(data), names, as_terms(condition.get("terminos"))
 
 
-def read_glossary(name: str, question: str = None) -> dict:
+def read_glossary(name: str, question: str | None = None) -> dict:
     """{término: [equivalentes]} que valen para question; sin question, todas (para /glosario)."""
     always, names, conditional = read_parts(name)
 

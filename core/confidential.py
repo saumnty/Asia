@@ -92,14 +92,14 @@ class OutgoingRequest:
     """
     messages: list
     turn: list
-    external_messages: list = None
+    external_messages: list | None = None
     omitted: list = field(default_factory=list)
     # Etiquetas del contexto de fondo que sí van en external_messages (memoria permitida...).
     exported_ambient: list = field(default_factory=list)
-    open_messages: list = None
+    open_messages: list | None = None
     open_labels: list = field(default_factory=list)
     # Tope de tokens de la respuesta (num_predict en Ollama); None, sin tope.
-    max_tokens: int = None
+    max_tokens: int | None = None
     # True si la respuesta la dio un proveedor externo: solo vio lo que salió, no messages.
     sent_outside: bool = False
 

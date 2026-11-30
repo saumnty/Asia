@@ -23,12 +23,12 @@ class Hit:
     document: str
     metadata: dict
     score: float = 0.0
-    distance: float = None
+    distance: float | None = None
     keyword_score: float = 0.0
     coverage: float = 0.0
 
 
-def relevant(hits: list, min_coverage: float, max_distance: float = None) -> bool:
+def relevant(hits: list, min_coverage: float, max_distance: float | None = None) -> bool:
     """False si la pregunta no tiene que ver con lo encontrado.
 
     Pasa si bastante de la pregunta está en algún fragmento o, para el código con

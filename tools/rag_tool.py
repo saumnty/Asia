@@ -85,7 +85,7 @@ class RagTool:
         project_name: str,
         n_results: int = 5,
         translated: str = "",
-        keywords: dict = None
+        keywords: dict | None = None
     ):
         """Busca en todas las fuentes, en la de "en <fuente>" o en los sitios de "en preguntas".
 
@@ -159,12 +159,12 @@ class RagTool:
     def index_project(
         self,
         project_name: str,
-        project_path: str = None,
-        kind: str = None,
+        project_path: str | None = None,
+        kind: str | None = None,
         url: str = "",
         license: str = "",
-        named_only: bool = None,
-        language: str = None
+        named_only: bool | None = None,
+        language: str | None = None
     ):
         # Volver a indexar con /indexar <nombre> no le cambia nada a la fuente.
         registered = Library().get(project_name)
@@ -199,7 +199,7 @@ class RagTool:
             f"({indexer.changed} archivos reindexados, {indexer.unchanged} sin cambios)."
         )
 
-    def register_zim(self, name: str, kind: str, path: str, url: str, license: str, language: str, known):
+    def register_zim(self, name: str, kind: str, path: str, url: str, license: str, language: str | None, known):
         """Una enciclopedia o un sitio de preguntas no se indexa: se apunta al .zim. Pública y solo con "en <fuente>".
 
         En un sitio de Stack Exchange la licencia depende de la fecha de cada

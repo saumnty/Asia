@@ -500,7 +500,7 @@ def choose(text: str, groups, listing=(), exact_only=False):
 @dataclass(frozen=True)
 class Entry:
     app: str
-    title: str = None   # filtro que escribiste: solo cuentan las ventanas cuyo título lo contenga
+    title: str | None = None   # filtro que escribiste: solo cuentan las ventanas cuyo título lo contenga
 
 
 def _read_json(path: Path):

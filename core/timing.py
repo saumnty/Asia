@@ -25,34 +25,34 @@ NS = 1e9
 @dataclass
 class ModelCall:
     provider: str
-    model: str = None
+    model: str | None = None
     seconds: float = 0.0
-    load: float = None
-    prompt_eval: float = None
-    prompt_tokens: int = None
-    tokens: int = None
-    eval: float = None
+    load: float | None = None
+    prompt_eval: float | None = None
+    prompt_tokens: int | None = None
+    tokens: int | None = None
+    eval: float | None = None
 
 
 @dataclass
 class Timings:
     start: float = field(default_factory=time.perf_counter)
-    intent: float = None
+    intent: float | None = None
     # Métricas de Ollama de la llamada del IntentEngine (ModelCall).
-    intent_call: ModelCall = None
+    intent_call: ModelCall | None = None
     calls: list = field(default_factory=list)
     # Métricas de Ollama de la llamada en curso (las recoge timed).
-    pending: dict = None
+    pending: dict | None = None
     # Modo voz: (segundos de proceso, segundos de audio) de voz a texto y de
     # texto a voz. answered: cuándo estuvo la respuesta en pantalla (el
     # total no incluye lo que dura la lectura en voz alta).
-    stt: tuple = None
-    tts: tuple = None
-    answered: float = None
+    stt: tuple | None = None
+    tts: tuple | None = None
+    answered: float | None = None
     # Lectura frase por frase (J2): cuándo empezó a sonar la primera frase.
-    first_audio: float = None
+    first_audio: float | None = None
     # El aviso fijo de una tarea larga ("Reviso el archivo.", core/voice/notices.py).
-    notice_audio: float = None
+    notice_audio: float | None = None
 
 
 _current = ContextVar("asia_timings", default=None)

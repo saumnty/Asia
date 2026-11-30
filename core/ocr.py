@@ -47,7 +47,7 @@ def image_text(path: Path) -> str:
     return done.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
 
 
-def pasted_image(grab=None, folder: Path = None):
+def pasted_image(grab=None, folder: Path | None = None):
     """La imagen del portapapeles guardada como PNG en una carpeta temporal; None si no hay imagen."""
     if grab is None:
         from PIL import ImageGrab

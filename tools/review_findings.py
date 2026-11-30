@@ -48,7 +48,7 @@ Ejemplos de hallazgos FALSOS que no debes reportar:
 - "df[col]" dentro de "for col in df.columns:" no lanza KeyError por la misma razón."""
 
 
-def numbered(content: str, first: int = 1, last: int = None) -> str:
+def numbered(content: str, first: int = 1, last: int | None = None) -> str:
     """Contenido con número de línea, para que el LLM cite la línea correcta.
 
     first es el número de la primera línea (un trozo de un archivo largo conserva los

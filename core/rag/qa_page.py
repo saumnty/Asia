@@ -34,7 +34,7 @@ class Post:
     kind: str  # "pregunta" o "respuesta"
     score: int = 0
     accepted: bool = False
-    posted: date = None
+    posted: date | None = None
     author: str = ""
     lines: list = field(default_factory=list)
 

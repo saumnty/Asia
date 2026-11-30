@@ -138,7 +138,7 @@ class Reading:
         for part in self.splitter.feed(chunk or ""):
             self.say(to_speakable(part, note=False))
 
-    def finish(self, answer: str = None):
+    def finish(self, answer: str | None = None):
         """Fin de la respuesta: lo que quedaba y "te dejo el código en pantalla" si hacía falta."""
         # Sin un hallazgo completo (una revisión sin puntos), se lee todo, como antes.
         if self.waiting is not None:
