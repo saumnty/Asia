@@ -70,6 +70,10 @@ MODOS_PIP_AUDIT: frozenset = frozenset()
 # El pip-audit del intérprete de Asia ("python" es sys.executable), nunca el primero del PATH. -I: ni la carpeta
 # actual (la del repo) ni PYTHONPATH entran en su sys.path. -I no se hereda: el "python -m pip" que pip-audit
 # lanza desde el repo lo protege PYTHONSAFEPATH (en el entorno del adaptador).
+ALCANCE_RUFF = ("ruff se salta por su cuenta venv, .venv, node_modules, site-packages y otras carpetas por su nombre, "
+                "también sin pyvenv.cfg.")
+ALCANCE_MYPY = ("mypy se salta por su cuenta las carpetas que empiezan por «.» (también una .venv sin pyvenv.cfg), "
+                "las site-packages, node_modules y __pycache__, estén donde estén.")
 ORDEN_PIP_AUDIT = "python -I -m pip_audit -f json --no-deps --disable-pip -r {ruta}"
 MAX_REQUISITOS = 1024 * 1024
 MAX_ENTRADAS_SITIO = 20_000     # entradas de site-packages que se miran
@@ -383,10 +387,10 @@ def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool) -> bool:
     return relativa.lower() in FUERA or (es_carpeta and corto in FUERA)
 
 
-def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
+def rutas_del_proyecto(repo: Path, max_bytes: int | None = None, enlaces: list | None = None) -> tuple:
     """(["./ruta"], cuántos archivos quedaron fuera por tamaño). Las carpetas enteras que se puedan; la que
     contenga algo de FUERA (o un archivo mayor que max_bytes) se abre y se listan sus partes. Los enlaces no se
-    siguen."""
+    siguen; si se pasa enlaces, recibe sus nombres."""
     grandes = 0
 
     def recorrer(carpeta: Path, relativa: str):
@@ -405,6 +409,8 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
             elif _enlace(entrada.path) or os.path.normcase(str(camino.resolve())) != os.path.normcase(
                     str(camino.absolute())):
                 entera = False
+                if enlaces is not None:
+                    enlaces.append(nombre)
             elif es_carpeta:
                 dentro, completa = recorrer(camino, nombre + "/")
                 partes.extend([f"./{nombre}"] if completa else dentro)
@@ -417,6 +423,14 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
         return partes, entera
 
     return recorrer(Path(repo).resolve(), "")[0], grandes
+
+
+def _sin_seguir(enlaces: list, tope: int = 10) -> str:
+    """Lo que el informe dice de los enlaces y uniones que no van en la orden."""
+    if not enlaces:
+        return ""
+    resto = f" y {len(enlaces) - tope} más" if len(enlaces) > tope else ""
+    return f" No sigo enlaces ni uniones: {', '.join(enlaces[:tope])}{resto}."
 
 
 def _excluidas_en(repo: Path):
@@ -455,15 +469,23 @@ def entornos(repo: Path) -> list:
     return [n for n in _excluidas_en(Path(repo).resolve()) if n.rsplit("/", 1)[-1].lower() in ENTORNOS]
 
 
-def _orden_bandit(carpetas) -> str:
-    # -x sustituye a las exclusiones de bandit. Solo carpetas que existen: de una que no, bandit descarta todo lo
-    # que contenga ese texto ("./venv" se llevaría "./venvs").
-    return f"bandit -r . -f json -q -x {shlex.quote(','.join('./' + c for c in carpetas))}"
+# bandit parte -x por comas y lee cada trozo como un comodín: ahí no entra ningún nombre del repo (una carpeta ","
+# con un entorno dentro dejaba la auditoría sin revisar nada, y "limpio"). Lo que se revisa va escrito ruta a ruta,
+# lo que además impide que siga una unión hacia fuera. El -x fijo está para quitar sus exclusiones de serie, que se
+# llevan todo lo que contenga ".git" (también .github/). Como cada trozo se compara además como parte de la ruta,
+# "<>" es algo que ningún nombre de Windows puede llevar (con "__pycache__" se callaba "x__pycache__y.py").
+ORDEN_BANDIT = "bandit -f json -q -x '<>' -r"
 
 
 def planear_bandit(repo: Path):
-    comando = _orden_bandit([*FIJAS, *entornos(repo)])
-    return "son demasiadas rutas para una sola orden" if len(comando) > MAX_ORDEN else Plan(comando, SIN_DEPENDENCIAS)
+    repo, enlaces = Path(repo).resolve(), []
+    rutas = [r for r in rutas_del_proyecto(repo, enlaces=enlaces)[0]
+             if (repo / r).is_dir() or r.lower().endswith((".py", ".pyw"))]
+
+    if not rutas:
+        return "no hay código Python que revisar"
+
+    return _con_rutas(ORDEN_BANDIT, rutas, SIN_DEPENDENCIAS + _sin_seguir(enlaces))
 
 
 def _literal(ruta: str) -> str:
@@ -503,14 +525,15 @@ def _con_rutas(orden: str, rutas: list, alcance: str):
 def planear_detect_secrets(repo: Path):
     """Las rutas del proyecto escritas una a una: con "." recorre también el .venv, y lee entero cualquier
     archivo, por grande que sea."""
-    rutas, grandes = rutas_del_proyecto(repo, MAX_MB * 1024 * 1024)
+    enlaces = []
+    rutas, grandes = rutas_del_proyecto(repo, MAX_MB * 1024 * 1024, enlaces)
 
     if not rutas:
         return "no hay archivos que revisar"
 
     extra = f" Tampoco {grandes} archivo(s) de más de {MAX_MB} MB." if grandes else ""
     return _con_rutas(f"detect-secrets scan --all-files {SIN_PERMITIDOS_DETECT_SECRETS}", rutas,
-                      SIN_DEPENDENCIAS + extra)
+                      SIN_DEPENDENCIAS + extra + _sin_seguir(enlaces))
 
 
 def gitleaksignore(repo: Path) -> str:
@@ -527,14 +550,14 @@ def gitleaksignore(repo: Path) -> str:
 
 def planear_yamllint(repo: Path):
     """Solo carpetas y YAML: un archivo escrito en la orden se revisa como YAML, sea lo que sea."""
-    repo = Path(repo).resolve()
-    rutas = [r for r in rutas_del_proyecto(repo)[0]
+    repo, enlaces = Path(repo).resolve(), []
+    rutas = [r for r in rutas_del_proyecto(repo, enlaces=enlaces)[0]
              if (repo / r).is_dir() or r.lower().endswith((".yml", ".yaml", "/.yamllint"))]
 
     if not rutas:
         return "no hay archivos YAML"
 
-    return _con_rutas("yamllint -f parsable", rutas, SIN_DEPENDENCIAS)
+    return _con_rutas("yamllint -f parsable", rutas, SIN_DEPENDENCIAS + _sin_seguir(enlaces))
 
 
 @dataclass
@@ -740,8 +763,9 @@ def _ruff(salida, repo):
 
 def _bandit(salida, repo):
     niveles = {"HIGH": ALTA, "MEDIUM": MEDIA, "LOW": BAJA}
-    return [hallazgo("bandit", niveles.get(i.get("issue_severity"), MEDIA), i.get("filename"), i.get("line_number"),
-                     i.get("test_id"), i.get("issue_text"))
+    return [hallazgo("bandit", niveles.get(i.get("issue_severity"), MEDIA),
+                     re.sub(r"^(?:\./)+", "./", str(i.get("filename") or "").replace("\\", "/")),
+                     i.get("line_number"), i.get("test_id"), i.get("issue_text"))
             for i in (_json(salida) or {}).get("results", [])]
 
 
@@ -804,9 +828,8 @@ def _nada(salida, repo):
 
 ADAPTADORES = [
     Adaptador("ruff", "ruff check --output-format json --extend-exclude .claude/worktrees .", _ruff,
-              ejecutable="ruff", modulo="ruff", informe_vacio=_lista_vacia),
-    # Sin los entornos en -x, bandit entra en ellos y no termina.
-    Adaptador("bandit", _orden_bandit(FIJAS), _bandit, ejecutable="bandit", modulo="bandit",
+              ejecutable="ruff", modulo="ruff", informe_vacio=_lista_vacia, alcance=ALCANCE_RUFF),
+    Adaptador("bandit", f"{ORDEN_BANDIT} .", _bandit, ejecutable="bandit", modulo="bandit",
               informe_vacio=_sin_resultados([]), alcance=SIN_DEPENDENCIAS, planear=planear_bandit),
     # Nunca sin -r: auditaría el entorno donde está instalado pip-audit (el de Asia). Nunca --path (ver arriba).
     # Instalada = importable desde el intérprete de Asia, el mismo que la lanza (ORDEN_PIP_AUDIT).
@@ -816,9 +839,6 @@ ADAPTADORES = [
               entorno=(("PYTHONSAFEPATH", "1"),),
               informe_vacio=_pip_audit_completo, planear=planear_pip_audit,
               aviso="consulta internet (PyPI y su base de vulnerabilidades); no instala nada"),
-    # --explicit-package-bases: sin él, mypy para si un módulo se puede importar con dos nombres (pasa en Asia).
-    Adaptador("mypy", "mypy . --no-error-summary --explicit-package-bases", _mypy, ejecutable="mypy", modulo="mypy",
-              informe_vacio=_sin_texto),
     # Con --config, además, el repo auditado no decide con su .gitleaks.toml qué se le perdona.
     # Sin sus avisos: van mezclados con el informe, y con sus códigos de color delante no se encontraba el JSON.
     Adaptador("gitleaks", _orden_gitleaks(GITLEAKS_CONFIG), _gitleaks, ejecutable="gitleaks",
@@ -828,8 +848,6 @@ ADAPTADORES = [
     Adaptador("detect-secrets", f"detect-secrets scan --all-files {SIN_PERMITIDOS_DETECT_SECRETS}", _detect_secrets,
               ejecutable="detect-secrets", modulo="detect_secrets", codigos=(0,), con_hallazgos=(),
               informe_vacio=_sin_resultados({}), planear=planear_detect_secrets),
-    Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
-              modulo="hypothesis", requiere="test/test_propiedades.py", informe_vacio=_pytest_en_verde),
     Adaptador("atheris", "python -c pass", _nada, modulo="atheris", solo_linux=True,    # TODO: arnés de fuzzing
               pendiente="todavía no hay un arnés de fuzzing: no analiza nada"),
     Adaptador("hadolint", "hadolint -f json Dockerfile", _hadolint, ejecutable="hadolint", requiere="Dockerfile",
@@ -837,6 +855,13 @@ ADAPTADORES = [
               instalar="descarga el binario de https://github.com/hadolint/hadolint/releases y ponlo en el PATH"),
     Adaptador("yamllint", "yamllint -f parsable .", _yamllint, ejecutable="yamllint", modulo="yamllint",
               informe_vacio=_sin_texto, planear=planear_yamllint),
+    # Al final: estas dos ejecutan código del repo (plugins de mypy, pruebas), que podría quitar de en medio un
+    # secreto mientras las demás miran. Nada que audite corre después.
+    # --explicit-package-bases: sin él, mypy para si un módulo se puede importar con dos nombres (pasa en Asia).
+    Adaptador("mypy", "mypy . --no-error-summary --explicit-package-bases", _mypy, ejecutable="mypy", modulo="mypy",
+              informe_vacio=_sin_texto, alcance=ALCANCE_MYPY),
+    Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
+              modulo="hypothesis", requiere="test/test_propiedades.py", informe_vacio=_pytest_en_verde),
 ]
 
 

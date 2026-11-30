@@ -113,7 +113,7 @@ def test_las_ordenes_dejan_fuera_el_venv(repo):
     bandit = shlex.split(POR_NOMBRE["bandit"].comando_para(repo))
     gitleaks = shlex.split(POR_NOMBRE["gitleaks"].comando)
 
-    assert "./.venv" in bandit[bandit.index("-x") + 1].split(",")
+    assert not [r for r in bandit[bandit.index("-r") + 1:] if r == "." or r.startswith("./.venv")]
     assert Path(gitleaks[gitleaks.index("--config") + 1]).is_file() and "--redact" in gitleaks
     assert gitleaks[gitleaks.index("--max-target-megabytes") + 1] == str(lab.MAX_MB)
     assert "--explicit-package-bases" in POR_NOMBRE["mypy"].comando

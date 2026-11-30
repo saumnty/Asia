@@ -14,6 +14,7 @@ Qué NO hace: en Windows NO aísla archivos ni red. El comando corre con los per
 leer, escribir o usar la red; lo único que lo limita es que el motor lo permita o el usuario lo apruebe.
 """
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -102,15 +103,22 @@ def _modulo_de_python(args: list[str]) -> tuple[str, list[str]] | None:
     return None
 
 
+# También con versión o .exe: pip3.11, pip3.exe, python3.11, pythonw (los hay en .venv/Scripts).
+NOMBRE_PIP = re.compile(r"pip(\d+(\.\d+)*)?(\.exe)?")
+NOMBRE_PYTHON = re.compile(r"(python|pythonw|py)(\d+(\.\d+)*)?(\.exe)?")
+
+
 def paquetes_a_instalar(tokens: list[str]) -> list[str] | None:
     """Los paquetes de un `pip install` (o `python -m pip install`, `uv pip install`); None si no lo es. Ante la
     duda, cuenta como install: lo peor es una pregunta de más."""
     rest = list(tokens)
 
-    if rest and Path(rest[0]).name.lower() in INTERPRETERS | {"pip", "pip.exe", "pip3", "uv", "uv.exe"}:
-        head = Path(rest[0]).name.lower()
+    head = Path(rest[0]).name.lower() if rest else ""
+    es_python = head in INTERPRETERS or bool(NOMBRE_PYTHON.fullmatch(head))
+
+    if es_python or NOMBRE_PIP.fullmatch(head) or head in ("uv", "uv.exe"):
         rest = rest[1:]
-        if head in INTERPRETERS:
+        if es_python:
             modulo = _modulo_de_python(rest)
             if modulo is None or modulo[0] not in ("pip", "pip.__main__"):
                 return None
