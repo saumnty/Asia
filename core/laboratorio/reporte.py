@@ -71,8 +71,14 @@ def texto_reporte(informe: Informe, ahora: datetime) -> str:
               "Hallazgos de los analizadores instalados, de mayor a menor prioridad. Nunca se copia el valor "
               "de un secreto: solo su tipo, archivo y línea.", "",
               "Un resultado limpio no prueba que el código sea seguro; uno desconocido no es limpio.", "",
-              "Las herramientas respetan la configuración y las exclusiones del propio repo (sus archivos de "
-              "ajustes e ignorados y los comentarios en el código): lo que el repo se perdona no aparece aquí.", "",
+              "Los buscadores de secretos no le hacen caso al repo: gitleaks y detect-secrets ignoran sus "
+              "comentarios (gitleaks:allow, pragma: allowlist secret), su .gitleaks.toml y su .secrets.baseline "
+              "(siguen sin mirar los archivos que ellas mismas descartan por su nombre, como package-lock.json o "
+              "poetry.lock). "
+              "El .gitleaksignore de la raíz no se puede ignorar: si lo hay, gitleaks queda en desconocido. "
+              "Las demás herramientas (ruff, bandit, mypy, yamllint, hadolint) sí respetan la configuración y las "
+              "exclusiones del propio repo (sus archivos de ajustes e ignorados y los comentarios en el código): "
+              "lo que el repo se perdona no aparece en ellas.", "",
               *([f"Carpetas del repo que se dejan fuera (salvo lo que alguna herramienta revise por su cuenta): "
                  f"{', '.join(informe.excluidas)}.", ""] if informe.excluidas else []),
               "## Herramientas", ""]

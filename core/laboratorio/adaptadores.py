@@ -48,6 +48,11 @@ MAX_MB = 10               # lo que pesa más no lo revisan los buscadores de sec
 MAX_ORDEN = 30_000        # caracteres: Windows no admite una orden de más de 32 767
 SIN_DEPENDENCIAS = f"No revisé dependencias, cachés ni copias del repo ({', '.join(FUERA)})."
 GITLEAKS_CONFIG = Path(__file__).with_name("gitleaks.toml")
+# El repo auditado no decide qué secretos se le perdonan: gitleaks y detect-secrets no hacen caso de sus
+# comentarios ("gitleaks:allow", "pragma: allowlist secret", "whitelist", "nextline"). Comprobado con gitleaks
+# 8.30.1 y detect-secrets 1.5.0; su .gitleaks.toml ya lo tapa --config y .secrets.baseline solo se lee con --baseline.
+SIN_PERMITIDOS_GITLEAKS = "--ignore-gitleaks-allow"
+SIN_PERMITIDOS_DETECT_SECRETS = "--disable-filter detect_secrets.filters.allowlist.is_line_allowlisted"
 
 # Los modos de pip-audit confirmados: "venv" y/o "lista". Vacío hasta comprobar con el pip-audit instalado
 # que no instalan ni ejecutan paquetes (R4). Añadir uno es una decisión del usuario, con su prueba.
@@ -251,7 +256,20 @@ def planear_detect_secrets(repo: Path):
         return "no hay archivos que revisar"
 
     extra = f" Tampoco {grandes} archivo(s) de más de {MAX_MB} MB." if grandes else ""
-    return _con_rutas("detect-secrets scan --all-files", rutas, SIN_DEPENDENCIAS + extra)
+    return _con_rutas(f"detect-secrets scan --all-files {SIN_PERMITIDOS_DETECT_SECRETS}", rutas,
+                      SIN_DEPENDENCIAS + extra)
+
+
+def gitleaksignore(repo: Path) -> str:
+    """Por qué gitleaks pudo callar hallazgos que no se pueden ignorar, o "". Lee siempre el .gitleaksignore de la
+    carpeta que revisa (sin distinguir mayúsculas en Windows), aunque se le dé otro con --gitleaks-ignore-path, y no
+    tiene opción para no leerlo (comprobado con gitleaks 8.30.1). Los de las subcarpetas no los lee."""
+    try:
+        hay = any(entrada.name.lower() == ".gitleaksignore" for entrada in os.scandir(repo))
+    except OSError:
+        return "no pude comprobar si el repo tiene un .gitleaksignore, que gitleaks lee siempre"
+    return ("el repo tiene un .gitleaksignore, que gitleaks lee siempre y no se puede desactivar: "
+            "pudo callar hallazgos") if hay else ""
 
 
 def planear_yamllint(repo: Path):
@@ -287,6 +305,7 @@ class Adaptador:
     planear: object = None             # (repo) -> Plan, o por qué no corre; manda sobre `comando`
     alcance: str = ""                  # qué deja sin revisar `comando` (va al informe)
     entorno: tuple = ()                # ((variable, valor), ...) que se suman al entorno mínimo
+    callado: object = None             # (repo) -> str: por qué el repo pudo callar hallazgos sin remedio, o ""
 
     def comando_para(self, repo: Path) -> str:
         """El comando que de verdad se lanzará en el repo (el que se enseña y cubre el "sí" de la corrida)."""
@@ -371,6 +390,8 @@ class Adaptador:
             revisa = f" Revisa {plan.alcance}." if plan.alcance else ""
             extra.update(nivel=RED, detalle=f"{self.nombre}: {self.aviso or 'consulta internet'}.{revisa}")
 
+        # Antes y después: lo que estuvo mientras corría cuenta aunque ya no esté.
+        callado = self.callado(Path(repo)) if self.callado else ""
         resultado = ejecutar(comando, engine, repo, ask=ask, timeout=timeout, origen="laboratorio",
                              max_chars=MAX_SALIDA, **extra)
         if not resultado.permitido:
@@ -385,6 +406,8 @@ class Adaptador:
                 salida = Path(resultado.ruta_completa).read_text(encoding="utf-8")
             hallazgos = self.normalizar(salida, Path(repo))
             motivo = self._entendida(resultado.codigo, salida, hallazgos)
+            if not motivo and self.callado:
+                motivo = callado or self.callado(Path(repo))
         except Exception as error:                    # un formato inesperado no tumba el reporte
             return [], f"{DESCONOCIDO}: no pude leer su salida ({type(error).__name__})"
         if motivo:
@@ -525,11 +548,12 @@ ADAPTADORES = [
     # Sin sus avisos: van mezclados con el informe, y con sus códigos de color delante no se encontraba el JSON.
     Adaptador("gitleaks", "gitleaks detect --no-git --redact --no-banner --no-color --log-level error "
               "--report-format json --report-path - "
-              f"--max-target-megabytes {MAX_MB} --config {shlex.quote(GITLEAKS_CONFIG.as_posix())}",
-              _gitleaks, ejecutable="gitleaks", informe_vacio=_lista_vacia,
+              f"--max-target-megabytes {MAX_MB} --config {shlex.quote(GITLEAKS_CONFIG.as_posix())} "
+              f"{SIN_PERMITIDOS_GITLEAKS}",
+              _gitleaks, ejecutable="gitleaks", informe_vacio=_lista_vacia, callado=gitleaksignore,
               alcance=f"{SIN_DEPENDENCIAS} Tampoco los archivos de más de {MAX_MB} MB.",
               instalar="descarga el binario de https://github.com/gitleaks/gitleaks/releases y ponlo en el PATH"),
-    Adaptador("detect-secrets", "detect-secrets scan --all-files", _detect_secrets,
+    Adaptador("detect-secrets", f"detect-secrets scan --all-files {SIN_PERMITIDOS_DETECT_SECRETS}", _detect_secrets,
               ejecutable="detect-secrets", modulo="detect_secrets", codigos=(0,), con_hallazgos=(),
               informe_vacio=_sin_resultados({}), planear=planear_detect_secrets),
     Adaptador("hypothesis", "python -m pytest -q -p no:cacheprovider test/test_propiedades.py", _hypothesis,
