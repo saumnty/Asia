@@ -162,6 +162,20 @@ def revision_values(arguments) -> dict:
     return found
 
 
+def revisiones_sin_ruta(arguments) -> list[str]:
+    """Cada revisión que no nombra ruta ("HEAD", un sha, cada extremo de "a..b"), de las mismas claves que
+    revision_values. Puede ser un blob: git_show enseñaría su contenido sin ninguna ruta que juzgar."""
+    arguments = arguments or {}
+    de_git = any(k in arguments for k in REPO_KEYS)
+    found = []
+    for key, value in arguments.items():
+        name = str(key).lower()
+        if not isinstance(value, str) or not (name == "revision" or name == "target" and de_git) or DISCO.match(value):
+            continue
+        found += [extremo for extremo in RANGO.split(value) if extremo.strip() and ":" not in extremo]
+    return found
+
+
 def es_de_git(server: dict, anunciadas=()) -> bool:
     """El servidor trabaja sobre repositorios git: lo dice su comando o el nombre de alguna herramienta (de la
     lista o de las que anuncia). Ante la duda, sí: lo peor es una puerta de más."""
@@ -308,6 +322,15 @@ class MCPHub:
             return self._done(name, tool, arguments, ToolResult(name, tool, "", True, False,
                                                                 f"{name} no anuncia la herramienta {tool}"))
 
+        # Sin "raiz", el servidor resuelve las rutas relativas contra su carpeta de trabajo: el motor juzga esa.
+        root = self.servers[name].get("raiz") or str(self._server_dir(name))
+        repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str)), "")
+        if repo and self._is_relative(repo):
+            repo = str(Path(root) / repo)
+        if (de_git or es_de_git(self.servers[name], self.tools[name])) and (
+                negado := self._solo_commits(name, tool, arguments, repo or root)):
+            return negado
+
         request = self.request_for(name, tool, etiquetas, arguments)
         decision = self.engine.authorize(request, self.ask)
         if not decision.permitido:
@@ -321,11 +344,6 @@ class MCPHub:
             path_action = request.accion
         else:
             path_action = "escribir"
-        # Sin "raiz", el servidor resuelve las rutas relativas contra su carpeta de trabajo: el motor juzga esa.
-        root = self.servers[name].get("raiz") or str(self._server_dir(name))
-        repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str)), "")
-        if repo and self._is_relative(repo):
-            repo = str(Path(root) / repo)
         revisiones = revision_values(arguments)
         de_revision = [path for found in revisiones.values() for path in found]
         # Un "revisión:ruta" no es una ruta de disco: se juzga abajo, por la ruta que nombra.
@@ -428,6 +446,28 @@ class MCPHub:
             motivo = puerta_git(raiz)
             if motivo:
                 return self._negar_git(name, tool, arguments, f"permiso negado: {motivo}")
+        return None
+
+    def _solo_commits(self, name, tool, arguments, carpeta) -> ToolResult | None:
+        """Una revisión sin ruta tiene que ser un commit o un árbol (una etiqueta, por lo que señala). Un blob (su
+        sha, o una etiqueta que lo señale) enseñaría su contenido sin ruta que juzgar, y la puerta no ha visto los
+        blobs inalcanzables ni el contenido del historial ya subido. Si git no sabe decirlo, no pasa."""
+        revisiones = revisiones_sin_ruta(arguments)
+        if not revisiones:
+            return None
+        from core.laboratorio.exposicion import ErrorGit, git
+
+        raiz = programas.raiz_del_proyecto(carpeta)
+        for revision in revisiones:
+            try:
+                # ^{} pela las etiquetas hasta lo que señalan. Lo que empieza por "-" sería una opción de git.
+                tipo = "" if revision.lstrip().startswith("-") else \
+                    git(raiz, "cat-file", "-t", f"{revision}^{{}}").decode("ascii", "replace").strip()
+            except ErrorGit:
+                tipo = ""
+            if tipo not in ("commit", "tree"):
+                return self._negar_git(name, tool, arguments, "permiso negado: una revisión sin ruta tiene que ser "
+                                       "un commit (de un blob, git enseñaría su contenido sin ruta que juzgar)")
         return None
 
     def _vetada(self, name, tool, arguments, ruta) -> ToolResult | None:

@@ -113,18 +113,21 @@ def test_el_si_en_esta_sesion_no_cubre_la_corrida_siguiente(repo, tmp_path, lanz
 
 
 def test_pip_audit_se_pregunta_aparte_y_un_no_solo_lo_salta(repo, tmp_path, lanzados, monkeypatch):
-    (repo / ".venv" / "Lib" / "site-packages").mkdir(parents=True)
+    info = repo / ".venv" / "Lib" / "site-packages" / "requests-2.32.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Name: requests\nVersion: 2.32.0\n", encoding="utf-8")
+    (repo / ".venv" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
     monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
     preguntas = []
 
     def ask(pregunta, detalle=""):
         preguntas.append((pregunta, detalle))
-        return ("no" if "pip-audit" in pregunta else "sí"), "texto"
+        return ("no" if detalle.startswith("pip-audit") else "sí"), "texto"
 
     informe = analizar(repo, motor(repo, tmp_path), ask, adaptadores("ruff", "pip-audit"), tmp_path)
 
     assert "pip-audit" not in de_la_corrida(preguntas)[0][1].split("Ojo:")[0]
-    assert any("pip-audit" in p for p, _ in preguntas)
+    assert any(d.startswith("pip-audit") for _, d in preguntas)
     assert len(lanzados) == 1 and informe.estado("pip-audit") == A.NO_EVALUADO
 
 

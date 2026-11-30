@@ -175,6 +175,37 @@ def test_una_revision_normal_sigue_libre(entorno, repo, revision):
     assert resultado.permitido and preguntas == []
 
 
+def test_una_revision_que_es_un_blob_se_niega_sin_preguntar(entorno, repo):
+    """git_show <sha de un blob> (o una etiqueta que lo señale) enseña su contenido sin ruta que juzgar."""
+    crear, preguntas = entorno
+    blob = git(repo, "rev-parse", "HEAD:a.py").strip()
+    suelto = subprocess.run(["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input="inalcanzable\n",
+                            check=True, capture_output=True, text=True).stdout.strip()
+    git(repo, "tag", "al_blob", blob)
+    git(repo, "tag", "-a", "-m", "x", "anotada_al_blob", blob)
+    hub = crear()
+
+    for revision in (blob, suelto, blob[:8], "al_blob", "anotada_al_blob", f"HEAD..{blob}", "--output=x", "no_existe"):
+        resultado = hub.call("git", "git_show", {"repo_path": str(repo), "revision": revision})
+        assert not resultado.permitido and resultado.texto == "" and "commit" in resultado.mensaje, revision
+    resultado = hub.call("git", "git_diff", {"repo_path": str(repo), "target": f"{blob}..{suelto}"})
+    assert not resultado.permitido and resultado.texto == ""
+    assert preguntas == []
+
+
+def test_commits_etiquetas_y_arboles_siguen_libres(entorno, repo):
+    crear, preguntas = entorno
+    git(repo, "tag", "ligera")
+    git(repo, "tag", "-a", "-m", "x", "anotada")
+    sha = git(repo, "rev-parse", "HEAD").strip()
+    hub = crear()
+
+    for revision in ("HEAD", sha, sha[:8], "ligera", "anotada", "HEAD^{tree}", "main", f"{sha}..HEAD"):
+        resultado = hub.call("git", "git_show", {"repo_path": str(repo), "revision": revision})
+        assert resultado.permitido, (revision, resultado.mensaje)
+    assert preguntas == []
+
+
 # ------------------------------------------------------------ la puerta del MCP de git
 # Ninguna llamada llega a un servidor de git sobre un repositorio que no pase la auditoría de exposición
 # (core/laboratorio/exposicion.puerta_git). Los secretos son falsos y se construyen por partes.

@@ -26,7 +26,10 @@ LIMPIAS = {
 
 def venv_confirmado(carpeta, monkeypatch):
     """pip-audit sobre un .venv falso, con su modo dado por confirmado SOLO en esta prueba (R4)."""
-    (carpeta / ".venv" / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
+    info = carpeta / ".venv" / "Lib" / "site-packages" / "requests-2.32.0.dist-info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "METADATA").write_text("Name: requests\nVersion: 2.32.0\n", encoding="utf-8")
+    (carpeta / ".venv" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
     monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
 
 

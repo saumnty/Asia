@@ -7,12 +7,15 @@ Estados de cada herramienta (idea de los parches de rea, docs/parches/rea/): "li
 un código suyo y su salida es un informe completo sin hallazgos. Si se cayó, se cortó o no se entiende, es
 "desconocido", nunca limpio; si no corrió, "no evaluado".
 
-pip-audit (decisión R4) audita sin instalar nada: el .venv del repo si existe y, si no, solo las versiones
-exactas de requirements.txt sin resolver dependencias; si no hay ni lo uno ni lo otro, "no evaluado". El
-informe dice qué revisó y la lista sola nunca presenta el proyecto como limpio. No existe otra forma de
-correrlo: si falla, no se vuelve a `pip-audit -r requirements.txt`, que resuelve y puede ejecutar código de
-instalación. Un modo solo se usa si está en MODOS_PIP_AUDIT, que sigue VACÍO: añadir uno lo decide el usuario
-(la comprobación sin red está en test/test_pip_audit_sin_codigo_del_repo.py).
+pip-audit (decisión R4) audita sin instalar nada, y siempre de una sola forma: una lista `nombre==versión` que
+escribe Asia, con --no-deps --disable-pip. La lista junta lo instalado en el .venv del repo (solo si tiene
+pyvenv.cfg), que Asia lee ella misma de cada *.dist-info/METADATA, y las versiones exactas de requirements.txt.
+`pip-audit --path` no se lanza nunca: hace que pip lea el site-packages, y un *.egg-link (un archivo de texto
+que se sube con git) lo llevaba a leer cualquier ruta, también fuera del repo. Lo que no se puede leer o validar
+no se sigue y el resultado no es "limpio"; la lista sola tampoco presenta el proyecto como limpio. Si no hay ni
+lo uno ni lo otro, "no evaluado". Si falla, no se vuelve a `pip-audit -r requirements.txt`, que resuelve y puede
+ejecutar código de instalación. Un modo solo se usa si está en MODOS_PIP_AUDIT, que sigue VACÍO: añadir uno lo
+decide el usuario (la comprobación sin red está en test/test_pip_audit_sin_codigo_del_repo.py).
 
 TODO(opus): [sin probar] validar el formato real de salida de cada herramienta con una muestra
 grabada (test/fixtures) y pruebas pytest de cada `normalizar`; pip-audit consulta PyPI (es nivel
@@ -26,6 +29,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import sys
 import tempfile
 from dataclasses import dataclass, replace
@@ -59,12 +63,18 @@ GITLEAKS_CONFIG = Path(__file__).with_name("gitleaks.toml")
 SIN_PERMITIDOS_GITLEAKS = "--ignore-gitleaks-allow"
 SIN_PERMITIDOS_DETECT_SECRETS = "--disable-filter detect_secrets.filters.allowlist.is_line_allowlisted"
 
-# Los modos de pip-audit confirmados: "venv" y/o "lista". Vacío hasta comprobar con el pip-audit instalado
-# que no instalan ni ejecutan paquetes (R4). Añadir uno es una decisión del usuario, con su prueba.
+# Los modos de pip-audit confirmados: "venv" (lo instalado en el .venv, leído por Asia) y/o "lista" (las
+# versiones exactas de requirements.txt). Los dos van por la misma orden. Vacío hasta comprobar con el pip-audit
+# instalado que no instala ni ejecuta paquetes (R4). Añadir uno es una decisión del usuario, con su prueba.
 MODOS_PIP_AUDIT: frozenset = frozenset()
-ORDEN_PIP_AUDIT = {"venv": "pip-audit -f json --path {ruta}",
-                   "lista": "pip-audit -f json --no-deps --disable-pip -r {ruta}"}
+# El pip-audit del intérprete de Asia ("python" es sys.executable), nunca el primero del PATH. -I: ni la carpeta
+# actual (la del repo) ni PYTHONPATH entran en su sys.path. -I no se hereda: el "python -m pip" que pip-audit
+# lanza desde el repo lo protege PYTHONSAFEPATH (en el entorno del adaptador).
+ORDEN_PIP_AUDIT = "python -I -m pip_audit -f json --no-deps --disable-pip -r {ruta}"
 MAX_REQUISITOS = 1024 * 1024
+MAX_ENTRADAS_SITIO = 20_000     # entradas de site-packages que se miran
+MAX_PAQUETES = 3_000            # *.dist-info que se leen
+MAX_METADATA = 64 * 1024        # bytes de METADATA que se leen (Name y Version van en la cabecera)
 EXACTA = re.compile(r"^(?P<nombre>[A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[A-Za-z0-9._,\s-]*\])?\s*==\s*"
                     r"(?P<version>[A-Za-z0-9][A-Za-z0-9.+!_-]*)$")
 
@@ -142,10 +152,81 @@ def versiones_exactas(requisitos: Path) -> tuple:
     return exactas, fuera
 
 
+def _enlace(ruta) -> bool:
+    """Un enlace simbólico, una unión o cualquier punto de reanálisis de Windows (o algo que no se deja mirar):
+    no se sigue."""
+    try:
+        estado = os.lstat(ruta)
+    except OSError:
+        return True
+    return stat.S_ISLNK(estado.st_mode) or bool(getattr(estado, "st_file_attributes", 0)
+                                                & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def _site_packages(repo: Path) -> Path | None:
     candidatas = [repo / ".venv" / "Lib" / "site-packages", *sorted(repo.glob(".venv/lib/python*/site-packages"))]
-    # Un enlace que saque el .venv del repo no se sigue: auditaría otro entorno (p. ej. el de Asia).
-    return next((c for c in candidatas if c.is_dir() and c.resolve().is_relative_to(repo)), None)
+    # Ningún tramo puede ser un enlace ni una unión: auditaría otro entorno (p. ej. el de Asia) o leería fuera.
+    return next((c for c in candidatas if c.is_dir() and c.resolve().is_relative_to(repo)
+                 and not any(_enlace(repo.joinpath(*c.relative_to(repo).parts[:n]))
+                             for n in range(1, len(c.relative_to(repo).parts) + 1))), None)
+
+
+def _canonico(nombre: str) -> str:
+    return re.sub(r"[-_.]+", "-", nombre).lower()
+
+
+def _cabecera(metadata: Path) -> tuple:
+    """(Name, Version) de la cabecera de un METADATA, o None si no es un archivo normal o no se puede leer."""
+    if _enlace(metadata) or not metadata.is_file():
+        return None
+    try:
+        with open(metadata, "rb") as archivo:
+            texto = archivo.read(MAX_METADATA).decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    campos = {}
+    for linea in texto.splitlines():
+        if not linea.strip():
+            break                                   # fin de la cabecera
+        clave, dos_puntos, valor = linea.partition(":")
+        if dos_puntos and clave.strip().lower() in ("name", "version"):
+            campos.setdefault(clave.strip().lower(), valor.strip())
+    return campos.get("name"), campos.get("version")
+
+
+def instalados(paquetes: Path) -> tuple:
+    """(["nombre==versión"], cuántas entradas quedaron fuera, si pasó de un tope y no miré todas). Lee Name y
+    Version de cada *.dist-info/METADATA sin seguir enlaces ni uniones, con la misma validación estricta que
+    requirements.txt. No se sigue: un *.dist-info sin METADATA legible o con un nombre o versión raros, un
+    *.egg-info, *.egg-link o *.egg (pip list los seguía, también a una ruta de fuera), ni lo que pase de los topes.
+    Las versiones son las que declaran esos archivos, que controla el repo."""
+    lineas, fuera, leidos, tope = [], 0, 0, False
+
+    try:
+        with os.scandir(paquetes) as entradas:
+            for numero, entrada in enumerate(entradas):
+                if numero >= MAX_ENTRADAS_SITIO:
+                    tope = True
+                    break
+                nombre = entrada.name.lower()
+                if nombre.endswith((".egg-info", ".egg-link", ".egg")):
+                    fuera += 1
+                    continue
+                if not nombre.endswith(".dist-info"):
+                    continue
+                leidos += 1
+                cabecera = None
+                if leidos <= MAX_PAQUETES and not _enlace(entrada.path) and entrada.is_dir(follow_symlinks=False):
+                    cabecera = _cabecera(Path(entrada.path) / "METADATA")
+                hallada = cabecera and all(cabecera) and EXACTA.match(f"{cabecera[0]}=={cabecera[1]}")
+                if hallada and (hallada["nombre"], hallada["version"]) == cabecera:
+                    lineas.append(f"{cabecera[0]}=={cabecera[1]}")
+                else:
+                    fuera += 1
+    except OSError:
+        tope = True
+
+    return list(dict.fromkeys(lineas)), fuera, tope
 
 
 def _sin_confirmar(modo: str, que: str) -> str:
@@ -153,37 +234,100 @@ def _sin_confirmar(modo: str, que: str) -> str:
             "paquetes (R4)") if modo not in MODOS_PIP_AUDIT else ""
 
 
-def planear_pip_audit(repo: Path):
-    """Un Plan, o por qué no se puede auditar sin instalar nada."""
-    repo = Path(repo).resolve()
+def _tandas(lineas) -> list:
+    """pip-audit rechaza entera una lista con dos versiones del mismo paquete: cada versión va en una tanda en la
+    que su paquete no se repite. Ninguna se descarta."""
+    tandas = []
+    for linea in lineas:
+        nombre = _canonico(linea.partition("==")[0])
+        tanda = next((t for t in tandas if nombre not in t), None)
+        if tanda is None:
+            tanda = {}
+            tandas.append(tanda)
+        tanda[nombre] = linea
+    return [tuple(t.values()) for t in tandas]
 
-    if os.path.lexists(repo / ".venv"):
+
+def planear_pip_audit(repo: Path):
+    """Un Plan, o por qué no se puede auditar sin instalar nada. Audita la unión de lo instalado en el .venv y las
+    versiones exactas de requirements.txt; lo que no cuadre entre ellos o no se pudo leer lo hace parcial."""
+    repo = Path(repo).resolve()
+    requisitos = repo / "requirements.txt"
+    # Como en ENTORNOS: sin pyvenv.cfg, .venv es una carpeta más del repo.
+    hay_venv = os.path.isfile(repo / ".venv" / "pyvenv.cfg")
+    hay_requisitos = requisitos.is_file() and requisitos.resolve().is_relative_to(repo)
+
+    if not hay_venv and not hay_requisitos:
+        return "no hay .venv (con pyvenv.cfg) ni requirements.txt"
+
+    lineas, revisado, parcial = [], [], []
+
+    if hay_venv:
+        if desactivado := _sin_confirmar("venv", "del .venv"):
+            return desactivado
+
         paquetes = _site_packages(repo)
 
         if paquetes is None:
             return "hay un .venv pero no encuentro sus paquetes dentro del repo (no paso a la lista)"
 
         relativa = paquetes.relative_to(repo).as_posix()
-        return _sin_confirmar("venv", "del .venv") or Plan(
-            ORDEN_PIP_AUDIT["venv"].format(ruta=shlex.quote(relativa)),
-            f"los paquetes instalados en {relativa} (lo de requirements.txt que no esté instalado no se revisa)")
+        lineas, fuera, tope = instalados(paquetes)
+        revisado.append(f"{len(lineas)} paquete(s) instalados en {relativa}, con la versión que declaran sus "
+                        "metadatos (*.dist-info/METADATA, archivos que controla el repo: no se comprueba que sea la "
+                        "que de verdad hay instalada)")
+        if fuera or tope:
+            parcial.append(f"{fuera} entrada(s) de {relativa} no se pudieron leer o validar y quedaron fuera"
+                           + (f" (y no miré todas: pasa de los topes de {MAX_ENTRADAS_SITIO} entradas o "
+                              f"{MAX_PAQUETES} paquetes)" if tope else ""))
 
-    requisitos = repo / "requirements.txt"
+    if hay_requisitos:
+        if requisitos.stat().st_size > MAX_REQUISITOS:
+            if not hay_venv:
+                return "requirements.txt pasa de 1 MB"
+            parcial.append("requirements.txt pasa de 1 MB y no lo revisé")
+        else:
+            exactas, sin_exacta = versiones_exactas(requisitos)
 
-    if not requisitos.is_file() or not requisitos.resolve().is_relative_to(repo):
-        return "no hay .venv ni requirements.txt"
-    if requisitos.stat().st_size > MAX_REQUISITOS:
-        return "requirements.txt pasa de 1 MB"
+            if not exactas and not hay_venv:
+                return f"requirements.txt no tiene ninguna versión exacta ({sin_exacta} línea(s) sin ==)"
+            if exactas and (desactivado := _sin_confirmar("lista", "de la lista")):
+                return desactivado
 
-    exactas, fuera = versiones_exactas(requisitos)
+            versiones = {}
+            for linea in lineas:
+                nombre, _, version = linea.partition("==")
+                versiones.setdefault(_canonico(nombre), set()).add(version)
 
-    if not exactas:
-        return f"requirements.txt no tiene ninguna versión exacta ({fuera} línea(s) sin ==)"
+            faltan = distintas = 0
+            for exacta in exactas:
+                nombre, _, version = exacta.partition("==")
+                instaladas = versiones.get(_canonico(nombre))
+                if instaladas is None:
+                    faltan += 1
+                elif version not in instaladas:
+                    distintas += 1
+                if version not in (instaladas or ()):
+                    lineas.append(exacta)
+            lineas = list(dict.fromkeys(lineas))
+            revisado.append(f"{len(exactas)} versión(es) exacta(s) de requirements.txt, sin sus dependencias")
 
-    alcance = (f"solo {len(exactas)} versión(es) exacta(s) de requirements.txt, sin sus dependencias"
-               + (f"; {fuera} línea(s) sin versión exacta quedaron fuera" if fuera else ""))
-    return _sin_confirmar("lista", "de la lista") or Plan(
-        ORDEN_PIP_AUDIT["lista"], alcance, tuple(exactas), "la lista sola no revisa el proyecto entero")
+            if sin_exacta:
+                parcial.append(f"{sin_exacta} línea(s) de requirements.txt sin versión exacta quedaron fuera")
+            if not hay_venv:
+                parcial.append("la lista sola no revisa el proyecto entero")
+            elif faltan or distintas:
+                parcial.append(f"{faltan} versión(es) de requirements.txt no están en el .venv y {distintas} no "
+                               "coinciden con la instalada (se auditan las dos)")
+
+    if not lineas:
+        return "no encontré ningún paquete que auditar" + (f": {'; '.join(parcial)}" if parcial else "")
+
+    tandas = len(_tandas(lineas))
+    alcance = ("; ".join(revisado) + (f"; en {tandas} tandas (pip-audit no admite dos versiones del mismo paquete "
+                                      "en una)" if tandas > 1 else "")
+               + (f"; {'; '.join(parcial)}" if parcial else ""))
+    return Plan(ORDEN_PIP_AUDIT, alcance, tuple(lineas), "; ".join(parcial))
 
 
 def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool) -> bool:
@@ -445,13 +589,26 @@ class Adaptador:
             return [], f"no pude preparar su configuración ({type(error).__name__})"
 
         if plan.lineas is None:
-            return self._lanzar(plan, plan.comando, repo, engine, ask, timeout, alcances)
+            hallazgos, nota = self._lanzar(plan, plan.comando, repo, engine, ask, timeout, alcances)
+        else:
+            hallazgos, nota, tandas = [], "", _tandas(plan.lineas)
+            for numero, tanda in enumerate(tandas, 1):      # cada una se pregunta con la orden que se lanza
+                with tempfile.TemporaryDirectory(prefix="asia_lab_") as temporal:
+                    archivo = Path(temporal) / "requisitos.txt"
+                    archivo.write_text("\n".join(tanda) + "\n", encoding="utf-8")
+                    comando = plan.comando.format(ruta=shlex.quote(archivo.as_posix()))
+                    suyos, nota = self._lanzar(plan, comando, repo, engine, ask, timeout, alcances)
+                hallazgos += suyos
+                if nota:
+                    if numero > 1 and not nota.startswith(DESCONOCIDO):     # media auditoría no es "no evaluado"
+                        nota = f"{DESCONOCIDO}: la tanda {numero} de {len(tandas)} no corrió ({nota})"
+                    break
 
-        with tempfile.TemporaryDirectory(prefix="asia_lab_") as temporal:
-            archivo = Path(temporal) / "requisitos.txt"
-            archivo.write_text("\n".join(plan.lineas) + "\n", encoding="utf-8")
-            comando = plan.comando.format(ruta=shlex.quote(archivo.as_posix()))
-            return self._lanzar(plan, comando, repo, engine, ask, timeout, alcances)
+        if nota:
+            return hallazgos, nota
+        if plan.parcial and not hallazgos:
+            return [], f"sin vulnerabilidades conocidas en lo revisado, pero {plan.parcial}: no cuenta como limpio"
+        return hallazgos, ""
 
     def _lanzar(self, plan, comando, repo, engine, ask, timeout, alcances):
         from tools.run_command import ejecutar
@@ -460,7 +617,10 @@ class Adaptador:
 
         if self.red:
             revisa = f" Revisa {plan.alcance}." if plan.alcance else ""
-            extra.update(nivel=RED, detalle=f"{self.nombre}: {self.aviso or 'consulta internet'}.{revisa}")
+            # La orden entera, la que se lanza ("python" es el intérprete de Asia): la pregunta solo enseña el
+            # principio.
+            lanza = f" Lanza: {comando} (python = {sys.executable})."
+            extra.update(nivel=RED, detalle=f"{self.nombre}: {self.aviso or 'consulta internet'}.{revisa}{lanza}")
 
         # Antes y después: lo que estuvo mientras corría cuenta aunque ya no esté.
         callado = self.callado(Path(repo)) if self.callado else ""
@@ -484,8 +644,6 @@ class Adaptador:
             return [], f"{DESCONOCIDO}: no pude leer su salida ({type(error).__name__})"
         if motivo:
             return hallazgos, f"{DESCONOCIDO}: {motivo}"
-        if plan.parcial and not hallazgos:
-            return [], f"sin vulnerabilidades conocidas en lo revisado, pero {plan.parcial}: no cuenta como limpio"
         return hallazgos, ""
 
 
@@ -606,10 +764,11 @@ ADAPTADORES = [
     # Sin los entornos en -x, bandit entra en ellos y no termina.
     Adaptador("bandit", _orden_bandit(FIJAS), _bandit, ejecutable="bandit", modulo="bandit",
               informe_vacio=_sin_resultados([]), alcance=SIN_DEPENDENCIAS, planear=planear_bandit),
-    # Nunca sin --path ni -r: auditaría el entorno donde está instalado pip-audit (el de Asia).
-    # PYTHONSAFEPATH: pip-audit lanza "python -m pip" desde la carpeta del repo, y sin esto una carpeta "pip/" suya
-    # se ejecutaba, en los dos modos (comprobado con pip-audit 2.10.1).
-    Adaptador("pip-audit", "pip-audit", _pip_audit, ejecutable="pip-audit", modulo="pip_audit", red=True,
+    # Nunca sin -r: auditaría el entorno donde está instalado pip-audit (el de Asia). Nunca --path (ver arriba).
+    # Instalada = importable desde el intérprete de Asia, el mismo que la lanza (ORDEN_PIP_AUDIT).
+    # PYTHONSAFEPATH: pip-audit lanza "python -m pip" (sin -I) desde la carpeta del repo, y sin esto una carpeta
+    # "pip/" suya se ejecutaba (comprobado con pip-audit 2.10.1).
+    Adaptador("pip-audit", "python -I -m pip_audit", _pip_audit, modulo="pip_audit", red=True,
               entorno=(("PYTHONSAFEPATH", "1"),),
               informe_vacio=_pip_audit_completo, planear=planear_pip_audit,
               aviso="consulta internet (PyPI y su base de vulnerabilidades); no instala nada"),

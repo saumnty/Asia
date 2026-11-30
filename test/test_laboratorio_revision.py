@@ -18,7 +18,7 @@ def test_pip_audit_nunca_resuelve_requirements_y_sin_nada_que_auditar_no_corre(t
 
     hallazgos, nota = pip.correr(tmp_path, PermissionEngine(folders=[tmp_path]))
 
-    assert all("--no-deps --disable-pip" in orden for orden in A.ORDEN_PIP_AUDIT.values() if "-r " in orden)
+    assert "--no-deps --disable-pip -r " in A.ORDEN_PIP_AUDIT and "--path" not in A.ORDEN_PIP_AUDIT
     assert A.estado_de(hallazgos, nota) == A.NO_EVALUADO and "requirements.txt" in nota
 
 
@@ -28,7 +28,10 @@ def test_detect_secrets_tambien_mira_lo_que_git_no_sigue():
 
 def venv_confirmado(carpeta, monkeypatch):
     """pip-audit sobre un .venv falso, con su modo dado por confirmado SOLO en esta prueba (R4)."""
-    (carpeta / ".venv" / "Lib" / "site-packages").mkdir(parents=True, exist_ok=True)
+    info = carpeta / ".venv" / "Lib" / "site-packages" / "requests-2.32.0.dist-info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "METADATA").write_text("Name: requests\nVersion: 2.32.0\n", encoding="utf-8")
+    (carpeta / ".venv" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
     monkeypatch.setattr(A, "MODOS_PIP_AUDIT", frozenset({"venv"}))
 
 

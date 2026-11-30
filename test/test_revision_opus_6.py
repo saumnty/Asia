@@ -52,6 +52,11 @@ def test_un_diff_de_blobs_con_un_secreto_no_pasa_ni_pregunta(mcp, raiz, target):
 @pytest.mark.parametrize("target", ["main", "main..rama", "HEAD~2", "HEAD:a.py..HEAD:b.py"])
 def test_un_diff_normal_sigue_libre(mcp, raiz, target):
     hub, llamadas, preguntas = mcp
+    # Las revisiones sin ruta tienen que existir y ser commits (un blob se niega): tres commits vacíos y una rama.
+    for _ in range(3):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-C",
+                        str(raiz), "commit", "-q", "--allow-empty", "-m", "x"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(raiz), "branch", "rama"], check=True, capture_output=True)
 
     assert hub.call("git", "git_diff", {"repo_path": str(raiz), "target": target}).permitido
     assert preguntas == [] and len(llamadas) == 1
