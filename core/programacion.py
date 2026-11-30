@@ -74,6 +74,8 @@ class Programado:
         accion = tuple(str(x) for x in d["accion"]) if d.get("accion") else None
         if d["tipo"] not in ("recordatorio", "accion") or (accion is not None and len(accion) != 3):
             raise ValueError("programado inválido")
+        if d["tipo"] == "accion" and accion is None:      # sin acción, el tick no tendría qué ejecutar
+            raise EntradaApartada("acción sin definir")
         repetir = d.get("repetir")
         try:
             cuando, creado, ultima = fecha(d["cuando"]), fecha(d.get("creado")), fecha(d.get("ultima_vez"))
@@ -285,7 +287,7 @@ class Programador:
                     self._avisados.add(clave)
                     avisos.append({"id": str(d.get("id", "?")) if isinstance(d, dict) else "?",
                                    "tipo": "programado", "texto": "", "estado": "error", "perdidas": 0,
-                                   "mensaje": "Un programado tiene la hora o la repetición inválida: lo aparté "
+                                   "mensaje": "Un programado tiene la hora, la repetición o la acción inválida: lo aparté "
                                               "sin tocarlo (revisa data/programacion/programados.json)."})
         for id_ in ids:
             # Se relee y se guarda el avance de ESTE programado antes de ejecutarlo: lo creado o borrado

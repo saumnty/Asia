@@ -401,3 +401,21 @@ def test_tick_no_toca_attended_ni_la_pregunta_pendiente_del_motor(engine, reloj,
     assert engine.attended is True and engine.pending is pendiente
     assert visto and all(visto)
     assert avisos[0]["estado"] == "necesita_si" and not f.exists()
+
+
+@pytest.mark.parametrize("sin_accion", [None, []])
+def test_una_accion_sin_accion_se_aparta_y_los_demas_avisos_salen(engine, reloj, tmp_path, sin_accion):
+    ruta = tmp_path / "t18.json"
+    p = Programador(engine, ruta=ruta, registro=tmp_path / "reg.jsonl", reloj=reloj)
+    p.crear("en 1 minutos", "bueno", ask=si)
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    datos["programados"].insert(0, dict(datos["programados"][0], id="9", tipo="accion", texto="malo",
+                                        accion=sin_accion))
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    reloj.t = datetime(2026, 11, 11, 12, 30)
+
+    avisos = p.tick(reloj.t)
+
+    assert sorted(a["estado"] for a in avisos) == ["aviso", "error"]
+    assert not ruta.with_name("t18.json.roto").exists()
+    assert json.loads(ruta.read_text(encoding="utf-8"))["programados"][0]["texto"] == "malo"      # conservado
