@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-nov: terminado en main, sin push: ningún lanzamiento toma ya programas de la carpeta actual (git, powershell,
+  nvidia-smi, abrir apps y MCP) y config/ tiene la protección de carpetas. Opus hizo una tercera revisión en solo
+  lectura; lo más serio (anterior): un proyecto ajeno podía hacer que git ejecutara un programa suyo al resumirlo
+  o delegarlo. Arreglado; esos arreglos no pasaron por otra revisión. Abrir apps, el historial y el OCR cambian
+  también en 1.0. pip-audit sigue sin instalar. Detalle y lo abierto en 2_0_PLAN.md.
 - 29-nov: idea nueva en la hoja de ruta, dentro de "Automejora supervisada": vigía de repos. Solo documentación.
 - 29-nov: segunda revisión de Opus (solo lectura) sobre los arreglos sin revisar: 8 fallos y un hueco de prueba,
   arreglados en main, sin push. Los tres más serios: "escribir" sobre una carpeta esquivaba la protección de R8; la
@@ -412,8 +417,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
 - Antes del push: correr la auditoría (miércoles, punto 1) y mirar solo lo que no sean las 12 ya revisadas.
 - Decidir si se instala pip-audit para confirmar sus dos modos (R4).
-- Decidir si el resto de lanzamientos por nombre (git, powershell, nvidia-smi, apps, MCP) usa también
-  core/programas.py.
+- Probar a mano que "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify" siguen abriendo (cambió
+  también en 1.0), y pegar una captura con /pegar (OCR).
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
 - Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en

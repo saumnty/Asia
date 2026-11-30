@@ -468,10 +468,10 @@ Quedó abierto:
   actual (`core/programas.py`): solo las carpetas absolutas del PATH, nada de dentro del proyecto (salvo el .venv
   de Asia) y, si no está, no se lanza el nombre suelto. `taskkill` va con ruta completa y `minimal_env` pone
   `NoDefaultCurrentDirectoryInExePath`. Un programa escrito con ruta (`./x`) se lanza como antes.
-  Siguen buscando con `which` o por nombre suelto: el `git` de `core/delegar.py`, `core/maraton/runner.py` y
-  `core/project_history.py`; `powershell` (`core/ocr.py`, `tools/app_resolver.py`); `nvidia-smi`
-  (`core/model_explorer.py`); abrir apps (`tools/app_tool.py`); el comando de un servidor MCP
-  (`core/mcp/client.py`) y `test/manual/check_mcp.py`.
+  Lo que quedaba por nombre se arregló después, un commit por grupo (`test/test_lanzamientos.py`): git del
+  delegado, M, historial y checks `4e3e07a`; powershell (por su sitio fijo en Windows), nvidia-smi y ollama
+  `1f0c622`; abrir apps `1d8c817` (PATH o "App Paths"; se rechazan las rutas relativas y la app abre en la carpeta
+  personal); servidores MCP `f6da3ed`. Abrir apps, el historial y el OCR cambian también en 1.0 (sin flag).
 - ✅ (29-nov) Segunda revisión de Opus, sobre los arreglos que nadie había revisado: 8 fallos y un hueco de
   prueba, arreglados (`test/test_revision_opus_2.py`).
   Motor: tampoco "escribir" ni "anexar" valen sobre una carpeta que contenga los programados, el libro de gastos o
@@ -482,8 +482,23 @@ Quedó abierto:
   Delegado: no limpia nada si su carpeta es o pasa por un enlace, y `--iniciar-sesion` limpia antes de abrir.
   PDF: el lector tiene un tope de 512 MB.
   Abierto: entre comprobar un enlace y borrar queda una carrera (también en las copias olvidadas); las reglas
-  `deny` van en las dos formas de ruta, sin comprobar cuál usa Claude Code; las carpetas que contienen los demás
-  protegidos (`config/`) siguen sin esa protección; el contacto de red evitado no se probó con red.
+  `deny` van en las dos formas de ruta, sin comprobar cuál usa Claude Code; el contacto de red evitado no se probó
+  con red.
+- ✅ (29-nov) Tercera revisión de Opus (solo lectura) sobre `777479d`, `c1a029f` y los lanzamientos
+  (`cba3fbb`, `test/test_revision_opus_3.py`). Lo más serio era anterior: `git log` del historial lanzaba el
+  `gpg.program` de un proyecto ajeno; el git del delegado corría los filtros del repo y leía el `.gitconfig` que
+  hubiera en `%TEMP%`. Además: enlaces duros que se podían leer (secretos) o escribir (memoria), argumentos que
+  cmd.exe interpretaba en un `.cmd`, un programa del proyecto aceptado desde una subcarpeta, y la pregunta de M
+  decía "python" aunque lanzara otra cosa. Un punto no era fallo: la pregunta de `/laboratorio` ya dice que mypy y
+  hypothesis ejecutan código del repo. De paso, `/arnes` con código nuevo pregunta antes de mypy (B1).
+  Estos arreglos no pasaron por otra revisión.
+- ✅ (29-nov) `config/` tiene la protección de carpetas (`test/test_config_protegida.py`): no se mueve, borra ni
+  escribe sobre ella, ni sobre la carpeta de las reglas que use el motor.
+  Abierto: un enlace duro a un secreto de una subcarpeta no se reconoce (solo los de la raíz de cada carpeta);
+  `/delegar` se niega ante un repo con filtros propios (p. ej. `git lfs install --local`) o con `include`;
+  `mypy` en `/arnes` sin código nuevo sigue cargando los plugins del proyecto sin preguntarlo aparte; un servidor
+  MCP sin `raiz` puede tomar un programa del PATH que esté dentro del proyecto actual; no se probó abriendo apps de
+  verdad (solo que `chrome`, `code`, `notepad` y `calc` resuelven a su ruta).
 
 ## 6. Criterios de cierre de v2.0
 

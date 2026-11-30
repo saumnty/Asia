@@ -605,10 +605,12 @@ class PermissionEngine:
         # proyecto apunta a su carpeta sin moverla.
         if level == ESCRIBIR and (request.accion in ("borrar", "mover")
                                   or (request.herramienta != "asia" and request.accion != "crear")):
-            suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, self.project_root / "logs" / "gastos.jsonl",
-                     self.project_root / "data" / "programacion" / "programados.json", paths.DELEGATE_SESSION_DIR)
+            # Y lo mismo config/ (settings.json, apps.json, permisos.json): moverla o borrarla se los lleva, y
+            # con ellos tus ajustes y tus reglas "prohibido".
+            suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DELEGATE_SESSION_DIR, self.config_path,
+                     *(self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)))
             if any(self._contiene(path, Path(p).resolve()) for p in suyos):
-                return "protegido", f"{path.name} contiene algo que solo escribe su módulo"
+                return "protegido", f"{path.name} contiene un archivo protegido"
         if level in (LEER, ESCRIBIR) and self._enlazado_a_protegido(path, level):
             return "protegido", f"{path.name} está enlazado con un archivo protegido"
         if relative in PROTECTED_READ:
