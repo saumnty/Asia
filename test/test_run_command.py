@@ -74,7 +74,11 @@ def test_fuera_de_las_carpetas_se_niega(engine, tmp_path, out):
 
 
 @pytest.mark.parametrize("command", ["python -m pip install paquete-falso", "pip install paquete-falso",
-                                     "uv pip install paquete-falso"])
+                                     "uv pip install paquete-falso", "python -I -m pip install paquete-falso",
+                                     "python -mpip install paquete-falso", "python -Im pip install paquete-falso",
+                                     "python -X utf8 -W ignore -m pip install paquete-falso",
+                                     "python -Xutf8 -Wignore -E -s -m pip install paquete-falso",
+                                     "python -m pip --proxy http://127.0.0.1:9 install paquete-falso"])
 def test_pip_install_siempre_pregunta_y_nombra_el_paquete(engine, work, out, monkeypatch, command):
     ran = []
     monkeypatch.setattr(run_command, "_correr", lambda *a, **k: ran.append(a) or run_command.ResultadoComando(True, 0))
@@ -84,6 +88,15 @@ def test_pip_install_siempre_pregunta_y_nombra_el_paquete(engine, work, out, mon
         assert ejecutar(command, engine, work, ask=si, carpeta=out).permitido
     assert len(si.preguntas) == 2 and len(ran) == 2
     assert all("paquete-falso" in q + d and "slopsquatting" in d for q, d in si.preguntas)
+
+
+@pytest.mark.parametrize("command, paquetes", [
+    ("python -m py_compile x.py", None), ("python -I -m py_compile x.py", None), ("python -c pass", None),
+    ("python s.py -m pip install x", None), ("python -X pip -m pip list", None), ("python -m pip list", None),
+    ("python -W ignore -mpip install a b", ["a", "b"]),
+])
+def test_paquetes_a_instalar_salta_las_opciones_del_interprete(command, paquetes):
+    assert run_command.paquetes_a_instalar(command.split()) == paquetes
 
 
 def test_pip_install_sin_si_no_corre(engine, work, out, monkeypatch):

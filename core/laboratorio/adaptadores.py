@@ -159,16 +159,52 @@ def _enlace(ruta) -> bool:
         estado = os.lstat(ruta)
     except OSError:
         return True
+    return _es_enlace(estado)
+
+
+def _es_enlace(estado) -> bool:
     return stat.S_ISLNK(estado.st_mode) or bool(getattr(estado, "st_file_attributes", 0)
                                                 & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def _archivo(ruta) -> bool:
+    """Un archivo normal, mirado sin seguir enlaces (os.path.isfile seguiría uno a \\\\host\\share)."""
+    try:
+        estado = os.lstat(ruta)
+    except OSError:
+        return False
+    return stat.S_ISREG(estado.st_mode) and not _es_enlace(estado)
+
+
+def _tramos(repo: Path, *partes) -> str:
+    """"" si cada tramo de repo/partes existe y ninguno es un enlace o una unión; "falta" si alguno no existe;
+    "enlace" si alguno lo es o no se deja mirar. Solo lstat: nada que siga un enlace antes de saberlo."""
+    for n in range(1, len(partes) + 1):
+        try:
+            estado = os.lstat(repo.joinpath(*partes[:n]))
+        except FileNotFoundError:
+            return "falta"
+        except OSError:
+            return "enlace"
+        if _es_enlace(estado):
+            return "enlace"
+    return ""
+
+
 def _site_packages(repo: Path) -> Path | None:
-    candidatas = [repo / ".venv" / "Lib" / "site-packages", *sorted(repo.glob(".venv/lib/python*/site-packages"))]
     # Ningún tramo puede ser un enlace ni una unión: auditaría otro entorno (p. ej. el de Asia) o leería fuera.
-    return next((c for c in candidatas if c.is_dir() and c.resolve().is_relative_to(repo)
-                 and not any(_enlace(repo.joinpath(*c.relative_to(repo).parts[:n]))
-                             for n in range(1, len(c.relative_to(repo).parts) + 1))), None)
+    candidatas = [(".venv", "Lib", "site-packages")]
+    if _tramos(repo, ".venv", "lib") == "":
+        try:
+            with os.scandir(repo / ".venv" / "lib") as entradas:
+                versiones = sorted(e.name for e in entradas if e.name.lower().startswith("python"))
+        except OSError:
+            versiones = []
+        candidatas += [(".venv", "lib", version, "site-packages") for version in versiones]
+    for partes in candidatas:
+        if _tramos(repo, *partes) == "" and stat.S_ISDIR(os.lstat(repo.joinpath(*partes)).st_mode):
+            return repo.joinpath(*partes)
+    return None
 
 
 def _canonico(nombre: str) -> str:
@@ -253,9 +289,15 @@ def planear_pip_audit(repo: Path):
     versiones exactas de requirements.txt; lo que no cuadre entre ellos o no se pudo leer lo hace parcial."""
     repo = Path(repo).resolve()
     requisitos = repo / "requirements.txt"
+    # Antes de mirar nada que siga enlaces: un .venv o un requirements.txt que sea (o pase por) un enlace no se
+    # sigue (uno a \\host\share contactaría ese servidor) ni se calla: no se evalúa.
+    venv, en_requisitos = _tramos(repo, ".venv", "pyvenv.cfg"), _tramos(repo, "requirements.txt")
+    for que, estado in ((".venv", venv), ("requirements.txt", en_requisitos)):
+        if estado == "enlace":
+            return f"{que} (o algo de su camino) es un enlace o una unión, o no se deja mirar: no lo sigo"
     # Como en ENTORNOS: sin pyvenv.cfg, .venv es una carpeta más del repo.
-    hay_venv = os.path.isfile(repo / ".venv" / "pyvenv.cfg")
-    hay_requisitos = requisitos.is_file() and requisitos.resolve().is_relative_to(repo)
+    hay_venv = venv == "" and _archivo(repo / ".venv" / "pyvenv.cfg")
+    hay_requisitos = en_requisitos == "" and _archivo(requisitos)
 
     if not hay_venv and not hay_requisitos:
         return "no hay .venv (con pyvenv.cfg) ni requirements.txt"
@@ -282,7 +324,7 @@ def planear_pip_audit(repo: Path):
                               f"{MAX_PAQUETES} paquetes)" if tope else ""))
 
     if hay_requisitos:
-        if requisitos.stat().st_size > MAX_REQUISITOS:
+        if os.lstat(requisitos).st_size > MAX_REQUISITOS:
             if not hay_venv:
                 return "requirements.txt pasa de 1 MB"
             parcial.append("requirements.txt pasa de 1 MB y no lo revisé")
@@ -335,7 +377,8 @@ def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool) -> bool:
     corto = nombre.lower()
 
     if corto in ENTORNOS:
-        return es_carpeta and os.path.isfile(os.path.join(camino, "pyvenv.cfg"))
+        # Un enlace con ese nombre se deja fuera sin mirar dentro (seguirlo podría contactar \\host\share).
+        return _enlace(camino) or es_carpeta and _archivo(os.path.join(camino, "pyvenv.cfg"))
 
     return relativa.lower() in FUERA or (es_carpeta and corto in FUERA)
 
@@ -358,8 +401,9 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None) -> tuple:
 
             if _fuera(entrada.path, entrada.name, nombre, es_carpeta):
                 entera = False
-            # Un enlace o una unión: su destino puede estar fuera del repo.
-            elif os.path.normcase(str(camino.resolve())) != os.path.normcase(str(camino.absolute())):
+            # Un enlace o una unión: su destino puede estar fuera del repo (lstat antes que resolve, que lo sigue).
+            elif _enlace(entrada.path) or os.path.normcase(str(camino.resolve())) != os.path.normcase(
+                    str(camino.absolute())):
                 entera = False
             elif es_carpeta:
                 dentro, completa = recorrer(camino, nombre + "/")
@@ -386,7 +430,7 @@ def _excluidas_en(repo: Path):
 
             if _fuera(os.path.join(actual, sub), sub, nombre, True):
                 yield nombre
-            else:
+            elif not _enlace(os.path.join(actual, sub)):     # os.walk de 3.11 entra en una unión: no se sigue
                 quedan.append(sub)
 
         subcarpetas[:] = quedan

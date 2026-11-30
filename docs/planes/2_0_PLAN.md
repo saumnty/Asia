@@ -381,6 +381,26 @@ dos modos ejecutaban una carpeta `pip/` del repo auditado (lanza `python -m pip`
 `PYTHONSAFEPATH=1`, que ahora lleva siempre, no se ejecuta nada del repo (tampoco `.pth`, `sitecustomize` ni paquetes
 de su `.venv`). Los modos **siguen desactivados** hasta que Santiago lo decida. No se probó con red.
 
+**Decisiones 2 a 8 del 30-nov, implementadas** (aprobadas por Santiago; sustituyen lo que arriba diga distinto):
+- D2: `gitleaks` (`--ignore-gitleaks-allow`) y `detect-secrets` (sin su filtro de líneas permitidas) no le hacen caso
+  al repo; un `.gitleaksignore` en la raíz no se puede desactivar y deja `gitleaks` en "desconocido". Las demás
+  respetan al repo. Abierto: las dos siguen sin mirar archivos que descartan por nombre (`package-lock.json`…).
+- D3: `venv`/`.venv` solo se dejan fuera con `pyvenv.cfg`. `ruff` sigue excluyéndolas por nombre (es su valor propio).
+- D4: enlace duro a un archivo de fuera = de fuera (leer pregunta cada vez; escribir prohibido), también en 1.0.
+  Afecta a entornos con enlaces duros (uv, pnpm). Abierto: un comando libre sobre una carpeta no mira dentro.
+- D5: `/arnes verificar` hace una sola pregunta, "¿Ejecuto código del proyecto?", antes de `mypy` y `pytest`; ya no
+  hay pregunta aparte de `mypy`. Sin un sí no corre ninguno y no se da por correcto.
+- D6: el MCP de git pasa antes la auditoría de exposición (`puerta_git`) y niega un repo con secretos versionados o
+  que no se pueda auditar. Suma 5–7 s por llamada en Asia. Abierto: contenido del historial anterior a
+  origin/main (solo nombres), lo preparado que difiera del disco, árboles inalcanzables y otras claves de git.
+- D7 y D8: `docs/laboratorio/` ignorado por git; `requirements-lab.txt` con las versiones probadas.
+
+**`pip-audit` tras dos revisiones de Opus (30-nov):** la primera dio el modo del `.venv` por no limpio (un
+`*.egg-link` hacía que `pip list --path` leyera fuera del repo, y unos metadatos inventados daban "limpio"). Ya no se
+lanza `--path`: Asia lee los `METADATA`, une eso con las versiones exactas de `requirements.txt` y audita la lista
+con `python -I -m pip_audit`. La segunda revisión lo dio por limpio. **Los modos siguen desactivados.** Prueba con
+red: `PRUEBAS_SEMANA.md`, 7. Aceptado: un `METADATA` con enlace duro se lee (git y un zip no traen enlaces duros).
+
 ### B8 · Encender el flag, cierre y v2.0 (Sonnet; Haiku para la batería; 3 commits)
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
   (MARATON2 pregunta 12: 21 pruebas leen `defaults.json`; hoy 12 archivos lo citan). 2) Batería completa de check_*

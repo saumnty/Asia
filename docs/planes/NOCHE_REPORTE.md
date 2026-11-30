@@ -147,3 +147,58 @@ flag, el veto de `defaults.json`. `pip-audit` con red queda para cuando decidas.
 
 No usé Haiku ni Fable. Dos desvíos de tus reglas: el cambio de permisos del paso 1 lo escribió Sonnet y lo revisó
 Opus después; y el de `pip-audit` (paso 5) no tuvo revisión de Opus. pytest lo corrí yo en segundo plano.
+
+## 11. Después de tus respuestas (30-nov)
+
+Aprobaste las 8 decisiones, con la 1 solo si la revisión de Opus salía limpia. Sin push, flag apagado, sin
+instalaciones, sin cambios en `config/` ni `memory/`.
+
+| Commit | Qué | pytest completo (lo corrió Haiku) |
+|---|---|---|
+| `7f292b9` | D2: el repo no calla a los buscadores de secretos | rc=0 · 5855 pasan, 2 saltadas |
+| `f6b820b` | D3: `venv` solo con `pyvenv.cfg` | rc=0 · 5865 |
+| `7ff2161` | D4: enlace duro hacia fuera = de fuera | rc=0 · 5881 |
+| `2c7902f` | D5: una sola pregunta en `/arnes verificar` | rc=0 · 5886 |
+| `cafa3fa` | D6: auditoría antes del MCP de git | 1.º rc=1 (6 fallan) · 2.º rc=0 · 5927 |
+| `1681da8` | D7: git ignora `docs/laboratorio/` | rc=0 · 5928 |
+| `16e0cdf` | D8: `requirements-lab.txt` | rc=0 · 5937 |
+| `8278027` | Arreglos de la revisión | rc=0 · 5947 |
+| (este) | Dos arreglos menores, prueba de `pip-audit` y documentos | rc=0 · 5963 pasan, 2 saltadas |
+
+**Revisión de Opus (solo lectura).**
+- Arreglos posteriores a las dos revisiones de anoche: **limpio**.
+- `pip-audit` (`765ea77`): **no limpio**. Modo "lista" bien; en el modo del `.venv`, un `*.egg-link` del repo hacía que
+  `pip` leyera fuera de él (reproducido) y con una ruta de red contactaría ese servidor (deducido); además podía dar
+  "limpio" con metadatos inventados. Menores: `pip-audit` tomado del PATH y `git_show` de un blob.
+- Todo arreglado. La segunda revisión dio **limpio** sobre el código arreglado y dejó tres menores: dos arreglados
+  (enlaces seguidos antes de comprobarlos; `python -I -m pip install` sin la pregunta del nombre del paquete, fallo
+  anterior) y uno aceptado (un `METADATA` con enlace duro). **Esos dos últimos arreglos no pasaron por otra revisión.**
+
+**`pip-audit`: no activé ningún modo.** La condición era que la revisión saliera limpia y no salió; además, el modo
+del `.venv` arreglado ya no es el que aprobaste. Recomiendo correr la prueba 7 de `PRUEBAS_SEMANA.md` y, si sale
+bien, activar los dos.
+
+**Lo que vas a notar.**
+- El MCP de git **ya no trabaja sobre Asia**: su historial tiene `config/settings.json` y `memory/preferences.json`, y
+  cuatro pruebas tienen claves falsas sin marcar (con marca también contarían). Cada llamada tarda 5–7 s más allí.
+- Un archivo enlazado con otro de fuera (entornos de `uv` o `pnpm`) pregunta al leerlo y no se puede escribir.
+- `/arnes verificar` sin un sí ya no corre `pytest`.
+
+**Decisiones que necesito de ti.**
+1. **Activar `pip-audit`.** Recomiendo los dos modos, después de la prueba 7.
+2. **Datos personales en el historial público.** Esos dos archivos ya no se siguen, pero están en commits que ya están
+   en `origin/main`. No los abrí, así que no sé si llevan algo sensible. Recomiendo que los mires tú
+   (`git log -p --all -- config/settings.json memory/preferences.json`). Si hay alguna clave, cámbiala primero.
+   Reescribir el historial pide un push forzado y solo lo haría con tu orden.
+3. **MCP de git sobre Asia.** Recomiendo dejarlo negado hasta resolver la 2, sin añadir excepciones.
+
+**Decisiones que tomé.** `exposicion` no cambió en el laboratorio; en la puerta del MCP sus marcas de "permitido" no
+cuentan. La puerta niega también datos personales y archivos de más de 1 MB, y pide permiso antes de auditar fuera de
+tus carpetas. Un `.gitleaksignore` vacío también da "desconocido". Las pruebas corrieron con la carpeta de enlaces de
+winget en el PATH para no saltarse las de `gitleaks`.
+
+**Modelos.** Opus 5.5: implementó D2, D4, D5, D6 y los arreglos; dos revisiones en solo lectura, hechas por un Opus
+que no había escrito ese código. Haiku 5.5: cada pytest completo. Sonnet 5.5: D3, D7, D8, la prueba manual de
+`pip-audit`, documentos y commits. D3 cambia qué se excluye en el laboratorio y no tuvo revisión aparte, salvo la
+mirada rápida de la primera revisión a los commits del día.
+

@@ -77,17 +77,44 @@ def _tokens(command: str) -> list[str] | None:
         return None
 
 
+def _modulo_de_python(args: list[str]) -> tuple[str, list[str]] | None:
+    """(módulo, lo que va detrás) de `python [opciones] -m módulo …`, con las opciones del intérprete antes de -m
+    (-I, -X utf8, -Wignore, -Im pip, -mpip…); None si no corre un módulo (-c, un script, la entrada)."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if not a.startswith("-") or a in ("-", "--"):
+            return None
+        if a.startswith("--"):
+            i += 2 if a == "--check-hash-based-pycs" else 1
+            continue
+        for j, letra in enumerate(a[1:], 2):
+            if letra == "c":
+                return None
+            if letra in "mXW":
+                valor, resto = (a[j:], args[i + 1:]) if a[j:] else (args[i + 1] if i + 1 < len(args) else "",
+                                                                    args[i + 2:])
+                if letra == "m":
+                    return valor, resto
+                i += 0 if a[j:] else 1      # -X y -W llevan valor, pegado o en el siguiente
+                break
+        i += 1
+    return None
+
+
 def paquetes_a_instalar(tokens: list[str]) -> list[str] | None:
-    """Los paquetes de un `pip install` (o `python -m pip install`, `uv pip install`); None si no lo es."""
+    """Los paquetes de un `pip install` (o `python -m pip install`, `uv pip install`); None si no lo es. Ante la
+    duda, cuenta como install: lo peor es una pregunta de más."""
     rest = list(tokens)
 
     if rest and Path(rest[0]).name.lower() in INTERPRETERS | {"pip", "pip.exe", "pip3", "uv", "uv.exe"}:
         head = Path(rest[0]).name.lower()
         rest = rest[1:]
         if head in INTERPRETERS:
-            if rest[:2] != ["-m", "pip"]:
+            modulo = _modulo_de_python(rest)
+            if modulo is None or modulo[0] not in ("pip", "pip.__main__"):
                 return None
-            rest = rest[2:]
+            rest = modulo[1]
         elif head.startswith("uv"):
             if not rest or rest[0] != "pip":
                 return None
@@ -95,8 +122,10 @@ def paquetes_a_instalar(tokens: list[str]) -> list[str] | None:
     else:
         return None
 
-    if not rest or rest[0] != "install":
+    # Las opciones generales de pip pueden ir antes (pip --proxy x install y): basta con que diga install.
+    if "install" not in rest:
         return None
+    rest = rest[rest.index("install"):]
 
     return [a for a in rest[1:] if not a.startswith("-")] or ["(ninguno indicado)"]
 

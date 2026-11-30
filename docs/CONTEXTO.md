@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 30-nov (después, con mis respuestas): implementadas las decisiones 2 a 8, un commit cada una con pytest completo en
+  verde, sin push. Opus revisó en solo lectura: los arreglos anteriores, limpios; pip-audit no (el modo del .venv
+  leía fuera del repo). Arreglado y revisado otra vez: limpio. Sus modos siguen desactivados hasta que yo lo diga.
+  El MCP de git ya no trabaja sobre Asia: su historial tiene config/settings.json y memory/preferences.json.
+  Detalle: docs/planes/NOCHE_REPORTE.md, sección 11.
 - 30-nov (noche sin mí): 5 pasos en main, sin push, flag apagado, un commit por paso con pytest completo en verde.
   `config/defaults.json` protegido; dos revisiones de Opus (la grave, anterior y también de 1.0: una ruta de red con
   barras mezcladas esquivaba las protecciones; arreglada); instaladas las herramientas de B5 y B7; `check_mcp` real
@@ -401,7 +406,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   /laboratorio y confirmar pip-audit.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8).
 - ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
-  probarlas de verdad (PRUEBAS_SEMANA.md), decidir los modos de pip-audit y las 8 decisiones del 30-nov
+  probarlas de verdad (PRUEBAS_SEMANA.md), y decidir pip-audit y las dos decisiones nuevas del 30-nov
   ← estás aquí.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
@@ -428,7 +433,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
 - Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
-- Responder las 8 decisiones de docs/planes/NOCHE_REPORTE.md (sección 7); la primera, los modos de pip-audit.
+- Correr la prueba 7 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.
+- Mirar qué llevan config/settings.json y memory/preferences.json en el historial público (si hay claves,
+  cambiarlas) y decidir si se reescribe el historial.
 - Probar lo nuevo del 30-nov (PRUEBAS_SEMANA.md): laboratorio, MCP de git, /arnes verificar y el veto de
   defaults.json.
 - Probar a mano que "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify" siguen abriendo (cambió

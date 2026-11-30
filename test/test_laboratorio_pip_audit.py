@@ -330,3 +330,66 @@ def test_la_ruta_del_temporal_sobrevive_a_los_espacios(tmp_path):
     ruta = (tmp_path / "con espacios" / "requisitos.txt").as_posix()
 
     assert shlex.split(A.ORDEN_PIP_AUDIT.format(ruta=shlex.quote(ruta)))[-1] == ruta
+
+
+# ------------------------------------------------------------ enlaces: nada los sigue al planear
+
+@pytest.fixture
+def sin_seguir(monkeypatch):
+    """Falla si algo sigue (os.stat, scandir, realpath) una ruta que pase por lo vigilado."""
+    vigiladas = []
+    stat_real, scandir_real, final_real = A.os.stat, A.os.scandir, getattr(A.os.path, "realpath")
+
+    def comprobar(ruta):
+        texto = str(ruta).lower()
+        assert not any(texto.startswith(str(v).lower()) for v in vigiladas), f"siguió {ruta}"
+
+    monkeypatch.setattr(A.os, "stat", lambda ruta, *a, **k: comprobar(ruta) or stat_real(ruta, *a, **k))
+    monkeypatch.setattr(A.os, "scandir", lambda ruta=".": comprobar(ruta) or scandir_real(ruta))
+    monkeypatch.setattr(A.os.path, "realpath", lambda ruta, *a, **k: comprobar(ruta) or final_real(ruta, *a, **k))
+    return vigiladas
+
+
+def test_un_venv_que_es_una_union_no_se_sigue_ni_se_calla(repo, tmp_path, lanzados, confirmados, sin_seguir):
+    _winapi = pytest.importorskip("_winapi")
+    fuera = tmp_path / "fuera"
+    con_venv(fuera)
+    con_requisitos(repo, "requests==2.32.0\n")
+    _winapi.CreateJunction(str(fuera / ".venv"), str(repo / ".venv"))
+    sin_seguir.append(repo / ".venv")
+
+    hallazgos, nota, _, preguntas = correr(repo, tmp_path)
+
+    assert ".venv" in nota and "enlace" in nota and A.estado_de(hallazgos, nota) == A.NO_EVALUADO
+    assert lanzados[0] == [] and preguntas == []
+
+
+def test_un_requirements_que_es_un_enlace_no_se_sigue(repo, tmp_path, lanzados, confirmados, sin_seguir,
+                                                      monkeypatch):
+    con_requisitos(repo, "django==1.2\n")
+    lstat_real = A.os.lstat
+
+    class Enlace:
+        st_mode, st_file_attributes, st_size = 0o100644, A.stat.FILE_ATTRIBUTE_REPARSE_POINT, 10
+
+    monkeypatch.setattr(A.os, "lstat", lambda ruta, *a, **k: Enlace() if str(ruta).endswith("requirements.txt")
+                        else lstat_real(ruta, *a, **k))
+    sin_seguir.append(repo / "requirements.txt")
+
+    hallazgos, nota, _, _ = correr(repo, tmp_path)
+
+    assert "requirements.txt" in nota and "enlace" in nota and A.estado_de(hallazgos, nota) == A.NO_EVALUADO
+    assert lanzados[0] == []
+
+
+def test_un_entorno_que_es_una_union_se_deja_fuera_sin_mirar_dentro(repo, tmp_path, sin_seguir):
+    _winapi = pytest.importorskip("_winapi")
+    fuera = tmp_path / "fuera"
+    con_venv(fuera)
+    (repo / "a.py").write_text("A = 1\n", encoding="utf-8")
+    _winapi.CreateJunction(str(fuera / ".venv"), str(repo / "venv"))
+    _winapi.CreateJunction(str(fuera / ".venv"), str(repo / "otra"))
+    sin_seguir.extend([repo / "venv" / "", repo / "otra" / ""])
+
+    assert A.entornos(repo) == ["venv"]
+    assert A.rutas_del_proyecto(repo)[0] == ["./a.py"]

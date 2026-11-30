@@ -142,8 +142,11 @@ Las herramientas ya están instaladas. Abre una **terminal nueva** (winget añad
 
 - Una sola pregunta por la corrida, con las órdenes exactas. Responde "no" una vez y comprueba que no corre nada.
 - Con "sí", sin ninguna pregunta más, deben dar resultado `exposicion`, `ruff`, `bandit`, `mypy`, `gitleaks`,
-  `detect-secrets` y `yamllint`; ninguna en "desconocido". `pip-audit` dice que su modo está desactivado.
-- Abre el reporte en `docs\laboratorio\`: debe decir qué carpetas dejó fuera y que respeta las exclusiones del repo.
+  `detect-secrets` y `yamllint`; ninguna en "desconocido" (salvo `gitleaks` si el repo tiene un `.gitleaksignore` en
+  la raíz). `pip-audit` dice que su modo está desactivado.
+- Abre el reporte en `docs\laboratorio\` (git ya lo ignora): debe decir qué carpetas dejó fuera, que `gitleaks` y
+  `detect-secrets` no le hacen caso al repo y que las demás sí respetan sus exclusiones. `gitleaks` y
+  `detect-secrets` darán más hallazgos que antes en `test/`.
 - Mira los hallazgos de `detect-secrets` fuera de `test/` (no los comprobé uno por uno), en especial la "Private Key"
   de un parche de rea.
 - [ ] Resultado: ______   Tiempo: ______
@@ -176,8 +179,12 @@ juguete y corre:
   en todo), o un `.env`/llave/dato personal por su nombre en todo el historial. Si la auditoría no se completa, también
   niega. El juguete tiene que ser un repositorio git sin nada de eso. **Asia hoy no pasaría** (datos personales en su
   historial y claves falsas sin marcar en cuatro pruebas). No mira: el contenido del historial anterior a origin/main
-  (solo los nombres), lo preparado que difiera del disco, ni objetos sueltos que alguien pida por su hash.
-- Para usarlo en Asia tendrías que copiar `mcp_servers` a tus ajustes (lo decides tú; antes, decisión 6 del reporte).
+  (solo los nombres), lo preparado que difiera del disco, ni objetos sueltos que alguien pida por su hash. `git_show`
+  de un blob (por su hash) se niega.
+- En un repo fuera de tus carpetas de trabajo, antes de auditarlo debe preguntar si puede leerlo.
+- Para ver la negación: en el juguete, versiona un `.env` con un valor inventado; cualquier herramienta de git debe
+  negarse nombrando el archivo, sin enseñar el valor.
+- Con tu copia apuntando a `C:\Asia` ahora debe negarse (ver el aviso).
 - [ ] Resultado: ______
 
 ### 5. `/arnes verificar` y `mypy`, con flag
@@ -196,11 +203,31 @@ sigue funcionando.
 
 - [ ] Resultado: ______
 
+### 7. `pip-audit` con red (los dos modos), sin activarlos en Asia
+
+```powershell
+& $py test\manual\check_pip_audit.py
+```
+
+El script activa los dos modos solo mientras corre, sobre un proyecto de juguete con una carpeta `pip/` trampa. Sale
+a internet: manda a PyPI solo `requests 2.19.0` y `jinja2 2.10`. No instala nada.
+
+- Antes de lanzar debe preguntar, y el detalle debe terminar en `Lanza: python -I -m pip_audit ... --no-deps
+  --disable-pip -r <archivo temporal>`. No debe aparecer `--path`. Responde "no" una vez: no sale nada.
+- Con "sí": 4 líneas OK (no se ejecutó la trampa, vulnerabilidades de `requests`, vulnerabilidades de `jinja2` y
+  resultado dado por bueno). La nota puede estar vacía aunque haya hallazgos.
+- Sin red (`--sin-red`) ya lo comprobé: la trampa no se ejecuta y el resultado es "desconocido".
+- Si sale todo OK y quieres activarlos: en `core\laboratorio\adaptadores.py`,
+  `MODOS_PIP_AUDIT = frozenset({"venv", "lista"})` y quitar la prueba `test_los_dos_modos_siguen_desactivados`
+  (o pídemelo).
+- [ ] Resultado: ______
+
 ## Necesitan tu decisión antes
 
-- **Activar los modos de `pip-audit` (R4):** ya está instalado y comprobado sin red que, con el cambio del 30-nov, no
-  ejecuta nada del repo (`test/test_pip_audit_sin_codigo_del_repo.py`). Si lo apruebas, después se prueba con red.
-- Las demás: `NOCHE_REPORTE.md`, sección 7.
+- **Activar los modos de `pip-audit`:** siguen desactivados. La primera revisión del 30-nov dio el modo del `.venv`
+  por no limpio; ya arreglado, la segunda lo dio por limpio. El modo del `.venv` ya no es el que aprobaste: no usa
+  `pip-audit --path`; Asia lee los metadatos y audita la lista.
+- Las demás: `NOCHE_REPORTE.md`, sección 11.
 
 ## Al terminar
 
