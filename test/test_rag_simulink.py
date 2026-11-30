@@ -209,3 +209,15 @@ def test_lineas_de_dos_bloques_no_se_juntan():
     ])
 
     assert "m.slx:1-2 (Uno)\n  a = 1;\n  c = 3;" in shown and "m.slx:1 (Dos)\n  b = 2;" in shown
+
+
+@pytest.mark.parametrize("codificacion", ["utf-16", "utf-16-le", "utf-16-be"])
+def test_un_chart_en_utf16_que_declara_entidades_tampoco_se_lee(codificacion):
+    xml = ('<?xml version="1.0" encoding="utf-16"?><!DOCTYPE chart [<!ENTITY a "expandida">]>'
+           '<chart><P Name="script">&a;</P></chart>')
+    datos = xml.encode(codificacion)
+
+    if codificacion != "utf-16":
+        datos = "﻿".encode(codificacion) + datos
+
+    assert simulink.parsed(datos) is None

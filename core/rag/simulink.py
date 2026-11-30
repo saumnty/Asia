@@ -35,7 +35,10 @@ def parameter(element, name: str) -> str:
 
 def parsed(data: bytes):
     """El XML de un chart, o None si declara entidades: un modelo real no las usa."""
-    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+    # Sin los ceros: en UTF-16 cada letra va con uno al lado y la marca no se vería.
+    plain = data.replace(b"\x00", b"")
+
+    if b"<!DOCTYPE" in plain or b"<!ENTITY" in plain:
         return None
 
     return ET.fromstring(data)
