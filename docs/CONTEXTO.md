@@ -1,4 +1,4 @@
-# Contexto de Asia · 30-nov-2026
+# Contexto de Asia · 1-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 1-dic: idea nueva en la hoja de ruta (2.x): skills externas en formato SKILL.md. Solo documentación.
 - 30-nov (tarde), sin push, flag apagado, sin red ni modelo ni instalaciones, un commit por paso con pytest completo en
   verde. Opus revisó D3 y los dos últimos arreglos de pip-audit: D3 dejaba un falso "limpio" en bandit (una carpeta
   llamada "," lo dejaba sin revisar código); arreglado y revisado otra vez. El launcher ya avisa cuando fallan los
@@ -428,6 +429,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
 ### ASIA 2.x
+- 💡 Skills externas (SKILL.md) desde skills/: instalar pide mi sí tras la auditoría del laboratorio; scripts en
+  sandbox y solo con las herramientas declaradas; piloto, planos con ezdxf (detalle en docs/planes/HOJA_DE_RUTA.md).
 - 📄 Obscura y vigía de repos: diseño en docs/planes/2x_DISENO.md (sin código; Obscura no se integra si no se puede
   controlar su red desde fuera).
 - 🔄 N / Knowledge Manager: FTS5 y lectores de formatos.

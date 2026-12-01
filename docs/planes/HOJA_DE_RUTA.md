@@ -218,6 +218,13 @@ ASIA 2.x · después del núcleo
     red/borrado/exfiltración, prueba en sandbox sin red, comparación con MCP
     u opción generada) y me da un informe; instalar siempre requiere mi
     "sí". Nunca cli-hub install automático.
+ 💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
+    compatibles) desde una carpeta skills/. Instalar una skill requiere mi
+    sí, después de que el laboratorio la audite (licencia, red, borrado o
+    exfiltración). Sus scripts corren en el sandbox y solo con las
+    herramientas que la skill declara. Las skills largas usan el modelo
+    grande o Claude con permiso. Prueba piloto: una skill de planos con
+    ezdxf.
  🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
