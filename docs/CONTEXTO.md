@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 1-dic, mi decisión: Brave pasa a 2.x; en 2.0, B4 se cierra con Wikipedia. Para el viernes 4-dic: pipx/uv tool
+  install sin la pregunta del paquete y el .bandit de la raíz que bandit ya no lee. Solo documentación.
 - 1-dic: idea nueva en la hoja de ruta (2.x): skills externas en formato SKILL.md. Solo documentación.
 - 30-nov (tarde), sin push, flag apagado, sin red ni modelo ni instalaciones, un commit por paso con pytest completo en
   verde. Opus revisó D3 y los dos últimos arreglos de pip-audit: D3 dejaba un falso "limpio" en bandit (una carpeta
@@ -456,7 +458,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
 - Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
 - Correr Mié 6 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.
-- B8: decidir si "Brave con ≥ 2 fuentes" pasa a 2.x (si no, B4 no cierra y v2.0 no sale).
+- Viernes 4-dic: pipx install y uv tool install no preguntan por el nombre del paquete (sin reproducir), y decidir
+  qué hacer con el .bandit de la raíz, que bandit ya no lee (docs/planes/2_0_PLAN.md).
 - Mirar la tabla "Merece una decisión" de docs/planes/1_1_ANALIZADORES.md.
 - Probar lo nuevo del 30-nov (PRUEBAS_SEMANA.md): laboratorio, MCP de git, /arnes verificar y el veto de
   defaults.json.
@@ -466,7 +469,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
 - Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en
   6/10.
-- Revisar el precio y las condiciones de Brave antes de usarlo.
+- 2.x: revisar el precio y las condiciones de Brave antes de usarlo.
 - Pruebas manuales de la noche (sección 6 del mismo reporte): /m con juguete, check_m y
   check_m_agente con el 7B, check_aprender --real, check_mcp, check_delegar y /laboratorio.
 - Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md).

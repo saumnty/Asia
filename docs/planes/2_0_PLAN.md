@@ -235,6 +235,9 @@ verificar) y poner `BRAVE_API_KEY`; encender `aprendizaje.activo`.
 **Decidido (29-nov, Santiago):** criterio por motor. Wikipedia aprueba con una cita de 1 fuente (el dato no se
 presenta como contrastado); Brave necesita ≥ 2 fuentes independientes. B4 se cierra con las dos pruebas. Las reglas
 de confianza no cambian. **Brave queda pendiente hasta que Santiago revise su precio.**
+**Decidido (1-dic, Santiago): Brave pasa a 2.x.** Sustituye lo anterior donde choque: en 2.0, B4 se cierra con la
+prueba de Wikipedia (una cita de 1 fuente, sin darlo por contrastado). El criterio de ≥ 2 fuentes, la prueba real de
+Brave y la verificación de su precio van en 2.x. Las reglas de confianza no cambian.
 Quedó abierto:
 - El criterio "cita y ≥ 2 fuentes" **no se puede cumplir con Wikipedia sola**: sus páginas en español y en inglés
   cuentan como una fuente. Hace falta Brave (o SearXNG).
@@ -601,6 +604,14 @@ Quedó abierto:
   expandida y el servidor podía abrir otra; ahora no se llama. Visible en 1.0: ya no se le puede pedir a Asia que
   edite `config/defaults.json`.
 
+### Pendientes para el viernes 4-dic
+
+- [ ] `pipx install` y `uv tool install` no pasan por la pregunta del nombre del paquete
+      (`paquetes_a_instalar`, `tools/run_command.py`). Lo señaló Opus el 30-nov; sin reproducir.
+- [ ] `bandit` ya no lee el `.bandit` de la raíz del repo auditado, porque ahora recibe las rutas una a una
+      (`planear_bandit`). Falta decidir si se deja así (no le hace caso al repo) o se vuelve a respetar, y que el informe
+      lo diga: `PRUEBAS_SEMANA.md` y D2 dan por hecho que `bandit` sí respeta las exclusiones del repo.
+
 ## 6. Criterios de cierre de v2.0
 
 - [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
@@ -611,8 +622,7 @@ Quedó abierto:
       `/saber` responden con el flag y no existen sin él.
 - [ ] Golden de 1.0 igual con el flag apagado; golden nuevo con el flag encendido.
 - [ ] `check_m --modo local`: ≥ 6/10 tareas (confirmado el 29-nov), 0 escrituras fuera.
-- [ ] Búsqueda web real: Wikipedia con una cita (1 fuente) y Brave con ≥ 2 fuentes (pendiente de su precio); 0 claves
-      en `logs/`.
+- [ ] Búsqueda web real: Wikipedia con una cita (1 fuente); 0 claves en `logs/`. (Brave, a 2.x: 1-dic.)
 - [ ] Un servidor MCP real listado y usado (lectura libre, escritura preguntada).
 - [ ] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta.
 - [ ] `/laboratorio` con ≥ 5 herramientas reales sobre Asia.

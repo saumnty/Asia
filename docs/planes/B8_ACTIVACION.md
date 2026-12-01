@@ -15,14 +15,13 @@ Hoy **no**: no marques el paso 2 hasta que cada fila diga "cumplido" o la muevas
 | Comandos `/` solo con el flag | cumplido en pytest | tu prueba manual (B2) |
 | Golden de 1.0 y golden con flag | cumplido en pytest | – |
 | `check_m --modo local` ≥ 6/10 y `check_m_agente` | sin medir | ensayo del 1-dic y las 10 tareas |
-| Web real: Wikipedia (1 fuente) y Brave (≥ 2) | sin red | Wikipedia; **Brave está pendiente de su precio** |
+| Web real: Wikipedia (1 fuente) | sin red | PRUEBAS_SEMANA.md, Mié 2 |
 | Servidor MCP real usado | cumplido con `check_mcp` en un juguete (29-nov) | repetirlo (PRUEBAS_SEMANA.md, Mié 5) |
 | Delegación real a Claude Code | sin probar | PRUEBAS_SEMANA.md, Jue 1 y Jue 4 |
 | `/laboratorio` con ≥ 5 herramientas | 7 con resultado, corridas sin `/laboratorio` | tu corrida |
 | Ningún check_* baja | sin medir desde el 16/17-nov | paso 4 |
 
-**Decisión que falta:** con Brave pendiente, B4 no se puede cerrar. Recomendado: pasar "Brave con ≥ 2 fuentes" a 2.x,
-sacar v2.0 con Wikipedia sola y `aprendizaje.activo: false`.
+**Brave pasó a 2.x** (decidido el 1-dic): B4 se cierra con Wikipedia. `aprendizaje.activo` sigue en `false`.
 
 El MCP de git **sigue negado sobre `C:\Asia`** (decisión 6; el 30-nov decidiste no reescribir el historial). No es un
 fallo de la activación y no se relaja para cerrar B8.

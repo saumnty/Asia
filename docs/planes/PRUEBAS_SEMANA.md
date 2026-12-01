@@ -77,7 +77,7 @@ Usa la red y el 7B local. Cada consulta y cada descarga se preguntan.
 - Debe decir "Criterio de wikipedia (…1 fuente basta, sin darlo por contrastado): cumplido", el hecho marcado
   "sin contrastar" y "Fugas de la clave en logs/: ninguna".
 - Si alguna página redirige a otro sitio, tiene que salir **una pregunta más** que nombre el sitio nuevo.
-- Brave queda fuera hasta que decidas qué hacer con él (abajo).
+- Con esta prueba se cierra B4: Brave pasó a 2.x (1-dic).
 - [ ] Resultado: ______   Tiempo: ______
 
 ### Mié 3 · Abrir apps y `/pegar` (cambiaron también en 1.0)
@@ -263,7 +263,6 @@ Abre una **terminal nueva** (winget añadió `gitleaks` al PATH) y escribe `/lab
 
 ## Decisiones tuyas que quedan
 
-- **Brave:** probarlo (revisando antes su precio) o pasarlo a 2.x. Sin esa decisión, B4 no cierra.
 - **`pip-audit`:** activar sus modos, según Mié 6.
 
 ## Fuera de esta semana
@@ -271,6 +270,6 @@ Abre una **terminal nueva** (winget añadió `gitleaks` al PATH) y escribe `/lab
 | Qué | Por qué |
 |---|---|
 | `check_m --modo local` (10 tareas) y `check_m_agente --modo local` (B3) | se decide con los tiempos de Mar 1; 48 preguntas como mínimo y tú delante |
-| Brave real (`check_aprender --real --motor brave`) | pendiente de tu decisión |
+| Brave real (`check_aprender --real --motor brave`) | pasó a 2.x (1-dic) |
 | Lista de B8 (`B8_ACTIVACION.md`): batería de check_* y 3 pytest completos (~25 min cada uno) | primero tienen que pasar las de esta semana |
 | Pruebas con micrófono de 1.1 ("a fondo", primera `/buscar` en frío) | deuda de 1.1, no bloquean v2.0 |

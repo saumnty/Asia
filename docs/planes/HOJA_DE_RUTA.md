@@ -162,7 +162,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            propone antes de guardar). Siempre --obey-robots, nunca --stealth;
            nivel Red; prohibido en modo confidencial.
            📄 diseño: 2x_DISENO.md
-        ⬜ prueba con red real; precio de Brave verificado
+        ⬜ prueba con red real (Wikipedia); Brave pasó a 2.x (1-dic)
         ⬜ conectar a Brain
         ⬜ herramienta de estado de red (hoy Asia no sabe si hay WiFi)
  🔄 F7  S  Laboratorio de Seguridad
@@ -218,6 +218,8 @@ ASIA 2.x · después del núcleo
     red/borrado/exfiltración, prueba en sandbox sin red, comparación con MCP
     u opción generada) y me da un informe; instalar siempre requiere mi
     "sí". Nunca cli-hub install automático.
+ ⬜ Brave (decidido el 1-dic: pasa de 2.0 a 2.x): verificar precio y
+    condiciones, BRAVE_API_KEY y prueba real con ≥ 2 fuentes independientes
  💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
     compatibles) desde una carpeta skills/. Instalar una skill requiere mi
     sí, después de que el laboratorio la audite (licencia, red, borrado o
@@ -315,6 +317,12 @@ ASIA 2.x · después del núcleo
  ⬜ L   Servidor siempre activo: PC con RTX 5060 Ti 16 GB y fuente 850 W
         (tope 20 mil MXN); Jetson solo para el robot
  ⬜ Satélites de voz (Pi 4). No comprar todavía.
+
+PENDIENTES PARA EL VIERNES 4-dic
+ ⬜ pipx install y uv tool install no preguntan por el nombre del paquete
+    (visto en revisión, sin reproducir)
+ ⬜ bandit ya no lee el .bandit de la raíz del repo auditado: decidir si se
+    deja así y que el informe y los documentos lo digan
 
 PENDIENTES TUYOS
  ✅ de 1.0: repetición de check_voz, silencio, demo, README (27-nov)
