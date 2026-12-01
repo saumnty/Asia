@@ -282,6 +282,15 @@ ASIA 2.x · después del núcleo
         disparados por T. Ver es libre; tocar pide "sí"; pagar, mensajes y
         borrar piden "sí" en cada acción; el modo confidencial lo corta.
         Depende de O, N y X.
+ 💡 Cámaras con go2rtc: Asia pide fotos o video a go2rtc (RTSP, ONVIF,
+        WebRTC) y las analiza con el modelo de visión local. Fuentes:
+        cámaras de casa, el celular (app tipo IP Webcam o navegador) y en
+        el futuro los lentes, todas como una fuente más de go2rtc. go2rtc
+        solo en 127.0.0.1 y con usuario y contraseña. Las imágenes son
+        confidenciales: solo local, nunca a Claude. Por ahora fotos
+        sueltas; análisis continuo cuando esté el servidor L. Instalarlo
+        requiere mi sí; antes, copia en C:\archivo_repos\ sin ejecutar. Se
+        conecta con Celular (C).
  💡 Consolas: solo encender, apagar, abrir juego y multimedia (Home
         Assistant, chiaki-ng para PS); nunca jugar en línea por mí. El Steam
         Deck es un equipo Linux de O3.
