@@ -326,6 +326,9 @@ ASIA 2.x · después del núcleo
  ⬜ L   Servidor siempre activo: PC con RTX 5060 Ti 16 GB y fuente 850 W
         (tope 20 mil MXN); Jetson solo para el robot
  ⬜ Satélites de voz (Pi 4). No comprar todavía.
+        💡 Muse gadget SDK (Apache 2.0) como base para el aparato de
+           escritorio y los satélites ESP32/Pi, cambiando la conexión a
+           Meta por Asia local
 
 PENDIENTES PARA EL VIERNES 4-dic
  ⬜ pipx install y uv tool install no preguntan por el nombre del paquete
