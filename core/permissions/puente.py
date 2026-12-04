@@ -24,6 +24,7 @@ no copia nada; si la copia o la bitácora fallan, la acción sigue igual. Sin el
 `resuelto` no cambian lo que se ve, salvo que una política fija prohíba la acción. Un
 config/permisos.json roto sí la detiene (ignorarlo podría abrir lo que una regla prohíbe).
 """
+import os
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -159,6 +160,25 @@ def vetado(accion, objetivo="", etiquetas=(), settings=None, alias=()) -> str | 
     """Para los caminos de 1.0 que no preguntan (abrir una app por su nombre exacto, crear o anexar un
     archivo, remember, add_task…): sin el flag, None (como hoy, sin consultar nada); con él, `antes`."""
     return antes(accion, objetivo, etiquetas, settings, alias) if activo(ajustes(settings)) else None
+
+
+def protegido(accion, ruta, settings=None) -> str | None:
+    """Escribir, anexar o crear un archivo protegido de Asia (config/defaults.json…): el motivo, con o sin el flag
+    y aunque el motor falle (escritura_protegida no depende de él); None si no es protegido. La negativa va a la
+    bitácora por el motor cuando se puede."""
+    from core.permissions.engine import PROTECTED_MESSAGE, escritura_protegida
+
+    nombre = escritura_protegida(ruta)
+
+    if not nombre:
+        return None
+
+    try:
+        motivo = antes(accion, str(Path(os.path.abspath(str(ruta)))), settings=settings)
+    except Exception:
+        motivo = None
+
+    return motivo if motivo and "protegido" in motivo else PROTECTED_MESSAGE.format(nombre=nombre)
 
 
 def ruta_resumen(project_memory, nombre) -> Path | None:

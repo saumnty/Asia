@@ -72,6 +72,41 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
                    "data/programacion/programados.json")
 PROTECTED_READ = ("config/settings.json",)
+PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
+
+
+def escritura_protegida(ruta) -> str | None:
+    """El nombre (config/defaults.json…) si `ruta` es un archivo que ninguna acción de Asia escribe, anexa ni crea;
+    None si no. No depende del flag asia_2_0 ni de config/permisos.json: es la barrera de los caminos de 1.0
+    (tools/file_tool.py, tools/apply_changes_tool.py), que sin el flag no consultan al motor. Compara rutas
+    resueltas (relativa desde la carpeta actual, absoluta, con "\\" o "/", en mayúsculas, con "." o espacios al
+    final, con un flujo "::$DATA" o con otro nombre del mismo archivo). Si la ruta no se puede resolver, por si
+    acaso la trata como protegida."""
+    texto = str(ruta or "")
+    if not texto.strip():
+        return None
+    try:
+        absoluta = Path(os.path.abspath(texto))
+        # Un flujo de NTFS ("defaults.json::$DATA" es el contenido del archivo): se compara el archivo.
+        partes = [absoluta.parts[0], *(p.split(":")[0] for p in absoluta.parts[1:])]
+        candidatos = {Path(os.path.realpath(absoluta)), Path(os.path.realpath(Path(*partes)))}
+    except (OSError, ValueError, RuntimeError, IndexError):
+        return texto
+    raiz = Path(paths.PROJECT_ROOT).resolve()
+    protegidos = {r: raiz / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)}
+    for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE):
+        protegidos.setdefault(Path(extra).name, Path(extra))
+    for nombre, protegido in protegidos.items():
+        protegido = Path(os.path.realpath(protegido))
+        for candidato in candidatos:
+            if os.path.normcase(str(candidato)) == os.path.normcase(str(protegido)):
+                return nombre
+            try:
+                if candidato.exists() and protegido.exists() and os.path.samefile(candidato, protegido):
+                    return nombre       # enlace duro, nombre corto 8.3…
+            except OSError:
+                continue
+    return None
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
 AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth", "mypy.ini",
                   ".mypy.ini",

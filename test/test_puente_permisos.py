@@ -155,9 +155,9 @@ def test_el_motor_prohibe_aplicar_un_cambio_sobre_un_archivo_protegido(tool, tmp
     target = tmp_path / "config" / "settings.json"
     target.parent.mkdir()
     target.write_text("{}", encoding="utf-8")
-    tool.propose_change(str(target), '{"asia_2_0": true}')
-
-    assert "archivo protegido" in tool.apply_pending_change()
+    # Ni se propone (con o sin flag): no queda un "confirmar cambio" pendiente sobre él.
+    assert "archivo protegido" in tool.propose_change(str(target), '{"asia_2_0": true}')
+    assert tool.load_pending_change() is None
     assert target.read_text(encoding="utf-8") == "{}"
     assert ultima()["regla"] == "protegido"
 

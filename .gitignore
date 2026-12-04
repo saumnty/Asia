@@ -46,6 +46,8 @@ data/programacion/
 data/conocimiento/
 # Z4: tu lista de apps a ocultar y las ventanas minimizadas por Asia.
 data/ventanas/
+# Última copia buena de config/defaults.json y settings.json (config/settings_manager.py): puede llevar tus ajustes.
+data/config_buena/
 
 # Informes del laboratorio: listan rutas locales y hallazgos; el repo es público.
 docs/laboratorio/

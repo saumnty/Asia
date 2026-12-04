@@ -10,6 +10,16 @@ def no_session_overrides(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def good_config_copy_in_tmp(tmp_path, monkeypatch):
+    """La última copia buena de la config (data/config_buena) va a la carpeta temporal, no a la real."""
+    from config import settings_manager
+
+    monkeypatch.setattr(settings_manager, "GOOD_COPY_DIR", tmp_path / "config_buena")
+    monkeypatch.setattr(SettingsManager, "_warned", set())
+    monkeypatch.setattr(SettingsManager, "_saved", {})
+
+
+@pytest.fixture(autouse=True)
 def audit_in_tmp(tmp_path, monkeypatch):
     """La bitácora de envíos externos de las pruebas no va a logs/ real."""
     from core import paths

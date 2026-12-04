@@ -24,6 +24,13 @@ class FileTool:
         return puente.vetado(action, str(path.resolve()), settings=getattr(self, "settings", None),
                              alias=(str(said),) if said else ())
 
+    def protected(self, action, path: Path):
+        """El motivo si path es un archivo protegido de Asia (config/defaults.json…), con o sin el flag asia_2_0;
+        ni se escribe ni se propone. None si no lo es."""
+        from core.permissions import puente
+
+        return puente.protegido(action, path, settings=getattr(self, "settings", None))
+
     def propose_write(self, path: Path, new_content: str, reason: str):
         """Deja la escritura como cambio pendiente ("confirmar cambio")."""
         diff_message = self.apply_changes_tool.propose_change(
@@ -38,6 +45,11 @@ class FileTool:
 
         if not path.is_absolute():
             path = self.base_dir / path
+
+        protected = self.protected("create_file", path)
+
+        if protected:
+            return protected
 
         # Las rutas las decide el LLM: fuera de la carpeta del usuario solo
         # se escribe después de una confirmación explícita.
@@ -99,6 +111,11 @@ class FileTool:
 
         if not path.is_absolute():
             path = self.base_dir / path
+
+        protected = self.protected("append_file", path)
+
+        if protected:
+            return protected
 
         if not path.exists():
             return f"No encontré el archivo: {path}"

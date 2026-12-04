@@ -30,8 +30,13 @@ class ApplyChangesTool:
         self.settings = None
 
     def vetoed(self, path, file_path=""):
-        """Solo con el flag asia_2_0: el motivo si el motor lo prohíbe (core/permissions/puente.py), o None."""
+        """El motivo si el archivo es protegido de Asia (config/defaults.json…: siempre, con o sin flag) o, con el
+        flag asia_2_0, si el motor lo prohíbe (core/permissions/puente.py); None si no."""
         from core.permissions import puente
+        protegido = puente.protegido("apply_change", path, settings=getattr(self, "settings", None))
+
+        if protegido:
+            return protegido
 
         return puente.vetado("apply_change", str(Path(path).resolve()), settings=getattr(self, "settings", None),
                              alias=(str(file_path),) if file_path else ())
@@ -40,7 +45,7 @@ class ApplyChangesTool:
         # target: dónde está el archivo, si no es file_path (volver a proponer desde otra carpeta).
         path = Path(target or file_path)
 
-        # Con el flag asia_2_0, lo prohibido ni se propone: no queda un "confirmar cambio" pendiente.
+        # Lo protegido (siempre) y, con el flag asia_2_0, lo prohibido ni se propone: no queda un "confirmar cambio".
         vetoed = self.vetoed(path, file_path)
 
         if vetoed:

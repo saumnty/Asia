@@ -41,6 +41,12 @@ def is_protected_file(file_path: str) -> bool:
     o la ruta absoluta apuntan al mismo archivo protegido. Un core/brain.py de
     otro proyecto (otra carpeta actual) no está protegido.
     """
+    # Y los de config/, logs/… que ninguna acción escribe (core/permissions/engine.py: PROTECTED_WRITE).
+    from core.permissions.engine import escritura_protegida
+
+    if escritura_protegida(file_path):
+        return True
+
     target = normalized_path(file_path)
     return any(target == normalized_path(protected) for protected in PROTECTED_FILES)
 

@@ -305,14 +305,10 @@ def recommend(hw, catalog, *, settings, uso=None, incluir_no_caben=False, num_ct
 # --------------------------------------------------------------------- CLI
 
 def _cargar_settings():
-    """defaults.json con settings.json encima (solo lectura)."""
-    from core.paths import DEFAULTS_FILE, SETTINGS_FILE
-    datos = json.loads(Path(DEFAULTS_FILE).read_text(encoding="utf-8"))
-    try:
-        datos.update(json.loads(Path(SETTINGS_FILE).read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        pass
-    return datos
+    """defaults.json con settings.json encima (solo lectura). Con un JSON roto, como Asia: aviso y la última copia
+    buena (config/settings_manager.py), sin traceback."""
+    from config.settings_manager import SettingsManager
+    return SettingsManager().load()
 
 
 def main(argv=None):
