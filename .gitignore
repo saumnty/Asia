@@ -49,3 +49,6 @@ data/ventanas/
 
 # Informes del laboratorio: listan rutas locales y hallazgos; el repo es público.
 docs/laboratorio/
+
+# Preferencias antiguas: ya no se usan, pero nunca se versionan (ejemplo de ajustes: config/settings.example.json).
+memory/preferences.json
