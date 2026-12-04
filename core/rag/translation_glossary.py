@@ -24,7 +24,7 @@ def load_glossary(path=None) -> dict:
     path = path or GLOSSARY_FILE
 
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
 

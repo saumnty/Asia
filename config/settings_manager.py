@@ -33,7 +33,7 @@ def read_text(path: Path) -> str | None:
         return None
 
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         raise ConfigError(f"{path} no es texto UTF-8") from None
 
@@ -94,7 +94,7 @@ class SettingsManager:
             if SettingsManager._saved.get(key) == text:
                 return
 
-            if not (copy.exists() and copy.read_text(encoding="utf-8") == text):
+            if not (copy.exists() and copy.read_text(encoding="utf-8-sig") == text):
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 write_text_atomic(copy, text)
 

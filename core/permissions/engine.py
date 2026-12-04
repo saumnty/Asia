@@ -293,7 +293,7 @@ class PermissionEngine:
         if not self.config_path.exists():
             return [], []
 
-        data = json.loads(self.config_path.read_text(encoding="utf-8"))
+        data = json.loads(self.config_path.read_text(encoding="utf-8-sig"))
         unknown = set(data) - {"reglas", "siempre"}
 
         if unknown:
@@ -309,7 +309,7 @@ class PermissionEngine:
         self.file_rules, self.always = self._load_config()
 
     def _save_always(self):
-        data = json.loads(self.config_path.read_text(encoding="utf-8")) if self.config_path.exists() else {}
+        data = json.loads(self.config_path.read_text(encoding="utf-8-sig")) if self.config_path.exists() else {}
         data["siempre"] = [g.to_dict() for g in self.always]
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         write_json_atomic(self.config_path, data)

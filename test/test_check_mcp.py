@@ -24,6 +24,7 @@ def config(tmp_path, monkeypatch):
     # La puerta de git solo deja pasar un repositorio auditado: uno de juguete, vacío y sin secretos.
     subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True)
     monkeypatch.setattr(paths, "DATA_DIR", tmp_path / "data")
+    monkeypatch.chdir(repo)          # el de juguete es tu carpeta de trabajo
 
     def crear(**cambios):
         server = json.loads((RAIZ / "docs" / "ejemplos" / "mcp_git.json").read_text(encoding="utf-8"))
@@ -70,3 +71,20 @@ def test_si_falta_el_servidor_no_instala_nada(config, capsys, cambios, texto):
 def test_un_servidor_que_no_esta_en_la_lista(config, capsys):
     assert check_mcp.main(["--config", config(), "--servidor", "github"]) == 2
     assert "no está en mcp_servers" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("respuesta, codigo", [("sí", 0), ("no", 1)])
+def test_un_repo_fuera_de_tus_carpetas_pregunta_antes_de_leer(config, capsys, tmp_path, monkeypatch, respuesta, codigo):
+    ruta = config()
+    otra = tmp_path / "mi_carpeta"
+    otra.mkdir()
+    monkeypatch.chdir(otra)
+    preguntas = []
+
+    def ask(pregunta, detalle=""):
+        preguntas.append(pregunta)
+        return respuesta, "texto"
+
+    assert check_mcp.main(["--config", ruta], ask=ask) == codigo
+    assert preguntas
+    assert ("OK  lectura preguntada" in capsys.readouterr().out) == (respuesta == "sí")

@@ -117,7 +117,7 @@ class AppTool:
         if not self.config_file.exists():
             return {}
 
-        with open(self.config_file, "r", encoding="utf-8") as f:
+        with open(self.config_file, "r", encoding="utf-8-sig") as f:
             return json.load(f)
 
     def save_apps(self, apps):

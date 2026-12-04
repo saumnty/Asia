@@ -46,7 +46,7 @@ def read_parts(name: str) -> tuple:
     if not path.exists():
         return {}, [], {}
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
 
     if not isinstance(data, dict) or CONDITIONAL not in data:
         return as_terms(data), [], {}

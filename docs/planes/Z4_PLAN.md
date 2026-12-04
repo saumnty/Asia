@@ -217,9 +217,10 @@ terminal y deja el foco ahí.
    - Dice cuántas restauró y cuántas ya habías abierto tú.
 6. Repite 3 y 5 **sin** tocar nada en medio, para ver la maximizada
    volver sola.
-7. Ventanita: abre `/ventana`, escribe ahí `/silencio` y luego `s`.
-   En la terminal no debe aparecer ningún nombre, y el foco debe seguir
-   en la ventanita.
+7. Ventanita (`/ventana` solo existe dentro de `/silencio`): escribe
+   `/silencio`, responde `n`, abre `/ventana` y escribe ahí `/ocultar`,
+   luego `/ocultar 1 3` y `s`. En la terminal no debe aparecer ningún
+   nombre, y el foco debe seguir en la ventanita.
 8. Caída: `/silencio`, `s`, y cierra la terminal con la X. Abre `asia`
    otra vez: pregunta "¿Restauro?". Responde `s`.
 9. Salida: `/silencio`, `s`, `/salir`: no restaura y lo avisa. Al volver

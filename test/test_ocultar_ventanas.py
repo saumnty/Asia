@@ -1138,3 +1138,17 @@ def test_defaults_tiene_la_clave():
 
     assert set(config["excluir"]) == hw.ALWAYS_EXCLUDED
     assert config["vigilar_nuevas"] is True and config["intervalo_s"] == 2
+
+
+def test_al_salir_dice_si_una_minimizada_ya_no_figura_minimizada(on_windows, capsys):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+    interactive(brain, ["/silencio", "s", "/salir"], capsys)
+    records = hw.load_state()
+    # Una segunda ventana que Asia minimizó y que ya no está: su app la cerró o la escondió.
+    hw.save_state(records + [{**records[0], "hwnd": 999999}])
+
+    warning = brain.hidden_warning()
+
+    assert "Dejo 1 ventana sin restaurar" in warning
+    assert "Minimicé 2: 1 ya no figura minimizada" in warning

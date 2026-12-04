@@ -41,7 +41,7 @@ def preguntar(pregunta, detalle=""):
 
 def cargar_servidores(config) -> dict:
     if config:
-        return json.loads(Path(config).read_text(encoding="utf-8")).get("mcp_servers") or {}
+        return json.loads(Path(config).read_text(encoding="utf-8-sig")).get("mcp_servers") or {}
 
     from config.settings_manager import SettingsManager
 
@@ -65,7 +65,7 @@ def disponible(server: dict, vetados=()) -> str:
     return "" if Path(programa).is_file() else f"no encuentro «{comando[0]}»"
 
 
-def probar(nombre: str, server: dict, hub: MCPHub, preguntas: list) -> list:
+def probar(nombre: str, server: dict, hub: MCPHub, preguntas: list, fuera: bool = False) -> list:
     """[(paso, bien, detalle)]. preguntas: la lista donde ask anota lo que preguntó."""
     pasos = []
     herramientas = {h["nombre"]: h["accion"] for h in hub.list_tools(nombre)}
@@ -75,7 +75,9 @@ def probar(nombre: str, server: dict, hub: MCPHub, preguntas: list) -> list:
     antes = len(preguntas)
     lectura = hub.call(nombre, LECTURA, argumentos)
     libre = len(preguntas) == antes
-    pasos.append(("lectura libre", lectura.permitido and not lectura.error and libre,
+    # Fuera de tus carpetas, leer tiene que haber preguntado; dentro, no.
+    pasos.append(("lectura preguntada" if fuera else "lectura libre",
+                  lectura.permitido and not lectura.error and libre != fuera,
                   lectura.mensaje or lectura.texto[:200] or "sin salida"))
 
     antes = len(preguntas)
@@ -116,12 +118,14 @@ def main(argv=None, ask=preguntar) -> int:
         preguntas.append(pregunta)
         return ask(pregunta, detalle)
 
-    carpeta = Path(server.get("raiz") or Path.cwd())
-    engine = PermissionEngine(folders=[carpeta])
+    # Tus carpetas de trabajo son la actual, no la "raiz" del servidor: un repo de fuera pregunta, como en Asia.
+    engine = PermissionEngine(folders=[Path.cwd()])
     hub = MCPHub({args.servidor: server}, engine, ask=contando)
 
     try:
-        pasos = probar(args.servidor, server, hub, preguntas)
+        raiz = Path(server.get("raiz") or Path.cwd()).resolve()
+        fuera = not raiz.is_relative_to(Path.cwd().resolve())
+        pasos = probar(args.servidor, server, hub, preguntas, fuera)
     except MCPError as error:
         print(f"MCP: {error}")
         return 1

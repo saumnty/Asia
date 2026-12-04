@@ -438,8 +438,12 @@ def puerta_git(carpeta) -> str:
         return (f"el MCP de git no trabaja en {repo.name} sin pasar antes la auditoría de exposición, y no se "
                 f"completó ({nota}). Revísalo con /laboratorio o apunta a la raíz de un repositorio con git 2.44+")
 
-    malos = sorted({(h.codigo, h.archivo + (f":{h.linea}" if h.linea else ""), h.mensaje)
-                    for h in hallazgos if h.codigo in NIEGAN_LA_PUERTA})
+    # El mismo hallazgo en el disco y en un commit pendiente se dice una vez (el segundo lleva " [commit …]").
+    unicos = {}
+    for h in sorted((h for h in hallazgos if h.codigo in NIEGAN_LA_PUERTA), key=lambda h: h.mensaje):
+        sitio = h.archivo + (f":{h.linea}" if h.linea else "")
+        unicos.setdefault((h.codigo, sitio, h.mensaje.split(" [commit ")[0]), h.mensaje)
+    malos = sorted((codigo, sitio, mensaje) for (codigo, sitio, _), mensaje in unicos.items())
 
     if not malos:
         return ""

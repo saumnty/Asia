@@ -486,9 +486,13 @@ class HideActions:
             return ""
 
         try:
-            if not hw.load_state():
+            records = hw.load_state()
+
+            if not records:
                 return ""
 
+            # Las que de verdad se llegaron a minimizar, antes de que pending_restore pueda olvidar el archivo.
+            minimized = sum(1 for record in records if not record.get(hw.UNCONFIRMED))
             count = hw.pending_restore(self.hiding().api)
         except (hw.HideError, OSError) as error:
             return f"No sé si quedan ventanas minimizadas: {error}"
@@ -496,8 +500,14 @@ class HideActions:
         if not count:
             return ""
 
-        return (f"Dejo {count_text(count)} sin restaurar, por si la reunión sigue. Al volver a abrir Asia te "
-                "pregunto; también puedes usar la barra de tareas.")
+        warning = (f"Dejo {count_text(count)} sin restaurar, por si la reunión sigue. Al volver a abrir Asia te "
+                   "pregunto; también puedes usar la barra de tareas.")
+
+        if count < minimized:
+            warning += (f" Minimicé {minimized}: {minimized - count} ya no figura minimizada (la abriste, o su app "
+                        "la cerró o la escondió).")
+
+        return warning
 
     def hide_tick(self):
         """Una vuelta de la vigilancia (otro hilo): minimiza las ventanas nuevas de la lista. No imprime."""
