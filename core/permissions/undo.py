@@ -105,7 +105,9 @@ class UndoJournal:
         if path.stat().st_size > MAX_COPY_BYTES:
             raise ValueError(f"{path.name} pasa de {MAX_COPY_BYTES // 1_000_000} MB: no guardo copia para deshacer")
         self.copies.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, self.copies / entry_id)
+        # copyfile y no copy2: la copia lleva la fecha de ahora. Con la del original, purge() borraba enseguida
+        # la de un archivo que llevaba más de 30 días sin cambiar (memory.json) y no se podía deshacer.
+        shutil.copyfile(path, self.copies / entry_id)
         return True
 
     def record(self, entry: UndoEntry):
