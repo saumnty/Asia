@@ -25,7 +25,7 @@ MAX_STEPS = 12
 MAX_FILE_CHARS = 6000
 MAX_CONTEXT_CHARS = 24000
 
-BUILDER_PROMPT = """Eres el constructor de M, el modo maratón de Asia. Haz SOLO este paso de la tarea.
+BUILDER_PROMPT = """Eres un programador de Python. Haz SOLO este paso de la tarea, y siempre con su prueba.
 
 Tarea completa:
 {tarea}
@@ -36,14 +36,35 @@ Paso {numero} (el que toca ahora):
 {pistas}Archivos actuales del proyecto:
 {archivos}
 
-Responde solo con los archivos que cambian, completos, en este formato exacto:
-=== ARCHIVO: ruta/relativa.py ===
-(contenido completo del archivo)
-=== FIN ===
-Para borrar un archivo: === BORRAR: ruta/relativa.py ===
-Las pruebas (pytest) deben pasar al terminar este paso. No escribas nada fuera de los bloques."""
+Reglas obligatorias:
+1. El PRIMER bloque es siempre la prueba: un archivo test_<modulo>.py con funciones test_...() y assert (pytest).
+   Una respuesta sin prueba falla, aunque el paso no la mencione. Si la prueba ya existe, devuélvela completa.
+2. Después, el código que hace pasar esa prueba.
+3. Pon los archivos en la raíz (suma.py, test_suma.py), salvo que la tarea o los archivos actuales usen carpetas.
 
-PLANNER_PROMPT = """Divide esta tarea de programación en pasos chicos (de 2 a {maximo}), cada uno verificable con pytest.
+Responde solo con bloques, en este formato exacto. Ejemplo para un paso "crea doble(x)":
+=== ARCHIVO: test_doble.py ===
+from doble import doble
+
+
+def test_doble():
+    assert doble(2) == 4
+=== FIN ===
+=== ARCHIVO: doble.py ===
+def doble(x):
+    return x * 2
+=== FIN ===
+Cada archivo va completo. Para borrar un archivo: === BORRAR: ruta.py ===
+No escribas nada fuera de los bloques."""
+
+PLANNER_PROMPT = """Divide esta tarea de programación en pasos (de 1 a {maximo}). Usa el MENOR número posible.
+Cada paso es una función o un cambio completo CON su prueba pytest. Nunca hagas un paso solo para escribir
+pruebas, un paso por cada caso de prueba, ni pasos para crear, guardar o ejecutar archivos.
+Si la tarea es una sola función pequeña, responde con UN solo paso.
+
+Ejemplo. Tarea: "crea doble(x) con su prueba". Respuesta:
+1. Crear doble(x) con su prueba.
+
 Responde solo con una lista numerada, un paso por línea, sin explicaciones.
 
 Tarea:
@@ -89,6 +110,18 @@ def render_files(files: dict, limit=MAX_CONTEXT_CHARS) -> str:
     return "\n".join(parts) or "(ninguno todavía)"
 
 
+# El 7B inventó "maratón/suma_numeros.py": tomó el nombre del modo por una carpeta.
+INVENTED_DIR = re.compile(r"^(?:[.]/)?marat[oó]n/", re.IGNORECASE)
+
+
+def without_invented_dir(edits: list, context: Context) -> list:
+    """Quita una carpeta maratón/ que ni la tarea nombra ni existe entre los archivos."""
+    if "marat" in context.tarea.casefold() or any(INVENTED_DIR.match(path.replace(chr(92), "/")) for path in context.archivos):
+        return edits
+
+    return [Edit(INVENTED_DIR.sub("", edit.path.replace(chr(92), "/")), edit.content) for edit in edits]
+
+
 def builder(chat):
     def build(context: Context) -> list[Edit]:
         hints = "".join(f"- {h}\n" for h in context.pistas)
@@ -97,13 +130,24 @@ def builder(chat):
             pistas=f"Pistas de los intentos anteriores:\n{hints}\n" if hints else "",
             archivos=render_files(context.archivos),
         )
-        return parse_files(chat(prompt))
+        return without_invented_dir(parse_files(chat(prompt)), context)
 
     return build
 
 
+# Un paso que solo escribe pruebas sobra: cada paso ya sale con la suya (el 7B los repite por cada caso).
+TEST_ONLY = re.compile(r"^(escrib|cre|añad|agreg|implement)\w*\s+(una?\s+|unas\s+|la\s+|las\s+)?(pruebas?|tests?)\b",
+                       re.IGNORECASE)
+
+
+def without_test_only(steps: list) -> list:
+    """Sin los pasos que solo escriben pruebas, salvo que todos lo sean (la tarea es escribirlas)."""
+    return [step for step in steps if not TEST_ONLY.match(step)] or steps
+
+
 def planner(chat, maximum=MAX_STEPS):
-    return lambda tarea: parse_steps(chat(PLANNER_PROMPT.format(tarea=tarea.strip(), maximo=maximum)), maximum)
+    return lambda tarea: without_test_only(
+        parse_steps(chat(PLANNER_PROMPT.format(tarea=tarea.strip(), maximo=maximum)), maximum))
 
 
 def splitter(chat):

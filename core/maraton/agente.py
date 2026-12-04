@@ -70,6 +70,9 @@ Paso {numero}: {paso}
 Archivos actuales:
 {archivos}
 
+Primero escribe la prueba (test_<modulo>.py con funciones test_...() de pytest) y después el código que la hace
+pasar: sin una prueba, el paso falla. Archivos en la raíz salvo que la tarea o los actuales usen carpetas.
+
 Responde solo con los archivos que cambian, completos, en este formato exacto:
 === ARCHIVO: ruta/relativa.py ===
 (contenido completo)

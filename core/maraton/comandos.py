@@ -124,6 +124,9 @@ def hacer(resto, engine, carpeta, ask, settings, factory, log) -> str:
     carpeta = trabajo.comprobar_carpeta(carpeta)
     plan = _plan_guardado(resto)
 
+    if plan is None and not any(letra.isalpha() for letra in resto):
+        return f"«{resto}» no describe una tarea. {USO}"
+
     if plan is None and ID.fullmatch(resto):
         return f"No tengo un plan {resto}. /m estado lista lo que hay."
 
