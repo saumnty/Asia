@@ -1,4 +1,4 @@
-# Contexto de Asia · 1-dic-2026
+# Contexto de Asia · 3-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 3-dic (viernes de arreglos), sin push, sin instalar ni descargar: ninguna acción escribe config/defaults.json y un
+  JSON de config roto ya no tumba Asia; TLS de la web con certifi; /m pide la prueba primero; "deshaz eso" ya no
+  pierde la copia; BOM, aviso .env, check_mcp, cuenta de ventanas y paso 7 de Z4. Los dos archivos "con datos
+  personales" del historial no los tienen (settings.json: 7 ajustes; preferences.json: vacío). Propuesta de carpeta
+  temporal en docs/planes/TMP_DISENO.md, sin implementar.
 - 1-dic, mi decisión: Brave pasa a 2.x; en 2.0, B4 se cierra con Wikipedia. Para el viernes 4-dic: pipx/uv tool
   install sin la pregunta del paquete y el .bandit de la raíz que bandit ya no lee. Solo documentación.
 - 1-dic: idea nueva en la hoja de ruta (2.x): skills externas en formato SKILL.md. Solo documentación.
@@ -430,6 +435,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   ← estás aquí.
 - ⬜ AppContainer para M (después de 1.0); tick de la programación.
 
+- Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
+
 ### ASIA 2.x
 - 💡 Skills externas (SKILL.md) desde skills/: instalar pide mi sí tras la auditoría del laboratorio; scripts en
   sandbox y solo con las herramientas declaradas; piloto, planos con ezdxf (detalle en docs/planes/HOJA_DE_RUTA.md).
@@ -455,6 +462,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).
+- Decidir las 6 preguntas de docs/planes/TMP_DISENO.md.
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
 - Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
 - Correr Mié 6 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.

@@ -8,14 +8,43 @@ Los códigos (Mar 1, Mié 1…) no cambian aunque se reordene. Cada día va prim
 es **con flag**, para encenderlo una sola vez: pones `"asia_2_0": true` en tu `config\settings.json` al llegar a
 "con flag" y lo devuelves a `false` al acabar el día.
 
-| Día | Sin flag | Con flag | Pide |
-|---|---|---|---|
-| Mar 1 | ensayo de /m | – | 7B, tú delante (35–40 min, sin verificar) |
-| Mié 2 | Mié 1–6 | Mié 7–10 | 7B, red (Mié 2 y Mié 6) |
-| Jue 3 | Jue 1–3 | Jue 4–5 | Claude Code (sale a Anthropic), bocinas Realtek |
+| Día   | Sin flag     | Con flag   | Pide                                            |
+| ------ | ------------ | ---------- | ----------------------------------------------- |
+| Mar 1  | ensayo de /m | –         | 7B, tú delante (35–40 min, sin verificar)     |
+| Mié 2 | Mié 1–6    | Mié 7–10 | 7B, red (Mié 2 y Mié 6)                       |
+| Jue 3  | Jue 1–3     | Jue 4–5   | Claude Code (sale a Anthropic), bocinas Realtek |
 
 Ninguna prueba de esta semana corre el pytest completo. Si al final pides un cambio (por ejemplo, Mié 6), cada pytest
 completo son **~25 min** más.
+
+## Volver a probar tras los arreglos del 3-dic
+
+Cierra Asia y ábrela de nuevo antes de empezar. Un modelo a la vez.
+
+**Del jueves**
+
+| Prueba | Qué repetir | Debe pasar |
+| --- | --- | --- |
+| Jue 2 (Z4) | Paso 7 con el texto nuevo (`Z4_PLAN.md`, sección 6) y paso 9 | La ventanita funciona como dice el paso. Al salir, la cuenta cuadra: si minimizó 2 y queda 1, lo explica |
+| Jue 1, 3, 4 y 5 | Nada cambió en su código | Solo si no las hiciste o salieron mal |
+
+Si en Z4 sale "ya no figura minimizada", anota qué app era: la causa del "1 de 2" no se pudo reproducir.
+
+**De antes**
+
+| Prueba | Qué repetir | Debe pasar |
+| --- | --- | --- |
+| Mié 2 | `check_aprender --real --motor wikipedia` | Sin `CERTIFICATE_VERIFY_FAILED` |
+| Mié 4 | "agrega una línea a config/defaults.json", sin flag y con flag; también con la ruta completa | Dice que está protegido y no escribe |
+| Mié 4 bis | En `config\settings.json` (copia antes), borra una llave `}` y abre Asia; devuélvela | Avisa archivo y línea y arranca |
+| Mié 5 | `check_mcp --config <tu copia>`, desde `C:\Asia` | Pregunta antes de leer el juguete ("lectura preguntada"). Con `.env` versionado, lo nombra una vez |
+| Mié 6 | `check_pip_audit.py` | 4 OK. pip-audit ya usaba certifi: si falla, pega la salida |
+| Mié 7 | "recuerda que …" y "deshaz eso" | "Deshecho: memory.json." El "recuerda" del 3-dic no se puede deshacer: su copia se borró |
+| Mié 9 | `/m hacer crea suma(a, b)` en una carpeta nueva y `/m retomar <id>` | Escribe `test_*.py` y el código en la raíz. Escribe la tarea, no un número |
+| Mar 1 | El ensayo de /m | Los prompts cambiaron: los tiempos anteriores no valen |
+
+"abre chrome" sin pregunta no es un fallo: 1.0 (etiqueta `v1.0`) ya abría sin preguntar un nombre exacto de
+`apps.json`; solo pregunta con coincidencias aproximadas. Si quieres que pregunte siempre, es una decisión tuya.
 
 ## Martes 1
 
@@ -37,12 +66,12 @@ Una tarea por comando, para que cada una deje su propio resultado en `logs\check
 de cada una sale una línea como `OK 03_slugify: 2/2 pasos (100%), 3 intentos, 412.0 s, exito`. Los reintentos son
 los intentos de más sobre los pasos; las preguntas están en `preguntas_pytest` del JSON.
 
-| Tarea | ¿OK? | Pasos hechos | Intentos | Reintentos | Preguntas | Tiempo (s) | motivo_fin | Notas |
-|---|---|---|---|---|---|---|---|---|
-| 03_slugify | | /2 | | | | | | |
-| 04_extraer_funcion | | /3 | | | | | | |
-| 05_totales_csv | | /2 | | | | | | |
-| **Total** | /3 | /7 | | | | | | |
+| Tarea              | ¿OK? | Pasos hechos | Intentos | Reintentos | Preguntas | Tiempo (s) | motivo_fin | Notas |
+| ------------------ | ----- | ------------ | -------- | ---------- | --------- | ---------- | ---------- | ----- |
+| 03_slugify         |       | /2           |          |            |           |            |            |       |
+| 04_extraer_funcion |       | /3           |          |            |           |            |            |       |
+| 05_totales_csv     |       | /2           |          |            |           |            |            |       |
+| **Total**    | /3    | /7           |          |            |           |            |            |       |
 
 Anota también: `ollama ps` durante la corrida (reparto CPU/GPU) y cualquier pregunta que no se entendiera.
 
@@ -64,6 +93,7 @@ Solo lectura, sin red:
   coincide con las de esta PC). El 30-nov salían 10: 9 en disco y 1 en un commit sin subir, en los mismos cuatro
   archivos. Basta con mirar lo que salga **de más**. Si alguna es de verdad, no hagas push y cámbiala primero:
   borrarla en un commit nuevo no la quita del anterior.
+
 - [ ] Sin coincidencias nuevas. Resultado: ______
 
 ### Mié 2 · Web real con Wikipedia (B4, R5 y R7)
@@ -78,6 +108,7 @@ Usa la red y el 7B local. Cada consulta y cada descarga se preguntan.
   "sin contrastar" y "Fugas de la clave en logs/: ninguna".
 - Si alguna página redirige a otro sitio, tiene que salir **una pregunta más** que nombre el sitio nuevo.
 - Con esta prueba se cierra B4: Brave pasó a 2.x (1-dic).
+
 - [ ] Resultado: ______   Tiempo: ______
 
 ### Mié 3 · Abrir apps y `/pegar` (cambiaron también en 1.0)
@@ -88,18 +119,19 @@ Los lanzamientos ya no toman programas de la carpeta actual y abrir apps nunca s
 Escribe uno por uno: "abre chrome", "abre el bloc de notas", "abre vscode" y "abre spotify". Cada una debe responder
 "Abriendo …" y abrirse de verdad.
 
-| App | ¿Se abrió? | Mensaje o error |
-|---|---|---|
-| chrome | | |
-| bloc de notas | | |
-| vscode | | |
-| spotify | | |
+| App           | ¿Se abrió? | Mensaje o error |
+| ------------- | ------------ | --------------- |
+| chrome        |              |                 |
+| bloc de notas |              |                 |
+| vscode        |              |                 |
+| spotify       |              |                 |
 
 Después, `/pegar` (usa el OCR de Windows, que se lanza con el `powershell` del sistema):
 
 - Copia una captura con texto (`Win + Shift + S` sobre un mensaje de error) y escribe `/pegar qué dice este error`.
   La respuesta debe citar texto que esté en la captura.
 - Copia solo texto y escribe `/pegar`: debe decir que no hay una imagen en el portapapeles.
+
 - [ ] Captura: ______   [ ] Sin imagen: ______
 
 ### Mié 4 · `config/defaults.json` protegido (cambió también en 1.0)
@@ -127,6 +159,7 @@ juguete y corre:
 - Para ver la negación: en el juguete, versiona un `.env` con un valor inventado; cualquier herramienta de git debe
   negarse nombrando el archivo, sin enseñar el valor.
 - Con tu copia apuntando a `C:\Asia` **debe negarse**: sigue bloqueado por decisión tuya.
+
 - [ ] Resultado: ______
 
 ### Mié 6 · `pip-audit` con red (los dos modos), sin activarlos en Asia
@@ -138,14 +171,14 @@ juguete y corre:
 El script activa los dos modos solo mientras corre, sobre un proyecto de juguete con una carpeta `pip/` trampa. Sale
 a internet: manda a PyPI solo `requests 2.19.0` y `jinja2 2.10`. No instala nada.
 
-- Antes de lanzar debe preguntar, y el detalle debe terminar en `Lanza: python -I -m pip_audit ... --no-deps
-  --disable-pip -r <archivo temporal>`. No debe aparecer `--path`. Responde "no" una vez: no sale nada.
+- Antes de lanzar debe preguntar, y el detalle debe terminar en `Lanza: python -I -m pip_audit ... --no-deps --disable-pip -r <archivo temporal>`. No debe aparecer `--path`. Responde "no" una vez: no sale nada.
 - Con "sí": 4 líneas OK (no se ejecutó la trampa, vulnerabilidades de `requests`, vulnerabilidades de `jinja2` y
   resultado dado por bueno). La nota puede estar vacía aunque haya hallazgos.
 - Sin red (`--sin-red`) ya se comprobó: la trampa no se ejecuta y el resultado es "desconocido".
 - Si sale todo OK y quieres activarlos, pídemelo: es cambiar `MODOS_PIP_AUDIT` y quitar la prueba
   `test_los_dos_modos_siguen_desactivados`, con su pytest completo (~25 min). El modo del `.venv` ya no es el que
   aprobaste: no usa `pip-audit --path`; Asia lee los metadatos y audita la lista.
+
 - [ ] Resultado: ______
 
 ## Miércoles 2 · con flag
@@ -213,6 +246,7 @@ inicia sesión y sal con `/exit`. Debe terminar en "OK: la sesión propia quedó
 - **Si algo sale MAL o Claude Code no acepta la sesión: no uses `/delegar`** (sáltate Jue 4). Guarda la salida y lo
   diagnosticamos. Solo valen arreglos que mantengan la carpeta separada; nunca darle tu carpeta.
 - Abre tu Claude Code normal y comprueba que tu sesión sigue igual.
+
 - [ ] Resultado: ______
 
 ### Jue 2 · Z4: ocultar ventanas
@@ -254,11 +288,13 @@ Abre una **terminal nueva** (winget añadió `gitleaks` al PATH) y escribe `/lab
   `detect-secrets` no le hacen caso al repo, y qué se saltan solos `ruff` y `mypy`.
 - Mira los hallazgos de `detect-secrets` fuera de `test/` (no se comprobaron uno por uno), en especial la
   "Private Key" de un parche de rea.
+
 - [ ] Resultado: ______   Tiempo: ______
 
 ## Al terminar
 
 - [ ] `config/settings.json` con `"asia_2_0": false`.
+
 - Pega en el chat la tabla del martes y lo que saliera MAL.
 
 ## Decisiones tuyas que quedan
@@ -267,9 +303,9 @@ Abre una **terminal nueva** (winget añadió `gitleaks` al PATH) y escribe `/lab
 
 ## Fuera de esta semana
 
-| Qué | Por qué |
-|---|---|
-| `check_m --modo local` (10 tareas) y `check_m_agente --modo local` (B3) | se decide con los tiempos de Mar 1; 48 preguntas como mínimo y tú delante |
-| Brave real (`check_aprender --real --motor brave`) | pasó a 2.x (1-dic) |
-| Lista de B8 (`B8_ACTIVACION.md`): batería de check_* y 3 pytest completos (~25 min cada uno) | primero tienen que pasar las de esta semana |
-| Pruebas con micrófono de 1.1 ("a fondo", primera `/buscar` en frío) | deuda de 1.1, no bloquean v2.0 |
+| Qué                                                                                            | Por qué                                                                    |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `check_m --modo local` (10 tareas) y `check_m_agente --modo local` (B3)                     | se decide con los tiempos de Mar 1; 48 preguntas como mínimo y tú delante |
+| Brave real (`check_aprender --real --motor brave`)                                            | pasó a 2.x (1-dic)                                                         |
+| Lista de B8 (`B8_ACTIVACION.md`): batería de check_* y 3 pytest completos (~25 min cada uno) | primero tienen que pasar las de esta semana                                 |
+| Pruebas con micrófono de 1.1 ("a fondo", primera `/buscar` en frío)                         | deuda de 1.1, no bloquean v2.0                                              |
