@@ -13,10 +13,13 @@ servidor y el tipo de fallo, para que una clave no acabe en un mensaje.
 import ipaddress
 import json
 import socket
+import ssl
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+
+import certifi
 
 TIMEOUT = 10
 MAX_BYTES = 300_000
@@ -139,6 +142,12 @@ def servidor_privado(servidor: str, resolver=None) -> bool:
     return not direcciones or any(ip_privada(ip) for ip in direcciones)
 
 
+def contexto_tls() -> ssl.SSLContext:
+    """Verificación TLS completa (certificado y nombre) con las raíces de certifi: el almacén de Windows puede
+    tener caducada una raíz que la web todavía manda ("certificate has expired")."""
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
     """urllib no sigue ninguna redirección: el 3xx sale como HTTPError y llega a quien pidió."""
 
@@ -162,7 +171,8 @@ class Transporte:
             raise ErrorTransporte("solo http y https")
 
         cabeceras = {"User-Agent": self.agente, **(headers or {})}
-        abridor = urllib.request.build_opener(_SinRedirecciones())
+        abridor = urllib.request.build_opener(_SinRedirecciones(),
+                                              urllib.request.HTTPSHandler(context=contexto_tls()))
 
         try:
             with abridor.open(urllib.request.Request(completa, headers=cabeceras), timeout=timeout) as r:
