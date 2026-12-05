@@ -42,6 +42,8 @@ data/lecciones/
 data/comandos/
 data/deshacer/
 data/mcp/
+# Planes y parches del agente M (core/maraton/): pueden citar el proyecto.
+data/m/
 data/programacion/
 data/conocimiento/
 # Z4: tu lista de apps a ocultar y las ventanas minimizadas por Asia.

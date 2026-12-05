@@ -72,6 +72,9 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
                    "data/programacion/programados.json")
 PROTECTED_READ = ("config/settings.json",)
+# Carpetas enteras que ninguna acción escribe: la última copia buena de la configuración, con la que
+# SettingsManager la recupera (él la guarda por su cuenta, sin pasar por aquí).
+PROTECTED_WRITE_DIRS = ("data/config_buena",)
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 
@@ -97,6 +100,12 @@ def escritura_protegida(ruta) -> str | None:
     protegidos = {r: raiz / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)}
     for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE):
         protegidos.setdefault(Path(extra).name, Path(extra))
+    for carpeta in PROTECTED_WRITE_DIRS:
+        real = Path(os.path.realpath(raiz / carpeta))
+        if any(Path(os.path.normcase(c)).is_relative_to(os.path.normcase(real)) for c in candidatos):
+            return carpeta
+        if real.is_dir():       # sus archivos, por si el candidato es un enlace duro a uno
+            protegidos.update({f"{carpeta}/{f.name}": f for f in real.iterdir()})
     for nombre, protegido in protegidos.items():
         protegido = Path(os.path.realpath(protegido))
         for candidato in candidatos:
@@ -406,9 +415,16 @@ class PermissionEngine:
             sueltos += [self.config_path, Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE)]
         if any(self._same(path, p.resolve()) for p in sueltos):
             return True
+        if level == ESCRIBIR and self._en_carpeta_protegida(path):
+            return True
 
         memoria = (self.project_root / "memory").resolve()
         return level == ESCRIBIR and self._same(path.parent, memoria) and path.suffix.lower() == ".json"
+
+    def _en_carpeta_protegida(self, path: Path) -> bool:
+        """path (ya resuelto) es una carpeta de PROTECTED_WRITE_DIRS o está dentro."""
+        carpetas = ((self.project_root / c).resolve() for c in PROTECTED_WRITE_DIRS)
+        return any(self._same(path, c) or self._contiene(c, path) for c in carpetas)
 
     def _enlazado_a_protegido(self, path: Path, level: str) -> bool:
         """Un enlace duro es el mismo archivo con otro nombre: por él se lee o se cambia el protegido, esté ese
@@ -697,6 +713,8 @@ class PermissionEngine:
 
         if relative in PROTECTED_WRITE and level == ESCRIBIR:
             return "protegido", f"{relative} es un archivo protegido"
+        if level == ESCRIBIR and self._en_carpeta_protegida(path):
+            return "protegido", f"{path.name} es de la copia buena de la configuración, un archivo protegido"
         # También donde de verdad estén (core/paths.py), aunque no cuelguen de la raíz del proyecto del motor.
         if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
                                      for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE)):
@@ -714,7 +732,7 @@ class PermissionEngine:
             # Igual memory/: moverla o borrarla se lleva memory/*.json, que solo cambian sus acciones.
             suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DELEGATE_SESSION_DIR, self.config_path,
                      self.project_root / "memory" / "memory.json",
-                     *(self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)))
+                     *(self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ, *PROTECTED_WRITE_DIRS)))
             if any(self._contiene(path, Path(p).resolve()) for p in suyos):
                 return "protegido", f"{path.name} contiene un archivo protegido"
         if level in (LEER, ESCRIBIR) and self._enlazado_a_protegido(path, level):
