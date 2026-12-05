@@ -94,7 +94,14 @@ def escritura_protegida(ruta) -> str | None:
         return None
     try:
         # Con "\\?\\" delante, realpath lo conserva y la comparación fallaría.
-        absoluta = Path(os.path.abspath(PermissionEngine._raw(texto)))
+        sin_prefijo = PermissionEngine._raw(texto)
+        # Volume{…}, GLOBALROOT, UNC, "\??\\" o un recurso de red: pueden ser cualquier archivo de este equipo y
+        # no se pueden comparar. Por si acaso, protegido. Un prefijo largo seguido de una unidad sí se compara.
+        barras = texto.strip().replace("/", BS)
+        largo = barras.startswith((*DEVICE_PREFIXES, NT_PREFIX))
+        if (largo and sin_prefijo[1:2] != ":") or PermissionEngine._is_network_path(texto):
+            return texto
+        absoluta = Path(os.path.abspath(sin_prefijo))
         # Un flujo de NTFS ("defaults.json::$DATA" es el contenido del archivo): se compara el archivo.
         partes = [absoluta.parts[0], *(p.split(":")[0] for p in absoluta.parts[1:])]
         candidatos = {Path(os.path.realpath(absoluta)), Path(os.path.realpath(Path(*partes)))}
