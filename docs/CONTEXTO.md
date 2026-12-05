@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 4-dic, sin push: crear o anexar en archivos que se ejecutan solos pide confirmación y en .git o la memoria de
+  Asia se niega, con o sin asia_2_0; el prefijo largo de Windows se quita al normalizar rutas; data/config_buena/
+  no se puede escribir y data/m/ queda fuera de git. pytest completo en verde (6150, 2 saltadas).
 - 3-dic (viernes de arreglos), sin push, sin instalar ni descargar: ninguna acción escribe config/defaults.json y un
   JSON de config roto ya no tumba Asia; TLS de la web con certifi; /m pide la prueba primero; "deshaz eso" ya no
   pierde la copia; BOM, aviso .env, check_mcp, cuenta de ventanas y paso 7 de Z4. Los dos archivos "con datos
@@ -468,6 +471,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
 - Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).
 - Decidir las 6 preguntas de docs/planes/TMP_DISENO.md.
 - Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
