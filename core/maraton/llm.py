@@ -173,18 +173,51 @@ def one_step_per_function(steps: list) -> list:
     return ["; ".join(text.rstrip(". ") if len(texts) > 1 else text for text in texts) for texts, _ in merged]
 
 
-def plan_steps(text: str, maximum=MAX_STEPS) -> list[str]:
-    """Los pasos de la respuesta del planificador, ya sin los que sobran."""
-    return one_step_per_function(without_test_only(parse_steps(text, maximum)))
+# Pasos sin nada que programar ni probar: con ellos cada intento acaba en "no hay pruebas" (ensayo del 2-dic).
+NO_CODE = re.compile(r"^(verific|comprueb|comprob|revis|asegur|aseg[úu]r)\w*\s+(si|de que|que)\b.*"
+                     r"\b(archivo|carpeta|directorio)\b.*\b(exist|vac[ií])", re.IGNORECASE)
+
+
+def without_no_code(steps: list) -> list:
+    return [step for step in steps if not NO_CODE.match(step)] or steps
+
+
+def function_names(text: str) -> set:
+    """Las funciones que nombra un texto: sin métodos (str.translate), clases ni excepciones, ni pruebas."""
+    names = set()
+
+    for match in FUNCTION_NAME.finditer(text):
+        name = match[1] or match[2]
+        method = match.start() and text[match.start() - 1] == "."
+        if not method and name[0].islower() and not name.startswith("test_"):
+            names.add(name)
+
+    return names
+
+
+def whole_task(steps: list, task: str) -> list:
+    """Si la tarea nombra una sola función y el plan ninguna otra, es un paso, aunque los pasos no la nombren."""
+    names = function_names(task)
+
+    if len(steps) < 2 or len(names) != 1 or any(function_names(step) - names for step in steps):
+        return steps
+
+    return [f"Haz toda la tarea en este paso: {names.pop()}() y su prueba."]
+
+
+def plan_steps(text: str, maximum=MAX_STEPS, task: str = "") -> list[str]:
+    """Los pasos de la respuesta del planificador (o del divisor), ya sin los que sobran."""
+    steps = without_no_code(without_test_only(parse_steps(text, maximum)))
+    return one_step_per_function(whole_task(steps, task))
 
 
 def planner(chat, maximum=MAX_STEPS):
-    return lambda tarea: plan_steps(chat(PLANNER_PROMPT.format(tarea=tarea.strip(), maximo=maximum)), maximum)
+    return lambda tarea: plan_steps(chat(PLANNER_PROMPT.format(tarea=tarea.strip(), maximo=maximum)), maximum, tarea)
 
 
 def splitter(chat):
     def split(step, error):
         last = [line for line in (error or "").splitlines() if line.strip()]
-        return parse_steps(chat(SPLITTER_PROMPT.format(paso=step, error=last[-1] if last else "sin salida")), 3)
+        return plan_steps(chat(SPLITTER_PROMPT.format(paso=step, error=last[-1] if last else "sin salida")), 3, step)
 
     return split
