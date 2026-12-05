@@ -3,8 +3,13 @@
 Solo el texto normal: sin bloques de código, tablas, rutas, URLs ni marcas de
 markdown. Si había código o tablas, se añade "te dejo el código en
 pantalla" (o "la tabla"). La respuesta completa se sigue mostrando.
+
+Siglas, palabras y abreviaturas se dicen como indique config/pronunciacion.json
+(core/voice/pronunciation.py).
 """
 import re
+
+from core.voice import pronunciation
 
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
 TABLE_LINE = re.compile(r"^\s*\|.*\|\s*$")
@@ -23,12 +28,14 @@ EMPHASIS = re.compile(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1")
 NOTICE = re.compile(r"^\s*\[[^\]]*\]\s*$")
 
 
-def to_speakable(text: str, note=True) -> str:
+def to_speakable(text: str, note=True, dictionary=None) -> str:
     """Texto para leer en voz alta.
 
     note=False: sin "te dejo el código en pantalla" (la lectura frase por
     frase lo dice una vez al final, con screen_note).
+    dictionary: otro archivo de pronunciación (por defecto, el de config/).
     """
+    spoken = pronunciation.load(dictionary)
     had_code = bool(FENCE.search(text or ""))
     text = FENCE.sub("\n", text or "")
     lines = []
@@ -60,6 +67,8 @@ def to_speakable(text: str, note=True) -> str:
     text = SLASHED_PATH.sub("", text)
     text = EMPHASIS.sub(r"\2", text)
     text = re.sub(r"[*_#`|]+", " ", text)
+    text = pronunciation.expand_abbreviations(text, spoken.get("abreviaturas", {}))
+    text = pronunciation.replace_words(text, spoken.get("palabras", {}))
     text = sentences(text)
 
     if note:

@@ -1,0 +1,29 @@
+{
+  "_ayuda": [
+    "Cómo se dice cada cosa en voz alta. Solo cambia lo que oye Piper, no lo que se ve en pantalla.",
+    "Edítalo y guarda: Asia lo relee en la siguiente frase.",
+    "palabras: una clave en MAYÚSCULAS (RAM) solo coincide en mayúsculas; las demás, con cualquier combinación.",
+    "abreviaturas: llevan su punto; no cortan la frase."
+  ],
+  "palabras": {
+    "GB": "yi be",
+    "RAM": "ram",
+    "GPU": "ge pe u",
+    "CPU": "ce pe u",
+    "API": "a pe i",
+    "JSON": "yeison",
+    "SSD": "ese ese de",
+    "RAG": "rag",
+    "github": "guit jab",
+    "smartphone": "esmart fon",
+    "whisper": "güisper",
+    "piper": "páiper"
+  },
+  "abreviaturas": {
+    "Dr.": "doctor",
+    "Dra.": "doctora",
+    "Av.": "avenida",
+    "núm.": "número",
+    "Col.": "colonia"
+  }
+}

@@ -14,6 +14,8 @@ CONFIG_DIR = PROJECT_ROOT / "config"
 DEFAULTS_FILE = CONFIG_DIR / "defaults.json"
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 APPS_FILE = CONFIG_DIR / "apps.json"
+# Cómo se dicen siglas, palabras y símbolos en voz alta (core/voice/pronunciation.py).
+PRONUNCIATION_FILE = CONFIG_DIR / "pronunciacion.json"
 # Apps encontradas en el menú Inicio (no versionado; ver tools/app_tool.py).
 APPS_LEARNED_NAME = "apps_learned.json"
 APPS_LEARNED_FILE = CONFIG_DIR / APPS_LEARNED_NAME

@@ -1,4 +1,4 @@
-# Contexto de Asia · 3-dic-2026
+# Contexto de Asia · 4-dic-2026
 
 Respóndeme en español.
 
@@ -412,6 +412,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ### VOZ PROPIA
 - ✅ Terminada e instalada (23-nov): es_MX-propia-final.
+- ✅ Pronunciación (4-dic): config/pronunciacion.json (siglas, palabras en inglés y abreviaturas), editable
+  sin tocar el código.
+- ⬜ "rama" y "guarde" suenan mal en texto normal (frases 13 y 30 de la prueba): es la voz, no el texto;
+  anotado, sin tocar.
 
 ### ASIA 2.0 · 2027 (en main, flag asia_2_0 apagado)
 - ✅ 2.0-maraton2 y 2.0-fable fusionadas en main (27-nov).

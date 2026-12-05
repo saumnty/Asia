@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from core.voice.pronunciation import ends_in_abbreviation
 from core.voice.speakable import screen_note, to_speakable
 
 # Fin de frase: punto, "!", "?" o "…" seguido de espacio (no "3.5" ni "1. " de
@@ -81,6 +82,10 @@ class SentenceSplitter:
             line_start = self.buffer.rfind("\n", 0, match.start()) + 1
 
             if match.group() != "\n" and table_or_code_line(self.buffer[line_start:end]):
+                continue
+
+            # "Dr. Pérez": el punto de una abreviatura no termina la frase.
+            if match.group() == "." and ends_in_abbreviation(self.buffer[self.pos:end]):
                 continue
 
             return end
