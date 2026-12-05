@@ -134,7 +134,11 @@ AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "s
                   ".mypy.ini",
                   "sitecustomize.py", "usercustomize.py", "*.bat", "*.cmd", "*.ps1", "*.exe",
                   # pdb, Windows Script, módulos de PowerShell, pre-commit, MCP, git y Claude Code (en minúsculas).
-                  ".pdbrc", "*.vbs", "*.psm1", ".pre-commit-config.yaml", ".mcp.json", ".gitattributes", "claude.md")
+                  ".pdbrc", "*.vbs", "*.psm1", ".pre-commit-config.yaml", ".mcp.json", ".gitattributes", "claude.md",
+                  # También de pytest (mandan sobre pytest.ini), otros archivos de agentes y lo que Windows ejecuta
+                  # con doble clic.
+                  "pytest.toml", ".pytest.toml", ".pytest.ini", "claude.local.md", "agents.md", "*.js", "*.jse",
+                  "*.wsf", "*.hta", "*.vbe", "*.scr", "*.com", "*.lnk", "*.url", "*.msi", "*.reg", "*.cpl", "*.psd1")
 AUTOEXEC_DIRS = (".venv", "venv", ".claude", ".vscode", ".github")
 
 

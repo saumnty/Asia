@@ -42,6 +42,31 @@ def link_count(path) -> int:
         return 0
 
 
+def file_id(path):
+    """[volumen, número de archivo]: cuál es el archivo, se llame como se llame; None si no existe."""
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+
+    return [info.st_dev, info.st_ino]
+
+
+def other_names(path) -> list | None:
+    """Los demás nombres del archivo (enlaces duros), resueltos; None si no se pudo saber."""
+    from core import paths
+    from core.permissions import enlaces
+
+    try:
+        if not Path(path).is_file():
+            return []
+        others = enlaces.otros_nombres(Path(path), [Path.cwd(), Path(paths.PROJECT_ROOT)])
+        return None if others is None else [real_path(other) for other in others
+                                            if not same_path(real_path(other), real_path(path))]
+    except OSError:
+        return None
+
+
 def same_path(a, b) -> bool:
     return os.path.normcase(str(a)) == os.path.normcase(str(b))
 
@@ -73,6 +98,10 @@ class ApplyChangesTool:
 
         if protegido:
             return protegido
+
+        # Por un enlace duro se escribiría también en .git, que no se toca (con o sin el flag).
+        if any(".git" in (p.lower() for p in other.parts) for other in other_names(path) or ()):
+            return f"No lo hago: {Path(path).name} es otro nombre de un archivo de la carpeta .git, que no se toca."
 
         return puente.vetado("apply_change", str(Path(path).resolve()), settings=getattr(self, "settings", None),
                              alias=(str(file_path),) if file_path else ())
@@ -114,6 +143,7 @@ class ApplyChangesTool:
             # Cómo estaba el archivo al proponer: si al confirmar es otro, no se escribe encima.
             "old_hash": file_hash(path),
             "old_links": link_count(real),
+            "old_id": file_id(real),
             "old_content": old_content,
             "new_content": new_content,
             "diff": diff,
@@ -128,6 +158,7 @@ class ApplyChangesTool:
 
         shown = Path(file_path) if Path(file_path).is_absolute() else Path(base_dir) / file_path
         destino = "" if same_path(os.path.abspath(shown), real) else f"\nDestino real: {real}\n"
+        destino += self.link_warning(real)
 
         return f"""
 Cambio propuesto para:
@@ -144,6 +175,23 @@ confirmar cambio
 Para cancelarlo escribe:
 cancelar cambio
 """
+
+    @staticmethod
+    def link_warning(path) -> str:
+        """El aviso si al escribir en path cambia también otro archivo (enlace duro); "" si no."""
+        others = other_names(path)
+
+        if others == []:
+            return ""
+
+        if others is None:
+            return "\nOjo: es un enlace duro y no pude saber a qué otros archivos cambiaría.\n"
+
+        from tools.file_tool import FileTool
+
+        lines = [f"  {other}" + (f" ({reason})" if (reason := FileTool._always_ask_reason(other)) else "")
+                 for other in others]
+        return "\nOjo: es un enlace duro; al escribirlo cambia también:\n" + "\n".join(lines) + "\n"
 
     def check_pending(self, pending_change):
         """(destino real, None) si el pendiente se puede aplicar, o (None, motivo) si no. Vuelve a resolver la ruta:
@@ -193,7 +241,12 @@ cancelar cambio
 
         # La ruta es la misma, pero ahora es otro nombre de un archivo que antes no era (un enlace duro puesto
         # después de proponer, p. ej. a .vscode/tasks.json).
-        if links > 1 and links != pending_change.get("old_links"):
+        old_links = pending_change.get("old_links")
+        # Con enlaces de por medio tiene que ser el mismo archivo, no solo la misma cantidad de nombres. Sin ellos
+        # no se mira: un editor que guarda reemplazando el archivo cambia su número, y de eso avisa el contenido.
+        swapped = (links > 1 or (old_links or 0) > 1) and file_id(real) != pending_change.get("old_id")
+
+        if swapped or (links > 1 and links != old_links):
             return None, (f"No lo aplico: el destino ya no es el que se propuso. {real} es ahora un enlace duro a "
                           "otro archivo.")
 
@@ -345,7 +398,7 @@ Archivo:
 
 Destino real:
 {path}
-
+{self.link_warning(path)}
 Creado:
 {pending_change.get("created_at", "desconocido")}
 
