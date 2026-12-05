@@ -11,7 +11,7 @@ import launcher
 from config.settings_manager import SettingsManager, read_json
 from core import paths
 from core.confidential import OutgoingRequest, check, current_mode
-from core.paths import DEFAULTS_FILE, SETTINGS_FILE
+from core.paths import DEFAULTS_FILE
 from core.provenance import ADJUNTO, EMOCIONAL, USUARIO, Fragment, request_sources
 from test_confidencial import FILE_SECRET, TTY, gemini_text, interactive, make_brain
 
@@ -29,9 +29,9 @@ def cwd(tmp_path, monkeypatch):
 
 @pytest.fixture
 def settings_untouched():
-    before = SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None
+    before = paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None
     yield
-    assert (SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None) == before
+    assert (paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None) == before
 
 
 @pytest.fixture
@@ -153,7 +153,7 @@ def test_no_persiste_entre_sesiones(cwd, capsys, settings_untouched):
     assert out is None
     assert current_mode(SettingsManager()) == "normal"
     assert received(other) == []
-    assert "confidential_mode" not in read_json(SETTINGS_FILE)
+    assert "confidential_mode" not in read_json(paths.SETTINGS_FILE)
 
 
 def test_bitacora_registra_los_envios(cwd, capsys, gemini_default):

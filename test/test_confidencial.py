@@ -14,7 +14,7 @@ from config.settings_manager import SettingsManager
 from core import paths
 from core.brain import Brain
 from core.model_selection import StickyModel
-from core.paths import SETTINGS_FILE
+from core import paths
 from core.session import Session
 from providers.provider_router import ProviderRouter
 
@@ -80,9 +80,9 @@ def cwd(tmp_path, monkeypatch):
 
 @pytest.fixture
 def settings_untouched():
-    before = SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None
+    before = paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None
     yield
-    assert (SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None) == before
+    assert (paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None) == before
 
 
 def run(argv, brain, capsys):

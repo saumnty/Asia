@@ -1,6 +1,41 @@
+import os
+import sys
+
 import pytest
 
+from config import settings_manager
 from config.settings_manager import SettingsManager
+from core import paths
+
+# Ninguna prueba lee ni escribe el config/settings.json real: sus valores (asia_2_0…) cambiarían el resultado.
+REAL_SETTINGS = os.path.normcase(os.path.abspath(paths.SETTINGS_FILE))
+_real_settings_opened: list = []
+
+
+def _watch_real_settings(event, args):
+    if event == "open" and isinstance(args[0], (str, os.PathLike)):
+        if os.path.normcase(os.path.abspath(os.fspath(args[0]))) == REAL_SETTINGS:
+            _real_settings_opened.append(args[0])
+            raise PermissionError("una prueba intentó abrir el config/settings.json real")
+
+
+sys.addaudithook(_watch_real_settings)
+
+
+@pytest.fixture(autouse=True)
+def settings_in_tmp(tmp_path, monkeypatch):
+    """SettingsManager() usa un settings.json temporal (no existe: valen los de defaults.json). La prueba que
+    quiera un valor lo escribe con SettingsManager().set(...). Devuelve esa ruta."""
+    path = tmp_path / "ajustes" / "settings.json"
+    defaults = SettingsManager.__init__.__defaults__
+
+    monkeypatch.setattr(paths, "SETTINGS_FILE", path)
+    monkeypatch.setattr(settings_manager, "SETTINGS_FILE", path)
+    monkeypatch.setattr(SettingsManager.__init__, "__defaults__", (defaults[0], path, defaults[2]))
+    _real_settings_opened.clear()
+    yield path
+    # También si el código se tragó el error.
+    assert not _real_settings_opened, "una prueba intentó abrir el config/settings.json real"
 
 
 @pytest.fixture(autouse=True)

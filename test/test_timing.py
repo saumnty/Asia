@@ -4,7 +4,7 @@ import pytest
 import launcher
 from config.settings_manager import SettingsManager
 from core import timing
-from core.paths import SETTINGS_FILE
+from core import paths
 from core.timing import ModelCall, Timings, summary
 from providers.ollama_provider import OllamaProvider
 from test_confidencial import TTY, FakeProvider, interactive, make_brain
@@ -44,9 +44,9 @@ def brain_with_ollama():
 
 @pytest.fixture
 def settings_untouched():
-    before = SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None
+    before = paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None
     yield
-    assert (SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None) == before
+    assert (paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None) == before
 
 
 # --- La línea ----------------------------------------------------------------------

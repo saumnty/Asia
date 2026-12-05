@@ -10,7 +10,8 @@ from core.brain import Brain
 from core.confidential import OutgoingRequest, check, is_external, redact_paths
 from core.intent_engine import IntentEngine
 from core.model_selection import StickyModel
-from core.paths import DEFAULTS_FILE, SETTINGS_FILE
+from core import paths
+from core.paths import DEFAULTS_FILE
 from core.provenance import (
     ADJUNTO,
     ARCHIVO,
@@ -352,7 +353,7 @@ def test_modo_local_y_modo_normal():
 
 
 def test_cambiar_provider_dura_la_sesion_y_no_escribe_settings():
-    before = SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None
+    before = paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None
     brain = Brain.__new__(Brain)
     brain.settings = SettingsManager()
     brain.provider_router = SimpleNamespace(provider_factories=ProviderRouter.provider_factories)
@@ -361,7 +362,7 @@ def test_cambiar_provider_dura_la_sesion_y_no_escribe_settings():
 
     assert message.startswith("Provider cambiado a: gemini (solo en esta sesión)")
     assert SettingsManager.overrides["default_provider"] == "gemini"
-    assert (SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None) == before
+    assert (paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None) == before
 
 
 # --- Ollama remoto: IntentEngine y RAG ----------------------------------------------

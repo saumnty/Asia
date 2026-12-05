@@ -7,7 +7,7 @@ from config.settings_manager import SettingsManager
 from core.actions.models import model_command
 from core.brain import Brain
 from core.model_selection import StickyModel
-from core.paths import SETTINGS_FILE
+from core import paths
 
 INSTALLED = ["qwen2.5-coder:7b", "qwen3:4b", "nomic-embed-text:latest"]
 
@@ -63,10 +63,10 @@ def brain(monkeypatch):
     b.intent_engine = NoIntentEngine()
     b.settings = SettingsManager()
     b.provider_router = FakeRouter()
-    before = SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None
+    before = paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None
     yield b
     # Nada se escribe en settings.json: los cambios son de la sesión.
-    assert (SETTINGS_FILE.read_bytes() if SETTINGS_FILE.exists() else None) == before
+    assert (paths.SETTINGS_FILE.read_bytes() if paths.SETTINGS_FILE.exists() else None) == before
 
 
 def test_mostrar_modelos(brain):
