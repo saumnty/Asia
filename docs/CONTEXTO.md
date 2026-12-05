@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 5-dic, sin push: en modo normal, las consultas y descargas a es./en.wikipedia.org (https) ya no preguntan y quedan
+  en la bitácora (web.wikipedia_sin_preguntar, por defecto true). Todo lo demás, igual. Revisado por Opus. Cambian
+  las pruebas 3 y 8b de PRUEBAS_SEMANA.md.
 - 5-dic (noche corta), sin push, sin red ni modelo ni instalaciones, flag apagado: 2_0_FALTA.md al estado real;
   docs/INSTALAR_2.0.md escrito; pytest puede correr con el flag encendido (--asia-2-0). PLAN.md sigue y no hay
   etiqueta. origin/main ya tenía todo lo anterior. scripts/b8/ listos sin ejecutar; pytest completo con el flag apagado en verde (6337, 2 saltadas); con el flag encendido dio 30 fallos de pruebas de 1.0, arreglados y probados por archivo. Detalle en docs/planes/RESUMEN_NOCHE.md.

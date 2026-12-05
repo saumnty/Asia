@@ -46,7 +46,8 @@ from core.formatos import MAX_BYTES_DOCUMENTO, TIPOS_DOCUMENTO
 from core.permissions import audit, enlaces
 from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, parse_answer
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
-                                    Request, Rule, glob, strongest)
+                                    Request, Rule, glob, strongest,
+                                    wikipedia_exacta)
 from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
@@ -309,6 +310,7 @@ class PermissionEngine:
     known_apps: set = field(default_factory=set)     # nombres exactos de config/apps.json (abrir_exacta)
     allow_memory: bool = False                       # external_allow_memory
     session: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    wikipedia_sin_preguntar: bool = False            # web.wikipedia_sin_preguntar (lo pone quien crea el motor)
 
     def __post_init__(self):
         if self.mode not in MODES:
@@ -665,12 +667,50 @@ class PermissionEngine:
             rule = next(r for r in rules if r.efecto == PREGUNTAR)
             return self._granted(request, key, inside, level, exact_only=True) or make(PREGUNTAR, rule.id, rule.motivo)
 
+        # Solo si ninguna regla habló: una tuya que pregunte o prohíba gana (arriba).
+        if self._wikipedia_libre(request, level):
+            propia = self._regla_sobre_urls(request)
+
+            if propia is None:
+                return make(LIBRE, "wikipedia-sin-preguntar", "consulta o descarga de Wikipedia (es, en) por https")
+            if propia.efecto == PROHIBIDO:
+                return make(PROHIBIDO, propia.id, propia.motivo)
+            return self._granted(request, key, inside, level, exact_only=True)                 or make(PREGUNTAR, propia.id, propia.motivo)
+
         default = make(*self._default(request, inside and not fuera, level))
 
         if default.efecto == PREGUNTAR:
             return self._granted(request, key, inside, level) or default
 
         return default
+
+    def wikipedia_activa(self) -> bool:
+        """La opción puesta, en modo normal y con alguien presente. En local, abierto o desatendido, como siempre."""
+        return self.wikipedia_sin_preguntar is True and self.mode == "normal" and self.attended
+
+    def _wikipedia_libre(self, request: Request, level: str) -> bool:
+        """Una consulta o descarga de Asia (no de un agente) cuyas URL son todas de Wikipedia, sin contenido
+        local ni dinero."""
+        return bool(self.wikipedia_activa() and level == RED and request.herramienta == "web"
+                    and request.accion in ("consultar", "descargar") and not self._agent(request)
+                    and not self._carries_local(request, level)
+                    and request.urls and all(wikipedia_exacta(url) for url in request.urls)
+                    # El objetivo es el que miran tus reglas: tiene que ser el de las URL.
+                    and (request.objetivo == "wikipedia.org"
+                         or all(urlsplit(url).netloc.lower() == request.objetivo for url in request.urls)))
+
+    def _regla_sobre_urls(self, request: Request) -> Rule | None:
+        """Antes de dejar libre Wikipedia: tu regla que prohíba o pregunte nombrando el servidor o la URL (el
+        objetivo de la consulta es solo "wikipedia.org"). Gana prohibido."""
+        targets = {"wikipedia.org"}
+
+        for url in request.urls:
+            partes = urlsplit(url)
+            targets |= {url, partes.netloc.lower(), partes.netloc.lower() + partes.path}
+
+        matched = [r for r in (*DEFAULT_RULES, *self.file_rules, *self.rules)
+                   if r.efecto != LIBRE and any(r.matches(request, target) for target in targets)]
+        return min(matched, key=lambda r: r.efecto != PROHIBIDO) if matched else None
 
     def _granted(self, request, key, inside, level, exact_only=False) -> Decision | None:
         if self._once_only(request, level):

@@ -221,6 +221,8 @@ class SesionPermisos:
             self._motor.reload_config()
             self._firma = firma
 
+        # En cada uso: un cambio en los ajustes vale sin rehacer el motor.
+        self._motor.wikipedia_sin_preguntar = puente.wikipedia_sin_preguntar(self.settings)
         return self._motor
 
     def motor_desatendido(self) -> PermissionEngine:

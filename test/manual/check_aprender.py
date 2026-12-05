@@ -182,13 +182,13 @@ def fugas_de_clave(carpeta, clave: str) -> list:
 
 
 def correr_real(motor: str, consulta: str, ask, carpeta: Path, transporte, modelo, config: dict, libro,
-                resolver=None, entorno=None) -> dict:
+                resolver=None, entorno=None, wikipedia_sin_preguntar=False) -> dict:
     """Una consulta con un solo motor por el camino de verdad: barrera, permisos, gastos, descarga y
     verificación. transporte, modelo, libro y resolver se pasan para poder probarlo sin red."""
     from core.provenance import USUARIO
 
     config = {**config, "activo": True, "autonomo": False}
-    engine = PermissionEngine(folders=[carpeta])
+    engine = PermissionEngine(folders=[carpeta], wikipedia_sin_preguntar=wikipedia_sin_preguntar)
     buscador = BuscadorWeb([motor], engine, libro, transporte, config, entorno=entorno, resolver=resolver)
 
     if not buscador.previstos():
@@ -227,10 +227,11 @@ def real(motor: str, consulta: str) -> int:
     from core.gastos.libro import LibroGastos
     from core.maraton.mediciones import guardar
     from core.maraton.modelo import ChatLocal, ModeloNoLocal
+    from core.permissions import puente
     from core.web.transporte import Transporte
 
     if not getattr(sys.stdin, "isatty", lambda: False)():
-        print("--real necesita que estés delante: cada consulta y cada descarga se preguntan por la terminal.")
+        print("--real necesita que estés delante: las preguntas de permiso salen por la terminal.")
         return 2
 
     def ask(pregunta, detalle=""):
@@ -251,7 +252,8 @@ def real(motor: str, consulta: str) -> int:
     with tempfile.TemporaryDirectory(prefix="check_aprender_") as tmp:
         resultado = correr_real(motor, consulta, ask, Path(tmp), Transporte(), modelo,
                                 dict(settings.get("aprendizaje") or {}),
-                                LibroGastos.desde_config({"gastos": settings.get("gastos")}))
+                                LibroGastos.desde_config({"gastos": settings.get("gastos")}),
+                                wikipedia_sin_preguntar=puente.wikipedia_sin_preguntar(settings))
 
     fugas = fugas_de_clave(paths.LOGS_DIR, (os.environ.get("BRAVE_API_KEY") or "").strip())
     resultado["fugas_de_clave"] = fugas

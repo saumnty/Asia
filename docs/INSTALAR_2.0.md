@@ -70,6 +70,10 @@ Todo va en `config\settings.json`; los valores por defecto están en `config/def
 - **Laboratorio.** `laboratorio_repos` lista los repos que se pueden auditar (por defecto, `C:\Asia`).
 - **Aprender de la web.** `"aprendizaje": {"activo": true}`. En 2.0 se usa Wikipedia; Brave queda para 2.x. Actívalo
   solo después de que la prueba real pase.
+- **Wikipedia sin preguntar.** En modo normal, las consultas y descargas por https a `es.wikipedia.org` y
+  `en.wikipedia.org` no preguntan y quedan en `logs/permisos.jsonl`. Cualquier otro sitio, `/modo local`,
+  `/modo abierto`, sin nadie presente o con una regla tuya, como siempre. Se apaga con
+  `"web": {"wikipedia_sin_preguntar": false}`. La oferta "¿Lo investigo?" o "¿Lo busco en internet?" sigue.
 - **Delegar.** Inicia sesión una vez en la carpeta propia del delegado y prueba:
 
   ```powershell

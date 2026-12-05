@@ -11,6 +11,7 @@ import fnmatch
 import re
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 LIBRE, PREGUNTAR, PROHIBIDO = "libre", "preguntar", "prohibido"
 EFFECTS = (LIBRE, PREGUNTAR, PROHIBIDO)
@@ -58,6 +59,22 @@ REVERSIBLE_ACTIONS = {
 URL = re.compile(r"^\s*(?:[a-z][a-z0-9+.-]*://|www\.)", re.I)
 NETWORK_TOOLS = {"web", "red", "proveedor"}
 LOCAL_DELEGATES = {"opencode-local", "opencode:ollama"}
+# web.wikipedia_sin_preguntar: estos nombres y ningún otro (ni www., ni m., ni un subdominio, ni un puerto).
+WIKIPEDIA_HOSTS = frozenset({"es.wikipedia.org", "en.wikipedia.org"})
+
+
+def wikipedia_exacta(url) -> bool:
+    """url es https hacia es.wikipedia.org o en.wikipedia.org, escrita sin rodeos: solo ASCII visible, sin barras
+    invertidas, sin usuario, puerto ni punto final en el nombre."""
+    if not isinstance(url, str) or "\\" in url or any(not " " < c < "\x7f" for c in url):
+        return False
+
+    try:
+        partes = urlsplit(url)
+    except ValueError:
+        return False
+
+    return partes.scheme == "https" and partes.netloc.lower() in WIKIPEDIA_HOSTS
 NETWORK_COMMAND = re.compile(
     r"(?i)(?:^|[\s/\\\"'])(?:curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm|ssh|scp|ftp|nc|ncat|"
     r"bitsadmin|certutil)(?:\.exe)?\b|\bpip3?(?:\.exe)?\s+(?:install|download)\b|\bnpm\s+(?:install|i)\b|"
@@ -99,6 +116,7 @@ class Request:
     importe: float | None = None      # nivel dinero
     sha256: str | None = None         # hash de lo que se escribe o envía
     deshacer: str | None = None       # id de la copia previa (core/permissions/undo.py) para /deshacer
+    urls: tuple = ()                  # web: las URL que se van a pedir con GET (las mira wikipedia_exacta)
 
     def __post_init__(self):
         # Mayúsculas no cambian nada: "Archivo" es "archivo" y "Emocional" es "emocional".

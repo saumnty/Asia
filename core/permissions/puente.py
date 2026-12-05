@@ -76,12 +76,22 @@ def modo(settings) -> str:
         return "normal"
 
 
+def wikipedia_sin_preguntar(settings) -> bool:
+    """web.wikipedia_sin_preguntar, solo si es true de verdad (sin ajustes, o si fallan, no)."""
+    try:
+        web = settings.get("web")
+        return isinstance(web, dict) and web.get("wikipedia_sin_preguntar") is True
+    except Exception:
+        return False
+
+
 def motor(settings=None) -> PermissionEngine:
     """El motor para la carpeta desde donde se llamó a Asia, con las reglas de config/permisos.json.
     Se crea en cada uso (la carpeta y el modo pueden cambiar); la sesión es la del proceso."""
     from core.session import Session
 
-    return PermissionEngine(folders=[Session.get_user_cwd()], mode=modo(settings), session=SESION)
+    return PermissionEngine(folders=[Session.get_user_cwd()], mode=modo(settings), session=SESION,
+                            wikipedia_sin_preguntar=wikipedia_sin_preguntar(settings))
 
 
 def diario() -> UndoJournal:

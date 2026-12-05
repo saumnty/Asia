@@ -29,6 +29,9 @@ Si salen al menos 2 de 3, agenda la corrida completa. Si no, para y pásame los 
       `& $py test\manual\check_aprender.py --real --motor wikipedia --consulta "en qué año nació Charles Hermite"`.
       Pasa si dice "cumplido" (1822) y "Fugas de la clave en logs/: ninguna". Si no, no insistas: pásame el JSON, que
       ahora anota las páginas leídas y las negadas.
+      **Ya no pregunta** por las consultas ni las descargas de `es.` y `en.wikipedia.org` (`web.wikipedia_sin_preguntar`,
+      encendida por defecto): si algo pregunta, tiene que ser otro sitio. Después, cada una debe estar en la bitácora:
+      `Select-String wikipedia-sin-preguntar logs\permisos.jsonl | Select-Object -Last 8`.
 - [ ] 4. **MCP de git** (B5): `& $py test\manual\check_mcp.py --config <tu copia de docs\ejemplos\mcp_git.json>`,
       apuntando a un repo de juguete. 4 OK; con "sí" crea la rama `asia/prueba-mcp`.
 - [ ] 5. **pip-audit** (B7, sale a PyPI): `& $py test\manual\check_pip_audit.py`. 4 líneas OK.
@@ -40,6 +43,9 @@ Si salen al menos 2 de 3, agenda la corrida completa. Si no, para y pásame los 
       "¿Borro…?", ejecutar en sandbox.
 - [ ] 8. **Prohibido** (B1): con una regla "prohibido" de enviar en tus permisos, "envía esto a Gemini" se niega sin
       ofrecer "confirmar envío". En `/modo local` nada sale a la red. Quita la regla.
+- [ ] 8b. **Wikipedia sin preguntar** (con `aprendizaje.activo`): en `/modo local`, una duda de Wikipedia no ofrece
+      salir; en `/modo abierto` la consulta y las descargas preguntan como antes. En modo normal, con
+      `"web": {"wikipedia_sin_preguntar": false}` en tu `settings.json`, vuelven a preguntar (quítalo al acabar).
 - [ ] 9. **MCP desde Asia** (B5): añade el servidor a `mcp_servers` de tu `settings.json` (repo de juguete, no
       `C:\Asia`); `/mcp` lo lista, una lectura libre y una escritura preguntada.
 - [ ] 10. **`/m`** (B3): en una carpeta nueva, `/m plan crea suma(a, b) con su prueba` → `/m hacer <id>`. Di "no" a una

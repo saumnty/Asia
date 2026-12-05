@@ -26,7 +26,7 @@ import urllib.robotparser
 from dataclasses import dataclass, field
 from urllib.parse import urldefrag, urljoin, urlsplit
 
-from core.permissions.rules import Request
+from core.permissions.rules import Request, wikipedia_exacta
 from core.provenance import PUBLICA
 from core.web.datos import WEB, anotar, como_dato
 from core.web.texto import html_a_texto
@@ -142,7 +142,7 @@ class Descargador:
             raise DescargaNegada("no salió de los resultados de la búsqueda")
 
         dominio = revisar_url(url, self.resolver)
-        motivo = self._permiso(dominio, url, ask)
+        motivo = self._permiso(dominio, url, url, ask)
 
         if motivo:
             raise DescargaNegada(motivo)
@@ -173,9 +173,9 @@ class Descargador:
         return Pagina(final, urlsplit(final).hostname.lower().rstrip("."), titulo, texto, fecha,
                       hashlib.sha256(texto.encode("utf-8")).hexdigest())
 
-    def _permiso(self, dominio: str, detalle: str, ask) -> str:
+    def _permiso(self, dominio: str, url: str, detalle: str, ask) -> str:
         """"" si el motor deja descargar de dominio; si no, el motivo."""
-        permiso = self.engine.authorize(self._solicitud(dominio, detalle), ask=ask or self.ask)
+        permiso = self.engine.authorize(self._solicitud(dominio, url, detalle), ask=ask or self.ask)
 
         if permiso.permitido:
             return ""
@@ -185,8 +185,10 @@ class Descargador:
                 "desatendido": "sin nadie presente: negado y registrado"}.get(regla, "sin permiso")
 
     @staticmethod
-    def _solicitud(dominio: str, detalle: str) -> Request:
-        return Request("web", "descargar", dominio, etiquetas=frozenset({PUBLICA}), detalle=detalle)
+    def _solicitud(dominio: str, url: str, detalle: str) -> Request:
+        # El hash de la URL deja saber en la bitácora qué página fue, sin escribirla.
+        return Request("web", "descargar", dominio, etiquetas=frozenset({PUBLICA}), detalle=detalle, urls=(url,),
+                       sha256=hashlib.sha256(url.encode("utf-8")).hexdigest())
 
     # ------------------------------------------------------------ redirecciones (R7)
 
@@ -223,6 +225,11 @@ class Descargador:
         except ValueError:
             raise DescargaNegada("redirige a una URL mal formada", red=True) from None
 
+        # Sin pregunta solo se llega a los nombres exactos: salir de ellos (www.es.wikipedia.org, otro puerto)
+        # es otro sitio, aunque para lo demás "www." sea el mismo.
+        if self.engine.wikipedia_activa() and wikipedia_exacta(desde) and not wikipedia_exacta(nueva):
+            otro_sitio = True
+
         if despues.scheme.lower() != antes.scheme.lower():
             raise DescargaNegada("redirige a otro esquema", red=True)
 
@@ -231,7 +238,7 @@ class Descargador:
         if otro_sitio and self.engine.mode == "local":
             raise DescargaNegada("redirige a otro sitio y estás en modo local: no sale nada", red=True)
         if otro_sitio and not self.engine.attended:
-            self.engine.deny_unattended(self._solicitud(sitio, f"{desde} redirige a {nueva}"))
+            self.engine.deny_unattended(self._solicitud(sitio, nueva, f"{desde} redirige a {nueva}"))
             raise DescargaNegada("redirige a otro sitio y no hay nadie para preguntar", red=True)
 
         def segura(sin_dns=False):
@@ -244,7 +251,7 @@ class Descargador:
             # Su nombre no se resuelve hasta después del "sí": la consulta DNS ya le llegaría al dueño del
             # dominio, y en el nombre puede ir cualquier cosa.
             servidor = segura(sin_dns=True)
-            motivo = self._permiso(servidor, f"{desde} redirige a {nueva}", ask)
+            motivo = self._permiso(servidor, nueva, f"{desde} redirige a {nueva}", ask)
 
             if motivo:
                 raise DescargaNegada(f"redirige a otro sitio ({servidor}): {motivo}", red=True)

@@ -180,6 +180,9 @@
             {"ollama": "gemma3:4b", "params_b": 4.3, "uso": ["chat"], "ctx_max": 131072, "capas": 35, "kv_mib_por_1k_f16": 136, "cuantizaciones": {"Q4_K_M": 3.3, "Q5_K_M": 3.6, "Q8_0": 4.8}}
         ]
     },
+    "web": {
+        "wikipedia_sin_preguntar": true
+    },
     "aprendizaje": {
         "activo": false,
         "autonomo": false,

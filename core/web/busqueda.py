@@ -13,6 +13,7 @@ rompe la búsqueda: se anota y se sigue con el siguiente.
 Nada de scraping de buscadores ni la Custom Search JSON API de Google. Las claves
 se leen del entorno y no salen en ningún error ni registro.
 """
+import hashlib
 import importlib.util
 import os
 import re
@@ -92,6 +93,10 @@ class Motor:
     def disponible(self) -> bool:
         return True
 
+    def urls(self) -> tuple:
+        """Las URL (sin la consulta) a las que buscar() hace GET, si se saben de antemano."""
+        return ()
+
     def buscar(self, consulta: str, n: int = N_RESULTADOS) -> list:
         raise NotImplementedError
 
@@ -105,6 +110,13 @@ class MotorWikipedia(Motor):
         self.transporte = transporte
         self.idiomas = tuple(idiomas)
 
+    @staticmethod
+    def _api(idioma: str) -> str:
+        return f"https://{idioma}.wikipedia.org/w/api.php"
+
+    def urls(self):
+        return tuple(self._api(idioma) for idioma in self.idiomas)
+
     def buscar(self, consulta, n=N_RESULTADOS):
         encontrados, fallo = [], None
 
@@ -114,7 +126,7 @@ class MotorWikipedia(Motor):
 
             try:
                 respuesta = self.transporte.get(
-                    f"https://{idioma}.wikipedia.org/w/api.php",
+                    self._api(idioma),
                     params={"action": "query", "list": "search", "srsearch": consulta, "srlimit": n,
                             "format": "json", "utf8": 1},
                     headers={"Accept": "application/json"})
@@ -481,7 +493,8 @@ class BuscadorWeb:
         # En modo local la solicitud va sin importe: así es de nivel red y el motor de permisos la
         # niega sin preguntar (una de nivel dinero preguntaría).
         solicitud = Request("web", "consultar", motor.dominio, etiquetas=etiquetas,
-                            importe=costo if costo > 0 and not local else None,
+                            importe=costo if costo > 0 and not local else None, urls=motor.urls(),
+                            sha256=hashlib.sha256(texto.encode("utf-8")).hexdigest(),
                             detalle=f"Buscaría: «{texto}» en {motor.titulo or motor.nombre}.")
         permiso = self.engine.authorize(solicitud, ask=ask)
 
