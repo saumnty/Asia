@@ -216,6 +216,8 @@ def correr_real(motor: str, consulta: str, ask, carpeta: Path, transporte, model
             "negados": list(busqueda.negados) if busqueda else [],
             "errores": list(busqueda.errores) if busqueda else [],
             "paginas": len(descargas.paginas) if descargas else 0, "hechos": hechos,
+            "paginas_urls": [p.url for p in descargas.paginas] if descargas else [],
+            "descargas_negadas": list(descargas.negadas) if descargas else [],
             "segundos": round(segundos, 1)}
 
 

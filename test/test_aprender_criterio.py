@@ -99,3 +99,14 @@ def test_wikipedia_aprueba_con_una_cita_de_una_fuente_sin_darla_por_contrastada(
 ])
 def test_criterio_por_motor(motor, hecho, esperado):
     assert cargar().cumple(motor, hecho) is esperado
+
+
+def test_el_json_dice_que_paginas_se_leyeron_y_cuales_no(tmp_path):
+    """El 4-dic el resultado solo decía "1 página": no se pudo saber cuál ni por qué faltaban las otras."""
+    leida, falla = "https://uno.example/a", "https://uno.example/no-existe"
+    filas = [{"url": u, "title": "Hermite", "description": "x"} for u in (leida, falla)]
+    _, resultado = correr(tmp_path, "brave", {leida: f"<p>{CITA}</p>"},
+                          {"https://api.search.brave.com/res/v1/web/search": {"web": {"results": filas}}})
+
+    assert resultado["paginas_urls"] == [leida]
+    assert [url for url, _ in resultado["descargas_negadas"]] == [falla]
