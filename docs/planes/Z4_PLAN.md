@@ -256,3 +256,13 @@ Al terminar, `/ocultar nada` vacía la lista si no quieres conservarla.
 - Con filtro de título, las ventanas abiertas al "sí" que no coincidían
   no se minimizan después; una nueva sí, en cuanto su título coincida.
 - En la terminal en silencio, `/ocultar` solo acepta el nombre completo.
+
+## 8. El «1 de 2» (4-dic): no reproducido
+
+No se pudo reproducir una cuenta mal hecha con ventanas falsas. Probado (`test/test_ventanas_cuenta_1_de_2.py` y
+`test_ocultar_ventanas.py`): una app empaquetada que suelta a su ventana hija al minimizarse sigue contando; repetir
+la ronda no duplica ni pierde ventanas. Con una ventana que la app cierra o esconde después de minimizada, Asia ya lo
+dice al salir («1 ya no figura minimizada»).
+
+Sin descartar, porque solo se ve con ventanas reales: una app que al minimizarse se va a la bandeja, o que cambia de
+ventana. Si vuelve a salir, anota qué apps había en la lista, cuántas ventanas tenía cada una y cuál faltó.
