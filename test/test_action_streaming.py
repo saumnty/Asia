@@ -98,7 +98,7 @@ def test_con_voz_se_lee_desde_la_primera_frase(capsys):
     launcher.interactive_mode(brain, read=patient(["explica a.py", "salir"], voice), voice=voice)
 
     assert brain.streams == [True] and brain.sounded_before_end is True
-    assert voice.tts.texts == ["Este archivo lee el micrófono.", "Luego llama a Whisper."]
+    assert voice.tts.texts == ["Este archivo lee el micrófono.", "Luego llama a güisper."]
     out = capsys.readouterr().out
     # En pantalla una sola vez, con la línea de "a fondo" al final; esa línea no se lee.
     assert out.count("Este archivo lee el micrófono.") == 1 and out.count("[Para la explicación completa") == 1
