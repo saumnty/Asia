@@ -23,12 +23,13 @@ from core.session import Session
 from core.chat_memory import asks_whole_memory, is_recall
 from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
-from core import file_lookup
+from core import file_lookup, pregunta_general
 from core.fixed_intents import fixed_intent, is_time_question, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
 from tools.app_tool import AppTool
 from core.provenance import USUARIO, Fragment, current_fragments, request_sources
+from core.rag.library import Library
 # wants_synthesis y wants_unverified se importan desde aquí en las pruebas.
 from core.actions.sandbox import RUN_CANCEL_PHRASES, RUN_CONFIRM_PHRASES, SandboxActions, normalized_command
 from core.actions.review import ReviewActions, wants_synthesis, wants_unverified  # noqa: F401
@@ -338,6 +339,8 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
     def process_labeled(self, text):
         self.last_action = None
+        # "¿Lo busco en internet?" (core/pregunta_general.py): vale solo para este mensaje.
+        pending_web, self.pending_web = getattr(self, "pending_web", None), None
         # La pregunta del motor de 2.0 fue lo último que se preguntó: vale solo para este mensaje.
         pending_permiso, self.pending_permiso = getattr(self, "pending_permiso", None), None
 
@@ -471,6 +474,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if offered and is_affirmative(text):
             return self.handle_search_project_rag(text, {"question": f"{offered} en wikipedia"})
 
+        if pending_web and is_affirmative(text):
+            return pregunta_general.search(self, pending_web)
+
         # Comandos fijos: texto exacto, sin pasar por el IntentEngine.
         shortcut = SHORTCUT_ACTIONS.get(command)
 
@@ -578,6 +584,11 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
             params = {}
 
         params, missing_file = drop_invented_paths(text, params)
+
+        # Una pregunta del mundo no se busca en la biblioteca del proyecto (core/pregunta_general.py).
+        if action == "search_project_rag" and not pregunta_general.about_project(
+                text, Library().all(), self.active_project()):
+            return pregunta_general.offer(self, text)
 
         # Sin archivo, run_sandbox prueba el cambio pendiente.
         if action == "run_sandbox":
