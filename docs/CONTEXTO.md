@@ -54,7 +54,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Estado
 - 5-dic (noche corta), sin push, sin red ni modelo ni instalaciones, flag apagado: 2_0_FALTA.md al estado real;
   docs/INSTALAR_2.0.md escrito; pytest puede correr con el flag encendido (--asia-2-0). PLAN.md sigue y no hay
-  etiqueta. origin/main ya tenía todo lo anterior. Detalle en docs/planes/RESUMEN_NOCHE.md.
+  etiqueta. origin/main ya tenía todo lo anterior. scripts/b8/ listos sin ejecutar; pytest completo con el flag apagado en verde (6337, 2 saltadas); con el flag encendido dio 30 fallos de pruebas de 1.0, arreglados y probados por archivo. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - 5-dic, sin push: lote de seguridad y búsqueda. Enlaces duros sin otros nombres se niegan y "confirmar cambio"
   reemplaza el archivo sin escribir a través del enlace; rutas de red o de dispositivo de un pendiente se niegan
   antes de tocarlas; las pruebas vigilan memory/*.json y apps.json; crear un test_*.py pide confirmación; una
