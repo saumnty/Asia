@@ -76,7 +76,7 @@ class ConfidentialActions:
         router = self.provider_router
 
         if name == "authorize":
-            return router.prepare_authorization()
+            return self.prepare_send(router)
 
         if name == "confirm":
             return self.send_confirmed(router)
@@ -114,6 +114,23 @@ class ConfidentialActions:
             "Modo normal: lo que escribes puede ir a un proveedor externo si lo usas; "
             "archivos, adjuntos, RAG (salvo fuentes públicas), proyecto y memoria siguen sin salir sin tu autorización."
         )
+
+    def prepare_send(self, router):
+        """"envía esto a Gemini". Con el flag asia_2_0, una regla prohibido o el modo local lo paran ya al
+        prepararlo: no se ofrece un "confirmar envío" que luego se negaría."""
+        answer = router.prepare_authorization()
+        pending = pending_send(router)
+
+        if not pending:
+            return answer
+
+        vetoed = puente.vetado("enviar", pending[0], pending[1], settings=getattr(self, "settings", None))
+
+        if vetoed:
+            router.pending_authorization = None
+            return vetoed
+
+        return answer
 
     def send_confirmed(self, router):
         """"confirmar envío" pasa por el motor de permisos (core/permissions/puente.py): solo lo para una
