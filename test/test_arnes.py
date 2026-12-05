@@ -363,8 +363,12 @@ def _preguntas():
 def test_hallazgo1_codigo_nuevo_pregunta_antes_de_pytest(proy, motor, diario):
     marca = proy.parent / "marca.txt"
     nuevo = f"import pathlib\n\n\ndef test_x():\n    pathlib.Path({str(marca)!r}).write_text('x')\n"
-    # Sin respuesta: no se ejecuta, falla y no queda nada en disco.
+    # Sin respuesta: un test_*.py nuevo ni se escribe.
     r = arnes.aplicar([Edicion("test_pwn.py", "", nuevo)], proy, motor, diario, None, timeout=60)
+    assert not r.ok and not marca.exists() and not (proy / "test_pwn.py").exists()
+    # Con sí a escribir y no a ejecutar: no se ejecuta, falla y no queda nada en disco.
+    r = arnes.aplicar([Edicion("test_pwn.py", "", nuevo)], proy, motor, diario,
+                      lambda pregunta, detalle="": ("no" if "Ejecuto" in pregunta else "sí", "texto"), timeout=60)
     assert not r.ok and not marca.exists() and not (proy / "test_pwn.py").exists()
     assert any("no autorizado" in p.salida for p in r.pasos)
     # Con un sí sí corre, y se preguntó por ejecutar antes.
@@ -388,8 +392,8 @@ def test_verificar_sin_si_no_ejecuta_codigo_del_proyecto(proy, motor):
 def test_hallazgo8_revertir_no_pide_un_si_que_crear_no_pidio(proy, motor, diario):
     r = arnes.aplicar([Edicion("test_malo.py", "", "def test_x():\n    assert False\n")], proy, motor, diario, no,
                       timeout=60)
-    assert not (proy / "test_malo.py").exists()      # no autorizó ejecutar, y el cambio fallido no se queda
-    assert r.revertido and not r.escrito
+    assert not (proy / "test_malo.py").exists()      # no autorizó crearlo: no hay nada que revertir
+    assert not r.ok and not r.escrito
     # Con un archivo existente: la escritura se pregunta (un sí), la reversión no vuelve a preguntar.
     antes = (proy / "mod.py").read_bytes()
     vistas, ask = _preguntas()
