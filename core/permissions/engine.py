@@ -138,7 +138,9 @@ AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "s
                   # También de pytest (mandan sobre pytest.ini), otros archivos de agentes y lo que Windows ejecuta
                   # con doble clic.
                   "pytest.toml", ".pytest.toml", ".pytest.ini", "claude.local.md", "agents.md", "*.js", "*.jse",
-                  "*.wsf", "*.hta", "*.vbe", "*.scr", "*.com", "*.lnk", "*.url", "*.msi", "*.reg", "*.cpl", "*.psd1")
+                  "*.wsf", "*.hta", "*.vbe", "*.scr", "*.com", "*.lnk", "*.url", "*.msi", "*.reg", "*.cpl", "*.psd1",
+                  # Los que pytest recoge e importa solo en la siguiente corrida.
+                  "test_*.py", "*_test.py")
 AUTOEXEC_DIRS = (".venv", "venv", ".claude", ".vscode", ".github")
 
 
