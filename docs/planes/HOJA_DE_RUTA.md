@@ -208,7 +208,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ batería de check_* sin bajar, prueba de humo y ensayo de la vuelta
            atrás
  ⬜ Tag v2.0                                                       [2.0]
-        ⬜ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
+        ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
+           (estado con el flag apagado; repasarlos al encender)
         ⬜ borrar PLAN.md
         ⬜ etiqueta local v2.0 (el push lo haces tú)
 
@@ -372,7 +373,8 @@ PENDIENTES DEL VIERNES 4-dic
 PENDIENTES TUYOS
  ✅ de 1.0: repetición de check_voz, silencio, demo, README (27-nov)
  ✅ git tag v1.0 y push de main
- ⬜ push de main con la 2.0 y de las ramas (respaldo antes del mes)
+ ✅ push de main con la 2.0 (hasta 7f6a387, según origin/main local)
+ ⬜ push de lo posterior y de las ramas (respaldo)
  ✅ check_wake --aciertos 20 y --falsas 60 en C:\asia-wake
  ⬜ Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
     /ventana, /escucha, video en español, Enter en la ventana; luego en

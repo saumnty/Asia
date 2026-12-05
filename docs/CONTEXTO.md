@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 5-dic (noche corta), sin push, sin red ni modelo ni instalaciones, flag apagado: 2_0_FALTA.md al estado real;
+  docs/INSTALAR_2.0.md escrito; pytest puede correr con el flag encendido (--asia-2-0). PLAN.md sigue y no hay
+  etiqueta. origin/main ya tenía todo lo anterior. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - 5-dic, sin push: lote de seguridad y búsqueda. Enlaces duros sin otros nombres se niegan y "confirmar cambio"
   reemplaza el archivo sin escribir a través del enlace; rutas de red o de dispositivo de un pendiente se niegan
   antes de tocarlas; las pruebas vigilan memory/*.json y apps.json; crear un test_*.py pide confirmación; una
@@ -454,8 +457,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8, lista en docs/planes/B8_ACTIVACION.md).
 - ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
   probarlas de verdad (PRUEBAS_SEMANA.md), y decidir pip-audit y las dos decisiones nuevas del 30-nov
-  ← estás aquí.
-- ⬜ AppContainer para M (después de 1.0); tick de la programación.
+- 📄 Instalación escrita (docs/INSTALAR_2.0.md). Qué falta por bloque: docs/planes/2_0_FALTA.md. Mis pruebas manuales
+  y B8 ← estás aquí.
+- ✅ Tick de la programación (el launcher, cada 30 s, con el flag). ⬜ AppContainer para M (después de 1.0).
 
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
@@ -484,8 +488,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
 - Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.
-- Leer docs/planes/RESUMEN_NOCHE.md: pruebas a mano y 8 decisiones.
+- Leer docs/planes/RESUMEN_NOCHE.md: qué probar a mano y lo que me toca.
 - Probar a mano los 4 arreglos de la revisión Opus del 4-dic (pendientes, destino real, unión y CLAUDE.md).
 - Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
 - Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).
@@ -514,8 +519,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Revisar lo que quedó abierto de la revisión de Fable (sección "No
   arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
   indexar como "leer", tiempo del PDF).
-- Borrar PLAN.md (quedaba para después de la fusión).
-- git push de main (con la 2.0 fusionada).
+- Borrar PLAN.md (al cerrar B8).
+- git push de lo posterior a 7f6a387.
 - Si vuelves a generar clips de "Oye Asia", decidir si se usan
   --sin-homofonos y --positivos-ajustados.
 - Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas

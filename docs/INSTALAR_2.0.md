@@ -1,0 +1,104 @@
+# Instalar Asia 2.0 (Windows)
+
+**Estado: 2.0 todavía no está publicada.** El código está en `main`, detrás del interruptor `asia_2_0`, que viene
+apagado; no existe la etiqueta `v2.0`. Esta guía sirve para instalarla y probarla así. Cómo se enciende para siempre y
+cómo se vuelve atrás: [B8_ACTIVACION.md](planes/B8_ACTIVACION.md).
+
+Todo se corre en PowerShell desde `C:\Asia`, con `$py = ".venv\Scripts\python.exe"`.
+
+## 1. Base (igual que 1.0)
+
+Hace falta Windows 10 u 11, Python 3.11, git y [Ollama](https://ollama.com) (con GPU, desde la 0.40.14).
+
+```powershell
+cd C:\Asia
+py -3.11 -m venv .venv
+$py = ".venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+& $py -m pip install -e . --no-deps --no-build-isolation
+Copy-Item .\.venv\Scripts\asia.exe C:\Tools\asia.exe      # C:\Tools tiene que estar en el PATH
+```
+
+Modelos de Ollama (los de `config/defaults.json`; unos 9 GB en total):
+
+```powershell
+ollama pull qwen2.5-coder:7b
+ollama pull qwen3:4b
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+ollama pull nomic-embed-text
+```
+
+La voz es opcional y está en el [README](../README.md#voz-opcional).
+
+## 2. Piezas opcionales de 2.0
+
+Asia arranca sin ellas. Cada función dice qué le falta.
+
+| Función | Qué instalar |
+|---|---|
+| Pruebas (`pytest`) | `& $py -m pip install -r requirements-dev.txt` |
+| `/laboratorio` y MCP de git | `& $py -m pip install -r requirements-lab.txt` |
+| `/laboratorio`: secretos y Dockerfiles | `winget install --id Gitleaks.Gitleaks --version 8.30.1` y `winget install --id hadolint.hadolint --version 2.15.1` |
+| Leer PDF (`/saber`) | `& $py -m pip install pypdf` (probado con 7.0.1) |
+| `/delegar` | Claude Code: la extensión de VS Code basta |
+
+## 3. Encender el interruptor para probar
+
+En **tu** `config\settings.json` (no está en git), añade:
+
+```json
+"asia_2_0": true
+```
+
+Comprueba (solo lee):
+
+```powershell
+& $py -c "from config.settings_manager import SettingsManager as S; print(S().get('asia_2_0', False))"
+```
+
+Debe decir `True`. `/opciones` muestra entonces `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`,
+`/gastos`, `/saber`, `/arnes`, `/aprender`, `/aprendido`, `/programar`, `/programados` y `/desprogramar`.
+
+Para apagarlo, pon `false` o quita la clave.
+
+## 4. Configurar cada función
+
+Todo va en `config\settings.json`; los valores por defecto están en `config/defaults.json`.
+
+- **MCP.** Copia la entrada `mcp_servers` de [mcp_git.json](ejemplos/mcp_git.json) y cambia `C:\ruta\al\repo`. No
+  uses `C:\Asia`: el MCP de git está negado sobre ella.
+- **Laboratorio.** `laboratorio_repos` lista los repos que se pueden auditar (por defecto, `C:\Asia`).
+- **Aprender de la web.** `"aprendizaje": {"activo": true}`. En 2.0 se usa Wikipedia; Brave queda para 2.x. Actívalo
+  solo después de que la prueba real pase.
+- **Delegar.** Inicia sesión una vez en la carpeta propia del delegado y prueba:
+
+  ```powershell
+  & $py test\manual\check_delegar.py --iniciar-sesion     # /login y /exit
+  & $py test\manual\check_delegar.py
+  ```
+
+  Sale a Anthropic y gasta de tu plan. Si algo sale MAL, no uses `/delegar`. Si Claude Code no está en la extensión de
+  VS Code, pon la ruta absoluta de su `.exe` en `"delegar": {"claude_code_ruta": "…"}`.
+- **Permisos.** `/permisos` muestra el modo y las reglas; `/permisos log hoy`, lo hecho hoy. El diseño está en
+  [DISENO_PERMISOS.md](DISENO_PERMISOS.md).
+
+## 5. Comprobar
+
+```powershell
+& $py -m pytest; echo "rc=$LASTEXITCODE"               # ~25 min; tiene que dar rc=0
+& $py -m pytest --asia-2-0; echo "rc=$LASTEXITCODE"    # lo mismo, como si el interruptor viniera encendido
+asia                                                   # /opciones y /salir
+```
+
+Las pruebas usan carpetas temporales: no tocan tu `settings.json` ni tu memoria.
+
+## 6. Volver a 1.0
+
+Cierra Asia (si ocultaste ventanas, `/mostrar` antes) y pon `"asia_2_0": false` en `config\settings.json`. Gana sobre
+`config/defaults.json`. La vuelta atrás completa, y lo que no deshace, en [B8_ACTIVACION.md](planes/B8_ACTIVACION.md).
+
+## Límites conocidos
+
+- En Windows, los comandos que Asia ejecuta no quedan aislados en archivos ni en red: lo que protege es la pregunta.
+- La delegación real, el agente M con el modelo real y la búsqueda web real aún no han pasado sus pruebas. El detalle
+  está en [2_0_FALTA.md](planes/2_0_FALTA.md).

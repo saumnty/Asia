@@ -2,6 +2,8 @@
 
 Asistente local en la terminal, con Ollama. El estado del proyecto y lo que falta están en [ROADMAP.md](ROADMAP.md).
 
+Asia 2.0 está en el código pero apagada y sin publicar: cómo instalarla y probarla, en [docs/INSTALAR_2.0.md](docs/INSTALAR_2.0.md).
+
 ## Instalación (Windows)
 
 Hace falta Python 3.11 y [Ollama](https://ollama.com) con los modelos de `config/defaults.json`.

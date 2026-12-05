@@ -55,11 +55,11 @@ para poder revisar o revertir los cambios.
 
 ### Maratón Fable (2026-11-16/17, rama 2.0-fable)
 - Hecho: motor de permisos completo, run_command, libro de gastos, OpenRouter simulado, agente M, delegación con hook, MCP con lista permitida, búsqueda web y autoaprendizaje, laboratorio de seguridad. Todo detrás de `asia_2_0` (apagado). Estado, decisiones y lo abierto en docs/PROGRESO_2.0.md.
-- Siguiente: conectar cada pieza a Brain, prueba real de la búsqueda web (con permiso de red) e instalar las herramientas del laboratorio (con permiso).
+- Hecho después (hasta el 2026-12-05): conectado a Brain e instaladas las herramientas del laboratorio y el MCP de git. Falta probarlo de verdad (modelo, web, delegación) y encender el flag: docs/planes/2_0_FALTA.md.
 
 ### Pendientes de 2.x (decisiones del 2026-11-11, maratón 2)
 - **AppContainer para las pruebas de M: después de 1.0.** Hoy M pregunta antes de correr las pruebas y, sin nadie presente, no las corre; `--confiar-aislamiento` no se usa. El AppContainer de Windows (hijo sin red y con acceso solo al sandbox) daría la garantía que la guardia en el mismo proceso no puede dar (residuo `_imp.create_builtin`); pide permisos de lectura sobre el Python instalado y el `.venv`, así que es un cambio en lo instalado.
-- **Quién llama a `tick` de la programación:** nadie todavía. Se conecta en 2.0, junto con Brain.
+- **Quién llama a `tick` de la programación:** el launcher, cada 30 s y solo con `asia_2_0` (hecho). Los programados de tipo acción siguen sin ejecutarse.
 - Capa de proveedores: la configuración vive en `settings["proveedores_2_0"]` (ejemplo en docs/PROVEEDORES_2_0.md); tope por defecto de 5 USD al mes con aviso al 80 %; las tarifas siguen en 0 hasta poner las reales.
 - Documentos: pypdf instalado en el `.venv`; límite de 10 MB solo para docx/xlsx/pptx/pdf (1 MB para el resto). Sin embeddings por ahora.
 

@@ -58,12 +58,16 @@ flowchart TD
 | Resumen de la última sesión y pendientes | `data/reflexion/` | no |
 | Grabaciones para entrenar la palabra | `data/wake/` | no |
 | Bitácora de envíos externos (sin el texto) | `logs/external_audit.jsonl` | no |
+| 2.0: permisos, deshacer, planes de M, programados, conocimiento | `logs/permisos.jsonl`, `data/deshacer/`, `data/m/`, `data/programacion/`, `data/conocimiento/`, `data/aprendizaje/` | no |
+| 2.0: sandbox de M y sesión del delegado | `%LOCALAPPDATA%\Asia\` | fuera del repo |
 
 Todo lo personal se queda en la máquina; lo que está en git es código, configuración por defecto y pruebas. Las pruebas (`pytest`) usan carpetas temporales, y las mediciones con modelos reales están en `test/manual/check_*.py`.
 
-## Asia 2.0 (rama `2.0-fable`, detrás de `asia_2_0`, apagado)
+## Asia 2.0 (en `main`, detrás de `asia_2_0`, apagado)
 
-Nada de esto cambia 1.0 mientras el flag esté apagado. La excepción es el puente de permisos, que solo anota en la bitácora y aplica las políticas fijas.
+El flag apagado deja 1.0 como estaba para casi todo. Las excepciones son protecciones que valen siempre: el puente de permisos (anota en la bitácora y aplica las políticas fijas), las rutas protegidas, las preguntas antes de crear archivos que se ejecutan solos y el no tomar programas de la carpeta actual.
+
+Con el flag, Brain usa un motor por sesión: una pregunta del motor queda pendiente y se responde en el mensaje siguiente, por texto o voz (`core/permissions/sesion.py`). Los comandos de 2.0 solo existen con el flag (`COMMANDS_2_0` en `core/commands.py`). Instalación en [INSTALAR_2.0.md](INSTALAR_2.0.md).
 
 ```mermaid
 flowchart LR
@@ -83,8 +87,8 @@ flowchart LR
 | Procedencia | `core/provenance.py` | Etiquetas nuevas `web` y `herramienta`. `como_dato` delimita lo que llega de fuera como dato, nunca como instrucción |
 | Comandos | `tools/run_command.py` | Sin shell, con entorno sin claves, timeout que mata el árbol y salida recortada y filtrada (el resto, en `data/comandos/`). Libres: pytest, ruff check, py_compile y mypy dentro del proyecto. `pip install` pregunta siempre. **En Windows no aísla archivos ni red.** |
 | Gastos y proveedores | `core/gastos/`, `providers/capa.py`, `providers/openrouter_provider.py` | Topes por día, por mes y de búsquedas, con aviso al 80 %. Sin presupuesto, se niega. OpenRouter pasa por el motor, el filtro de secretos, la bitácora y el libro. |
-| Agente M | `core/maraton/` (`agente.py`) | Planear, hacer un paso, verificar, reparar (2 intentos) y seguir. El plan va a `data/m/<id>/plan.json`. Tiene modo plan y modo hacer. Los archivos son datos. |
-| Delegación | `core/delegar.py`, `core/delegar_hook.py` | Rama propia, entorno sin claves y hook PreToolUse que niega y registra. Claude Code cuenta como envío externo. |
-| MCP | `core/mcp/` | Solo los servidores de la lista (vacía). Leer es libre; escribir pregunta. Lo que vuelve es `herramienta`. |
+| Agente M | `core/maraton/` | `/m plan` propone los pasos (`data/m/<id>/plan.json`). `/m hacer` trabaja en un sandbox fuera del repo, pregunta antes de cada pytest y deja un parche que no aplica. Los archivos son datos. |
+| Delegación | `core/delegar.py`, `core/delegar_hook.py` | Rama propia, entorno sin claves, sesión propia del delegado, una delegación a la vez y hook PreToolUse que niega y registra. Claude Code cuenta como envío externo. |
+| MCP | `core/mcp/` | Cliente propio; solo los servidores de la lista (vacía por defecto). Leer es libre; escribir pregunta. Lo que vuelve es `herramienta`. |
 | Web y aprendizaje | `core/web/`, `core/aprendizaje/` | Wikipedia, Brave y SearXNG sin Google, detrás del motor y del libro. Barrera de la consulta y verificación con citas literales y varias fuentes. Lo aprendido va a `data/aprendizaje/conocimiento.db`, aparte de la biblioteca. Diseño en `docs/DISENO_APRENDIZAJE.md`. |
 | Laboratorio | `core/laboratorio/` | ruff, bandit, pip-audit, mypy, detect-secrets/gitleaks, yamllint, hadolint y hypothesis. Lo que no está instalado se salta. El reporte va a `docs/laboratorio/` y nunca incluye el valor de un secreto. |
