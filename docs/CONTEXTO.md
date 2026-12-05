@@ -1,4 +1,4 @@
-# Contexto de Asia · 4-dic-2026
+# Contexto de Asia · 5-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 5-dic, sin push: lote de seguridad y búsqueda. Enlaces duros sin otros nombres se niegan y "confirmar cambio"
+  reemplaza el archivo sin escribir a través del enlace; rutas de red o de dispositivo de un pendiente se niegan
+  antes de tocarlas; las pruebas vigilan memory/*.json y apps.json; crear un test_*.py pide confirmación; una
+  pregunta del mundo ya no va a la biblioteca: "No lo sé" y oferta de buscar en internet. Queda: file_tool aún
+  escribe sin reemplazo atómico, y /buscar sigue enseñando fragmentos (es petición expresa).
 - Noche del 4 al 5-dic, sin push: pruebas aisladas de settings.json; revisión Opus corregida; laboratorio sin
   repetidos; M junta pasos de una misma función; pipx/uv tool preguntan por el paquete; envío vetado al prepararlo;
   una delegación a la vez. pytest completo en verde (6246, 2 saltadas). Qué falta de 2.0: docs/planes/2_0_FALTA.md.
@@ -477,6 +482,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.
 - Leer docs/planes/RESUMEN_NOCHE.md: pruebas a mano y 8 decisiones.
 - Probar a mano los 4 arreglos de la revisión Opus del 4-dic (pendientes, destino real, unión y CLAUDE.md).
 - Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
