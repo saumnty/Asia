@@ -34,6 +34,14 @@ def real_path(path) -> Path:
     return Path(os.path.realpath(os.path.abspath(Path(*cleaned))))
 
 
+def link_count(path) -> int:
+    """Cuántos nombres tiene el archivo (enlaces duros); 0 si no existe."""
+    try:
+        return os.stat(path).st_nlink
+    except FileNotFoundError:
+        return 0
+
+
 def same_path(a, b) -> bool:
     return os.path.normcase(str(a)) == os.path.normcase(str(b))
 
@@ -105,6 +113,7 @@ class ApplyChangesTool:
             "base_dir": base_dir,
             # Cómo estaba el archivo al proponer: si al confirmar es otro, no se escribe encima.
             "old_hash": file_hash(path),
+            "old_links": link_count(real),
             "old_content": old_content,
             "new_content": new_content,
             "diff": diff,
@@ -170,6 +179,7 @@ cancelar cambio
 
             real = real_path(stored)
             real_shown = real_path(shown)
+            links = link_count(real)
         except (OSError, ValueError, RuntimeError):
             return None, INCOMPLETE
 
@@ -180,6 +190,12 @@ cancelar cambio
         if not same_path(real, real_shown):
             return None, (f"No lo aplico: el archivo que se mostró ({file_path}) no es el que se escribiría "
                           f"({real}).")
+
+        # La ruta es la misma, pero ahora es otro nombre de un archivo que antes no era (un enlace duro puesto
+        # después de proponer, p. ej. a .vscode/tasks.json).
+        if links > 1 and links != pending_change.get("old_links"):
+            return None, (f"No lo aplico: el destino ya no es el que se propuso. {real} es ahora un enlace duro a "
+                          "otro archivo.")
 
         return real, None
 
