@@ -164,6 +164,9 @@ herramientas instaladas, 7 con resultado, D2–D8.
 
 ## Implementable sin decisión
 
+**Estado tras la noche del 4-dic:** hechos 1 (`43f7699`), 2 (`8828605`) y 3 (`40f557c`); queda el 4. Lo de arriba que
+describe 1 a 3 como pendiente es anterior a esos commits.
+
 Solo código y prueba automática: sin decisión tuya, sin ampliar permisos (todos los cambios preguntan o niegan más,
 nunca menos), sin red, sin instalar, sin modelo real y sin tocar `config/`. Un commit y un pytest completo por punto.
 

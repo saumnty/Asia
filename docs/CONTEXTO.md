@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- Noche del 4 al 5-dic, sin push: pruebas aisladas de settings.json; revisión Opus corregida; laboratorio sin
+  repetidos; M junta pasos de una misma función; pipx/uv tool preguntan por el paquete; envío vetado al prepararlo;
+  una delegación a la vez. pytest completo en verde (6246, 2 saltadas). Qué falta de 2.0: docs/planes/2_0_FALTA.md.
 - 4-dic (tras la revisión Opus), sin push: los pendientes de memory/ no se crean con las herramientas; "confirmar
   cambio" muestra y revalida el destino real; las rutas UNC o de dispositivo cuentan como protegidas, y .pdbrc,
   *.vbs, *.psm1, pre-commit, .mcp.json, .gitattributes y CLAUDE.md piden confirmación.
@@ -474,6 +477,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Leer docs/planes/RESUMEN_NOCHE.md: pruebas a mano y 8 decisiones.
 - Probar a mano los 4 arreglos de la revisión Opus del 4-dic (pendientes, destino real, unión y CLAUDE.md).
 - Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
 - Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).
