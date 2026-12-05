@@ -3,7 +3,7 @@ from pathlib import Path
 
 from config.settings_manager import SettingsManager
 from core.paths import iter_files
-from tools.apply_changes_tool import ApplyChangesTool
+from tools.apply_changes_tool import ApplyChangesTool, real_path
 
 
 class FileTool:
@@ -35,17 +35,9 @@ class FileTool:
     @staticmethod
     def canonical(path: Path) -> Path:
         """La ruta que de verdad se abriría: absoluta, sin flujos de NTFS ("::$DATA"), sin "." ni espacios al final
-        de cada parte (Windows los quita), con ".." resuelto y siguiendo enlaces simbólicos y uniones."""
-        parts = list(Path(path).parts)
-        cleaned = parts[:1]
-
-        for part in parts[1:]:
-            part = part.split(":")[0] or part
-            if os.name == "nt" and part not in (".", ".."):
-                part = part.rstrip(" .") or part
-            cleaned.append(part)
-
-        return Path(os.path.realpath(os.path.abspath(Path(*cleaned))))
+        de cada parte (Windows los quita), sin prefijo largo ("\\\\?\\"), con ".." resuelto y siguiendo enlaces
+        simbólicos y uniones. La misma que vuelve a resolver "confirmar cambio" (tools/apply_changes_tool.py)."""
+        return real_path(path)
 
     @staticmethod
     def _always_ask_reason(path: Path) -> str | None:

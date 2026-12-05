@@ -70,7 +70,11 @@ SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "
 # defaults.json está versionado, pero decide qué servidores MCP se lanzan (mcp_servers) y los topes de gasto.
 PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.json", "config/apps_learned.json",
                    "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
-                   "data/programacion/programados.json")
+                   "data/programacion/programados.json",
+                   # Los pendientes de "confirmar cambio" y "confirmar ejecución": solo los escriben ApplyChangesTool y
+                   # PendingRun (sin pasar por aquí). Uno escrito por una herramienta haría que la confirmación
+                   # escribiera o corriera algo distinto de lo que se mostró.
+                   "memory/pending_change.json", "memory/pending_run.json")
 PROTECTED_READ = ("config/settings.json",)
 # Carpetas enteras que ninguna acción escribe: la última copia buena de la configuración, con la que
 # SettingsManager la recupera (él la guarda por su cuenta, sin pasar por aquí).
@@ -98,7 +102,8 @@ def escritura_protegida(ruta) -> str | None:
         return texto
     raiz = Path(paths.PROJECT_ROOT).resolve()
     protegidos = {r: raiz / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)}
-    for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE):
+    for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.PENDING_CHANGE_FILE,
+                  paths.PENDING_RUN_FILE):
         protegidos.setdefault(Path(extra).name, Path(extra))
     for carpeta in PROTECTED_WRITE_DIRS:
         real = Path(os.path.realpath(raiz / carpeta))

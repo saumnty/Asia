@@ -75,17 +75,14 @@ def test_un_archivo_que_se_borro_tampoco_se_recrea(tool, target):
     assert tool.apply_pending_change().startswith(STALE) and not target.exists()
 
 
-def test_un_cambio_pendiente_de_antes_del_hash_se_compara_con_el_texto_guardado(tool, target):
+def test_un_cambio_pendiente_de_antes_del_hash_se_niega_y_se_descarta(tool, target):
     tool.propose_change(str(target), "x = 2\n")
     data = pending(tool)
     del data["old_hash"]
     tool.pending_file.write_text(json.dumps(data), encoding="utf-8")
 
-    target.write_text("otra cosa\n", encoding="utf-8")
-    assert tool.apply_pending_change().startswith(STALE)
-
-    target.write_text("x = 1\n", encoding="utf-8")
-    assert tool.apply_pending_change().startswith("Cambio aplicado")
+    assert tool.apply_pending_change().startswith("No lo aplico")
+    assert target.read_text(encoding="utf-8") == "x = 1\n" and not tool.pending_file.exists()
 
 
 def test_volver_a_proponer_usa_el_archivo_actual(tool, target):

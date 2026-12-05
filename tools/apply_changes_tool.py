@@ -2,17 +2,45 @@ from pathlib import Path
 from difflib import unified_diff
 import hashlib
 import json
+import os
 import re
 from datetime import datetime
 
 from core.atomic_write import write_text_atomic
-from core.paths import BACKUPS_DIR, PENDING_CHANGE_FILE, PROJECT_ROOT
+from core.paths import BACKUPS_DIR, PENDING_CHANGE_FILE
 
 
 def file_hash(path):
     """sha256 del archivo, o None si no existe."""
     path = Path(path)
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+
+
+def real_path(path) -> Path:
+    """La ruta que de verdad se abriría al escribir: sin prefijo largo ("\\\\?\\"), absoluta, sin flujos de NTFS
+    ("::$DATA"), sin "." ni espacios al final de cada parte (Windows los quita), con ".." resuelto y siguiendo
+    enlaces simbólicos y uniones."""
+    from core.permissions.engine import PermissionEngine
+
+    parts = list(Path(PermissionEngine._raw(str(path))).parts)
+    cleaned = parts[:1]
+
+    for part in parts[1:]:
+        part = part.split(":")[0] or part
+        if os.name == "nt" and part not in (".", ".."):
+            part = part.rstrip(" .") or part
+        cleaned.append(part)
+
+    return Path(os.path.realpath(os.path.abspath(Path(*cleaned))))
+
+
+def same_path(a, b) -> bool:
+    return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+
+INCOMPLETE = ("No lo aplico: el cambio pendiente está incompleto o es de una versión antigua de Asia, y no puedo "
+              "comprobar a qué archivo iría.")
+DISCARDED = " No escribí nada y descarté el cambio; pídelo de nuevo si lo quieres."
 
 
 class ApplyChangesTool:
@@ -41,9 +69,11 @@ class ApplyChangesTool:
         return puente.vetado("apply_change", str(Path(path).resolve()), settings=getattr(self, "settings", None),
                              alias=(str(file_path),) if file_path else ())
 
-    def propose_change(self, file_path: str, new_content: str, target=None):
-        # target: dónde está el archivo, si no es file_path (volver a proponer desde otra carpeta).
+    def propose_change(self, file_path: str, new_content: str, target=None, base_dir=None):
+        # target: dónde está el archivo, si no es file_path (volver a proponer desde otra carpeta); base_dir: contra
+        # qué carpeta se lee file_path si es relativo (la actual, salvo al volver a proponer).
         path = Path(target or file_path)
+        base_dir = str(base_dir or Path.cwd().resolve())
 
         # Lo protegido (siempre) y, con el flag asia_2_0, lo prohibido ni se propone: no queda un "confirmar cambio".
         vetoed = self.vetoed(path, file_path)
@@ -66,11 +96,13 @@ class ApplyChangesTool:
             )
         )
 
-        # Se guarda la ruta absoluta: el cambio puede confirmarse desde otra
-        # carpeta (p. ej. en otra llamada a asia).
+        # Se guarda la ruta real (resuelta): el cambio puede confirmarse desde otra carpeta (p. ej. en otra llamada
+        # a asia), y al confirmar se vuelve a resolver y tiene que dar lo mismo.
+        real = real_path(path)
         pending_change = {
             "file_path": file_path,
-            "absolute_path": str(path.resolve()),
+            "absolute_path": str(real),
+            "base_dir": base_dir,
             # Cómo estaba el archivo al proponer: si al confirmar es otro, no se escribe encima.
             "old_hash": file_hash(path),
             "old_content": old_content,
@@ -85,11 +117,14 @@ class ApplyChangesTool:
             json.dumps(pending_change, indent=2, ensure_ascii=False)
         )
 
+        shown = Path(file_path) if Path(file_path).is_absolute() else Path(base_dir) / file_path
+        destino = "" if same_path(os.path.abspath(shown), real) else f"\nDestino real: {real}\n"
+
         return f"""
 Cambio propuesto para:
 
 {file_path}
-
+{destino}
 Diff:
 
 {diff}
@@ -101,27 +136,56 @@ Para cancelarlo escribe:
 cancelar cambio
 """
 
-    def pending_path(self, pending_change) -> Path:
+    def check_pending(self, pending_change):
+        """(destino real, None) si el pendiente se puede aplicar, o (None, motivo) si no. Vuelve a resolver la ruta:
+        tiene que dar la misma que se guardó al proponer (si una carpeta pasó a ser un enlace o una unión, ya no
+        coincide) y la misma que el nombre que se mostró (file_path). Un pendiente de forma antigua o incompleta
+        (sin absolute_path, sin old_hash, con tipos raros) se niega."""
+        if not isinstance(pending_change, dict):
+            return None, INCOMPLETE
+
+        file_path = pending_change.get("file_path")
         absolute_path = pending_change.get("absolute_path")
+        base_dir = pending_change.get("base_dir")
+        old_hash = pending_change.get("old_hash", "")
 
-        if absolute_path:
-            return Path(absolute_path)
+        if not (isinstance(file_path, str) and file_path.strip() and isinstance(absolute_path, str)
+                and isinstance(pending_change.get("new_content"), str) and "old_hash" in pending_change
+                and (old_hash is None or isinstance(old_hash, str))):
+            return None, INCOMPLETE
 
-        # Cambios guardados antes de la fase 2: se crearon con la carpeta de
-        # trabajo en la raíz de Asia.
-        path = Path(pending_change["file_path"])
-        return path if path.is_absolute() else PROJECT_ROOT / path
+        from core.permissions.engine import PermissionEngine
 
-    def changed_since_proposal(self, pending_change) -> bool:
+        try:
+            stored = Path(PermissionEngine._raw(absolute_path))
+            shown = Path(PermissionEngine._raw(file_path))
+
+            if not stored.is_absolute():
+                return None, INCOMPLETE
+
+            if not shown.is_absolute():
+                if not (isinstance(base_dir, str) and Path(base_dir).is_absolute()):
+                    return None, INCOMPLETE
+                shown = Path(base_dir) / shown
+
+            real = real_path(stored)
+            real_shown = real_path(shown)
+        except (OSError, ValueError, RuntimeError):
+            return None, INCOMPLETE
+
+        if not same_path(real, os.path.abspath(stored)):
+            return None, (f"No lo aplico: el destino ya no es el que se propuso. Se propuso {stored} y ahora "
+                          f"se escribiría en {real}.")
+
+        if not same_path(real, real_shown):
+            return None, (f"No lo aplico: el archivo que se mostró ({file_path}) no es el que se escribiría "
+                          f"({real}).")
+
+        return real, None
+
+    def changed_since_proposal(self, pending_change, path) -> bool:
         """True si el archivo ya no es el que se vio al proponer el cambio (o no existía y ahora sí, o al revés)."""
-        path = self.pending_path(pending_change)
-
-        if "old_hash" in pending_change:
-            return file_hash(path) != pending_change["old_hash"]
-
-        # Cambios pendientes de antes del hash: se compara con el texto guardado.
-        current = path.read_text(encoding="utf-8") if path.exists() else ""
-        return current != pending_change.get("old_content", "")
+        return file_hash(path) != pending_change["old_hash"]
 
     def load_pending_change(self):
         if not self.pending_file.exists():
@@ -131,20 +195,35 @@ cancelar cambio
             return json.loads(
                 self.pending_file.read_text(encoding="utf-8")
             )
-        except json.JSONDecodeError:
-            return None
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return {}
 
     def apply_pending_change(self):
         pending_change = self.load_pending_change()
+        self.stale = False
 
-        if not pending_change:
+        if pending_change is None:
             return "No hay ningún cambio pendiente por aplicar."
+
+        # Lo protegido se niega antes que nada, aunque el pendiente sea antiguo o esté incompleto.
+        stored = pending_change.get("absolute_path") if isinstance(pending_change, dict) else None
+
+        if isinstance(stored, str) and stored.strip():
+            vetoed = self.vetoed(real_path(stored), str(pending_change.get("file_path") or ""))
+
+            if vetoed:
+                self.pending_file.unlink(missing_ok=True)
+                return vetoed
+
+        # Después, el destino real: si no es el propuesto (o no se puede saber), se niega y se descarta.
+        path, refused = self.check_pending(pending_change)
+
+        if refused:
+            self.pending_file.unlink(missing_ok=True)
+            return refused + DISCARDED
 
         file_path = pending_change["file_path"]
         new_content = pending_change["new_content"]
-
-        path = self.pending_path(pending_change)
-        self.stale = False
 
         # Con el flag asia_2_0 (B1.3): lo prohibido se descarta antes de mirar nada más, y no queda pendiente
         # (ni "confirmar cambio" ni "¿Vuelvo a proponer?" lo harían después).
@@ -155,11 +234,11 @@ cancelar cambio
             return vetoed
 
         # Si el archivo cambió desde la propuesta, no se escribe encima: se pierde lo que se le añadió.
-        self.stale = self.changed_since_proposal(pending_change)
+        self.stale = self.changed_since_proposal(pending_change, path)
 
         if self.stale:
             return (
-                f"El archivo cambió desde la propuesta: {file_path}. No escribí nada.\n\n"
+                f"El archivo cambió desde la propuesta: {path}. No escribí nada.\n\n"
                 "¿Vuelvo a proponer el cambio con el archivo actual? s/N\n\n"
                 "[Si no, el cambio sigue pendiente: «cancelar cambio» lo descarta.]"
             )
@@ -190,36 +269,43 @@ cancelar cambio
 
         self.pending_file.unlink(missing_ok=True)
 
-        return f"Cambio aplicado correctamente en: {file_path}"
+        return f"Cambio aplicado correctamente en: {path}"
 
     def repropose_pending_change(self):
         """El mismo cambio, con el diff y el hash del archivo como está ahora."""
         pending_change = self.load_pending_change()
         self.stale = False
 
-        if not pending_change:
+        if pending_change is None:
             return "No hay ningún cambio pendiente que volver a proponer."
 
+        # Lo mismo que al confirmar: si el destino real ya no es el propuesto, se descarta.
+        path, refused = self.check_pending(pending_change)
+
+        if refused:
+            self.pending_file.unlink(missing_ok=True)
+            return refused + DISCARDED
+
         # Con el flag asia_2_0, un cambio que ahora está prohibido se descarta en vez de volver a proponerse.
-        vetoed = self.vetoed(self.pending_path(pending_change), pending_change.get("file_path", ""))
+        vetoed = self.vetoed(path, pending_change["file_path"])
 
         if vetoed:
             self.pending_file.unlink(missing_ok=True)
             return vetoed
 
-        return self.propose_change(
-            pending_change["file_path"], pending_change["new_content"], target=self.pending_path(pending_change)
-        )
+        return self.propose_change(pending_change["file_path"], pending_change["new_content"], target=path,
+                                   base_dir=pending_change.get("base_dir"))
 
     def cancel_pending_change(self):
         pending_change = self.load_pending_change()
 
-        if not pending_change:
+        if pending_change is None:
             return "No hay ningún cambio pendiente que cancelar."
 
         from core.permissions import puente
 
-        puente.resuelto("apply_change", str(pending_change.get("file_path", "")), False)
+        file_path = pending_change.get("file_path", "") if isinstance(pending_change, dict) else ""
+        puente.resuelto("apply_change", str(file_path), False)
         self.pending_file.unlink(missing_ok=True)
 
         return "Cambio cancelado."
@@ -227,8 +313,13 @@ cancelar cambio
     def show_pending_change(self):
         pending_change = self.load_pending_change()
 
-        if not pending_change:
+        if pending_change is None:
             return "No hay ningún cambio pendiente."
+
+        path, refused = self.check_pending(pending_change)
+
+        if refused:
+            return f"{refused}\n«confirmar cambio» no lo escribirá: lo descartará, igual que «cancelar cambio»."
 
         return f"""
 Cambio pendiente:
@@ -236,10 +327,13 @@ Cambio pendiente:
 Archivo:
 {pending_change["file_path"]}
 
+Destino real:
+{path}
+
 Creado:
 {pending_change.get("created_at", "desconocido")}
 
 Diff:
 
-{pending_change["diff"]}
+{pending_change.get("diff", "")}
 """

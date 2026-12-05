@@ -3,6 +3,7 @@ pendiente, "confirmar cambio"), con o sin el flag asia_2_0. Lo que una política
 (.git, la memoria de Asia) se niega ya al proponer. Todo en carpetas temporales."""
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -72,7 +73,7 @@ def test_crear_lo_que_se_ejecuta_solo_pregunta(files, work, tool, flag, dicho):
     assert pending["new_content"] == "import os\n"
 
     assert tool.apply_pending_change().startswith("Cambio aplicado")
-    real = tool.pending_path(pending)
+    real = Path(pending["absolute_path"])
     assert real.read_text(encoding="utf-8") == "import os\n"
     assert ":" not in real.name and real.name == real.name.rstrip(" .")
 
