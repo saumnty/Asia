@@ -740,6 +740,38 @@ TOPE_POR_DEFECTO = 1800
 OLVIDADA_TRAS = TOPE_POR_DEFECTO + 300      # más que lo que puede durar una delegación en marcha
 
 
+CANDADO_VIEJO = 35 * 60      # s: un candado así de viejo es de una delegación que se cortó
+
+
+@contextmanager
+def candado_de_sesion(sesion, ahora=None):
+    """Una sola delegación a la vez sobre la carpeta de sesión del delegado: un archivo junto a ella, creado en
+    exclusiva. Sin sesión (otro delegado) no hace nada. Lanza DelegacionError si hay otra en marcha."""
+    if sesion is None:
+        yield
+        return
+
+    candado = Path(sesion).parent / (Path(sesion).name + ".candado")
+
+    try:
+        if (time.time() if ahora is None else ahora) - candado.stat().st_mtime > CANDADO_VIEJO:
+            candado.unlink()
+    except OSError:
+        pass
+
+    try:
+        os.close(os.open(candado, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        raise DelegacionError(f"ya hay una delegación en marcha ({candado.name}); espera a que termine") from None
+    except OSError as error:
+        raise DelegacionError(f"no pude reservar la sesión del delegado ({type(error).__name__})") from None
+
+    try:
+        yield
+    finally:
+        candado.unlink(missing_ok=True)
+
+
 def borrar_sesiones_olvidadas(mas_viejas_que: float = OLVIDADA_TRAS, temporal=None, ahora=None) -> int:
     """Copias de tu sesión que la versión anterior (antes de R1) pudo dejar en %TEMP%: se borran."""
     limite = (time.time() if ahora is None else ahora) - mas_viejas_que
@@ -1076,7 +1108,7 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
         codigo, resultado, salida, secretos = None, "ok", "", []
         try:
-            with sesion_propia(sesion) as secretos:
+            with candado_de_sesion(sesion), sesion_propia(sesion) as secretos:
                 try:
                     codigo, salida = ejecutor(comando, prep.worktree, env, encargo.tope_s)
                 except (TiempoAgotado, subprocess.TimeoutExpired):
