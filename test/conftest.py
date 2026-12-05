@@ -52,14 +52,14 @@ sys.addaudithook(_watch_real_files)
 
 
 @pytest.fixture(autouse=True)
-def memory_in_tmp(tmp_path, monkeypatch):
+def memory_in_tmp(tmp_path_factory, monkeypatch):
     """La memoria y los pendientes por defecto van a la carpeta temporal."""
     from memory.memory_manager import MemoryManager
     from tools.apply_changes_tool import ApplyChangesTool
     from tools.sandbox import PendingRun
 
-    folder = tmp_path / "reales"
-    folder.mkdir()
+    # Fuera de tmp_path: hay pruebas que comprueban que ahí no quede nada más.
+    folder = tmp_path_factory.mktemp("reales")
 
     def redirect(function, **values):
         code = function.__code__
