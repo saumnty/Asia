@@ -57,3 +57,26 @@ def test_la_lectura_no_corta_en_una_abreviatura():
         parts += splitter.feed(char)
 
     assert [part.strip() for part in parts] == ["Vive en la Av. Juárez núm. 45 con el Dr. Pérez.", "Y ya."]
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("Abre config/settings.json y revisa num_ctx.", "Abre config barra settings punto yeison y revisa num contexto."),
+        ("Revisa core/voice/tts.py.", "Revisa el archivo te te ese punto pai."),
+        ("Abre el archivo core/voice/tts.py hoy.", "Abre el archivo te te ese punto pai hoy."),
+        ("Está en `core/voice/`.", "Está en la carpeta voice."),
+        ("Mira el core/voice/tts.py.", "Mira el archivo te te ese punto pai."),
+        ("Cambia `settings.json` y `num_ctx`.", "Cambia settings punto yeison y num contexto."),
+        ("Atiende 24/7 y/o por cita.", "Atiende veinticuatro siete y o por cita."),
+        ("Va a 25 km/h y ganó 3/4, no 1/2.", "Va a 25 kilómetros por hora y ganó 3 cuartos, no un medio."),
+        ("Sacó 18/20 el 04/12/2026.", "Sacó 18 sobre 20 el 04 del 12 del 2026."),
+        ("Elige entrada/salida.", "Elige entrada barra salida."),
+        ("Si x >= 5 y y != 0, son ~50 en el #1.", "Si x mayor o igual 5 y y distinto de 0, son aproximadamente 50 en el numeral 1."),
+        (">= 5 sirve.", "mayor o igual 5 sirve."),
+        ("Usa Ctrl + P o `!=`.", "Usa control + P o distinto de."),
+        ("Escribe /gastos y llama a `f(x)`.", "Escribe /gastos y llama a."),
+    ],
+)
+def test_rutas_y_simbolos(answer, expected):
+    assert to_speakable(answer) == expected

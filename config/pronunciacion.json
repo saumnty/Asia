@@ -3,7 +3,9 @@
     "Cómo se dice cada cosa en voz alta. Solo cambia lo que oye Piper, no lo que se ve en pantalla.",
     "Edítalo y guarda: Asia lo relee en la siguiente frase.",
     "palabras: una clave en MAYÚSCULAS (RAM) solo coincide en mayúsculas; las demás, con cualquier combinación.",
-    "abreviaturas: llevan su punto; no cortan la frase."
+    "abreviaturas: llevan su punto; no cortan la frase.",
+    "expresiones y simbolos: se cambian antes de mirar si algo es una ruta. ~ solo cuenta delante de un número.",
+    "extensiones: cómo se dice lo que va tras el punto en un nombre de archivo."
   ],
   "palabras": {
     "GB": "yi be",
@@ -17,7 +19,43 @@
     "github": "guit jab",
     "smartphone": "esmart fon",
     "whisper": "güisper",
-    "piper": "páiper"
+    "piper": "páiper",
+    "ctrl": "control",
+    "ctx": "contexto",
+    "tts": "te te ese"
+  },
+  "expresiones": {
+    "24/7": "veinticuatro siete",
+    "y/o": "y o",
+    "km/h": "kilómetros por hora",
+    "m/s": "metros por segundo",
+    "MB/s": "megas por segundo",
+    "C#": "ce sharp"
+  },
+  "simbolos": {
+    ">=": "mayor o igual",
+    "<=": "menor o igual",
+    "!=": "distinto de",
+    "==": "igual a",
+    "&&": "y",
+    "->": "flecha",
+    "~": "aproximadamente",
+    "#": "numeral"
+  },
+  "extensiones": {
+    "py": "pai",
+    "json": "yeison",
+    "md": "eme de",
+    "txt": "te equis te",
+    "toml": "toml",
+    "yaml": "yamel",
+    "yml": "yamel",
+    "csv": "ce ese uve",
+    "ini": "ini",
+    "log": "log",
+    "onnx": "onex",
+    "bat": "bat",
+    "ps1": "pe ese uno"
   },
   "abreviaturas": {
     "Dr.": "doctor",

@@ -41,13 +41,13 @@ def test_quita_markdown():
 @pytest.mark.parametrize(
     "answer, expected",
     [
-        (r"El error está en C:\Asia\core\brain.py, línea 3.", "El error está en línea 3."),
-        ("Revisa core/actions/explore.py antes.", "Revisa antes."),
-        ("Mira `launcher.py` y la función `respond`.", "Mira y la función respond."),
+        (r"El error está en C:\Asia\core\brain.py, línea 3.", "El error está en el archivo brain punto pai, línea 3."),
+        ("Revisa core/actions/explore.py antes.", "Revisa el archivo explore punto pai antes."),
+        ("Mira `launcher.py` y la función `respond`.", "Mira launcher punto pai y la función respond."),
         ("Más en https://ollama.com/library y [la guía](https://x.y).", "Más en y la guía."),
     ],
 )
-def test_quita_rutas_urls_y_codigo_en_linea(answer, expected):
+def test_rutas_urls_y_codigo_en_linea(answer, expected):
     assert to_speakable(answer) == expected
 
 

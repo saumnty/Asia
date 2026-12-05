@@ -1,28 +1,28 @@
 """Lo que se lee en voz alta de una respuesta.
 
-Solo el texto normal: sin bloques de código, tablas, rutas, URLs ni marcas de
-markdown. Si había código o tablas, se añade "te dejo el código en
+Solo el texto normal: sin bloques de código, tablas, URLs ni marcas de
+markdown. Las rutas se leen o se resumen (core/voice/paths_speech.py). Si había código o tablas, se añade "te dejo el código en
 pantalla" (o "la tabla"). La respuesta completa se sigue mostrando.
 
-Siglas, palabras y abreviaturas se dicen como indique config/pronunciacion.json
+Siglas, palabras, símbolos y abreviaturas se dicen como indique config/pronunciacion.json
 (core/voice/pronunciation.py).
 """
 import re
 
-from core.voice import pronunciation
+from core.voice import paths_speech, pronunciation
 
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
 TABLE_LINE = re.compile(r"^\s*\|.*\|\s*$")
 TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}")
 INDENTED_CODE = re.compile(r"^(?: {4}|\t)\S")
 URL = re.compile(r"https?://\S+|www\.\S+")
-WINDOWS_PATH = re.compile(r'"?[A-Za-z]:[\\/][^\s"]*"?')
-SLASHED_PATH = re.compile(r"(?<![\w])(?:\.{0,2}/)?(?:[\w.-]+[\\/])+[\w.-]+")
+# "num_ctx" se lee "num ctx", sin confundir sus guiones con cursivas.
+UNDERSCORE = re.compile(r"(?<=[^\W_])_+(?=[^\W_])")
 INLINE_CODE = re.compile(r"`([^`\n]*)`")
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 HEADER = re.compile(r"^\s{0,3}#{1,6}\s*")
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+")
-QUOTE = re.compile(r"^\s*>\s?")
+QUOTE = re.compile(r"^\s*>(?!=)\s?")
 EMPHASIS = re.compile(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1")
 # Avisos de Asia entre corchetes ("[Respuesta recortada en 150 tokens ...]").
 NOTICE = re.compile(r"^\s*\[[^\]]*\]\s*$")
@@ -61,10 +61,23 @@ def to_speakable(text: str, note=True, dictionary=None) -> str:
     text = "\n".join(lines)
     text = LINK.sub(r"\1", text)
     text = URL.sub("", text)
-    # Código en línea: se lee si es una palabra; una ruta o expresión, no.
-    text = INLINE_CODE.sub(lambda m: m.group(1) if re.fullmatch(r"[\w áéíóúñü-]+", m.group(1)) else "", text)
-    text = WINDOWS_PATH.sub("", text)
-    text = SLASHED_PATH.sub("", text)
+    extensions = spoken.get("extensiones", {})
+    symbols = spoken.get("simbolos", {})
+    expressions = spoken.get("expresiones", {})
+
+    # Código en línea: se lee una palabra, una ruta o un símbolo conocido; una expresión, no.
+    def inline(match):
+        code = match.group(1)
+        known = code in symbols or code in expressions or paths_speech.is_readable_code(code, extensions)
+        return code if known or re.fullmatch(r"[\w áéíóúñü-]+", code) else ""
+
+    text = INLINE_CODE.sub(inline, text)
+    # En este orden: "km/h" y "3/4" antes de que parezcan rutas.
+    text = pronunciation.replace_expressions(text, expressions)
+    text = pronunciation.replace_symbols(text, symbols)
+    text = paths_speech.speak_numbers(text)
+    text = paths_speech.speak_paths(text, extensions)
+    text = UNDERSCORE.sub(" ", text)
     text = EMPHASIS.sub(r"\2", text)
     text = re.sub(r"[*_#`|]+", " ", text)
     text = pronunciation.expand_abbreviations(text, spoken.get("abreviaturas", {}))

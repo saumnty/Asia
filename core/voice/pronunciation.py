@@ -94,6 +94,27 @@ def replace_words(text: str, entries: dict) -> str:
     return re.sub(rf"(?<![^\W\d])(?:{'|'.join(parts)})(?!\w)", spoken, text)
 
 
+def replace_expressions(text: str, entries: dict) -> str:
+    """"km/h", "y/o", "24/7": enteras, antes de que parezcan rutas."""
+    if not entries:
+        return text
+
+    def spoken(match):
+        glued = match.start() and match.string[match.start() - 1].isdigit()
+        return f" {entries[match.group()]}" if glued else entries[match.group()]
+
+    return re.sub(rf"(?<![^\W\d]|[\\/])(?:{alternation(entries)})(?![\w\\/])", spoken, text)
+
+
+def replace_symbols(text: str, entries: dict) -> str:
+    if not entries:
+        return text
+
+    # "~50" es "aproximadamente 50"; "~~tachado~~" o "~/carpeta" no.
+    parts = [r"(?<!~)~(?=\s?\d)" if key == "~" else re.escape(key) for key in sorted(entries, key=len, reverse=True)]
+    return re.sub("|".join(parts), lambda match: f" {entries[match.group()]} ", text)
+
+
 def ends_in_abbreviation(text: str, path=None) -> bool:
     """True si text acaba en una abreviatura: ese punto no termina la frase."""
     forms = abbreviation_forms(load(path).get("abreviaturas", {}))

@@ -414,6 +414,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ✅ Terminada e instalada (23-nov): es_MX-propia-final.
 - ✅ Pronunciación (4-dic): config/pronunciacion.json (siglas, palabras en inglés y abreviaturas), editable
   sin tocar el código.
+- ✅ Rutas, símbolos y fracciones (4-dic): se leen o se resumen en vez de borrarse (core/voice/paths_speech.py).
+- ⬜ Escuchar la segunda tanda de las 30 frases y marcar lo que siga fallando.
 - ⬜ "rama" y "guarde" suenan mal en texto normal (frases 13 y 30 de la prueba): es la voz, no el texto;
   anotado, sin tocar.
 
