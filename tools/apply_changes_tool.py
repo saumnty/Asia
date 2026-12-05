@@ -67,6 +67,41 @@ def other_names(path) -> list | None:
         return None
 
 
+BS = "\\"
+LONG_PREFIXES = (BS * 2 + "?" + BS, BS * 2 + "." + BS, BS + "??" + BS)
+DEVICE_NAMES = ({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"}
+                | {f"{base}{n}" for base in ("COM", "LPT") for n in [*"0123456789", "¹", "²", "³"]})
+REMOTE = ("No lo aplico: la ruta del cambio pendiente es de red o de un dispositivo ({path}), y solo escribo en "
+          "archivos locales.")
+
+
+def remote_or_device(path) -> bool:
+    """True si path es de red o de dispositivo: \\\\servidor\\recurso (con cualquier barra), \\\\?\\ o \\\\.\\
+    (salvo \\\\?\\C:\\..., que es una ruta local con prefijo largo), \\??\\, o con un nombre de dispositivo
+    (CON, NUL, COM1, LPT1…) en alguna parte. Solo mira el texto: no toca el sistema de archivos (ni red)."""
+    if not isinstance(path, str):
+        return False
+
+    text = path.strip().replace("/", BS)
+    prefixed = False
+
+    while text[:4] in LONG_PREFIXES:
+        text, prefixed = text[4:], True
+
+    if prefixed and not re.match(r"[A-Za-z]:\\", text):
+        return True                     # \\?\UNC\..., \\.\pipe\..., \\?\GLOBALROOT\..., \\?\Volume{...}
+
+    if text.startswith(BS * 2) or (prefixed and text.startswith(BS)):
+        return True
+
+    for part in text.split(BS):
+        stem = part.split(":")[0].split(".")[0].rstrip(" ").upper()
+        if stem in DEVICE_NAMES:
+            return True
+
+    return False
+
+
 def same_path(a, b) -> bool:
     return os.path.normcase(str(a)) == os.path.normcase(str(b))
 
@@ -118,6 +153,12 @@ class ApplyChangesTool:
         # qué carpeta se lee file_path si es relativo (la actual, salvo al volver a proponer).
         path = Path(target or file_path)
         base_dir = str(base_dir or Path.cwd().resolve())
+
+        # Una ruta de red o de dispositivo no se toca (ni para mirar si existe): no se propone.
+        remote = next((p for p in (file_path, str(target or ""), str(base_dir)) if remote_or_device(p)), None)
+
+        if remote:
+            return f"No lo hago: {remote} es una ruta de red o de un dispositivo, y solo escribo en archivos locales."
 
         # Lo protegido (siempre) y, con el flag asia_2_0, lo prohibido ni se propone: no queda un "confirmar cambio".
         vetoed = self.vetoed(path, file_path)
@@ -220,6 +261,11 @@ cancelar cambio
                 and (old_hash is None or isinstance(old_hash, str))):
             return None, INCOMPLETE
 
+        remote = self.remote_in(pending_change)
+
+        if remote:
+            return None, REMOTE.format(path=remote)
+
         from core.permissions.engine import PermissionEngine
 
         try:
@@ -261,6 +307,15 @@ cancelar cambio
 
         return real, None
 
+    @staticmethod
+    def remote_in(pending_change):
+        """La primera ruta del pendiente (file_path, absolute_path, base_dir) que es de red o de dispositivo; None
+        si ninguna. Se mira antes de tocar nada: un pending_change.json forjado no provoca acceso a red."""
+        if not isinstance(pending_change, dict):
+            return None
+        return next((pending_change[k] for k in ("file_path", "absolute_path", "base_dir")
+                     if remote_or_device(pending_change.get(k))), None)
+
     def changed_since_proposal(self, pending_change, path) -> bool:
         """True si el archivo ya no es el que se vio al proponer el cambio (o no existía y ahora sí, o al revés)."""
         return file_hash(path) != pending_change["old_hash"]
@@ -282,6 +337,13 @@ cancelar cambio
 
         if pending_change is None:
             return "No hay ningún cambio pendiente por aplicar."
+
+        # Una ruta de red o de dispositivo se niega antes que nada, sin tocarla (ni exists, ni stat, ni resolve).
+        remote = self.remote_in(pending_change)
+
+        if remote:
+            self.pending_file.unlink(missing_ok=True)
+            return REMOTE.format(path=remote) + DISCARDED
 
         # Lo protegido se niega antes que nada, aunque el pendiente sea antiguo o esté incompleto.
         stored = pending_change.get("absolute_path") if isinstance(pending_change, dict) else None
