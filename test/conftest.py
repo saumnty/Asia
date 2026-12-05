@@ -7,19 +7,75 @@ from config import settings_manager
 from config.settings_manager import SettingsManager
 from core import paths
 
-# Ninguna prueba lee ni escribe el config/settings.json real: sus valores (asia_2_0…) cambiarían el resultado.
-REAL_SETTINGS = os.path.normcase(os.path.abspath(paths.SETTINGS_FILE))
-_real_settings_opened: list = []
+# Ninguna prueba lee ni escribe el config/settings.json real (sus valores, como asia_2_0, cambiarían el
+# resultado), ni la memoria real (memory/*.json). config/apps.json está en el repo: se puede leer, no tocar.
+def _normal(path) -> str:
+    return os.path.normcase(os.path.abspath(os.fsdecode(path)))
 
 
-def _watch_real_settings(event, args):
-    if event == "open" and isinstance(args[0], (str, os.PathLike)):
-        if os.path.normcase(os.path.abspath(os.fspath(args[0]))) == REAL_SETTINGS:
-            _real_settings_opened.append(args[0])
-            raise PermissionError("una prueba intentó abrir el config/settings.json real")
+REAL_FILES = {_normal(paths.SETTINGS_FILE), _normal(paths.APPS_FILE)}
+READ_ONLY = _normal(paths.APPS_FILE)
+WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+REAL_MEMORY = _normal(paths.MEMORY_DIR)
+_real_files_opened: list = []
+# Nombres que usa test_settings_aislados.py.
+REAL_SETTINGS = _normal(paths.SETTINGS_FILE)
+_real_settings_opened = _real_files_opened
 
 
-sys.addaudithook(_watch_real_settings)
+def is_real_private(path) -> bool:
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return False
+
+    full = _normal(path)
+    return full in REAL_FILES or (os.path.dirname(full) == REAL_MEMORY and full.endswith(".json"))
+
+
+def _watch_real_files(event, args):
+    # La escritura atómica no abre el destino: se mira también al renombrar encima o borrar.
+    if event == "open" or event == "os.remove":
+        touched = args[:1]
+    elif event == "os.rename":
+        touched = args[:2]
+    else:
+        return
+
+    reading = event == "open" and not (args[2] or 0) & WRITE_FLAGS
+
+    for path in touched:
+        if is_real_private(path) and not (reading and _normal(path) == READ_ONLY):
+            _real_files_opened.append(path)
+            raise PermissionError(f"una prueba intentó tocar un archivo real: {os.fsdecode(path)}")
+
+
+sys.addaudithook(_watch_real_files)
+
+
+@pytest.fixture(autouse=True)
+def memory_in_tmp(tmp_path, monkeypatch):
+    """La memoria y los pendientes por defecto van a la carpeta temporal."""
+    from memory.memory_manager import MemoryManager
+    from tools.apply_changes_tool import ApplyChangesTool
+    from tools.sandbox import PendingRun
+
+    folder = tmp_path / "reales"
+    folder.mkdir()
+
+    def redirect(function, **values):
+        code = function.__code__
+        names = code.co_varnames[:code.co_argcount]
+        defaults = function.__defaults__
+        first = len(names) - len(defaults)
+        monkeypatch.setattr(function, "__defaults__",
+                            tuple(values.get(name, old) for name, old in zip(names[first:], defaults)))
+
+    redirect(MemoryManager.__init__, memory_file=folder / "memory.json")
+    redirect(ApplyChangesTool.__init__, pending_file=folder / "pending_change.json", backup_dir=folder / "backups")
+    redirect(PendingRun.__init__, path=folder / "pending_run.json")
+    _real_files_opened.clear()
+    yield folder
+    # También si el código se tragó el error.
+    assert not _real_files_opened, f"una prueba intentó tocar archivos reales: {_real_files_opened}"
 
 
 @pytest.fixture(autouse=True)
@@ -32,10 +88,7 @@ def settings_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "SETTINGS_FILE", path)
     monkeypatch.setattr(settings_manager, "SETTINGS_FILE", path)
     monkeypatch.setattr(SettingsManager.__init__, "__defaults__", (defaults[0], path, defaults[2]))
-    _real_settings_opened.clear()
-    yield path
-    # También si el código se tragó el error.
-    assert not _real_settings_opened, "una prueba intentó abrir el config/settings.json real"
+    return path
 
 
 @pytest.fixture(autouse=True)
