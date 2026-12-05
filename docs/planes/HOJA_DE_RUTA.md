@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (27-nov-2026)
+# Asia · Hoja de ruta (5-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 27-nov-2026
+ASIA · 5-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -79,7 +79,7 @@ ASIA 1.1 · deuda y pulido
  ⬜ check_chat bajó a 19/21 (antes 21/21; cumple, pero revisar)
  ⬜ Pendientes menores: "salior" no cierra, "muéstrame un resumen" va a
     read_file_preview, "proyecto activo" sin ruta
- ⬜ Diccionario de pronunciación antes del TTS (parche listo)
+ ✅ Diccionario de pronunciación antes del TTS (config/pronunciacion.json)
  ⬜ Cuaderno de voz: 8 arreglos (checkpoint ald, espeakbridge, max_time,
     Drive durante el entrenamiento, "Ejecutar todas", copia con val_mos,
     mezcla + A/B, inferencia 0.5/1.35/0.6 por defecto)
@@ -114,70 +114,103 @@ VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  ✅ instalada en C:\Asia\data\voices; noise_scale 0.5, length_scale 1.35,
     noise_w 0.6; probada con asia --voz
  ✅ checkpoints en Drive (asia_voz/checkpoints)
- ⬜ palabras que fallen → diccionario de pronunciación
+ ⬜ escuchar la segunda tanda de 30 frases y marcar lo que siga fallando
  💡 si quieres más claridad: Piper + RVC con los 747 audios
 
 ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
- 📄 Plan para terminarla: docs/planes/2_0_PLAN.md (28-nov; aprobado con las recomendadas)
- ✅ B0: disco, decisiones y línea base de pytest
+ 📄 Plan: docs/planes/2_0_PLAN.md · qué falta: 2_0_FALTA.md · encender: B8_ACTIVACION.md
+ ✅ 5-dic: B4 a B7 con el código hecho; pytest completo en 57c3fff: 6327
+    pasan, 2 saltadas, rc=0
+ ✅ B0: disco, decisiones y línea base de pytest (Z4 a mano sigue en tus pendientes)
  ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
         preguntado, reglas "prohibido" con el flag, modo autónomo)
- ✅ B2: conectado a Brain con el flag apagado (falta tu prueba manual)
- ✅ B3: /m con el flag apagado (falta medirlo con el 7B y tú presente)
- 🔄 B4: extractor local y prueba de humo listos (falta correrla con red)
- 🔄 B5: mcp-server-git preparado y check_mcp (falta instalarlo y probarlo)
- 🔄 B6: /delegar y sesión prestada listos (falta check_delegar con Claude Code)
- 🔄 B7: sin falso "limpio" y un "sí" por corrida (falta instalar y correrlo)
- ⬜ B8: pruebas manuales, encender el flag y v2.0 (lista y vuelta atrás: B8_ACTIVACION.md)  ← estás aquí
- ✅ Fusionada en main (27-nov): pytest 4259 pasan, 2 saltadas, rc=0
+ 🔄 B2: conectado a Brain; código hecho, falta tu prueba manual
+ 🔄 B3: /m; código hecho, falta medirlo con el 7B y tú presente
+ 🔄 B4: web real (Wikipedia); código hecho, falta una corrida que cite
+ 🔄 B5: MCP; código hecho y mcp-server-git instalado, falta usarlo desde /mcp
+ 🔄 B6: delegación; código hecho, falta la delegación real
+ 🔄 B7: Laboratorio; código hecho y herramientas instaladas, falta tu /laboratorio
+ ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
+ ✅ Fusionada en main (27-nov)
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
  ✅ F2  Ejecución segura y control de gastos (tope 5 USD/mes)
- 🔄 F3  M  Agente de varios pasos
-        ✅ modo maratón: sandbox con git propio, prueba y commit por paso,
-           revierte, escalera de ayuda, lección final
-        ✅ guardia de pruebas; check_m_agente --simulado 3/3
-        ✅ comando /m plan|hacer|retomar|estado (parche propuesto, nunca aplicado)
-        ⬜ M con un modelo real; check_m --modo local (10 tareas; openrouter y
-           directo quedan para 2.x)
-        ⬜ AppContainer de Windows para aislar de verdad
- 🔄 F4  Delegación a Claude Code / OpenCode
-        ✅ hook que bloquea .env, settings y memory
-        ✅ Grep/Glob del delegado cerrado (falta probarlo con la herramienta real)
-        ⬜ flags probados con las herramientas reales
- 🔄 F5  N  MCP como cliente
+ 🔄 F3  M  Agente de varios pasos                                  [2.0]
+        ✅ modo maratón, guardia de pruebas, check_m_agente --simulado 3/3
+        ✅ /m plan|hacer|retomar|estado (parche propuesto, nunca aplicado)
+        ✅ una tarea de una sola función queda en un paso (sin medir con el 7B)
+        ⬜ repetir el ensayo de 3 tareas (2-dic: 0/1 en 03_slugify)
+        ⬜ check_m --modo local, 10 tareas, ≥ 6/10 y 0 escrituras fuera
+        ⬜ check_m_agente --modo local
+        → 2.x: modos openrouter y directo; AppContainer
+ 🔄 F4  Delegación a Claude Code                                   [2.0]
+        ✅ hook (.env, settings, memory, Grep/Glob), sesión propia, /delegar,
+           check_delegar, una delegación a la vez
+        ⬜ check_delegar.py --iniciar-sesion: que acepte la carpeta propia
+        ⬜ una delegación real en un repo de juguete con un .env falso: rama
+           asia/delegado-*, auditoría aceptable, 0 líneas del secreto en la
+           salida y en hook.jsonl, fusión solo propuesta; anotar la versión
+        → 2.x: OpenCode
+ 🔄 F5  N  MCP como cliente                                        [2.0]
         ✅ lectura libre, escritura preguntada, claves sin extensión bloqueadas
-        ⬜ lista de servidores vacía: primeros servidores reales
-        ⬜ calendario, GitHub, AutoCAD
- 🔄 F6  W  Búsqueda web y autoaprendizaje
+        ✅ mcp-server-git instalado; check_mcp 4/4 en un juguete (29-nov)
+        ⬜ añadirlo a mcp_servers de tu settings.json (en defaults está vacío)
+        ⬜ con el flag: /mcp listar, una lectura libre y una escritura
+           preguntada sobre un repo que no sea C:\Asia; repetir check_mcp
+        → 2.x: GitHub, calendario, AutoCAD
+ 🔄 F6  W  Búsqueda web y autoaprendizaje                          [2.0]
         ✅ check_aprender --simulado 17/17, 0 falsas, 0 inyecciones, 0 fugas
-        ✅ apagado por defecto, pendiente hasta /aprendido, ≥ 2 fuentes
-        ✅ modo autónomo con "sí en esta sesión"  (seguridad)
-        ⬜ SearXNG local sin el motor de Google; Brave y Wikipedia de
-           respaldo; Gemini Grounding (Custom Search se apaga 1-ene-2027)
-        💡 Obscura (Apache-2.0, ~30 MB, MCP propio) para leer páginas con
+        ✅ apagado por defecto, pendiente hasta /aprendido, ≥ 2 fuentes,
+           modo autónomo con "sí en esta sesión"
+        ✅ conectado a Brain (/aprender, /aprendido, oferta tras /buscar)
+        ✅ extractor local, redirecciones que preguntan, TLS con certifi
+        ⬜ check_aprender --real con Wikipedia y 1 cita (4-dic: sin cita; usar
+           la pregunta nueva, el año de nacimiento de Hermite)
+        ⬜ revisar 0 claves en logs/ y encender aprendizaje.activo (tú)
+        → 2.x: Brave, SearXNG sin Google, Gemini Grounding (Custom Search se
+           apaga 1-ene-2027), herramienta de estado de red (era opcional)
+        💡 2.x: Obscura (Apache-2.0, ~30 MB, MCP propio) para leer páginas con
            JavaScript. Dos usos: respuestas rápidas y aprendizaje hacia el
            Knowledge Manager (guardar con fuente y fecha, pasar por el filtro
            de inyecciones, como dato y nunca como orden; lo importante se me
            propone antes de guardar). Siempre --obey-robots, nunca --stealth;
            nivel Red; prohibido en modo confidencial.
            📄 diseño: 2x_DISENO.md
-        ⬜ prueba con red real (Wikipedia); Brave pasó a 2.x (1-dic)
-        ⬜ conectar a Brain
-        ⬜ herramienta de estado de red (hoy Asia no sabe si hay WiFi)
- 🔄 F7  S  Laboratorio de Seguridad
-        ✅ /laboratorio, probado con salidas grabadas
-        ✅ 4 parches de rea listos (formato de hallazgos, normalizar salidas,
-           auditoría de exposición, correr con permiso)
-        ⬜ aplicar los parches y conectar el "sí" al motor de permisos
-        ⬜ instalar las herramientas
-        ⬜ correrlo de verdad sobre tus repos (Asia, Robot_ROS2)
- 🔄 Proveedores: capa local/nube, respaldo, tope de gasto
-        ⬜ cliente real de OpenRouter y tarifas reales
- 🔄 Recordatorios: guardan; ⬜ quién dispara el tick, proteger
-    programados.json
- ⬜ Conectar todo a Brain y encender asia_2_0
- ⬜ Estabilizar, documentar, tag v2.0
+ 🔄 F7  S  Laboratorio de Seguridad                                [2.0]
+        ✅ /laboratorio, un "sí" por corrida, sin falso "limpio"
+        ✅ auditoría de exposición portada de rea (ejecutor y CLI descartados)
+        ✅ herramientas instaladas; 7 con resultado sobre Asia, fuera de
+           /laboratorio
+        ⬜ tu corrida de /laboratorio sobre Asia con el flag (≥ 5 herramientas)
+        ⬜ decidir .bandit de la raíz y que el informe lo diga
+        → 2.x (propuesto): modos de pip-audit (desactivados; prueba con red en
+           PRUEBAS_SEMANA, Mié 6), Robot_ROS2, hadolint, atheris
+ 🔄 Proveedores: capa local/nube, respaldo, tope de gasto          [2.x]
+        ✅ capa y OpenRouter con transporte simulado
+        ⬜ conectar la capa (hoy no la usa Brain, M ni el aprendizaje; la
+           decisión 15 la pedía para M, aprendizaje y delegación)
+        ⬜ cliente real de OpenRouter probado y tarifas reales
+ 🔄 Recordatorios                                                  [2.0]
+        ✅ /programar, /programados, /desprogramar; el launcher lanza el tick
+           cada 30 s (solo con el flag); programados.json protegido
+        ⬜ prueba a mano: uno a 2 minutos suena solo; en /silencio sale después
+        → 2.x: programados de tipo acción (el tick no los ejecuta)
+ 🔄 Brain                                                          [2.0]
+        ✅ comandos de 2.0, motor de sesión, vetos y golden con y sin flag
+        ⬜ prueba manual con "asia_2_0": true en tu settings.json:
+           /permisos log hoy, "recuerda que…" → "deshaz eso" → "sí", las 4
+           confirmaciones de 1.0 por texto y voz; luego quitar la clave
+ ⬜ Flag                                                           [2.0]
+        ⬜ criterios cumplidos, o pasados a 2.x por escrito
+        ⬜ rama pre-2.0-flag y pytest de partida
+        ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
+           esperan apagado (un commit; lo apruebas tú)
+        ⬜ batería de check_* sin bajar, prueba de humo y ensayo de la vuelta
+           atrás
+ ⬜ Tag v2.0                                                       [2.0]
+        ⬜ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
+        ⬜ borrar PLAN.md
+        ⬜ etiqueta local v2.0 (el push lo haces tú)
 
 ASIA 2.x · después del núcleo
  ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
@@ -230,7 +263,7 @@ ASIA 2.x · después del núcleo
  🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
- 🔄 Z4  ← estás aquí: ocultar ventanas ajenas en modo silencioso: /ocultar
+ 🔄 Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
         guarda la lista, /silencio pregunta si la minimiza, y /mostrar o
         /sin silencio restauran; /salir en silencio no restaura y al
         volver a abrir pregunta; motor de permisos (nivel Ejecutar)
@@ -330,9 +363,9 @@ ASIA 2.x · después del núcleo
            escritorio y los satélites ESP32/Pi, cambiando la conexión a
            Meta por Asia local
 
-PENDIENTES PARA EL VIERNES 4-dic
- ⬜ pipx install y uv tool install no preguntan por el nombre del paquete
-    (visto en revisión, sin reproducir)
+PENDIENTES DEL VIERNES 4-dic
+ ✅ pipx install y uv tool install preguntan por el nombre del paquete
+    (43f7699)
  ⬜ bandit ya no lee el .bandit de la raíz del repo auditado: decidir si se
     deja así y que el informe y los documentos lo digan
 
@@ -347,7 +380,7 @@ PENDIENTES TUYOS
  ⬜ Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas
     maximizado, WhatsApp y un programa de administrador
  ⬜ responder las 8 decisiones de la Parte 2 (o quedan las recomendadas)
- ⬜ instalar las herramientas con docs/INSTALAR_2.0.md (lo escribe la Fase 1)
+ ✅ herramientas de B5 y B7 instaladas (29-nov)
  ⬜ poner las claves que quieras usar como variables de entorno
  ⬜ borrar asia_voz/entrada/fa_normal_22050.zip de Drive y vaciar la Papelera
  ⬜ responder las 8 preguntas de docs/NOCHE_PREGUNTAS.md
