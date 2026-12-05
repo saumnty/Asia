@@ -31,7 +31,7 @@ from pathlib import Path
 
 from core import paths
 from core.maraton import trabajo
-from core.maraton.llm import parse_files, parse_steps
+from core.maraton.llm import parse_files, parse_steps, plan_steps
 from core.permissions.rules import Request
 from core.permissions.undo import UndoJournal, write_file
 from core.provenance import ARCHIVO, HERRAMIENTA, como_dato
@@ -193,7 +193,7 @@ class AgenteM:
     def planear(self, tarea: str) -> PlanM:
         texto = self.chat(PROMPT_PLAN.format(maximo=MAX_PASOS, reglas=REGLAS, tarea=tarea.strip(),
                                              archivos=self.contexto()))
-        pasos = [Paso(t) for t in parse_steps(texto, MAX_PASOS)] or [Paso(tarea.strip())]
+        pasos = [Paso(t) for t in plan_steps(texto, MAX_PASOS)] or [Paso(tarea.strip())]
         plan = PlanM(uuid.uuid4().hex[:12], tarea.strip(), self.modo, str(self.carpeta), pasos)
         plan.guardar(self.base)
         return plan

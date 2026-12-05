@@ -145,9 +145,41 @@ def without_test_only(steps: list) -> list:
     return [step for step in steps if not TEST_ONLY.match(step)] or steps
 
 
+# Una función y su prueba son un solo paso (el 7B las parte: crearla, validarla, probarla…).
+FUNCTION_NAME = re.compile(r"\b([A-Za-z_]\w*)\(|\bfunci[oó]n\s+(?:llamada\s+)?[`«\"']([A-Za-z_]\w*)", re.IGNORECASE)
+# Pasos que no nombran función y solo rematan el anterior: probarlo, ejecutarlo o guardarlo.
+FOLLOW_UP = re.compile(r"^(prob|verific|comprob|valid|ejecut|corr|guard)\w*\b.*\b(pruebas?|tests?|funci[oó]n|archivo|"
+                       r"c[oó]digo|pytest|funcione)\b|^(escrib|cre|añad|agreg)\w*\s+(su|sus)\s+(pruebas?|tests?)\b",
+                       re.IGNORECASE)
+
+
+def one_step_per_function(steps: list) -> list:
+    """Junta con el primero los pasos que hablan de las mismas funciones, y con el anterior los que solo lo
+    prueban, ejecutan o guardan. El texto de los juntados se conserva, separado por «; »."""
+    merged: list = []       # [textos, funciones]
+
+    for step in steps:
+        names = {a or b for a, b in FUNCTION_NAME.findall(step)}
+        same = next((m for m in merged if names and names <= m[1]), None)
+
+        if same is None and not names and merged and FOLLOW_UP.match(step):
+            same = merged[-1]
+
+        if same is None:
+            merged.append([[step], names])
+        else:
+            same[0].append(step)
+
+    return ["; ".join(text.rstrip(". ") if len(texts) > 1 else text for text in texts) for texts, _ in merged]
+
+
+def plan_steps(text: str, maximum=MAX_STEPS) -> list[str]:
+    """Los pasos de la respuesta del planificador, ya sin los que sobran."""
+    return one_step_per_function(without_test_only(parse_steps(text, maximum)))
+
+
 def planner(chat, maximum=MAX_STEPS):
-    return lambda tarea: without_test_only(
-        parse_steps(chat(PLANNER_PROMPT.format(tarea=tarea.strip(), maximo=maximum)), maximum))
+    return lambda tarea: plan_steps(chat(PLANNER_PROMPT.format(tarea=tarea.strip(), maximo=maximum)), maximum)
 
 
 def splitter(chat):
