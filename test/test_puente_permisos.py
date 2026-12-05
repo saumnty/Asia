@@ -150,6 +150,20 @@ def test_el_motor_prohibe_aplicar_un_cambio_sobre_secretos(tool, work, nombre, r
     assert tool.load_pending_change() is not None             # sigue pendiente: «cancelar cambio» lo descarta
 
 
+@pytest.mark.parametrize("nombre, regla", [(".env", "secretos"), ("clave.pem", "secretos")])
+def test_con_el_flag_un_cambio_sobre_secretos_ni_se_propone(tool, work, nombre, regla):
+    SettingsManager().set("asia_2_0", True)
+    target = work / nombre
+    target.write_text("A=1\n", encoding="utf-8")
+
+    answer = tool.propose_change(str(target), "A=2\n")
+
+    assert answer.startswith("No lo hago:") and nombre in answer
+    assert tool.load_pending_change() is None
+    assert target.read_text(encoding="utf-8") == "A=1\n"
+    assert (ultima()["decision"], ultima()["regla"]) == ("negar", regla)
+
+
 def test_el_motor_prohibe_aplicar_un_cambio_sobre_un_archivo_protegido(tool, tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(Session, "user_cwd", tmp_path)
