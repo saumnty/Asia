@@ -118,6 +118,7 @@ def test_frase_fija_con_el_flag(engine, texto):
     assert answer.startswith("Hoy llevo 1 decisiones de permiso")
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_frase_fija_sin_el_flag_no_existe(engine):
     engine.check(Request("archivo", "leer", "a.txt"))
     assert puente.frase("qué has hecho hoy", SettingsManager()) is None

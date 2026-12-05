@@ -97,7 +97,7 @@ def test_si_la_memoria_cambio_despues_no_se_revierte_a_ciegas(brain):
 
 
 def test_sin_el_flag_no_hay_copias_ni_frase(brain):
-    SettingsManager.set_overrides({})
+    SettingsManager.set_overrides({"asia_2_0": False})
     brain.handle_remember("", {"key": "perro", "value": "Toby"})
     brain.handle_add_task("", {"text": "comprar pan"})
 

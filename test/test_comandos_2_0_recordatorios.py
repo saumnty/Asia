@@ -26,6 +26,7 @@ def programar(brain, texto="sacar la ropa"):  # noqa: F811
     return answer
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_sin_el_flag_no_hay_comando_ni_tick(work):  # noqa: F811
     brain = make_brain()
 

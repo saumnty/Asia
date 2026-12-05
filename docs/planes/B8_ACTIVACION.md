@@ -48,11 +48,10 @@ fallo de la activación y no se relaja para cerrar B8.
 ## 2. Encender (un commit)
 
 1. `config/defaults.json`: añadir `"asia_2_0": true`. Hoy la clave no existe y "falta" significa apagado.
-2. Correr pytest completo. Fallarán las pruebas que daban por hecho "falta = apagado"
-   (`test/test_comandos2.py::test_flag_apagado_por_defecto` seguro; MARATON2, pregunta 12, estimaba 21 que leen
-   `defaults.json`; sin medir). Cada una se arregla **fijando el flag que quiere probar**, no borrándola:
-   - lo que prueba 1.0 (incluido `test_brain_golden.py`) fija `asia_2_0: False`;
-   - `test_flag_apagado_por_defecto` pasa a comprobar que `false` en `settings.json` lo apaga.
+2. Las pruebas ya están preparadas (5-dic): `& $py -m pytest --asia-2-0` simula este paso sin tocar `config/`; las que
+   prueban 1.0 fijan `asia_2_0: False`. Al añadir la clave solo debería fallar
+   `test/test_comandos2.py::test_flag_apagado_por_defecto`, que pasa a comprobar que `false` en `settings.json` lo
+   apaga. Si falla otra, se arregla **fijando el flag que quiere probar** (fixture `flag_apagado`), no borrándola.
 3. pytest completo con rc=0 y **un solo commit** (`defaults.json` + pruebas): así se revierte con una orden.
    Hash → ______
 

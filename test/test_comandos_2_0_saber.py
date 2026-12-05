@@ -17,6 +17,7 @@ def prohibir(**regla):
                                       encoding="utf-8")
 
 
+@pytest.mark.usefixtures("flag_apagado")
 @pytest.mark.parametrize("comando", ["/gastos", "/saber fuentes", "/arnes"])
 def test_sin_el_flag_no_existen(work, comando):  # noqa: F811
     assert make_brain().process(comando) == unknown_message(comando.split()[0])

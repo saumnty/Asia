@@ -63,6 +63,7 @@ def salio(brain):
     return brain.motor_web.consultas + brain.transporte_web.urls()
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_sin_el_flag_ni_oferta_ni_comandos(work):  # noqa: F811
     brain = make_brain()
     brain.search_project_rag_answer = lambda text, params: prompts.NOT_FOUND

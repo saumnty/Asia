@@ -34,6 +34,7 @@ def brain(work):
     brain.close_comandos2()
 
 
+@pytest.mark.usefixtures("flag_apagado")
 @pytest.mark.parametrize("comando", sorted(COMMANDS_2_0))
 def test_sin_el_flag_son_comandos_desconocidos(work, comando):
     brain = make_brain()
@@ -42,6 +43,7 @@ def test_sin_el_flag_son_comandos_desconocidos(work, comando):
     assert getattr(brain, "permisos", None) is None
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_opciones_solo_los_lista_con_el_flag(work):
     brain = make_brain()
     sin = brain.process("/opciones")

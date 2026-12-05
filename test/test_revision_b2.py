@@ -40,7 +40,7 @@ def test_un_si_en_esta_sesion_a_lo_aprendido_vale_una_vez(brain, accion, nivel):
 # 2. "prohibido leer carpeta" para el resumen del proyecto antes de leerla.
 @pytest.mark.parametrize("flag", [False, True])
 def test_prohibido_leer_la_carpeta_para_el_resumen(tmp_path, monkeypatch, flag):
-    encender() if flag else SettingsManager.set_overrides({})
+    encender() if flag else SettingsManager.set_overrides({"asia_2_0": False})
     (tmp_path / "secreto").mkdir()
     monkeypatch.chdir(tmp_path)
     reglas({"herramienta": "archivo", "accion": "leer", "objetivo": "**/secreto"})
@@ -150,7 +150,7 @@ def test_el_tick_no_crea_la_sesion_y_no_repite_el_aviso(brain):  # noqa: F811
 
 # 6. Sin el flag no hay hilo de recordatorios.
 def test_sin_el_flag_no_arranca_el_hilo():
-    SettingsManager.set_overrides({})
+    SettingsManager.set_overrides({"asia_2_0": False})
     brain = SimpleNamespace(reminder_tick=lambda: [], settings=SettingsManager())
 
     assert launcher.start_reminder_watcher(brain) is None

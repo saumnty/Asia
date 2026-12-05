@@ -23,6 +23,7 @@ def proyecto(repo, brain, monkeypatch, tmp_path):  # noqa: F811
     return brain
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_sin_el_flag_no_existe(work):  # noqa: F811
     assert make_brain().process("/delegar haz algo") == unknown_message("/delegar")
 

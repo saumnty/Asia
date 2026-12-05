@@ -380,6 +380,7 @@ def test_error_inesperado_falla_cerrado_con_el_flag(work, monkeypatch):
     assert "dato-privado" not in paths.PERMISSIONS_AUDIT_FILE.read_text(encoding="utf-8")
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_error_inesperado_sin_el_flag_como_hoy(work, monkeypatch):
     monkeypatch.setattr(PermissionEngine, "forbidden", lambda self, request: 1 / 0)
     monkeypatch.setattr(PermissionEngine, "veto", lambda self, request, also=(): 1 / 0)

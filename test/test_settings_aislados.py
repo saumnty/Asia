@@ -7,7 +7,7 @@ from conftest import REAL_SETTINGS, _real_settings_opened
 
 def test_el_settings_por_defecto_es_temporal(settings_in_tmp):
     assert SettingsManager().path == settings_in_tmp
-    assert not SettingsManager().get("asia_2_0", False)
+    assert not settings_in_tmp.exists()
 
     SettingsManager().set("asia_2_0", True)
 

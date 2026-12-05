@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 
@@ -78,17 +79,53 @@ def memory_in_tmp(tmp_path_factory, monkeypatch):
     assert not _real_files_opened, f"una prueba intentó tocar archivos reales: {_real_files_opened}"
 
 
+def pytest_addoption(parser):
+    parser.addoption("--asia-2-0", action="store_true",
+                     help="corre las pruebas como si config/defaults.json trajera asia_2_0 en true (B8), sin tocarlo")
+
+
+def defaults_with_flag(folder):
+    """Copia del defaults.json real, con asia_2_0 en true, dentro de folder. El real solo se lee."""
+    data = json.loads(paths.DEFAULTS_FILE.read_text(encoding="utf-8-sig"))
+    data["asia_2_0"] = True
+    copy = folder / "defaults.json"
+    copy.write_text(json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8")
+    return copy
+
+
+@pytest.fixture(scope="session")
+def flag_defaults(request, tmp_path_factory):
+    """Con --asia-2-0, el defaults.json temporal; sin la opción, None."""
+    if not request.config.getoption("--asia-2-0"):
+        return None
+    return defaults_with_flag(tmp_path_factory.mktemp("defaults_2_0"))
+
+
 @pytest.fixture(autouse=True)
-def settings_in_tmp(tmp_path, monkeypatch):
+def settings_in_tmp(tmp_path, monkeypatch, flag_defaults):
     """SettingsManager() usa un settings.json temporal (no existe: valen los de defaults.json). La prueba que
-    quiera un valor lo escribe con SettingsManager().set(...). Devuelve esa ruta."""
+    quiera un valor lo escribe con SettingsManager().set(...); la que dependa de asia_2_0, también si lo quiere
+    apagado (con --asia-2-0 viene encendido). Devuelve esa ruta."""
     path = tmp_path / "ajustes" / "settings.json"
     defaults = SettingsManager.__init__.__defaults__
 
     monkeypatch.setattr(paths, "SETTINGS_FILE", path)
     monkeypatch.setattr(settings_manager, "SETTINGS_FILE", path)
-    monkeypatch.setattr(SettingsManager.__init__, "__defaults__", (defaults[0], path, defaults[2]))
+    base = defaults[0]
+
+    if flag_defaults is not None:
+        # DEFAULTS_FILE también: así SettingsManager() sigue contando como "los archivos de Asia".
+        monkeypatch.setattr(settings_manager, "DEFAULTS_FILE", flag_defaults)
+        base = flag_defaults
+
+    monkeypatch.setattr(SettingsManager.__init__, "__defaults__", (base, path, defaults[2]))
     return path
+
+
+@pytest.fixture
+def flag_apagado(settings_in_tmp):
+    """Para lo que prueba 1.0: asia_2_0 en false, venga como venga defaults.json."""
+    SettingsManager().set("asia_2_0", False)
 
 
 @pytest.fixture(autouse=True)

@@ -135,6 +135,7 @@ def test_cancelar_cambio_queda_anotado(tool, work):
     assert not (work / "a.py").exists()
 
 
+@pytest.mark.usefixtures("flag_apagado")
 @pytest.mark.parametrize("nombre, regla", [(".env", "secretos"), ("clave.pem", "secretos")])
 def test_el_motor_prohibe_aplicar_un_cambio_sobre_secretos(tool, work, nombre, regla):
     target = work / nombre
@@ -286,7 +287,7 @@ def test_antes_solo_devuelve_motivo_por_politica_fija(work):
 
 
 def test_el_modo_local_no_cambia_las_confirmaciones_de_1_0(work):
-    SettingsManager.set_overrides({"confidential_mode": "local"})
+    SettingsManager.set_overrides({"confidential_mode": "local", "asia_2_0": False})
     settings = SettingsManager()
     assert puente.motor(settings).mode == "local"
     assert puente.antes("enviar", "gemini", {"usuario"}, settings) is None       # el modo local ya lo atiende 1.0

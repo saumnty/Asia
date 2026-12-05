@@ -93,6 +93,7 @@ def test_m_es_un_comando_de_2_0_y_no_choca_con_modo_ni_mcp():
     assert resolve("/modo local").command is not None
 
 
+@pytest.mark.usefixtures("flag_apagado")
 def test_sin_el_flag_no_existe_ni_crea_el_modelo(work, modelo):
     brain = make_brain()
     brain.m_chat_factory = modelo.fabrica
