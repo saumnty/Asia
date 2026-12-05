@@ -99,8 +99,15 @@ class ApplyChangesTool:
         if protegido:
             return protegido
 
-        # Por un enlace duro se escribiría también en .git, que no se toca (con o sin el flag).
-        if any(".git" in (p.lower() for p in other.parts) for other in other_names(path) or ()):
+        # Por un enlace duro se escribiría también en .git, que no se toca (con o sin el flag). Si Windows no dice
+        # los otros nombres, no se sabe que no lo sea: se niega igual.
+        others = other_names(path)
+
+        if others is None:
+            return (f"No lo hago: {Path(path).name} es un enlace duro y no pude saber sus otros nombres (podría ser "
+                    "un archivo de la carpeta .git, que no se toca).")
+
+        if any(".git" in (p.lower() for p in other.parts) for other in others):
             return f"No lo hago: {Path(path).name} es otro nombre de un archivo de la carpeta .git, que no se toca."
 
         return puente.vetado("apply_change", str(Path(path).resolve()), settings=getattr(self, "settings", None),
@@ -178,20 +185,22 @@ cancelar cambio
 
     @staticmethod
     def link_warning(path) -> str:
-        """El aviso si al escribir en path cambia también otro archivo (enlace duro); "" si no."""
+        """El aviso si path es un enlace duro (otros nombres del mismo archivo); "" si no. Al aplicar se reemplaza
+        el nombre (no se escribe a través del enlace): los otros nombres se quedan con el contenido anterior."""
         others = other_names(path)
 
         if others == []:
             return ""
 
         if others is None:
-            return "\nOjo: es un enlace duro y no pude saber a qué otros archivos cambiaría.\n"
+            return "\nOjo: es un enlace duro y no pude saber sus otros nombres.\n"
 
         from tools.file_tool import FileTool
 
         lines = [f"  {other}" + (f" ({reason})" if (reason := FileTool._always_ask_reason(other)) else "")
                  for other in others]
-        return "\nOjo: es un enlace duro; al escribirlo cambia también:\n" + "\n".join(lines) + "\n"
+        return ("\nOjo: es un enlace duro; al escribirlo deja de serlo y estos otros nombres se quedan con el "
+                "contenido anterior:\n" + "\n".join(lines) + "\n")
 
     def check_pending(self, pending_change):
         """(destino real, None) si el pendiente se puede aplicar, o (None, motivo) si no. Vuelve a resolver la ruta:
@@ -334,7 +343,10 @@ cancelar cambio
                 encoding="utf-8"
             )
 
-        path.write_text(new_content, encoding="utf-8")
+        # Reemplazo atómico (temporal + os.replace) en vez de abrir y vaciar el archivo: se cambia la entrada de este
+        # nombre, no el contenido del archivo al que apunta. Así un enlace duro puesto después de comprobar (p. ej.
+        # a .git/hooks/pre-commit) no recibe nada: no hay ventana entre comprobar y escribir.
+        write_text_atomic(path, new_content)
 
         self.pending_file.unlink(missing_ok=True)
 
