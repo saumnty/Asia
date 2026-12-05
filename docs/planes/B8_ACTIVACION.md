@@ -3,6 +3,10 @@
 **Nada de esto se ha ejecutado.** El flag sigue apagado, no hay rama `pre-2.0-flag` ni etiqueta `v2.0`. Todo se corre
 desde `C:\Asia`, en PowerShell, con `$py = ".venv\Scripts\python.exe"`. Sin push en ningún paso.
 
+**Scripts listos (5-dic, sin ejecutar):** `scripts\b8\crear_rama_pre_flag.ps1 -Respaldo <carpeta fuera del repo>` hace
+el paso 1 (respaldo, rama y pytest de partida) y `scripts\b8\ensayar_vuelta_atras.ps1` guía el paso 6. Ninguno hace
+push ni escribe en `config\`; los pasos 2 a 5 siguen a mano.
+
 ## 0. ¿Se puede? (criterios de cierre, 2_0_PLAN.md, sección 6)
 
 Hoy **no**: no marques el paso 2 hasta que cada fila diga "cumplido" o la muevas tú a 2.x por escrito.
