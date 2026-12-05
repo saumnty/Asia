@@ -93,6 +93,13 @@ class Hallazgo:
     mensaje: str          # sin secretos: pasa por redact; de los detectores de secretos, solo el tipo
 
 
+def sin_repetidos(hallazgos) -> list:
+    """Sin los idénticos (herramienta, severidad, archivo, línea, código y mensaje), en su orden. Pasa, p. ej.,
+    cuando pip-audit da el mismo aviso dos veces o en dos tandas."""
+    unicos = {(h.herramienta, h.severidad, h.archivo, h.linea, h.codigo, h.mensaje): h for h in hallazgos}
+    return list(unicos.values())
+
+
 def hallazgo(herramienta, severidad, archivo, linea, codigo, mensaje) -> Hallazgo:
     try:
         linea = int(linea or 0)
@@ -630,6 +637,11 @@ class Adaptador:
         return self.planear is None or isinstance(self.planear(Path(repo)), Plan)
 
     def correr(self, repo: Path, engine, ask=None, timeout=TIMEOUT, alcances=None):
+        """Lo de _correr, sin hallazgos repetidos."""
+        hallazgos, nota = self._correr(repo, engine, ask, timeout, alcances)
+        return sin_repetidos(hallazgos), nota
+
+    def _correr(self, repo: Path, engine, ask, timeout, alcances):
         """(hallazgos, nota). nota: "" si corrió y su resultado vale; "desconocido: …" si corrió pero no se
         puede dar por bueno (con lo que se haya podido leer); si no, por qué no corrió. alcances: si se pasa,
         recibe {nombre: qué se revisó}."""

@@ -4,7 +4,7 @@ Orden: severidad (alta, media, baja) y, dentro, por herramienta y archivo. Sin v
 (los adaptadores ya no los traen; aquí todo vuelve a pasar por redact antes de escribirse).
 
 TODO(opus): [sin probar] pruebas con adaptadores falsos en tmp_path (repo no permitido, herramienta
-ausente, reporte sin secretos); agrupar hallazgos repetidos; tope de hallazgos por herramienta.
+ausente, reporte sin secretos); tope de hallazgos por herramienta.
 """
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -12,7 +12,8 @@ from pathlib import Path
 
 from core import paths
 from core.laboratorio.adaptadores import (ADAPTADORES, DESCONOCIDO, EXPUESTO, LIMPIO, NO_EVALUADO, ORDEN, Hallazgo,
-                                          carpetas_excluidas, estado_de)
+                                          carpetas_excluidas, estado_de,
+                                          sin_repetidos)
 from core.permissions.rules import LIBRE, Request, Rule
 from core.secrets_filter import redact
 
@@ -154,7 +155,7 @@ def analizar(repo, engine, ask=None, settings=None, adaptadores=None, carpeta=No
     try:
         for adaptador in lista:
             hallazgos, nota = adaptador.correr(ruta, engine, ask, alcances=informe.alcances)
-            informe.hallazgos += [h for h in hallazgos if isinstance(h, Hallazgo)]
+            informe.hallazgos = sin_repetidos(informe.hallazgos + [h for h in hallazgos if isinstance(h, Hallazgo)])
             informe.notas[adaptador.nombre] = nota
     finally:
         engine.rules = [r for r in engine.rules if r not in reglas]
