@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 4-dic (tras la revisión Opus), sin push: los pendientes de memory/ no se crean con las herramientas; "confirmar
+  cambio" muestra y revalida el destino real; las rutas UNC o de dispositivo cuentan como protegidas, y .pdbrc,
+  *.vbs, *.psm1, pre-commit, .mcp.json, .gitattributes y CLAUDE.md piden confirmación.
 - 4-dic, sin push: crear o anexar en archivos que se ejecutan solos pide confirmación y en .git o la memoria de
   Asia se niega, con o sin asia_2_0; el prefijo largo de Windows se quita al normalizar rutas; data/config_buena/
   no se puede escribir y data/m/ queda fuera de git. pytest completo en verde (6150, 2 saltadas).
@@ -471,6 +474,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Probar a mano los 4 arreglos de la revisión Opus del 4-dic (pendientes, destino real, unión y CLAUDE.md).
 - Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
 - Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).
 - Decidir las 6 preguntas de docs/planes/TMP_DISENO.md.

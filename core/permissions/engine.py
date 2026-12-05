@@ -132,7 +132,9 @@ def escritura_protegida(ruta) -> str | None:
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
 AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth", "mypy.ini",
                   ".mypy.ini",
-                  "sitecustomize.py", "usercustomize.py", "*.bat", "*.cmd", "*.ps1", "*.exe")
+                  "sitecustomize.py", "usercustomize.py", "*.bat", "*.cmd", "*.ps1", "*.exe",
+                  # pdb, Windows Script, módulos de PowerShell, pre-commit, MCP, git y Claude Code (en minúsculas).
+                  ".pdbrc", "*.vbs", "*.psm1", ".pre-commit-config.yaml", ".mcp.json", ".gitattributes", "claude.md")
 AUTOEXEC_DIRS = (".venv", "venv", ".claude", ".vscode", ".github")
 
 
