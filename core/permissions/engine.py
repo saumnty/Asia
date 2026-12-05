@@ -86,7 +86,8 @@ def escritura_protegida(ruta) -> str | None:
     if not texto.strip():
         return None
     try:
-        absoluta = Path(os.path.abspath(texto))
+        # Con "\\?\\" delante, realpath lo conserva y la comparación fallaría.
+        absoluta = Path(os.path.abspath(PermissionEngine._raw(texto)))
         # Un flujo de NTFS ("defaults.json::$DATA" es el contenido del archivo): se compara el archivo.
         partes = [absoluta.parts[0], *(p.split(":")[0] for p in absoluta.parts[1:])]
         candidatos = {Path(os.path.realpath(absoluta)), Path(os.path.realpath(Path(*partes)))}
@@ -129,7 +130,6 @@ PATH_TOOLS = {"archivo"}
 # proyecto activo escribe config/settings.json por su propio camino; no es pedir escribir ese archivo.
 NON_PATH_ASIA_ACTIONS = {"set_active_project"}
 NON_PATH_TOOLS = {"comando", "proveedor", "web", "red", "app", "servicio"}
-LONG_PREFIXES = (BS * 2 + "?" + BS, "//?/", BS * 2 + "." + BS, "//./")
 # Con "\" o "/". Tras uno de estos solo se admite una unidad ("\\?\C:\…"): con Volume{…}, GLOBALROOT o UNC, el
 # motor juzgaría una ruta relativa inventada mientras la herramienta abre la de verdad. "\??\" (la forma de NT)
 # no se admite con nada.
@@ -364,10 +364,10 @@ class PermissionEngine:
 
     @staticmethod
     def _raw(target: str) -> str:
+        """Sin los prefijos largos ("\\?\\", "\\.\\"), con cualquier mezcla de barras y aunque vengan repetidos."""
         text = (target or "").strip()
-        for prefix in LONG_PREFIXES:
-            if text.startswith(prefix):
-                text = text[len(prefix):]
+        while text[:4].replace("/", BS) in DEVICE_PREFIXES:
+            text = text[4:]
         return text
 
     def _absolute(self, target: str) -> Path:
