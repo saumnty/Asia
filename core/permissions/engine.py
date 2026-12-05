@@ -112,6 +112,15 @@ AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "s
                   ".mypy.ini",
                   "sitecustomize.py", "usercustomize.py", "*.bat", "*.cmd", "*.ps1", "*.exe")
 AUTOEXEC_DIRS = (".venv", "venv", ".claude", ".vscode", ".github")
+
+
+def se_ejecuta_solo(path) -> bool:
+    """Un archivo que se ejecuta solo, por su nombre (AUTOEXEC_NAMES) o su carpeta (AUTOEXEC_DIRS). La ruta ya
+    resuelta: aquí no se resuelve nada."""
+    path = Path(path)
+    return any(glob(pattern, path.name.lower()) for pattern in AUTOEXEC_NAMES) \
+        or any(part.lower() in AUTOEXEC_DIRS for part in path.parts)
+
 MEMORY_ACTIONS = {"remember", "forget", "recall", "update_project_memory", "summarize_and_save_project"}
 LIBRE_ASIA_WRITES = {"remember", "add_task", "close_task"}
 CONTENT_ACTIONS = {"remember", "forget", "recall", "add_task", "close_task"}   # el objetivo sería contenido
@@ -789,9 +798,7 @@ class PermissionEngine:
         path = self._absolute(request.objetivo).resolve()
         if path.exists():
             return False
-        if any(glob(pattern, path.name.lower()) for pattern in AUTOEXEC_NAMES):
-            return False
-        return not any(part.lower() in AUTOEXEC_DIRS for part in path.parts)
+        return not se_ejecuta_solo(path)
 
     def _carries_local(self, request: Request, level: str) -> bool:
         """Saca contenido que no es del usuario ni público (en modo abierto, solo memoria sin permiso y lo
