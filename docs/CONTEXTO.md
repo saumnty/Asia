@@ -57,6 +57,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   antes de tocarlas; las pruebas vigilan memory/*.json y apps.json; crear un test_*.py pide confirmación; una
   pregunta del mundo ya no va a la biblioteca: "No lo sé" y oferta de buscar en internet. Queda: file_tool aún
   escribe sin reemplazo atómico, y /buscar sigue enseñando fragmentos (es petición expresa).
+- 5-dic, sin push: M reproducido con el plan real del ensayo y corregido (una función = un paso, también al dividir);
+  el dato de la pregunta de Wikipedia no está en el artículo, hay pregunta nueva; data/salidas/ fuera de git.
 - Noche del 4 al 5-dic, sin push: pruebas aisladas de settings.json; revisión Opus corregida; laboratorio sin
   repetidos; M junta pasos de una misma función; pipx/uv tool preguntan por el paquete; envío vetado al prepararlo;
   una delegación a la vez. pytest completo en verde (6246, 2 saltadas). Qué falta de 2.0: docs/planes/2_0_FALTA.md.
@@ -488,7 +490,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
 - Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).
 - Decidir las 6 preguntas de docs/planes/TMP_DISENO.md.
-- Hacer docs/planes/PRUEBAS_SEMANA.md (1 al 3 de dic), empezando por el ensayo de /m.
+- Hacer docs/planes/PRUEBAS_SEMANA.md (7 al 11 de dic), empezando por el ensayo de M.
+- Decidir qué hacer con .vscode/ y docs/parches/, que aún salen en git status (B8 lo pide limpio).
 - Antes del push: correr la auditoría (miércoles, punto 1). El 30-nov salen 10, en los archivos de prueba ya revisados.
 - Correr Mié 6 de PRUEBAS_SEMANA.md (pip-audit con red) y decidir si se activan sus modos.
 - Viernes 4-dic: pipx install y uv tool install no preguntan por el nombre del paquete (sin reproducir), y decidir

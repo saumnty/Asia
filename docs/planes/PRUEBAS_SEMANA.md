@@ -18,14 +18,17 @@ Tienes que estar delante: cada ejecución se pregunta. Los tiempos anteriores no
 
 - [ ] 1. Ensayo: aciertos __/3, preguntas ____, tiempo ____ (35–40 min estimados, sin verificar).
 
-Si salen al menos 2 de 3, agenda la corrida completa. Si no, para y pásame los JSON de `logs\checks\`.
+Si salen al menos 2 de 3, agenda la corrida completa. Si no, para y pásame los JSON de `logs\checks\` y la carpeta
+`check_m_*` que nombra la salida (ahí quedan `PLAN.md` y `NOTAS.md` de lo que falló). En `03_slugify` y
+`04_extraer_funcion` el plan debe tener **1 paso**: "Haz toda la tarea en este paso…" o el que escriba el modelo.
 
 ## Martes 8 · Sin flag: Z4, web, MCP
 
 - [ ] 2. **Z4** (B0): `Z4_PLAN.md`, sección 6 (~20 min). Si sale "1 de 2", anota las apps y cuántas ventanas tenían.
-- [ ] 3. **Wikipedia** (B4): `& $py test\manual\check_aprender.py --real --motor wikipedia`. Pasa si dice
-      "cumplido" y "Fugas de la clave en logs/: ninguna". El 4-dic no sacó ninguna cita: si se repite, no insistas;
-      pásame el JSON.
+- [ ] 3. **Wikipedia** (B4), con otra pregunta: el artículo no dice el año de la fórmula de interpolación.
+      `& $py test\manual\check_aprender.py --real --motor wikipedia --consulta "en qué año nació Charles Hermite"`.
+      Pasa si dice "cumplido" (1822) y "Fugas de la clave en logs/: ninguna". Si no, no insistas: pásame el JSON, que
+      ahora anota las páginas leídas y las negadas.
 - [ ] 4. **MCP de git** (B5): `& $py test\manual\check_mcp.py --config <tu copia de docs\ejemplos\mcp_git.json>`,
       apuntando a un repo de juguete. 4 OK; con "sí" crea la rama `asia/prueba-mcp`.
 - [ ] 5. **pip-audit** (B7, sale a PyPI): `& $py test\manual\check_pip_audit.py`. 4 líneas OK.

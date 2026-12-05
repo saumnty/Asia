@@ -75,7 +75,9 @@ Hecho en el código: motor de sesión y pregunta pendiente (`core/permissions/se
 Hecho en el código: `/m plan|hacer|retomar|estado` (`core/maraton/comandos.py`), un solo modelo, openrouter/directo a
 2.x (`test/manual/check_m.py:589-591` devuelve 2).
 
-- **Código:** nada conocido antes de volver a medir (los cambios `87355fe` y `de480f7` respondieron al ensayo fallido).
+- **Código:** nada conocido antes de volver a medir. Reproducido el 5-dic con el plan real del ensayo (13 pasos): la
+  regla de `de480f7` solo quitaba 1 y el divisor no tenía reglas. Corregido: una tarea de una sola función queda en un
+  paso. Sin medir con el 7B.
 - **Prueba automática:** nada.
 - **Prueba manual tuya:** el criterio entero con el 7B y tú delante (cada pytest pregunta: ≥ 48 preguntas):
   repetir el ensayo de 3 tareas (el del 2-dic dio 0/1, 2584 s en `03_slugify`), luego `check_m --modo local` en las
@@ -89,14 +91,14 @@ Hecho en el código: `/m plan|hacer|retomar|estado` (`core/maraton/comandos.py`)
 
 Hecho: extractor local, `check_aprender --real`, redirecciones R7, TLS con certifi.
 
-- **Código:** posible, pero sin causa clara: la corrida del 4-dic trajo 1 página y no salió ninguna cita literal. Hace
-  falta mirar si falla el extractor (7B, 1024 tokens) o la verificación literal. Es diagnóstico con modelo real, no
-  entra en la lista final.
-- **Prueba automática:** cuando se sepa la causa, una prueba con la página y la respuesta del extractor grabadas.
+- **Código:** nada conocido. Diagnóstico del 5-dic con la Wikipedia sin conexión (no con la página de aquel día, que no
+  se guardó): ningún artículo de Hermite o de su interpolación da el año de la fórmula. Límite a tener presente: el
+  modelo solo ve los primeros 6000 caracteres de cada página.
+- **Prueba automática:** el JSON de la prueba real anota las páginas leídas y las negadas.
 - **Prueba manual tuya:** otra `check_aprender --real` con Wikipedia tras el diagnóstico; mirar 0 claves en `logs/`.
   Encender `aprendizaje.activo` en tu `settings.json` cuando pase.
 - **Decisión tuya:**
-  - ¿Otra pregunta de prueba (la de Hermite puede no tener una frase citable)?
+  - Pregunta de prueba propuesta: "en qué año nació Charles Hermite" (PRUEBAS_SEMANA, punto 3).
   - R7: la primera dirección se resuelve por DNS antes de preguntar; un cambio de esquema no se sigue. ¿Aceptado?
 
 ## B5 · MCP con servidores reales
