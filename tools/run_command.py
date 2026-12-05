@@ -109,24 +109,26 @@ NOMBRE_PYTHON = re.compile(r"(python|pythonw|py)(\d+(\.\d+)*)?(\.exe)?")
 
 
 def paquetes_a_instalar(tokens: list[str]) -> list[str] | None:
-    """Los paquetes de un `pip install` (o `python -m pip install`, `uv pip install`); None si no lo es. Ante la
-    duda, cuenta como install: lo peor es una pregunta de más."""
+    """Los paquetes de un `pip install` (o `python -m pip install`, `uv pip install`, `pipx install`,
+    `uv tool install`); None si no lo es. Ante la duda, cuenta como install: lo peor es una pregunta de más."""
     rest = list(tokens)
 
     head = Path(rest[0]).name.lower() if rest else ""
     es_python = head in INTERPRETERS or bool(NOMBRE_PYTHON.fullmatch(head))
 
-    if es_python or NOMBRE_PIP.fullmatch(head) or head in ("uv", "uv.exe"):
+    if es_python or NOMBRE_PIP.fullmatch(head) or head in ("uv", "uv.exe", "pipx", "pipx.exe"):
         rest = rest[1:]
         if es_python:
             modulo = _modulo_de_python(rest)
-            if modulo is None or modulo[0] not in ("pip", "pip.__main__"):
+            if modulo is None or modulo[0] not in ("pip", "pip.__main__", "pipx"):
                 return None
             rest = modulo[1]
-        elif head.startswith("uv"):
-            if not rest or rest[0] != "pip":
+        elif head in ("uv", "uv.exe"):
+            # Con opciones generales delante o no: "uv pip …" o "uv tool …".
+            grupo = next((i for i, a in enumerate(rest) if a in ("pip", "tool")), None)
+            if grupo is None:
                 return None
-            rest = rest[1:]
+            rest = rest[grupo + 1:]
     else:
         return None
 
