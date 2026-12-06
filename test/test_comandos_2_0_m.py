@@ -188,6 +188,20 @@ def test_otro_mensaje_cancela_la_corrida_sin_probar_nada_y_se_retoma(brain, mode
     assert not (comandos.sandbox_de(run_id) / "colado.py").exists()
 
 
+def test_plan_hacer_y_retomar_avisan_que_es_experimental(brain, modelo):
+    plan = brain.process("/m plan crea una suma")
+    brain.process(f"/m hacer {id_de(plan)}")
+    parado = brain.process("no")
+    modelo.pasos = [bloque("calc.py", CALC) + bloque("test_calc.py", PRUEBA)]
+    brain.process(f"/m retomar {meta()['id']}")
+    retomado = brain.process("no")
+
+    for respuesta in (plan, parado, retomado, brain.process("/m retomar 0123456789ab")):
+        assert respuesta.endswith(comandos.AVISO)
+    assert "revisa el diff antes de aplicar" in comandos.AVISO
+    assert comandos.AVISO not in brain.process("/m estado") + brain.process("/m")
+
+
 def test_hacer_usa_los_pasos_de_un_plan_guardado_sin_volver_a_planear(brain, modelo):
     plan = id_de(brain.process("/m plan crea una suma"))
     brain.process(f"/m hacer {plan}")

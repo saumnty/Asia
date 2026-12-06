@@ -28,7 +28,7 @@ usar la red para escribirlo.
 | "prohibido" y modo local paran las 4 confirmaciones | cumplido en pytest | prueba manual |
 | Comandos `/` solo con el flag | cumplido en pytest | prueba manual |
 | Golden de 1.0 y golden con flag | cumplido en pytest | – |
-| `/m` (experimental) y `check_m_agente --modo local`; `check_m` ≥ 6/10 pasó a 2.x (R9) | sin medir; falta el aviso en `/m` | el aviso, `/m` a mano y `check_m_agente` |
+| `/m` (experimental) y `check_m_agente --modo local`; `check_m` ≥ 6/10 pasó a 2.x (R9) | sin medir | `/m` a mano y `check_m_agente` |
 | Web real: Wikipedia con 1 cita | **no cumplido**: el 4-dic no citó nada (el dato pedido no está en el artículo) | otra corrida con la pregunta de Hermite |
 | Un servidor MCP real listado y usado | `check_mcp` en un juguete | usarlo desde `/mcp` |
 | Delegación real a Claude Code | nunca lanzada | `check_delegar.py` y una delegación |
@@ -55,7 +55,6 @@ usar la red para escribirlo.
   programado de tipo acción sin ejecutarlo; una regla "preguntar" no hace preguntar en las confirmaciones de 1.0.
 
 ### B3
-- Código: el aviso en `/m` ("experimental: revisa el diff antes de aplicar").
 - Manual: `/m plan` → `hacer` → `retomar` y `check_m_agente --modo local`. `check_m` es informativo (R9).
 - Límites: el `.gitignore` de una carpeta superior no se lee al copiar a `/m hacer`. La comprobación de borrados no
   vigila métodos, variables ni las funciones de los propios archivos de prueba.

@@ -35,6 +35,7 @@ PARCHE = "cambios.patch"
 LINEAS_DIFF = 120
 RECIENTES = 8
 EXITO = "exito"
+AVISO = "/m es experimental: revisa el diff antes de aplicar."
 
 
 def manejar(texto: str, engine, carpeta, ask, settings, chat_factory=None, log=print) -> str:
@@ -46,7 +47,13 @@ def manejar(texto: str, engine, carpeta, ask, settings, chat_factory=None, log=p
 
     sub, resto = partes[0].lower(), partes[1].strip() if len(partes) > 1 else ""
     factory = chat_factory or _modelo_local(settings)
+    # El aviso acompaña a toda respuesta de plan, hacer y retomar, también si fallan.
+    avisar = sub in ("plan", "hacer", "retomar") and bool(resto)
+    respuesta = _despachar(sub, resto, engine, carpeta, ask, settings, factory, log)
+    return f"{respuesta}\n{AVISO}" if avisar else respuesta
 
+
+def _despachar(sub, resto, engine, carpeta, ask, settings, factory, log) -> str:
     try:
         if sub == "plan" and resto:
             return planear(resto, engine, carpeta, ask, settings, factory)

@@ -54,7 +54,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Estado
 - 5-dic, sin push: ensayo de M 0/1 (03_slugify), por calidad del 7B (borró una función que ya estaba). M ahora
   rechaza ese intento si ninguna prueba cubre lo borrado, y el prompt pide conservarlo. B3 recortado (R9): /m
-  experimental; check_m ≥ 6/10 pasa a 2.x como medida informativa. Falta el aviso en /m.
+  experimental, con aviso en plan, hacer y retomar; check_m ≥ 6/10 pasa a 2.x como medida informativa.
 - 5-dic, sin push: en modo normal, las consultas y descargas a es./en.wikipedia.org (https) ya no preguntan y quedan
   en la bitácora (web.wikipedia_sin_preguntar, por defecto true). Todo lo demás, igual. Revisado por Opus. Cambian
   las pruebas 3 y 8b de PRUEBAS_SEMANA.md.
@@ -460,7 +460,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - 🔄 Laboratorio de seguridad: herramientas instaladas y 7 con resultado real sobre Asia (30-nov); falta mi
   /laboratorio y confirmar pip-audit.
 - 🔄 1.1: analizadores (6 commits); quedan los dudosos de docs/planes/1_1_ANALIZADORES.md.
-- 🔄 B3 recortado: /m experimental; faltan el aviso en /m, mi prueba a mano y check_m_agente. 2.x: check_m ≥ 6/10.
+- 🔄 B3 recortado: /m experimental; faltan mi prueba a mano y check_m_agente. 2.x: check_m ≥ 6/10.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8, lista en docs/planes/B8_ACTIVACION.md).
 - ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
   probarlas de verdad (PRUEBAS_SEMANA.md), y decidir pip-audit y las dos decisiones nuevas del 30-nov

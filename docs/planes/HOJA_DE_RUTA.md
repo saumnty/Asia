@@ -125,7 +125,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
         preguntado, reglas "prohibido" con el flag, modo autónomo)
  🔄 B2: conectado a Brain; código hecho, falta tu prueba manual
- 🔄 B3: /m experimental; falta tu /m a mano, check_m_agente y el aviso
+ 🔄 B3: /m experimental; falta tu /m a mano y check_m_agente
  🔄 B4: web real (Wikipedia); código hecho, falta una corrida que cite
  🔄 B5: MCP; código hecho y mcp-server-git instalado, falta usarlo desde /mcp
  🔄 B6: delegación; código hecho, falta la delegación real
@@ -141,7 +141,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ una tarea de una sola función queda en un paso (sin medir con el 7B)
         ✅ rechaza el intento que borra una función o clase sin prueba que
            la cubra, y el prompt pide conservar lo existente
-        ⬜ aviso en /m: "experimental: revisa el diff antes de aplicar"
+        ✅ aviso en /m: "experimental: revisa el diff antes de aplicar"
         ⬜ /m plan → hacer → retomar a mano, parche aplicado por ti y 0
            escrituras fuera
         ⬜ check_m_agente --modo local
