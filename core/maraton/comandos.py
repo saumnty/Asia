@@ -92,6 +92,8 @@ def planear(tarea, engine, carpeta, ask, settings, factory) -> str:
     lineas = [f"Plan {plan.id} ({len(plan.pasos)} pasos), sobre {carpeta.name}:"]
     lineas += [f"  {n}. {one_line(p.texto)}" for n, p in enumerate(plan.pasos, 1)]
     lineas.append(f"No he cambiado nada. Para hacerlo en un sandbox: /m hacer {plan.id}")
+    lineas.append("Ojo: {0} es el id del plan. Al hacerlo, M crea una corrida con otro id (te lo digo entonces): "
+                  "ese es el que va en /m retomar.".format(plan.id))
     return "\n".join(lineas)
 
 
@@ -148,7 +150,7 @@ def hacer(resto, engine, carpeta, ask, settings, factory, log) -> str:
     run_id = uuid.uuid4().hex[:12]
     meta = {"id": run_id, "tarea": tarea, "carpeta": str(carpeta), "pasos": pasos, "base": None,
             "estado": "en curso", "pasos_ok": 0, "pasos_total": len(pasos or ()), "intentos": 0,
-            "excluidos": fuera, "archivos": len(archivos),
+            "excluidos": fuera, "archivos": len(archivos), "plan": plan.id if plan else None,
             "creado": datetime.now().isoformat(timespec="seconds")}
     maraton = _maraton(run_id, engine, ask, chat, log)
     maraton.prepare(archivos)
@@ -160,6 +162,10 @@ def hacer(resto, engine, carpeta, ask, settings, factory, log) -> str:
 
 def retomar(run_id, engine, ask, factory, log) -> str:
     meta = _leer_meta(run_id) if ID.fullmatch(run_id) else None
+
+    if meta is None and _plan_guardado(run_id) is not None:
+        return (f"{run_id} es el id de un plan, no de una corrida. Para hacerlo: /m hacer {run_id}; si esa corrida "
+                "se cortó, /m retomar lleva el id de la corrida que te dijo /m hacer (/m estado las lista).")
 
     if meta is None:
         return f"No tengo una corrida {run_id}. /m estado lista lo que hay."
@@ -190,6 +196,8 @@ def _correr(maraton: Marathon, meta: dict) -> str:
     _guardar_meta(meta)
 
     lineas = [resultado.reporte]
+    lineas.append(f"Corrida {meta['id']}" + (" (hecha desde un plan; el id del plan no sirve para retomar)"
+                                              if meta.get("plan") else "") + ".")
 
     if meta["excluidos"]:
         lineas.append(f"No copié {meta['excluidos']} archivo(s) (sin permiso, no eran texto o los usa M).")

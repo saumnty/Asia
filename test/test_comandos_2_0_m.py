@@ -305,3 +305,28 @@ def test_ni_la_carpeta_personal_ni_la_raiz_del_disco(tmp_path, monkeypatch):
 
 def test_opciones_lista_m_solo_con_el_flag(brain):
     assert "/m plan|hacer|retomar|estado" in brain.process("/opciones")
+
+
+def test_hacer_dice_el_id_de_la_corrida_y_que_el_del_plan_no_sirve_para_retomar(brain, modelo):
+    plan = brain.process("/m plan crea una suma")
+    plan_id = id_de(plan)
+    assert "id del plan" in plan and "/m retomar" in plan
+
+    brain.process(f"/m hacer {plan_id}")
+    respuesta = brain.process("no")
+    corrida = meta()["id"]
+
+    assert corrida != plan_id
+    assert f"Corrida {corrida}" in respuesta and "el id del plan no sirve para retomar" in respuesta
+    assert f"/m retomar {corrida}" in respuesta and meta()["plan"] == plan_id
+
+
+def test_retomar_con_el_id_del_plan_da_un_mensaje_claro_y_no_corre_nada(brain, modelo):
+    plan_id = id_de(brain.process("/m plan crea una suma"))
+    llamadas = len(modelo.prompts)
+
+    respuesta = brain.process(f"/m retomar {plan_id}")
+
+    assert "es el id de un plan, no de una corrida" in respuesta and f"/m hacer {plan_id}" in respuesta
+    assert len(modelo.prompts) == llamadas and brain.pending_permiso is None
+    assert "No tengo una corrida" not in respuesta
