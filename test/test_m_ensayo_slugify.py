@@ -32,6 +32,10 @@ def test_slugify():
     assert slugify("Hola Mundo") == "hola-mundo"
 === FIN ===
 === ARCHIVO: texto_util.py ===
+def capitalizar_palabras(texto):
+    return " ".join(p.capitalize() for p in texto.split())
+
+
 def slugify(texto):
     return "-".join(texto.lower().split())
 === FIN ===

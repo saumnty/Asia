@@ -32,6 +32,7 @@ entera; sin nadie presente, no corren. Un "no" (o sin respuesta) para la corrida
 vuelve a llamar al modelo ni a preguntar; se retoma después desde el último commit. Un comando de pruebas propio corre sin guardia
 y también pregunta cada vez.
 """
+import ast
 import hashlib
 import os
 import re
@@ -125,6 +126,74 @@ class TopeAlcanzado(Exception):
 
 class PruebasNegadas(Exception):
     """No dejaron correr las pruebas: la corrida para (insistir sería volver a preguntar lo mismo)."""
+
+
+def _parse(source: str):
+    try:
+        return ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+
+
+def _top_level(body):
+    """Las sentencias de módulo, también las que van dentro de if, try o with."""
+    for node in body:
+        yield node
+        if isinstance(node, (ast.If, ast.Try, ast.With)):
+            for block in ("body", "orelse", "finalbody"):
+                yield from _top_level(getattr(node, block, []))
+            for handler in getattr(node, "handlers", []):
+                yield from _top_level(handler.body)
+
+
+def definitions(source: str) -> set:
+    """Las funciones y clases que define un módulo (sin métodos)."""
+    tree = _parse(source)
+    kinds = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    return {n.name for n in _top_level(tree.body) if isinstance(n, kinds)} if tree else set()
+
+
+def bound_names(source: str) -> set:
+    """Los nombres que un módulo sigue ofreciendo: definidos, importados o asignados."""
+    names = definitions(source)
+    tree = _parse(source)
+    for node in _top_level(tree.body) if tree else ():
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names |= {(a.asname or a.name).split(".")[0] for a in node.names}
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names |= {t.id for t in targets if isinstance(t, ast.Name)}
+    return names
+
+
+def used_names(source: str) -> set:
+    """Los nombres que un archivo usa o importa (comentarios y cadenas no cuentan)."""
+    tree = _parse(source)
+    names = set()
+    for node in ast.walk(tree) if tree else ():
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.add(node.attr)
+        elif isinstance(node, ast.ImportFrom):
+            names |= {a.name for a in node.names}
+    return names
+
+
+def is_test_file(relative: str) -> bool:
+    name = relative.rsplit("/", 1)[-1].lower()
+    return name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"
+
+
+# La tarea o el paso piden quitar algo por su nombre: ahí borrarlo no es un descuido.
+REMOVAL = re.compile(r"\b(borr|elimin|quit|suprim|renombr|reemplaz|sustitu|mueve|mover|delete|remove|rename)\w*",
+                     re.IGNORECASE)
+
+
+def asked_to_remove(name: str, text: str) -> bool:
+    """Una misma frase dice borrar (o renombrar, mover…) y nombra la función o clase."""
+    return any(REMOVAL.search(sentence) and re.search(rf"\b{re.escape(name)}\b", sentence)
+               for sentence in re.split(r"(?<=[.;!?])\s+|\n", text))
 
 
 class Marathon:
@@ -372,6 +441,33 @@ class Marathon:
 
         return files
 
+    # ------------------------------------------------------------ lo que ya existía
+
+    def _python_sources(self) -> dict:
+        sources = {}
+        for path in sorted(self.sandbox.rglob("*.py")):
+            relative = path.relative_to(self.sandbox)
+            if relative.parts[0] == ".git" or "__pycache__" in relative.parts or not path.is_file():
+                continue
+            try:
+                sources[relative.as_posix()] = path.read_text(encoding="utf-8-sig")
+            except (UnicodeDecodeError, OSError):
+                continue
+        return sources
+
+    def _check_kept(self, before: dict, request: str):
+        """Falla el intento si quitó una función o clase que ya existía y que ninguna prueba usa: pytest
+        no lo notaría (el 7B reescribe el archivo entero y se deja lo anterior). Si alguna prueba la usa,
+        decide pytest. Las funciones de los propios archivos de prueba no se vigilan."""
+        after = self._python_sources()
+        covered = set().union(*(used_names(s) for path, s in after.items() if is_test_file(path)))
+        lost = [f"{name} ({path})"
+                for path, source in before.items() if not is_test_file(path)
+                for name in sorted(definitions(source) - bound_names(after.get(path, "")))
+                if name not in covered and not asked_to_remove(name, request)]
+        if lost:
+            raise StepFailed(f"borraste sin prueba que lo cubra: {', '.join(lost[:3])}; consérvalo")
+
     # ------------------------------------------------------------ pruebas
 
     def run_tests(self) -> tuple[bool, str]:
@@ -472,9 +568,11 @@ class Marathon:
                 raise StepFailed(f"el constructor falló: {type(error).__name__}: {str(error)[:200]}")
             if not edits:
                 raise StepFailed("el constructor no propuso ningún cambio")
+            before = self._python_sources()
             for edit in edits:
                 self._write(edit)
                 self._untested.append(one_line(edit.path))
+            self._check_kept(before, f"{plan.tarea}\n{step.texto}")
             ok, output = self.run_tests()
             if ok:
                 self._check_untouched()

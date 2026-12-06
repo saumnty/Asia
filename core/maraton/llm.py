@@ -40,7 +40,9 @@ Reglas obligatorias:
 1. El PRIMER bloque es siempre la prueba: un archivo test_<modulo>.py con funciones test_...() y assert (pytest).
    Una respuesta sin prueba falla, aunque el paso no la mencione. Si la prueba ya existe, devuélvela completa.
 2. Después, el código que hace pasar esa prueba.
-3. Pon los archivos en la raíz (suma.py, test_suma.py), salvo que la tarea o los archivos actuales usen carpetas.
+3. Conserva lo que ya existe: al devolver un archivo, incluye todas sus funciones y clases anteriores, aunque
+   el paso no las nombre. No borres ni renombres ninguna salvo que la tarea lo pida.
+4. Pon los archivos en la raíz (suma.py, test_suma.py), salvo que la tarea o los archivos actuales usen carpetas.
 
 Responde solo con bloques, en este formato exacto. Ejemplo para un paso "crea doble(x)":
 === ARCHIVO: test_doble.py ===
