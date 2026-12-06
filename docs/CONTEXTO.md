@@ -1,4 +1,4 @@
-# Contexto de Asia · 5-dic-2026
+# Contexto de Asia · 6-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 6-dic, sin push: /delegar con 0 cambios borra la rama (no queda rama basura; ya era así) y check_delegar.py deja de
+  exigirla cuando el resultado dice "No hubo cambios"; con cambios sigue exigiendo asia/delegado-*. Con pruebas.
 - 5-dic, sin push: ensayo de M 0/1 (03_slugify), por calidad del 7B (borró una función que ya estaba). M ahora
   rechaza ese intento si ninguna prueba cubre lo borrado, y el prompt pide conservarlo. B3 recortado (R9): /m
   experimental, con aviso en plan, hacer y retomar; check_m ≥ 6/10 pasa a 2.x como medida informativa.

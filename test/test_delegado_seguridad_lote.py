@@ -141,6 +141,39 @@ def test_sin_cambios_dice_no_hubo_cambios_y_no_pregunta_por_fusionar(repo, engin
     assert not informe.fusion.get("propuesta")
 
 
+def _check_delegar():
+    import importlib.util
+    from pathlib import Path
+    ruta = Path(__file__).resolve().parents[1] / "test" / "manual" / "check_delegar.py"
+    spec = importlib.util.spec_from_file_location("check_delegar_manual", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def _ramas(repo):
+    return subprocess.run(["git", "-C", str(repo), "branch", "--list", "asia/delegado-*"], capture_output=True,
+                          text=True).stdout
+
+
+def test_la_comprobacion_manual_sin_cambios_no_exige_rama(repo, engine, activo, tmp_path):  # noqa: F811
+    informe = correr(Encargo(repo, "x"), engine, activo, Falso(None), tmp_path)
+
+    assert "No hubo cambios" in informe.mensaje and informe.rama == "" and _ramas(repo) == ""
+    assert _check_delegar().rama_correcta(informe)
+
+
+def test_la_comprobacion_manual_con_cambios_exige_la_rama_y_queda(repo, engine, activo, tmp_path):  # noqa: F811
+    informe = correr(Encargo(repo, "x"), engine, activo, Falso(bueno), tmp_path)
+
+    assert informe.resultado == "aceptable" and informe.rama.startswith("asia/delegado-")
+    assert informe.rama in _ramas(repo)
+    check = _check_delegar()
+    assert check.rama_correcta(informe)
+    informe.rama = ""   # con cambios, sin rama sí es un fallo
+    assert not check.rama_correcta(informe)
+
+
 def test_con_cambios_el_mensaje_no_hace_una_pregunta_que_nadie_contesta(repo, engine, activo, tmp_path):  # noqa: F811
     informe = correr(Encargo(repo, "x"), engine, activo, Falso(bueno), tmp_path)
 
