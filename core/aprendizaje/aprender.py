@@ -67,6 +67,7 @@ class Informe:
     hechos: list = field(default_factory=list)
     busqueda: object = None
     descargas: object = None
+    diagnostico: list = field(default_factory=list)      # por página: propuestas del modelo y descartes del filtro
     segundos: float = 0.0
 
 
@@ -274,9 +275,11 @@ class Aprendiz:
                            busqueda=busqueda, segundos=time.monotonic() - inicio, **base)
 
         descargas = self.descargador.descargar(busqueda.resultados, ask=ask)
-        hechos = verificar(descargas.paginas, consulta.texto, self.modelo_extraccion, self.config) \
-            if self.modelo_extraccion and descargas.paginas else []
-        informe = Informe(ok=True, estado="hecho", hechos=hechos, busqueda=busqueda, descargas=descargas, **base)
+        diagnostico = []
+        hechos = verificar(descargas.paginas, consulta.texto, self.modelo_extraccion, self.config,
+                           diagnostico=diagnostico) if self.modelo_extraccion and descargas.paginas else []
+        informe = Informe(ok=True, estado="hecho", hechos=hechos, busqueda=busqueda, descargas=descargas,
+                          diagnostico=diagnostico, **base)
 
         for hecho in hechos:
             id_ = self.almacen.guardar(hecho, consulta.texto, modo) if hecho.aprendible else None

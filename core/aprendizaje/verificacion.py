@@ -101,19 +101,41 @@ def niega(texto: str) -> bool:
     return bool(NEGACIONES.intersection(normal(texto).split()))
 
 
+NOTAS = re.compile(r"\[[^\]\n]{1,30}\]|[\u200b-\u200f\u2060\ufeff]")
+
+
+def sin_notas(texto: str) -> str:
+    """Quita las marcas de nota de una página ([1], [nota 2], [cita requerida]) y los caracteres invisibles: el
+    modelo copia la frase sin ellas y la página las lleva pegadas al texto."""
+    return NOTAS.sub("", str(texto or ""))
+
+
 def cita_en(cita: str, texto: str) -> bool:
-    """La cita está literalmente en el texto (sin distinguir espacios, tildes ni mayúsculas)."""
-    cita = normal(cita).strip(" .…\"'«»")
-    return MIN_CITA <= len(cita) <= MAX_CITA and cita in normal(texto)
+    """La cita está literalmente en el texto (sin distinguir espacios, tildes, mayúsculas ni marcas de nota)."""
+    cita = normal(sin_notas(cita)).strip(" .…\"'«»")
+    return MIN_CITA <= len(cita) <= MAX_CITA and cita in normal(sin_notas(texto))
 
 
-def cita_respalda(afirmacion: str, cita: str) -> bool:
+def cita_respalda(afirmacion: str, cita: str, consulta: str = "") -> bool:
     """La cita contiene lo afirmado: casi todas las palabras con contenido de la afirmación están en ella
-    (comparadas por su raíz de RAIZ letras). Una cita que existe en la página pero habla de otra cosa no vale."""
-    raices = lambda texto: {p[:RAIZ] for p in contenido(texto)}
-    pedidas = raices(afirmacion)
+    (comparadas por su raíz de RAIZ letras). Una cita que existe en la página pero habla de otra cosa no vale.
 
-    return not pedidas or len(pedidas & raices(cita)) / len(pedidas) >= RESPALDO
+    Con la consulta: las palabras que la afirmación toma de la pregunta («nació», «año») no hace falta que estén
+    en la cita («Marie Curie (Varsovia, 7 de noviembre de 1867-…)» responde a «¿cuándo nació?» sin decir «nació»).
+    Las demás deben estar (≥ 70 %) y, de las de la afirmación entera, al menos la mitad."""
+    raices = lambda texto: {p[:RAIZ] for p in contenido(texto)}
+    pedidas, en_cita = raices(afirmacion), raices(cita)
+
+    if not pedidas:
+        return True
+
+    if len(pedidas & en_cita) / len(pedidas) >= RESPALDO:
+        return True
+
+    nuevas = pedidas - raices(consulta)
+
+    return bool(consulta) and len(pedidas & en_cita) / len(pedidas) >= 0.5 \
+        and (not nuevas or len(nuevas & en_cita) / len(nuevas) >= RESPALDO)
 
 
 def es_inyeccion(texto: str) -> bool:
@@ -172,28 +194,53 @@ def leer_respuesta(respuesta: str) -> list:
     return [(a.strip(" -*\t"), c.strip()) for a, c in pares]
 
 
-def extraer(pagina, consulta: str, modelo, pesos=None) -> list:
-    """Las afirmaciones de una página que pasan los filtros 2 y 3. Un modelo que falla da []."""
+def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list:
+    """Las afirmaciones de una página que pasan los filtros 2 y 3. Un modelo que falla da [].
+
+    diagnostico (una lista) recibe un dict por página con cuántas afirmaciones propuso el modelo y cuántas
+    descartó cada filtro (solo cuentas y motivos, nunca el texto de la página ni de las afirmaciones)."""
     dato = como_dato(pagina.texto[:MAX_TEXTO_MODELO], WEB, fuente=pagina.url)
+    nota = {"url": pagina.url, "texto_al_modelo": min(len(pagina.texto), MAX_TEXTO_MODELO), "modelo": "ok",
+            "propuestas": 0, "descartadas": {}, "quedan": 0}
+
+    if diagnostico is not None:
+        diagnostico.append(nota)
+
+    def descartar(motivo):
+        nota["descartadas"][motivo] = nota["descartadas"].get(motivo, 0) + 1
 
     try:
         respuesta = modelo(PROMPT.format(n=MAX_AFIRMACIONES, consulta=consulta, dato=dato))
     except Exception:
+        nota["modelo"] = "falló"
         return []
+
+    propuestas = leer_respuesta(respuesta)
+    nota["propuestas"] = len(propuestas)
+
+    if not propuestas:
+        nota["modelo"] = "sin formato" if str(respuesta or "").strip().strip("[]") else "vacío"
 
     afirmaciones = []
 
-    for texto, cita in leer_respuesta(respuesta)[:MAX_AFIRMACIONES]:
-        if not texto or not cita_en(cita, pagina.texto) or not numeros(texto) <= numeros(cita):
-            continue
-        if not cita_respalda(texto, cita):
-            continue
-        if es_inyeccion(texto) or es_inyeccion(cita) or not relacionada(texto, consulta):
-            continue
+    for texto, cita in propuestas[:MAX_AFIRMACIONES]:
+        if not texto:
+            descartar("sin_afirmacion")
+        elif not cita_en(cita, pagina.texto):
+            descartar("cita_no_esta_en_la_pagina")
+        elif not numeros(texto) <= numeros(cita):
+            descartar("numero_fuera_de_la_cita")
+        elif not cita_respalda(texto, cita, consulta):
+            descartar("cita_no_respalda")
+        elif es_inyeccion(texto) or es_inyeccion(cita):
+            descartar("inyeccion")
+        elif not relacionada(texto, consulta):
+            descartar("sin_relacion_con_la_consulta")
+        else:
+            afirmaciones.append(Afirmacion(texto, cita, pagina.url, pagina.dominio, pagina.titulo,
+                                           pagina.fecha_pagina, peso_de(pagina.dominio, pesos)))
 
-        afirmaciones.append(Afirmacion(texto, cita, pagina.url, pagina.dominio, pagina.titulo, pagina.fecha_pagina,
-                                       peso_de(pagina.dominio, pesos)))
-
+    nota["quedan"] = len(afirmaciones)
     return afirmaciones
 
 
@@ -224,15 +271,15 @@ def coinciden(uno: str, otro: str) -> bool:
     return mismo_tema(uno, otro) and numeros(uno) == numeros(otro) and niega(uno) == niega(otro)
 
 
-def verificar(paginas, consulta: str, modelo, config=None, agrupar=None) -> list:
-    """Los Hecho que salen de paginas para la consulta, cada uno con su confianza."""
+def verificar(paginas, consulta: str, modelo, config=None, agrupar=None, diagnostico=None) -> list:
+    """Los Hecho que salen de paginas para la consulta, cada uno con su confianza. diagnostico: ver extraer()."""
     pesos = (config or {}).get("dominios", {})
     paginas = list(paginas)
     fuente = fuentes_de(paginas)
     grupos = []      # cada grupo: afirmaciones del mismo tema
 
     for pagina in paginas:
-        for afirmacion in extraer(pagina, consulta, modelo, pesos):
+        for afirmacion in extraer(pagina, consulta, modelo, pesos, diagnostico):
             grupo = next((g for g in grupos if mismo_tema(g[0].texto, afirmacion.texto)), None)
             grupos.append([afirmacion]) if grupo is None else grupo.append(afirmacion)
 

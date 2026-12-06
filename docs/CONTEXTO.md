@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 6-dic, sin push: check_aprender --real ahora registra cuántos hechos propuso el modelo y cuántos descartó cada filtro
+  (solo cuentas y motivos). El filtro de cita ya no tropieza con marcas de nota ([nota 1]) ni exige que la cita repita
+  las palabras de la pregunta («nació»). Con pruebas simuladas de Curie y Hermite. Falta repetir el check real.
 - 6-dic, sin push: /delegar con 0 cambios borra la rama (no queda rama basura; ya era así) y check_delegar.py deja de
   exigirla cuando el resultado dice "No hubo cambios"; con cambios sigue exigiendo asia/delegado-*. Con pruebas.
 - 5-dic, sin push: ensayo de M 0/1 (03_slugify), por calidad del 7B (borró una función que ya estaba). M ahora

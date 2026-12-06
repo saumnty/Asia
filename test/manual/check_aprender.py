@@ -181,6 +181,18 @@ def fugas_de_clave(carpeta, clave: str) -> list:
                   if p.is_file() and buscada in p.read_bytes())
 
 
+def resumen_extraccion(diagnostico: list) -> dict:
+    """Dónde se pierden los hechos: cuántos propuso el modelo y cuántos descartó cada filtro (sin texto)."""
+    descartes = {}
+
+    for pagina in diagnostico:
+        for motivo, n in pagina["descartadas"].items():
+            descartes[motivo] = descartes.get(motivo, 0) + n
+
+    return {"propuestos_por_el_modelo": sum(p["propuestas"] for p in diagnostico),
+            "descartados_por_el_filtro": descartes}
+
+
 def correr_real(motor: str, consulta: str, ask, carpeta: Path, transporte, modelo, config: dict, libro,
                 resolver=None, entorno=None, wikipedia_sin_preguntar=False) -> dict:
     """Una consulta con un solo motor por el camino de verdad: barrera, permisos, gastos, descarga y
@@ -217,6 +229,7 @@ def correr_real(motor: str, consulta: str, ask, carpeta: Path, transporte, model
             "errores": list(busqueda.errores) if busqueda else [],
             "paginas": len(descargas.paginas) if descargas else 0, "hechos": hechos,
             "paginas_urls": [p.url for p in descargas.paginas] if descargas else [],
+            "extraccion": informe.diagnostico, **resumen_extraccion(informe.diagnostico),
             "descargas_negadas": list(descargas.negadas) if descargas else [],
             "segundos": round(segundos, 1)}
 
@@ -264,6 +277,13 @@ def real(motor: str, consulta: str) -> int:
         print(f"- {hecho['afirmacion']} ({hecho['confianza']}, {hecho['fuentes']} fuente(s)"
               f"{'' if hecho['contrastado'] else ', sin contrastar'})\n"
               f"    cita: «{hecho['cita']}»\n    {hecho['url']}")
+
+    print(f"Hechos propuestos por el modelo: {resultado.get('propuestos_por_el_modelo', 0)} · descartados por el "
+          f"filtro: {resultado.get('descartados_por_el_filtro') or 'ninguno'}")
+
+    for pagina in resultado.get("extraccion", []):
+        print(f"    {pagina['url']}: modelo {pagina['modelo']}, propuso {pagina['propuestas']}, quedan {pagina['quedan']}"
+              f", descartó {pagina['descartadas'] or '-'}")
 
     print(f"Fugas de la clave en logs/: {', '.join(fugas) if fugas else 'ninguna'}")
     print(f"Criterio de {motor} ({criterio(motor)}): " + ("cumplido" if resultado["ok"] else
