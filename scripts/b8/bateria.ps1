@@ -8,7 +8,7 @@
 # flag encendido simulado; (3) "pytest" DESPUÉS del commit = flag encendido de verdad. Este script corre (1)/(3) y
 # (2) cada vez; el rótulo del primero lo decide config\defaults.json. Corre el script antes y después del commit.
 # Todo es local (Ollama en 127.0.0.1). NO corre lo que sale a la red o gasta tu plan: check_delegar (Anthropic),
-# check_pip_audit (PyPI), check_aprender --real y check_mcp. No hace push, no usa git, no escribe en config\ ni en
+# check_pip_audit (PyPI), check_aprender --real y check_mcp. No hace push, solo lee con git rev-parse, no escribe en config\ ni en
 # memory\ (los check_* y pytest sí escriben en logs\, que git ignora).
 param(
     [string]$Salida = '',
