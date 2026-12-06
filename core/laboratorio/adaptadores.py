@@ -484,15 +484,88 @@ def entornos(repo: Path) -> list:
 ORDEN_BANDIT = "bandit -f json -q -x '<>' -r"
 
 
+MAX_BANDIT_INI = 16 * 1024
+BANDIT_RUTA = re.compile(r"[\w][\w .-]*(?:/[\w][\w .-]*)*")
+BANDIT_PRUEBA = re.compile(r"B\d{3}")
+
+
+def config_bandit(repo: Path):
+    """(rutas excluidas, pruebas que se saltan, entradas que no valen) del `.bandit` de la raíz del repo, o ([], [], 0)
+    si no hay. Solo `exclude` (rutas relativas al repo, sin comodines ni «..») y `skips` (B101…): el archivo es del
+    repo auditado, así que no se copia nada de él que no sea una ruta sencilla o un código de prueba. Un `.bandit`
+    ilegible no se usa (se revisa más, no menos). Lo demás de bandit (`tests`, `targets`…) se ignora."""
+    import configparser
+
+    archivo = Path(repo) / ".bandit"
+
+    try:
+        if archivo.is_symlink() or not archivo.is_file() or archivo.stat().st_size > MAX_BANDIT_INI:
+            return [], [], 0
+
+        lector = configparser.ConfigParser(interpolation=None, strict=False)
+        lector.read_string(archivo.read_text(encoding="utf-8-sig"))
+        seccion = lector["bandit"] if lector.has_section("bandit") else {}
+    except (OSError, UnicodeError, configparser.Error):
+        return [], [], 0
+
+    excluidas, saltadas, malas = [], [], 0
+
+    for crudo in str(seccion.get("exclude", "")).split(","):
+        ruta = crudo.strip().replace("\\", "/").removeprefix("./").strip("/")
+
+        if not ruta:
+            continue
+        if BANDIT_RUTA.fullmatch(ruta) and ".." not in ruta.split("/"):
+            excluidas.append(ruta) if ruta not in excluidas else None
+        else:
+            malas += 1
+
+    for crudo in str(seccion.get("skips", "")).split(","):
+        codigo = crudo.strip().upper()
+
+        if not codigo:
+            continue
+        if BANDIT_PRUEBA.fullmatch(codigo):
+            saltadas.append(codigo) if codigo not in saltadas else None
+        else:
+            malas += 1
+
+    return excluidas, saltadas, malas
+
+
+def _cubierta(ruta: str, excluidas: list) -> bool:
+    """La ruta de la orden ("./a/b") es una de las excluidas o está dentro de una."""
+    ruta = ruta.removeprefix("./").lower()
+    return any(ruta == e.lower() or ruta.startswith(e.lower() + "/") for e in excluidas)
+
+
 def planear_bandit(repo: Path):
     repo, enlaces = Path(repo).resolve(), []
+    excluidas, saltadas, malas = config_bandit(repo)
     rutas = [r for r in rutas_del_proyecto(repo, enlaces=enlaces)[0]
              if (repo / r).is_dir() or r.lower().endswith((".py", ".pyw"))]
+    sin_excluidas = [r for r in rutas if not _cubierta(r, excluidas)]
 
-    if not rutas:
-        return "no hay código Python que revisar"
+    if not sin_excluidas:
+        return ("no hay código Python que revisar" if not rutas
+                else f"todo el código Python está en lo que excluye el .bandit del repo ({', '.join(excluidas)})")
 
-    return _con_rutas(ORDEN_BANDIT, rutas, SIN_DEPENDENCIAS + _sin_seguir(enlaces))
+    # Una excluida dentro de una carpeta que va entera ("./scripts" con "scripts/b8") se quita con -x: «./ruta» y
+    # «./ruta/*», que bandit compara con la ruta tal como la recorre (sin distinguir barras ni mayúsculas en Windows).
+    piezas = ["<>"] + [p for e in excluidas for p in (f"./{e}", f"./{e}/*")]
+    orden = f"bandit -f json -q -x {shlex.quote(','.join(piezas))}"
+    orden += f" -s {','.join(saltadas)}" if saltadas else ""
+    orden += " -r"
+    alcance = SIN_DEPENDENCIAS + _sin_seguir(enlaces)
+
+    if excluidas or saltadas:
+        alcance += " Respeté el .bandit del repo:"
+        alcance += f" sin revisar {', '.join('./' + e for e in excluidas)}." if excluidas else ""
+        alcance += f" sin las pruebas {', '.join(saltadas)}." if saltadas else ""
+    if malas:
+        alcance += f" Ignoré {malas} entradas del .bandit que no son una ruta sencilla ni un código B###."
+
+    return _con_rutas(orden, sin_excluidas, alcance)
 
 
 def _literal(ruta: str) -> str:

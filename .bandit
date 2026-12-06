@@ -1,0 +1,9 @@
+# Lo que bandit no revisa en este repo (lo lee el Laboratorio: core/laboratorio/adaptadores.py, config_bandit).
+# Solo se respetan `exclude` (rutas relativas, sin comodines) y `skips` (B101…). Decisión del 6-dic-2026 a partir de
+# docs/planes/LAB_TRIAGE.md: el ruido de test/ (asserts B101, contraseñas de mentira B105-B107) tapaba el código real.
+#  - test/: pruebas y claves falsas a propósito.   - pruebas/: muestras con errores a propósito para las revisiones.
+#  - logs/ y data/: datos locales, ignorados por git (no llevan código del proyecto).
+# NO se salta ninguna prueba (B404, B603, B606, B607…): dicen dónde Asia lanza subprocesos y eso hay que verlo.
+# Los buscadores de secretos (detect-secrets, gitleaks) no leen este archivo, por diseño (D2).
+[bandit]
+exclude = ./test,./pruebas,./logs,./data

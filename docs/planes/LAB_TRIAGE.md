@@ -77,3 +77,16 @@ Propuesta (sin aplicar):
 - ruff F811 en `test/`: `per-file-ignores = {"test/*" = ["F811"]}` en `pyproject.toml` (ruff sí respeta su configuración).
 
 Resultado esperado si se aplicara todo: de 163 altos a ~4-15 (los de fuera de `test/`, `logs/` y `data/`).
+
+## Decisión del 6-dic: `.bandit` (aplicada)
+
+- Se creó `.bandit` en la raíz con `exclude = ./test,./pruebas,./logs,./data` y **sin** `skips`: B404, B603, B606 y B607
+  siguen a la vista. `test/` y `pruebas/` son pruebas y muestras con errores a propósito; `logs/` y `data/` son datos
+  locales ignorados por git.
+- El adaptador (`planear_bandit`) lee ese archivo (`config_bandit`) y pasa a bandit las exclusiones en `-x` (bandit ignora
+  el `exclude` del .ini cuando la orden ya lleva un `-x`) y los `skips` en `-s`. Solo se aceptan rutas relativas sencillas
+  y códigos `B###`; lo demás se ignora y el informe lo cuenta. El informe dice «Respeté el .bandit del repo: sin revisar …».
+  Si el `.bandit` excluye todo el código Python, la herramienta queda **desconocida**, nunca «limpia».
+- Medido con el bandit instalado, sin red: de 7127+ hallazgos a **72** (`core` 52, `tools` 16, `providers` 3, `launcher.py` 1).
+- Lo que **no** cambia: gitleaks y detect-secrets no leen el repo (decisión D2): las claves de mentira de `test/` (39 de los
+  163 altos) siguen saliendo. Para ellas queda la opción de agruparlas en el informe como «pruebas»; no se hizo.
