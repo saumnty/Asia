@@ -126,12 +126,27 @@ class FakeApi:
 
         if command == hw.SW_SHOWMINNOACTIVE:
             window.restore_maximized, window.maximized, window.iconic = window.maximized, False, True
+            self._al_fondo(hwnd)     # una minimizada baja al fondo de la pila
         elif command == hw.SW_SHOWNOACTIVATE:
             window.iconic, window.maximized = False, window.restore_maximized and not window.ignora_la_bandera
+            self._al_fondo(hwnd)     # Windows devuelve la restaurada al fondo de la pila
         elif command == hw.SW_SHOWMAXIMIZED:
             window.iconic, window.maximized = False, not window.nunca_maximiza
             self.focus = hwnd       # esta sí activa la ventana
 
+        return True
+
+    def _al_fondo(self, hwnd):
+        if hwnd in self.order:
+            self.order.remove(hwnd)
+            self.order.append(hwnd)
+
+    def place_below(self, hwnd, above):
+        """SetWindowPos(hwnd, above, ...): hwnd queda justo debajo de above, sin activarse."""
+        self.calls.append(("debajo", hwnd, above))
+        if hwnd in self.order and above in self.order and hwnd != above:
+            self.order.remove(hwnd)
+            self.order.insert(self.order.index(above) + 1, hwnd)
         return True
 
     def foreground(self):

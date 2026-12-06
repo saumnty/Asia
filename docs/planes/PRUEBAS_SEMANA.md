@@ -30,6 +30,7 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
   **Repetir a mano tras los arreglos del 5-dic (noche):** puntos **5 y 6** (la maximizada ahora se maximiza otra vez
   si Windows la devuelve normal, y el foco vuelve a la terminal) y **9** (`/salir` avisa "No restauro" y al reabrir
   pregunta "¿Restauro?"; ya no borra el estado al salir). Si 5/6 siguen mal, anota qué app y pásame el mensaje.
+  **Nuevo (6-dic):** al restaurar, las ventanas deben volver a su sitio en la pila y no al fondo (mira con Alt+Tab o apilando 3 ventanas solapadas antes de `/silencio`). Si no, anota el orden de antes y de después.
 - [ ] 3. **Wikipedia** (B4; ahora cada hecho se comprueba contra su cita: si la cita no lo respalda, se descarta), con otra pregunta: el artículo no dice el año de la fórmula de interpolación.
   `& $py test\manual\check_aprender.py --real --motor wikipedia --consulta "en qué año nació Charles Hermite"`.
   Pasa si dice "cumplido" (1822) y "Fugas de la clave en logs/: ninguna". Si no, no insistas: pásame el JSON, que

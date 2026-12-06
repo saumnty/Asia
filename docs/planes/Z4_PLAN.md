@@ -184,6 +184,13 @@ Van, resumidos, en el texto de ayuda de `/ocultar`:
 - Falta comprobar a mano que una ventana maximizada vuelva maximizada
   sin quitar el foco; si no, la alternativa (`SW_SHOWMAXIMIZED`) sí la
   activa.
+- **Orden en la pila (6-dic).** Windows devuelve una ventana restaurada al fondo de la pila, así que Asia la
+  recoloca con `SetWindowPos` justo debajo de la que tenía encima al minimizar (se anota en `minimizadas.json`,
+  campo `encima`); si esa ya no está o está minimizada, debajo de la anterior colocada y, la primera, debajo de la
+  ventana con el foco. Es una aproximación, solo probada con ventanas falsas: si entre `/silencio` y `/mostrar`
+  moviste, abriste o cerraste ventanas, el orden exacto no se reconstruye (nunca se activa ni se roba el foco, y un
+  fallo al colocar no deshace la restauración). Con las apps abiertas por Asia que cambian de dueño de pila (UWP,
+  elevadas) puede que Windows no obedezca; sin medir.
 - Asia ve qué apps tienes abiertas (en memoria). A disco van solo tu
   lista y los datos técnicos de lo que minimizó.
 - Compartir una sola ventana sigue siendo más seguro que compartir toda

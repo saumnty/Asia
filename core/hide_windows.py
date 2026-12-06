@@ -32,6 +32,7 @@ SW_SHOWMINIMIZED = 2
 SW_SHOWMAXIMIZED = 3
 SW_SHOWNOACTIVATE = 4
 SW_SHOWMINNOACTIVE = 7
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
 WPF_RESTORETOMAXIMIZED = 0x0002
 WPF_ASYNCWINDOWPLACEMENT = 0x0004
 # Lo que se espera a que Windows confirme: tramos de POLL_S, mínimo MIN_POLLS y máximo MAX_POLLS.
@@ -107,6 +108,7 @@ class Win32Api:
             (self.user32, "ShowWindowAsync", w.BOOL, [w.HWND, c.c_int]),
             (self.user32, "GetForegroundWindow", w.HWND, []),
             (self.user32, "SetForegroundWindow", w.BOOL, [w.HWND]),
+            (self.user32, "SetWindowPos", w.BOOL, [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]),
             (self.kernel32, "OpenProcess", w.HANDLE, [w.DWORD, w.BOOL, w.DWORD]),
             (self.kernel32, "CloseHandle", w.BOOL, [w.HANDLE]),
             (self.kernel32, "QueryFullProcessImageNameW", w.BOOL,
@@ -282,6 +284,10 @@ class Win32Api:
 
     def set_foreground(self, hwnd):
         return bool(self.user32.SetForegroundWindow(hwnd))
+
+    def place_below(self, hwnd, above):
+        """Pone hwnd justo debajo de above en la pila de ventanas, sin moverla, cambiarla de tamaño ni activarla."""
+        return bool(self.user32.SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE))
 
     def sleep(self, seconds):
         time.sleep(seconds)
@@ -628,6 +634,22 @@ def _wait(api, windows, done):
             return
 
 
+def _encima(api, pila, hwnd):
+    """La ventana normal, a la vista, que estaba justo encima de hwnd (None si era la de más arriba). Puede ser
+    otra de las que se minimizan a la vez: al restaurar, las de más arriba se colocan primero."""
+    try:
+        sitio = pila.index(hwnd)
+    except ValueError:
+        return None
+
+    for otra in reversed(pila[:sitio]):
+        if (api.is_window(otra) and api.is_visible(otra) and not api.is_iconic(otra) and not api.has_owner(otra)
+                and not api.is_cloaked(otra) and not api.ex_style(otra) & WS_EX_TOOLWINDOW):
+            return otra
+
+    return None
+
+
 def minimize(api, windows, state_path=None):
     """Minimiza sin robar el foco. Devuelve (las que quedaron minimizadas, las que no).
 
@@ -638,6 +660,7 @@ def minimize(api, windows, state_path=None):
     old = load_state(state_path)
     batch = max((r["lote"] for r in old), default=0) + 1
     records, sent, failed = {}, [], []
+    pila = api.enum_windows()          # la pila antes de tocar nada: de ahí sale "quién estaba encima"
 
     for window in windows:
         if api.is_iconic(window.hwnd):
@@ -651,7 +674,7 @@ def minimize(api, windows, state_path=None):
 
         records[window.hwnd] = {"hwnd": window.hwnd, "pid": window.pid, "inicio": window.started, "exe": window.exe,
                                 "clase": window.cls, "app": window.app, "colocacion": placement,
-                                "lote": batch, "z": window.z}
+                                "lote": batch, "z": window.z, "encima": _encima(api, pila, window.hwnd)}
         sent.append(window)
 
     if not sent:
@@ -727,7 +750,7 @@ def restore(api, state_path=None) -> Restored:
     if waiting:
         _wait(api, waiting, lambda hwnd: not api.is_iconic(hwnd))
 
-    left, back = [], []
+    left, back, volvieron = [], [], []
 
     for record, asked in sent:
         if api.is_iconic(record["hwnd"]):
@@ -736,6 +759,7 @@ def restore(api, state_path=None) -> Restored:
             continue
 
         result.restored += 1
+        volvieron.append(record)
 
         if _was_maximized(record["colocacion"]):
             back.append(record["hwnd"])
@@ -745,8 +769,40 @@ def restore(api, state_path=None) -> Restored:
     if back:
         result.unmaximized = _maximize_again(api, back, focus)
 
+    _recolocar(api, volvieron, focus)
     save_state(left, state_path)
     return result
+
+
+def _recolocar(api, records, focus=None):
+    """Windows devuelve una ventana restaurada al fondo de la pila. Cada una vuelve justo debajo de la que tenía
+    encima al minimizarla (si sigue ahí, a la vista y sin minimizar); si no, debajo de la anterior ya colocada y,
+    la primera, debajo de la ventana que tenía el foco. Es una aproximación: lo que cambió de sitio mientras tanto
+    no se reconstruye. Un fallo al colocar no deshace la restauración."""
+    colocar = getattr(api, "place_below", None)
+
+    if colocar is None:
+        return
+
+    def sirve(hwnd):
+        return hwnd is not None and api.is_window(hwnd) and api.is_visible(hwnd) and not api.is_iconic(hwnd)
+
+    previa = focus if sirve(focus) else None
+
+    for record in sorted(records, key=lambda r: r["z"]):
+        hwnd = record["hwnd"]
+        encima = record.get("encima")
+        ancla = encima if encima != hwnd and sirve(encima) else previa
+
+        if ancla is None or not sirve(hwnd):
+            continue
+
+        try:
+            colocar(hwnd, ancla)
+        except OSError:
+            continue
+
+        previa = hwnd
 
 
 def _maximize_again(api, hwnds, focus=None) -> int:
