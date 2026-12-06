@@ -125,6 +125,23 @@ def describe_call(name, tool, action, arguments) -> str:
     return "\n".join(lines)
 
 
+BRANCH_KEYS = ("branch_name", "branch", "new_branch")
+
+
+def question_for(tool, action, arguments) -> str:
+    """La pregunta de una escritura MCP con lo que de verdad hace ("¿Creo la rama X en el repositorio Y?"), en vez
+    del nombre de la herramienta. "" si no sé redactarla: entonces vale la de siempre."""
+    arguments = arguments or {}
+    repo = next((Path(arguments[k]).name for k in REPO_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
+    branch = next((arguments[k] for k in BRANCH_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
+
+    if action == "crear" and branch:
+        branch = " ".join(redact(branch)[0].split())[:80]
+        return f"¿Creo la rama {branch} en el repositorio {repo}?" if repo else f"¿Creo la rama {branch}?"
+
+    return ""
+
+
 def path_arguments(arguments, keys=PATH_KEYS) -> list[str]:
     """Los valores de texto de las claves con nombre de ruta (también dentro de listas y objetos)."""
     found = []
@@ -295,7 +312,8 @@ class MCPHub:
         action = (server.get("herramientas") or {}).get(tool, UNCLASSIFIED)
         return Request(f"mcp:{name}", action, tool, nivel="red" if server.get("remoto") else None,
                        origen=self.engine.origin, etiquetas=frozenset(etiquetas),
-                       detalle=describe_call(name, tool, action, arguments))
+                       detalle=describe_call(name, tool, action, arguments),
+                       pregunta=question_for(tool, action, arguments))
 
     def call(self, name, tool, arguments=None, etiquetas=frozenset({"usuario"})) -> ToolResult:
         """Pide permiso (la herramienta y cada ruta de sus argumentos), llama y registra."""
@@ -385,7 +403,9 @@ class MCPHub:
                 action = "leer"
             if action == "leer" and os.path.normcase(os.path.abspath(path)) in leidas:
                 continue
-            check = self.engine.authorize(Request(f"mcp:{name}", action, path, origen=request.origen), self.ask)
+            check = self.engine.authorize(Request(f"mcp:{name}", action, path, origen=request.origen,
+                                                  pregunta=request.pregunta if action == request.accion else ""),
+                                          self.ask)
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,
                                                                     f"permiso negado para {Path(path).name}"))

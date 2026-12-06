@@ -181,6 +181,9 @@ class ApplyChangesTool:
             )
         )
 
+        if not diff.strip() and not path.exists():
+            diff = "(archivo nuevo)"       # un archivo nuevo y vacío no tiene líneas que enseñar
+
         # Se guarda la ruta real (resuelta): el cambio puede confirmarse desde otra carpeta (p. ej. en otra llamada
         # a asia), y al confirmar se vuelve a resolver y tiene que dar lo mismo.
         real = real_path(path)

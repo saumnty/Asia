@@ -117,6 +117,7 @@ class Request:
     sha256: str | None = None         # hash de lo que se escribe o envía
     deshacer: str | None = None       # id de la copia previa (core/permissions/undo.py) para /deshacer
     urls: tuple = ()                  # web: las URL que se van a pedir con GET (las mira wikipedia_exacta)
+    pregunta: str = ""                # la frase de la pregunta, si quien llama sabe decirla mejor (MCP: la rama y el repo)
 
     def __post_init__(self):
         # Mayúsculas no cambian nada: "Archivo" es "archivo" y "Emocional" es "emocional".

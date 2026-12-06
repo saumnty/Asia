@@ -198,6 +198,9 @@ class FileTool:
         return "\n".join(items)
 
     def append_file(self, file_path: str, content: str):
+        if not str(content or "").strip():
+            return f"¿Qué línea quieres añadir a {file_path}? Ej.: añade a {file_path} el texto «hola». No añadí nada."
+
         path = Path(file_path)
 
         if not path.is_absolute():

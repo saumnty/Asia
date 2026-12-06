@@ -1,4 +1,5 @@
 """Memoria personal, memoria del proyecto y ajustes (provider, proyecto activo)."""
+import re
 from pathlib import Path
 
 from core import prompts
@@ -13,6 +14,14 @@ from memory.project_memory import OUTSIDE_PROJECTS, age_notice, stays_inside
 
 MISSING_REMEMBER = "¿Qué quieres que recuerde? Ej.: recuerda que mi color favorito es el azul"
 MISSING_RECALL = "¿Qué dato quieres que busque? Ej.: ¿cuál es mi color favorito?"
+FILE_LIKE = re.compile(r"^(?:[A-Za-z]:[\/]|\.{0,2}[\/]|~[\/])|[\/]|^\S+\.[A-Za-z][A-Za-z0-9]{0,4}$")
+
+
+def looks_like_file(key) -> bool:
+    """Una ruta o un nombre de archivo (una carpeta con barra, ./x, C: con barra, a.py): no es una clave de la memoria."""
+    return bool(FILE_LIKE.search(str(key).strip()))
+
+
 MISSING_FORGET = "¿Qué dato quieres que olvide? Ej.: olvida mi color favorito"
 # Como "¿Abro X? s/N" (core/brain.py: OPEN_IT): un sí, escrito o dicho, lo borra; un no (core/confirm.py), lo deja.
 FORGET_IT = {"borralo", "si borralo", "olvidalo", "si olvidalo"}
@@ -86,6 +95,9 @@ class MemoryActions:
         value = self.memory.recall(key)
 
         if value is None:
+            if looks_like_file(key):
+                return (f"Asia no borra archivos: «{key}» es una ruta, no un dato de la memoria. Bórralo tú desde el "
+                        "Explorador.")
             return f"No tenía guardado ningún dato para: {key}."
 
         # Con el flag asia_2_0, una regla prohibido lo para sin preguntar: no queda un "¿Borro…?" pendiente.

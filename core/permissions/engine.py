@@ -1042,6 +1042,9 @@ class PermissionEngine:
                 "mover": f"¿Muevo {name}?", "indexar": f"¿Indexo {name}?",
             }.get(verb, f"¿Escribo en {name}?")
 
+        if request.pregunta and decision.nivel not in (LEER, DINERO):
+            text = request.pregunta
+
         if request.origen != "asia" and decision.nivel != LEER:
             text = f"{request.origen} pide: {text}"
 
