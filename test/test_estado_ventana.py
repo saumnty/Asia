@@ -210,3 +210,17 @@ def test_listen_sin_on_level_es_como_antes():
     voz, _ = session(silence(0.2) + speech(0.5) + silence(1.0))
 
     assert voz.listen().text == "hola asia"
+
+
+def test_si_responder_falla_la_ventana_no_se_queda_en_pensando(monkeypatch):
+    ventana = VentanaConEstado(lambda: None)
+    ventana.con_estado = True
+    brain = FakeBrain(**{SILENT_SETTING: True, "asia_2_x": True})
+    monkeypatch.setattr(launcher, "prepare_message", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+
+    try:
+        launcher.answer_window(brain, ventana, "hola")
+    except RuntimeError:
+        pass                                        # suba o la capture in_window, el estado debe quedar en libre
+
+    assert ventana.estados == ["pensando", "libre"]

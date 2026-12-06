@@ -139,7 +139,7 @@ class AsiaWindow:
 
         # 2.x (asia_2_x): una línea con el estado y la onda; vacía hasta que llega el primer evento "estado".
         self.estado = tk.Label(root, text="", anchor="w", bg="#1e1e1e", fg="#9cdcfe", font=("Consolas", 9))
-        self.estado.pack(side="top", fill="x", padx=8, pady=(4, 0))
+        self.estado_visible = False        # sin el flag no llega ningún evento "estado": ni franja vacía
 
         self.entry = tk.Entry(root, bg="#2d2d2d", fg="#f0f0f0", insertbackground="#f0f0f0",
                               relief="flat", font=("Segoe UI", 10))
@@ -191,6 +191,9 @@ class AsiaWindow:
         elif event.get("type") == "append" and self.still_protected():
             self.append(event.get("text", ""))
         elif event.get("type") == "estado" and self.still_protected():
+            if not self.estado_visible:
+                self.estado.pack(side="top", fill="x", padx=8, pady=(4, 0), before=self.entry)
+                self.estado_visible = True
             self.estado.configure(text=linea_de_estado(event))
 
     def still_protected(self) -> bool:

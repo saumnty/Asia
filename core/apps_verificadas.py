@@ -66,7 +66,7 @@ def esperar(api, quien, antes: set, espera: float = ESPERA_S, paso: float = PASO
 
 def mensaje(shown: str, resultado: str, espera: float = ESPERA_S) -> str:
     if resultado == NUEVA:
-        return f"Abrí {shown}: su ventana ya está a la vista."
+        return f"Abrí {shown}: apareció su ventana."
 
     if resultado == YA_ESTABA:
         return f"Lancé {shown}; ya tenía ventanas abiertas y no vi una nueva (puede haber usado la que estaba)."

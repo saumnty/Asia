@@ -1032,22 +1032,23 @@ def answer_window(brain, window, text) -> bool:
 
     show_state(window, "pensando")
 
-    with in_window(brain, window), one_message(brain):
-        if is_launcher_command(text, "ventana"):
-            print("La ventana ya está abierta.")
-        elif is_launcher_command(text, "calibrar"):
-            print(SILENT_BLOCKS)
-        elif is_launcher_command(text, "revisar_memoria") or is_launcher_command(text, "revisar_memoria_a_fondo"):
-            print("La revisión de la memoria se hace en la terminal.")
-        else:
-            prepared = prepare_message(brain, text)
+    try:
+        with in_window(brain, window), one_message(brain):
+            if is_launcher_command(text, "ventana"):
+                print("La ventana ya está abierta.")
+            elif is_launcher_command(text, "calibrar"):
+                print(SILENT_BLOCKS)
+            elif is_launcher_command(text, "revisar_memoria") or is_launcher_command(text, "revisar_memoria_a_fondo"):
+                print("La revisión de la memoria se hace en la terminal.")
+            else:
+                prepared = prepare_message(brain, text)
 
-            if prepared is not None and prepared[0].strip():
-                message, attachments, use_actions, text_label = prepared
-                respond(brain, message, prefix="Asia: ", attachments=attachments,
-                        use_actions=use_actions, text_label=text_label, cuttable=True)
-
-    show_state(window, "libre")
+                if prepared is not None and prepared[0].strip():
+                    message, attachments, use_actions, text_label = prepared
+                    respond(brain, message, prefix="Asia: ", attachments=attachments,
+                            use_actions=use_actions, text_label=text_label, cuttable=True)
+    finally:
+        show_state(window, "libre")
     return True
 
 

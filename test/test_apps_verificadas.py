@@ -49,7 +49,7 @@ def test_con_el_flag_y_una_ventana_nueva_dice_que_la_vio(tmp_path, monkeypatch):
     api = Escritorio(nueva=chrome())
 
     assert herramienta(tmp_path, api, monkeypatch=monkeypatch).start("Chrome", "chrome") == \
-        "Abrí Chrome: su ventana ya está a la vista."
+        "Abrí Chrome: apareció su ventana."
     assert api.esperas == 2                                  # no esperó los 6 s: paró al verla
 
 
@@ -91,7 +91,7 @@ def test_una_app_de_la_tienda_se_reconoce_por_su_paquete(tmp_path, monkeypatch):
     comando = r"explorer.exe shell:AppsFolder\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
 
     assert herramienta(tmp_path, api, monkeypatch=monkeypatch).start("Spotify", comando) == \
-        "Abrí Spotify: su ventana ya está a la vista."
+        "Abrí Spotify: apareció su ventana."
 
 
 def test_si_no_se_pudo_lanzar_sigue_diciendo_el_error_y_no_espera(tmp_path, monkeypatch):
@@ -138,4 +138,4 @@ def test_sin_ajustes_puestos_por_brain_lee_los_de_asia(tmp_path, monkeypatch):
 
     SettingsManager().set("asia_2_x", True)
 
-    assert tool.start("Chrome", "chrome") == "Abrí Chrome: su ventana ya está a la vista."
+    assert tool.start("Chrome", "chrome") == "Abrí Chrome: apareció su ventana."

@@ -8,7 +8,7 @@ sin tocar permisos: el permiso de abrir sigue siendo el de siempre (la pregunta,
 2. **Qué hace.** Con el flag y en Windows, `AppTool.start` mira las ventanas de esa app antes y después de lanzarla
    (`core/apps_verificadas.py`, con `hide_windows.list_windows`: solo existencia y dueño, sin títulos ni contenido) y
    espera hasta 6 s, parando en cuanto aparece una.
-3. **Tres resultados.** «Abrí X: su ventana ya está a la vista.»; «Lancé X; ya tenía ventanas abiertas y no vi una nueva»
+3. **Tres resultados.** «Abrí X: apareció su ventana.»; «Lancé X; ya tenía ventanas abiertas y no vi una nueva»
    (no afirma que abrió); «Lancé X, pero no vi su ventana en 6 s» (no afirma que falló).
 4. **Cómo identifica la app.** Por el `.exe` del comando, o por el nombre del paquete en `shell:AppsFolder\<Paquete>_…!App`
    (Spotify, WhatsApp). Si no puede (direcciones como `spotify:`, terminales, el Explorador, `calc.exe`, que Windows abre en
