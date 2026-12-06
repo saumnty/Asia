@@ -25,8 +25,7 @@ from core.maraton import llm, trabajo
 from core.maraton.agente import AgenteM, PlanM
 from core.maraton.plan import PLAN_NAME, Plan, one_line
 from core.maraton.runner import RESERVED_FILES, Marathon, StepFailed
-from core.permissions.engine import AUTOEXEC_NAMES
-from core.permissions.rules import glob
+from core.permissions.engine import se_ejecuta_solo
 
 USO = ("Uso: /m plan <tarea> · /m hacer <tarea o id de un plan> · /m retomar <id> · /m estado [id]")
 ID = re.compile(r"[0-9a-f]{12}")
@@ -242,8 +241,8 @@ def _lista(cambios) -> list:
     filas = []
 
     for estado_git, ruta in cambios:
-        aviso = " ⚠ se ejecuta solo: revísalo con cuidado" \
-            if any(glob(patron, Path(ruta).name.lower()) for patron in AUTOEXEC_NAMES) else ""
+        # Por su nombre (conftest.py, *.bat…) o por su carpeta (.vscode, .github, .claude…): la misma regla del motor.
+        aviso = " ⚠ se ejecuta solo: revísalo con cuidado" if se_ejecuta_solo(ruta) else ""
         filas.append(f"  - {ruta} ({nombres.get(estado_git, estado_git)}){aviso}")
 
     return filas
