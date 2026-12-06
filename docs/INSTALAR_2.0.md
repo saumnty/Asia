@@ -8,7 +8,7 @@ Todo se corre en PowerShell desde `C:\Asia`, con `$py = ".venv\Scripts\python.ex
 
 ## 1. Base (igual que 1.0)
 
-Hace falta Windows 10 u 11, Python 3.11, git y [Ollama](https://ollama.com) (con GPU, desde la 0.40.14).
+Hace falta Windows 10 u 11, Python 3.11, git y [Ollama](https://ollama.com) (con GPU, desde la 0.40.14; el 7B corre con 16 capas en GPU, `num_gpu` 16, ya puesto en `config/defaults.json`).
 
 ```powershell
 cd C:\Asia
@@ -19,7 +19,7 @@ $py = ".venv\Scripts\python.exe"
 Copy-Item .\.venv\Scripts\asia.exe C:\Tools\asia.exe      # C:\Tools tiene que estar en el PATH
 ```
 
-Modelos de Ollama (los de `config/defaults.json`; unos 9 GB en total):
+Modelos de Ollama (los de `config/defaults.json`; unos 10 GB en total, sin verificar):
 
 ```powershell
 ollama pull qwen2.5-coder:7b
@@ -40,7 +40,7 @@ Asia arranca sin ellas. Cada función dice qué le falta.
 | `/laboratorio` y MCP de git | `& $py -m pip install -r requirements-lab.txt` |
 | `/laboratorio`: secretos y Dockerfiles | `winget install --id Gitleaks.Gitleaks --version 8.30.1` y `winget install --id hadolint.hadolint --version 2.15.1` |
 | Leer PDF (`/saber`) | `& $py -m pip install pypdf` (probado con 7.0.1) |
-| `/delegar` | Claude Code: la extensión de VS Code basta |
+| `/delegar` | Claude Code: la extensión de VS Code basta. Tu carpeta de usuario no puede estar dentro de un repo git (si tiene un `.git`, Asia se niega a abrir la sesión del delegado) |
 
 ## 3. Encender el interruptor para probar
 
@@ -66,10 +66,14 @@ Para apagarlo, pon `false` o quita la clave.
 Todo va en `config\settings.json`; los valores por defecto están en `config/defaults.json`.
 
 - **MCP.** Copia la entrada `mcp_servers` de [mcp_git.json](ejemplos/mcp_git.json) y cambia `C:\ruta\al\repo`. No
-  uses `C:\Asia`: el MCP de git está negado sobre ella.
-- **Laboratorio.** `laboratorio_repos` lista los repos que se pueden auditar (por defecto, `C:\Asia`).
-- **Aprender de la web.** `"aprendizaje": {"activo": true}`. En 2.0 se usa Wikipedia; Brave queda para 2.x. Actívalo
-  solo después de que la prueba real pase.
+  uses `C:\Asia`: el MCP de git solo llega a repos que pasan la auditoría de exposición de `/laboratorio`, y la
+  historia de `C:\Asia` no la pasa (decisión del 30-nov, no se reescribe). Si el repo del ejemplo cae fuera de tus
+  carpetas, la primera lectura pregunta.
+- **Laboratorio.** `laboratorio_repos` lista los repos que se pueden auditar (por defecto, `C:\Asia`). Una sola
+  pregunta por corrida; sin una herramienta instalada, el informe dice «no instalada», nunca «limpio».
+- **Aprender de la web.** `"aprendizaje": {"activo": true}`. En 2.0 se usa Wikipedia. Brave (necesita `BRAVE_API_KEY`) y
+  SearXNG tienen código pero no se han probado: son de 2.x, y sin clave o sin URL no se usan. Actívalo solo después
+  de que la prueba real pase (`check_aprender.py --real`).
 - **Wikipedia sin preguntar.** En modo normal, las consultas y descargas por https a `es.wikipedia.org` y
   `en.wikipedia.org` no preguntan y quedan en `logs/permisos.jsonl`. Cualquier otro sitio, `/modo local`,
   `/modo abierto`, sin nadie presente o con una regla tuya, como siempre. Se apaga con
@@ -89,8 +93,8 @@ Todo va en `config\settings.json`; los valores por defecto están en `config/def
 ## 5. Comprobar
 
 ```powershell
-& $py -m pytest; echo "rc=$LASTEXITCODE"               # ~25 min; tiene que dar rc=0
-& $py -m pytest --asia-2-0; echo "rc=$LASTEXITCODE"    # lo mismo, como si el interruptor viniera encendido
+& $py -m pytest; echo "rc=$LASTEXITCODE"               # ~30 min; tiene que dar rc=0
+& $py -m pytest --asia-2-0; echo "rc=$LASTEXITCODE"    # lo mismo (~30 min), como si el interruptor viniera encendido
 asia                                                   # /opciones y /salir
 ```
 
