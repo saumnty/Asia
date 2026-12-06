@@ -640,6 +640,12 @@ def carpeta_de_sesion(carpeta, proyecto=None) -> Path:
         if _dentro(real, otra) or _dentro(otra, real):
             raise DelegacionError("la sesión del delegado tiene que estar fuera de Asia y del proyecto delegado")
 
+    for tramo in (real, *real.parents):
+        if (tramo / ".git").exists():
+            raise DelegacionError(f"la carpeta de la sesión del delegado queda dentro de un repositorio git ({tramo}): "
+                                  "Claude Code te pediría confiar en todo ese repositorio. Elimina ese .git o usa "
+                                  "otra carpeta")
+
     for nombre in CONSERVAR:
         try:
             enlaces = (real / CONFIG_SESION / nombre).stat().st_nlink
@@ -652,8 +658,14 @@ def carpeta_de_sesion(carpeta, proyecto=None) -> Path:
     return real
 
 
-def _quitar(ruta: Path):
-    """Borra sin seguir enlaces ni uniones: de ellos solo se quita el enlace."""
+ESPERA_OCUPADO = 5.0      # s que se reintenta un archivo que otro proceso tiene abierto (WinError 32)
+
+
+def _ocupado(error: OSError) -> bool:
+    return getattr(error, "winerror", None) == 32 or isinstance(error, PermissionError)
+
+
+def _quitar_una_vez(ruta: Path):
     if _es_enlace(ruta):
         try:
             os.rmdir(ruta)
@@ -663,6 +675,26 @@ def _quitar(ruta: Path):
         shutil.rmtree(ruta)             # tampoco entra en las uniones que haya debajo
     else:
         ruta.unlink()
+
+
+def _quitar(ruta: Path, espera: float | None = None, dormir=time.sleep):
+    """Borra sin seguir enlaces ni uniones: de ellos solo se quita el enlace. Si otro proceso tiene un archivo
+    abierto (Windows), reintenta unos segundos; si no puede, DelegacionError sin traceback."""
+    limite = time.monotonic() + (ESPERA_OCUPADO if espera is None else espera)
+
+    while True:
+        try:
+            return _quitar_una_vez(ruta)
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            if not _ocupado(error):
+                raise
+            if time.monotonic() >= limite:
+                raise DelegacionError(f"no pude limpiar la carpeta del delegado: {ruta.name} sigue ocupado por "
+                                      "otro programa (¿una sesión de Claude Code abierta?). Ciérralo y vuelve a "
+                                      "intentarlo") from None
+            dormir(0.25)
 
 
 def limpiar_sesion(home: Path):
@@ -1034,7 +1066,7 @@ def registrar(encargo: Encargo, rama: str, resultado: str, commits: list, ruta=N
 
 @dataclass
 class Informe:
-    resultado: str                 # apagado | negado | no_listo | tiempo | error | rechazado | aceptable
+    resultado: str                 # apagado | negado | no_listo | tiempo | error | rechazado | aceptable (con 0 commits: no hubo cambios)
     mensaje: str = ""
     rama: str = ""
     codigo: int | None = None
@@ -1146,8 +1178,11 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             fusion = {"propuesta": None, "ejecutada": False, "motivo": "el delegado falló"}
         elif not aud.aceptable:
             final, mensaje, fusion = "rechazado", aud.resumen(), proponer_fusion(prep, aud)
+        elif not aud.commits:
+            final, mensaje, fusion = "aceptable", "No hubo cambios: el delegado no hizo ningún commit.",                 proponer_fusion(prep, aud)
         else:
-            final, mensaje, fusion = "aceptable", aud.resumen() + " ¿Lo fusiono en tu rama?", proponer_fusion(prep, aud)
+            # Asia nunca fusiona: no se pregunta "¿lo fusiono?"; la orden se propone en /delegar (comandos2).
+            final, mensaje, fusion = "aceptable", aud.resumen(), proponer_fusion(prep, aud)
 
         registrar(encargo, prep.rama, final, aud.commits, registro)
         # Lo que el delegado intentó viaja en este texto: sin secretos, y nada de ello si hubo fuga.

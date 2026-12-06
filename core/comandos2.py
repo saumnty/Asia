@@ -203,7 +203,9 @@ class Comandos2:
 
         lines = [informe.mensaje]
 
-        if informe.rama and informe.resultado not in ("negado", "no_listo"):
+        hubo_cambios = bool(informe.auditoria and informe.auditoria.commits)
+
+        if informe.rama and informe.resultado not in ("negado", "no_listo") and hubo_cambios:
             lines.append(f"Su trabajo está en la rama {informe.rama}.")
 
         fusion = informe.fusion or {}
