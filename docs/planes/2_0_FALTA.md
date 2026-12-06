@@ -17,7 +17,7 @@ usar la red para escribirlo.
 | B7: Laboratorio con 7 herramientas con resultado; `pipx install` y `uv tool install` preguntan por el paquete | `43f7699` |
 | Decidido e implementado: crear un `test_*.py` o `*_test.py` pide confirmación | `ccf4a14` |
 | Los 4 puntos "implementables sin decisión" del 4-dic (el 4, preparar las pruebas, el 5-dic por la noche) | `43f7699`, `8828605`, `40f557c`, `test/conftest.py` |
-| Lote del 5-dic (noche): delegado (limpieza con archivos ocupados, sesión fuera de repos git, "no hubo cambios", hook en auto mode), Z4 (maximizada, `/salir`), Aprender (la cita respalda el hecho), `/m` (id de la corrida), mensajes (borrar ruta, Diff nuevo, añadir línea, preguntas MCP) | `RESUMEN_NOCHE.md` |
+| Lote del 5-dic (noche): delegado (limpieza con archivos ocupados, sesión fuera de repos git, "no hubo cambios", hook en auto mode), Z4 (maximizada, `/salir`), Aprender (la cita respalda el hecho), `/m` (id de la corrida), mensajes (borrar ruta, Diff nuevo, añadir línea, preguntas MCP) | `RESUMEN_NOCHE_2026-12-05.md` |
 | Noche del 6-dic: `INSTALAR_2.0.md` repasado contra el código; `scripts/b8/` completo (`bateria.ps1`, `etiquetar_v2_0.ps1`, `vuelta_atras_completa.ps1` y README, sin ejecutar); Z4 recoloca las ventanas en la pila; Aprender prefiere la página del sujeto; preguntas de escritura de MCP con herramienta, repo y efecto; `.bandit` respetado por el Laboratorio | `RESUMEN_NOCHE.md` |
 | Push de `main`: `origin/main..main` no tiene commits (según la referencia local, antes de esta noche) | – |
 
