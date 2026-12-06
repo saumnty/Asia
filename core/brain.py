@@ -18,6 +18,7 @@ from core.actions.timing import TimingActions, timing_command
 from core.actions.voice import VoiceActions, voice_command
 from core.actions.affect import AffectActions, affect_command
 from core import timing
+from core import ayuda_2x, flag_2x
 from core.commands import is_launcher_command, options_text, resolve as resolve_command, unknown_message as unknown_command
 from core.session import Session
 from core.chat_memory import asks_whole_memory, is_recall
@@ -416,11 +417,18 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         # Comandos "/" (core/commands.py): se traducen a su frase, que se
         # atiende abajo como siempre.
+        # 2.x (asia_2_x): "/ayuda <comando>" y "¿Quisiste decir…?" (core/ayuda_2x.py).
+        mejoras = flag_2x.activo(getattr(self, "settings", None))
+        dos = puente.activo(getattr(self, "settings", None))
+
+        if mejoras and (ayuda := ayuda_2x.ayuda(text, dos)) is not None:
+            return ayuda
+
         slash = resolve_command(text)
 
         if slash:
             if slash.unknown:
-                return unknown_command(slash.unknown)
+                return ayuda_2x.desconocido(slash.unknown, dos) if mejoras else unknown_command(slash.unknown)
 
             if slash.command.special == "opciones":
                 return options_text(two=puente.activo(getattr(self, "settings", None)))

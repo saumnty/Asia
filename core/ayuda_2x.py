@@ -1,0 +1,83 @@
+"""Mensajes y ayuda de 2.x (flag asia_2_x): «¿Quisiste decir /opciones?» y «/ayuda <comando>».
+
+Todo sale de las tablas de core/commands.py: no llama a ningún modelo ni a la red, no lee nada del usuario y no
+cambia ningún permiso. Los comandos de 2.0 solo se mencionan con el flag asia_2_0 encendido (sin él son «desconocidos»).
+"""
+import difflib
+import re
+
+from core import commands as c
+
+PARECIDO = 0.6
+MAX_SUGERENCIAS = 3
+NOMBRE = re.compile(r"/?[\w .-]{1,40}")
+
+
+def _cabezas(dos: bool) -> dict:
+    """{«/silencio»: [descripción, ejemplo]} de cada comando visible (los de sintaxis, como @ruta, no)."""
+    cabezas = {}
+
+    for comando in c.COMMANDS:
+        if not comando.syntax:
+            cabezas.setdefault(c.head(comando), (comando.description, comando.example))
+
+    if dos:
+        for slash, descripcion in c.HELP_2_0:
+            cabezas.setdefault(slash.split(" ")[0].split("[")[0], (descripcion, ""))
+
+    return cabezas
+
+
+def sugerencias(nombre: str, dos: bool = False) -> list:
+    """Hasta 3 comandos que se parecen a lo escrito (con la barra)."""
+    escrito = str(nombre or "").strip().lower()
+    escrito = escrito if escrito.startswith("/") else "/" + escrito
+
+    return difflib.get_close_matches(escrito, list(_cabezas(dos)), n=MAX_SUGERENCIAS, cutoff=PARECIDO)
+
+
+def desconocido(nombre: str, dos: bool = False) -> str:
+    """El mensaje de un comando que no existe, con «¿Quisiste decir…?» si algo se le parece."""
+    base = c.unknown_message(nombre)
+    parecidos = sugerencias(nombre, dos)
+
+    if not parecidos:
+        return base
+
+    return f"No conozco el comando {nombre}. ¿Quisiste decir {' o '.join(parecidos)}? (/opciones los lista todos)"
+
+
+def ayuda(texto: str, dos: bool = False) -> str | None:
+    """La respuesta de «/ayuda» y «/ayuda <comando>»; None si el texto no es de /ayuda."""
+    partes = str(texto or "").strip().split(maxsplit=1)
+
+    if not partes or partes[0].lower() != "/ayuda":
+        return None
+
+    pedido = partes[1].strip() if len(partes) > 1 else ""
+
+    if not pedido:
+        return "Escribe /ayuda <comando> (por ejemplo /ayuda /silencio) o /opciones para ver todos."
+
+    if not NOMBRE.fullmatch(pedido):
+        return "No entiendo ese comando. Escribe /opciones para ver los que hay."
+
+    clave = " ".join(pedido.lower().split())
+    clave = clave if clave.startswith("/") else "/" + clave
+    cabezas = _cabezas(dos)
+    exacto = next((slash for slash in cabezas if slash.lower() == clave), None)
+
+    if exacto is None:
+        # «/ayuda sin voz» también vale cuando el comando lleva argumentos: se busca por el principio.
+        exacto = next((slash for slash in cabezas if slash.lower().startswith(clave + " ")), None)
+
+    if exacto is None:
+        parecidos = sugerencias(clave, dos)
+        extra = f" ¿Quisiste decir {' o '.join(parecidos)}?" if parecidos else ""
+        return f"No conozco el comando {clave}.{extra} (/opciones los lista todos)"
+
+    descripcion, ejemplo = cabezas[exacto]
+    lineas = [f"{exacto}  {descripcion}"]
+    lineas += [f"  ej.: {ejemplo}"] if ejemplo else []
+
+    return "\n".join(lineas)
