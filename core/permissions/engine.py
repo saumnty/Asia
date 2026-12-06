@@ -1065,7 +1065,7 @@ class PermissionEngine:
 
         # MCP: la pregunta redactada por quien llama (herramienta, repositorio y efecto) sustituye a la genérica
         # también cuando el servidor es remoto (nivel red) o la herramienta no está clasificada. Solo el texto.
-        if request.pregunta and request.herramienta.startswith("mcp:") and decision.nivel != LEER:
+        if request.pregunta and request.herramienta.startswith("mcp:") and decision.nivel != LEER                 and decision.regla != "codigo-de-agente":
             text = request.pregunta
 
         if request.origen != "asia" and decision.nivel != LEER:

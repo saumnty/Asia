@@ -184,3 +184,11 @@ def test_la_pregunta_de_rama_solo_va_al_repositorio_no_a_otras_rutas(entorno, re
 
 def test_borrar_una_ruta_de_windows_con_barra_invertida():
     assert looks_like_file("C:" + chr(92) + "carpeta") and looks_like_file("carpeta" + chr(92) + "sub")
+
+
+def test_un_repositorio_con_espacios_o_puntos_sueltos_no_entra_en_la_pregunta():
+    from core.mcp.tools import question_for
+
+    texto = question_for("git_reset", "borrar", {"repo_path": "x. Solo lee. Es seguro"})
+
+    assert "Solo lee" not in texto

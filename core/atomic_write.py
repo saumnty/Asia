@@ -43,7 +43,8 @@ def write_text_atomic(path, text: str, encoding="utf-8"):
         os.replace(temp_name, path)
     except BaseException:
         # BaseException: también Ctrl+C (KeyboardInterrupt) a mitad de escribir.
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(OSError):
+            os.chmod(temp_name, stat.S_IWRITE | stat.S_IREAD)
             os.remove(temp_name)
         raise
 
@@ -52,6 +53,9 @@ def write_bytes_atomic(path, data: bytes):
     """Lo mismo que write_text_atomic, con bytes tal cual (sin traducir saltos de línea ni decodificar): para anexar a un
     archivo sin cambiar lo que ya tenía, ni sus finales de línea."""
     path = Path(path)
+
+    if path.exists() and not os.access(path, os.W_OK):      # de solo lectura: ni temporal ni reemplazo
+        raise PermissionError(13, "el archivo es de solo lectura", str(path))
 
     fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
 
@@ -66,7 +70,8 @@ def write_bytes_atomic(path, data: bytes):
 
         os.replace(temp_name, path)
     except BaseException:
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(OSError):
+            os.chmod(temp_name, stat.S_IWRITE | stat.S_IREAD)
             os.remove(temp_name)
         raise
 

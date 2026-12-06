@@ -249,7 +249,8 @@ class FileTool:
 
         # Lo que ya había, byte a byte, más "\n" + content como lo habría escrito open(..., "a"): se reemplaza el
         # archivo entero de una vez, así un corte a medias no lo deja cortado ni mezclado.
-        write_bytes_atomic(path, path.read_bytes() + ("\n" + content).replace("\n", os.linesep).encode("utf-8"))
+        destino = real if (real := self.canonical(path)).is_file() else path     # un enlace simbólico sigue apuntando
+        write_bytes_atomic(destino, destino.read_bytes() + ("\n" + content).replace("\n", os.linesep).encode("utf-8"))
 
         return f"Archivo actualizado: {path}"
 

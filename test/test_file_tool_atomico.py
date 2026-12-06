@@ -69,3 +69,34 @@ def test_write_bytes_atomic_conserva_los_permisos_y_no_traduce(tmp_path):
     atomic_write.write_bytes_atomic(destino, b"x\ny\r\nz")
 
     assert destino.read_bytes() == b"x\ny\r\nz" and sobras(tmp_path) == []
+
+
+def test_anexar_a_un_archivo_de_solo_lectura_falla_limpio_sin_temporal(tool, tmp_path):
+    import stat
+
+    destino = tmp_path / "ro.txt"
+    destino.write_text("a", encoding="utf-8")
+    os.chmod(destino, stat.S_IREAD)
+
+    try:
+        with pytest.raises(PermissionError):
+            atomic_write.write_bytes_atomic(destino, b"b")
+        with pytest.raises(PermissionError):
+            atomic_write.write_text_atomic(destino, "b")
+    finally:
+        os.chmod(destino, stat.S_IWRITE | stat.S_IREAD)
+
+    assert sobras(tmp_path) == [] and destino.read_text(encoding="utf-8") == "a"
+
+
+def test_anexar_por_un_enlace_simbolico_escribe_en_el_destino(tool, tmp_path):
+    real = tmp_path / "real.txt"
+    real.write_text("uno", encoding="utf-8")
+    try:
+        os.symlink(real, tmp_path / "enlace.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("sin permiso para crear enlaces simbólicos")
+
+    tool.append_file("enlace.txt", "dos")
+
+    assert (tmp_path / "enlace.txt").is_symlink() and "dos" in real.read_text(encoding="utf-8")

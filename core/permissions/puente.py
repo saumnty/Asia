@@ -184,13 +184,13 @@ def protegido(accion, ruta, settings=None) -> str | None:
         return None
 
     # Una ruta de red o de dispositivo también se niega aquí, pero no es «un archivo protegido de Asia»: se dice lo que es.
-    if es_ruta_de_red(ruta):
-        return RED_MESSAGE.format(nombre=str(ruta)[:200])
-
     try:
-        motivo = antes(accion, str(Path(os.path.abspath(str(ruta)))), settings=settings)
+        motivo = antes(accion, str(Path(os.path.abspath(str(ruta)))), settings=settings)   # deja la negativa en la bitácora
     except Exception:
         motivo = None
+
+    if es_ruta_de_red(ruta):
+        return RED_MESSAGE.format(nombre=str(ruta)[:200])
 
     return motivo if motivo and "protegido" in motivo else PROTECTED_MESSAGE.format(nombre=nombre)
 

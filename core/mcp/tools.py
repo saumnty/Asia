@@ -149,7 +149,7 @@ def question_for(tool, action, arguments, servidor="", remoto=False) -> str:
     repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
     repo = " ".join(redact(Path(repo).name)[0].split())[:80] if repo else ""
 
-    if repo and not re.fullmatch(r"[\w. -]{1,80}", repo):
+    if repo and not re.fullmatch(r"[\w.-]{1,80}", repo):
         repo = ""
 
     # Solo la herramienta que de verdad crea una rama: otras (create_or_update_file, push_files…) también llevan
