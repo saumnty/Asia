@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 from config.settings_manager import SettingsManager
+from core.atomic_write import write_bytes_atomic, write_text_atomic
 from core.paths import iter_files
 from tools.apply_changes_tool import ApplyChangesTool, real_path
 
@@ -168,7 +169,7 @@ class FileTool:
             return vetoed
 
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        write_text_atomic(path, content)
 
         return f"Archivo creado: {path}"
 
@@ -246,8 +247,9 @@ class FileTool:
         if vetoed:
             return vetoed
 
-        with open(path, "a", encoding="utf-8") as f:
-            f.write("\n" + content)
+        # Lo que ya había, byte a byte, más "\n" + content como lo habría escrito open(..., "a"): se reemplaza el
+        # archivo entero de una vez, así un corte a medias no lo deja cortado ni mezclado.
+        write_bytes_atomic(path, path.read_bytes() + ("\n" + content).replace("\n", os.linesep).encode("utf-8"))
 
         return f"Archivo actualizado: {path}"
 

@@ -48,6 +48,29 @@ def write_text_atomic(path, text: str, encoding="utf-8"):
         raise
 
 
+def write_bytes_atomic(path, data: bytes):
+    """Lo mismo que write_text_atomic, con bytes tal cual (sin traducir saltos de línea ni decodificar): para anexar a un
+    archivo sin cambiar lo que ya tenía, ni sus finales de línea."""
+    path = Path(path)
+
+    fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+
+        if path.exists():
+            os.chmod(temp_name, stat.S_IMODE(path.stat().st_mode))
+
+        os.replace(temp_name, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(temp_name)
+        raise
+
+
 def write_json_atomic(path, data, *, indent=4, ensure_ascii=False):
     """Escribe data como JSON en path con write_text_atomic.
 
