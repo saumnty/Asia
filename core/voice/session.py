@@ -264,10 +264,11 @@ class VoiceSession:
 
         return self._vad
 
-    def listen(self, stop_requested=lambda: False) -> Heard:
+    def listen(self, stop_requested=lambda: False, on_level=None) -> Heard:
         """Graba hasta el fin de la frase (silencio) o hasta stop_requested() (Enter).
 
-        El audio queda solo en memoria. Si no hubo voz, text es "".
+        El audio queda solo en memoria. Si no hubo voz, text es "". on_level(tramo), si se da, recibe cada tramo
+        mientras se oye (la onda de la ventanita, 2.x): un error suyo no corta la escucha.
         """
         # Volver a escuchar corta la lectura: el micrófono no debe oír a Asia.
         self.stop_speaking()
@@ -282,6 +283,12 @@ class VoiceSession:
                 frames.append(frame)
                 state = detector.feed(self.vad.probability(frame))
                 spoke = spoke or state == SPEAKING
+
+                if on_level is not None:
+                    try:
+                        on_level(frame)
+                    except Exception:
+                        on_level = None
 
                 if stop_requested():
                     reason = "enter"

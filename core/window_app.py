@@ -137,6 +137,10 @@ class AsiaWindow:
         root.configure(bg="#1e1e1e")
         root.protocol("WM_DELETE_WINDOW", self.close)
 
+        # 2.x (asia_2_x): una línea con el estado y la onda; vacía hasta que llega el primer evento "estado".
+        self.estado = tk.Label(root, text="", anchor="w", bg="#1e1e1e", fg="#9cdcfe", font=("Consolas", 9))
+        self.estado.pack(side="top", fill="x", padx=8, pady=(4, 0))
+
         self.entry = tk.Entry(root, bg="#2d2d2d", fg="#f0f0f0", insertbackground="#f0f0f0",
                               relief="flat", font=("Segoe UI", 10))
         self.entry.pack(side="bottom", fill="x", padx=8, pady=8, ipady=5)
@@ -186,6 +190,8 @@ class AsiaWindow:
             self.close()
         elif event.get("type") == "append" and self.still_protected():
             self.append(event.get("text", ""))
+        elif event.get("type") == "estado" and self.still_protected():
+            self.estado.configure(text=linea_de_estado(event))
 
     def still_protected(self) -> bool:
         """Si la exclusión se perdió, se oculta antes de escribir nada más y se cierra."""
@@ -205,6 +211,23 @@ class AsiaWindow:
             self.closed = True
             self.send({"type": "closed"})
             self.root.destroy()
+
+
+# Esta ventana corre aparte (python -I): no importa core/. Estas listas repiten las de core/estado_ventana.py (una
+# prueba comprueba que son iguales).
+ESTADOS_VISIBLES = ("Lista", "Pensando…", "Escuchando la reunión…")
+BLOQUES_ONDA = "▁▂▃▄▅▆▇█"
+ANCHO_ONDA = 24
+
+
+def linea_de_estado(event) -> str:
+    """El texto de la línea de estado: solo un estado de la lista y la onda de bloques (nada más de lo que llegue)."""
+    texto = event.get("texto")
+    texto = texto if texto in ESTADOS_VISIBLES else ESTADOS_VISIBLES[0]
+    onda = str(event.get("onda", ""))
+    onda = onda if len(onda) <= ANCHO_ONDA and set(onda) <= set(BLOQUES_ONDA) else ""
+
+    return f"● {texto}  {onda}".rstrip()
 
 
 def read_events(stream, events):

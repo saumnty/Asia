@@ -4,6 +4,7 @@ import signal
 import sys
 import textwrap
 import threading
+import time
 from collections import deque
 from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -44,6 +45,7 @@ from core.paths import PROJECT_ROOT
 from core.permissions import puente
 from providers.ollama_models import full_name, installed_models as ollama_installed_models
 from core.session import Session
+from core import flag_2x
 from core.window import CaptureWindow, WindowError, WindowOutput
 from core.window_session import window_conversation
 from core.brain import Brain
@@ -637,12 +639,14 @@ def open_meeting(settings, voice=None):
     return z3.meeting_session(settings, loopback.LoopbackSource(backend), stt=getattr(voice, "_stt", None))
 
 
-def listen_meeting(meeting, stop_requested=None):
+def listen_meeting(meeting, stop_requested=None, on_level=None):
     """Graba la reunión hasta un silencio, Enter o el tope; lo oído o None."""
     print(z3.LISTENING_NOTICE, file=sys.stderr, flush=True)
 
     try:
-        heard = meeting.listen(stop_requested or enter_pressed)
+        # on_level solo existe con la ventanita y el flag asia_2_x: sin él, la llamada es la de siempre.
+        heard = (meeting.listen(stop_requested or enter_pressed) if on_level is None
+                 else meeting.listen(stop_requested or enter_pressed, on_level=on_level))
     except KeyboardInterrupt:
         # Corta la escucha, no Asia.
         print(z3.LISTENING_CUT, file=sys.stderr)
@@ -703,7 +707,7 @@ def not_my_words(brain):
         yield
 
 
-def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lambda: True):
+def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lambda: True, on_level=None):
     """Un turno de reunión: oye y responde. Devuelve la sesión (para reusarla), o None si no se pudo abrir.
     still_open: si deja de cumplirse mientras se oye, ya no se responde."""
     if meeting is None:
@@ -712,7 +716,7 @@ def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lam
     if meeting is None:
         return None
 
-    heard = listen_meeting(meeting, stop_requested)
+    heard = listen_meeting(meeting, stop_requested, on_level)
 
     if heard is not None and still_open():
         answer_meeting(brain, heard)
@@ -725,6 +729,38 @@ def drop_enters():
     """Un Enter pulsado en la terminal mientras se transcribía o respondía no abre otra captura."""
     while enter_pressed():
         pass
+
+
+def show_state(window, state, levels=()):
+    """2.x (asia_2_x): el estado y la onda de la ventanita. Sin el flag o con una ventana sin esa función, nada."""
+    send = getattr(window, "estado", None)
+
+    if send is not None and getattr(window, "con_estado", False):
+        send(state, levels)
+
+
+LEVEL_EVERY = 0.12      # segundos entre una onda y la siguiente (no se manda cada tramo de 32 ms)
+
+
+def level_meter(window, now=time.monotonic):
+    """El on_level de la escucha de la reunión, o None si la ventana no muestra estado. Guarda los últimos niveles y
+    manda la onda cada LEVEL_EVERY segundos."""
+    if not getattr(window, "con_estado", False):
+        return None
+
+    from collections import deque
+    from core import estado_ventana
+
+    levels, last = deque(maxlen=estado_ventana.ANCHO), [0.0]
+
+    def on_level(frame):
+        levels.append(estado_ventana.nivel_de(frame))
+
+        if now() - last[0] >= LEVEL_EVERY:
+            last[0] = now()
+            show_state(window, "escuchando", list(levels))
+
+    return on_level
 
 
 def window_meeting(brain, window, meeting, voice=None):
@@ -740,7 +776,12 @@ def window_meeting(brain, window, meeting, voice=None):
         return not window.alive or window.take_enter() or enter_pressed()
 
     with in_window(brain, window):
-        meeting = hear_meeting(brain, meeting, voice, stop_requested, still_open=lambda: window.alive)
+        show_state(window, "escuchando")
+        try:
+            meeting = hear_meeting(brain, meeting, voice, stop_requested, still_open=lambda: window.alive,
+                                   on_level=level_meter(window))
+        finally:
+            show_state(window, "libre")
 
     # Un Enter que sobró (pulsado mientras respondía) no vuelve a abrir la captura solo.
     while window.take_enter():
@@ -917,6 +958,8 @@ def open_window(brain, read, factory):
 
     try:
         window = factory(lambda: read.interrupt(WINDOW_LINE)).start()
+        window.con_estado = flag_2x.activo(brain.settings)
+        show_state(window, "libre")
     except WindowError as e:
         print(f"No abro la ventana: {e}. La terminal sigue funcionando, pero sí se ve al compartir pantalla.")
         return None
@@ -987,6 +1030,8 @@ def answer_window(brain, window, text) -> bool:
     if is_launcher_command(text, "sin_ventana") or is_launcher_command(text, "salir"):
         return False
 
+    show_state(window, "pensando")
+
     with in_window(brain, window), one_message(brain):
         if is_launcher_command(text, "ventana"):
             print("La ventana ya está abierta.")
@@ -1002,6 +1047,7 @@ def answer_window(brain, window, text) -> bool:
                 respond(brain, message, prefix="Asia: ", attachments=attachments,
                         use_actions=use_actions, text_label=text_label, cuttable=True)
 
+    show_state(window, "libre")
     return True
 
 

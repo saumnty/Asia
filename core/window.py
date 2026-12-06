@@ -13,6 +13,7 @@ import sys
 import threading
 from pathlib import Path
 
+from core import estado_ventana
 from core.window_app import unsupported_reason
 
 APP = Path(__file__).with_name("window_app.py")
@@ -40,6 +41,7 @@ class CaptureWindow:
         self.busy_after = busy_after
         # La conversación de esta ventana (core/window_session.py); se va con ella.
         self.conversation = {}
+        self.con_estado = False      # lo pone el launcher con el flag asia_2_x
         self.command = command
         self.timeout = timeout
         self.process = None
@@ -135,6 +137,12 @@ class CaptureWindow:
             self.messages.queue.remove("")
 
         return True
+
+    def estado(self, estado: str, niveles=()):
+        """2.x (asia_2_x): la línea de estado y la onda de la ventana. Sin el flag (con_estado) no hace nada. Solo
+        manda texto fijo (core/estado_ventana.py): nunca lo escrito, oído ni respondido."""
+        if self.con_estado and self.alive:
+            self.send(estado_ventana.linea(estado, niveles))
 
     def write(self, text: str):
         if text and self.alive:
