@@ -82,7 +82,7 @@ def test_una_sola_pregunta_cubre_todos_los_comandos(repo, tmp_path, lanzados):
     assert [p for p, _ in preguntas if p not in [q for q, _ in de_la_corrida(preguntas)]
             and "r.md" not in p and "repo-" not in p] == []
     detalle = de_la_corrida(preguntas)[0][1]
-    assert all(POR_NOMBRE[n].comando in detalle for n in NOMBRES) and "código del repo" in detalle
+    assert all(POR_NOMBRE[n].comando_para(repo) in detalle for n in NOMBRES) and "código del repo" in detalle
     assert engine.rules == []                                   # el "sí" no se queda para después
 
 

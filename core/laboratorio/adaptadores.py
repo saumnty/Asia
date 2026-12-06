@@ -550,10 +550,16 @@ def planear_bandit(repo: Path):
         return ("no hay código Python que revisar" if not rutas
                 else f"todo el código Python está en lo que excluye el .bandit del repo ({', '.join(excluidas)})")
 
-    # Una excluida dentro de una carpeta que va entera ("./scripts" con "scripts/b8") se quita con -x: «./ruta» y
-    # «./ruta/*», que bandit compara con la ruta tal como la recorre (sin distinguir barras ni mayúsculas en Windows).
-    piezas = ["<>"] + [p for e in excluidas for p in (f"./{e}", f"./{e}/*")]
-    orden = f"bandit -f json -q -x {shlex.quote(','.join(piezas))}"
+    # Ningún nombre del repo va a -x: bandit lo busca como subcadena de cualquier ruta ("t" saltaría ./tools). Una
+    # excluida dentro de una carpeta que va entera ("./scripts" con "scripts/b8") se quita sustituyendo la carpeta por
+    # sus hijos. Y --ini apunta a un archivo propio vacío: así bandit no aplica un .bandit anidado del repo auditado.
+    sin_excluidas = _sin_lo_excluido(repo, sin_excluidas, excluidas)
+
+    if not sin_excluidas:
+        return f"todo el código Python está en lo que excluye el .bandit del repo ({', '.join(excluidas)})"
+
+    vacio = Path(tempfile.gettempdir()) / "asia_lab" / "bandit-vacio.ini"
+    orden = f"bandit -f json -q -x '<>' --ini {shlex.quote(vacio.as_posix())}"
     orden += f" -s {','.join(saltadas)}" if saltadas else ""
     orden += " -r"
     alcance = SIN_DEPENDENCIAS + _sin_seguir(enlaces)
@@ -565,7 +571,34 @@ def planear_bandit(repo: Path):
     if malas:
         alcance += f" Ignoré {malas} entradas del .bandit que no son una ruta sencilla ni un código B###."
 
-    return _con_rutas(orden, sin_excluidas, alcance)
+    plan = _con_rutas(orden, sin_excluidas, alcance)
+    return replace(plan, archivos=((str(vacio), "[bandit]" + chr(10)),)) if isinstance(plan, Plan) else plan
+
+
+def _sin_lo_excluido(repo: Path, rutas: list, excluidas: list) -> list:
+    """Las rutas de la orden sin lo excluido: una carpeta que contiene una excluida se cambia por sus hijos."""
+    salida = []
+
+    for ruta in rutas:
+        limpia = ruta.removeprefix("./")
+        dentro = any(e.lower().startswith(limpia.lower() + "/") for e in excluidas)
+
+        if not dentro:
+            salida.append(ruta)
+            continue
+        try:
+            hijos = sorted(os.scandir(repo / limpia), key=lambda x: x.name)
+        except OSError:
+            continue
+        for hijo in hijos:
+            nombre = f"{ruta}/{hijo.name}"
+
+            if hijo.is_symlink() or hijo.name == "__pycache__" or _cubierta(nombre, excluidas):
+                continue
+            if hijo.is_dir() or hijo.name.lower().endswith((".py", ".pyw")):
+                salida.extend(_sin_lo_excluido(repo, [nombre], excluidas))
+
+    return salida
 
 
 def _literal(ruta: str) -> str:

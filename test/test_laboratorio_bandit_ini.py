@@ -35,7 +35,7 @@ def test_sin_bandit_todo_como_antes(tmp_path):
 
     plan = a.planear_bandit(repo)
 
-    assert plan.comando.startswith("bandit -f json -q -x '<>' -r ") and "./test" in plan.comando
+    assert plan.comando.startswith("bandit -f json -q -x '<>' --ini ") and "./test" in plan.comando
     assert "Respeté" not in plan.alcance
 
 
@@ -45,7 +45,7 @@ def test_exclude_quita_las_rutas_y_lo_dice_en_el_alcance(tmp_path):
     plan = a.planear_bandit(repo)
 
     assert " -s B101,B404 -r " in plan.comando
-    assert "./test/*" in plan.comando
+    assert "-x '<>' " in plan.comando and "/*" not in plan.comando      # ningún nombre del repo va a -x
     revisadas = shlex.split(plan.comando)[shlex.split(plan.comando).index("-r") + 1:]
     assert "./core" in revisadas and "./test" not in revisadas and "./logs" not in revisadas
     assert "sin revisar ./test, ./logs" in plan.alcance and "B101, B404".replace(" ", "") in plan.alcance.replace(" ", "")
@@ -95,3 +95,38 @@ def test_bandit_de_verdad_no_ve_lo_excluido_ni_dentro_de_una_carpeta_entera(tmp_
     assert ("core/m.py", "B602") in hallados and ("logs/m.py", "B602") in hallados
     assert not any(f.startswith(("test/", "scripts/b8/")) for f, _ in hallados)
     assert not any(t == "B101" for _, t in hallados)
+
+
+def test_una_excluida_corta_no_salta_otras_rutas_por_subcadena(tmp_path):
+    repo = repo_de(tmp_path, "[bandit]\nexclude = t\n")
+    (repo / "tools").mkdir()
+    (repo / "tools" / "m.py").write_text(CODIGO_MALO, encoding="utf-8")
+
+    plan = a.planear_bandit(repo)
+    revisadas = shlex.split(plan.comando)[shlex.split(plan.comando).index("-r") + 1:]
+
+    assert "./tools" in revisadas and "-x '<>'" in plan.comando.replace('"', "'") or "<>" in plan.comando
+    assert "./t," not in plan.comando and "./t/*" not in plan.comando
+
+
+def test_una_excluida_dentro_de_una_carpeta_la_cambia_por_sus_hijos(tmp_path):
+    repo = repo_de(tmp_path, "[bandit]\nexclude = scripts/b8\n")
+    (repo / "scripts" / "b8").mkdir(parents=True, exist_ok=True)
+    (repo / "scripts" / "b8" / "m.py").write_text(CODIGO_MALO, encoding="utf-8")
+    (repo / "scripts" / "otro").mkdir()
+    (repo / "scripts" / "otro" / "m.py").write_text(CODIGO_MALO, encoding="utf-8")
+
+    plan = a.planear_bandit(repo)
+    revisadas = shlex.split(plan.comando)[shlex.split(plan.comando).index("-r") + 1:]
+
+    assert "./scripts" not in revisadas and "./scripts/otro" in revisadas and "./scripts/b8" not in revisadas
+
+
+def test_bandit_usa_un_ini_propio_vacio_y_no_el_de_una_subcarpeta(tmp_path):
+    repo = repo_de(tmp_path)
+    (repo / "core" / ".bandit").write_text("[bandit]\nskips = B602,B101\n", encoding="utf-8")
+
+    plan = a.planear_bandit(repo)
+
+    assert "--ini " in plan.comando and plan.archivos and plan.archivos[0][1].startswith("[bandit]")
+    assert Path(plan.archivos[0][0]).as_posix() in plan.comando
