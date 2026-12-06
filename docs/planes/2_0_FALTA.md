@@ -17,6 +17,7 @@ usar la red para escribirlo.
 | B7: Laboratorio con 7 herramientas con resultado; `pipx install` y `uv tool install` preguntan por el paquete | `43f7699` |
 | Decidido e implementado: crear un `test_*.py` o `*_test.py` pide confirmación | `ccf4a14` |
 | Los 4 puntos "implementables sin decisión" del 4-dic (el 4, preparar las pruebas, el 5-dic por la noche) | `43f7699`, `8828605`, `40f557c`, `test/conftest.py` |
+| Lote del 5-dic (noche): delegado (limpieza con archivos ocupados, sesión fuera de repos git, "no hubo cambios", hook en auto mode), Z4 (maximizada, `/salir`), Aprender (la cita respalda el hecho), `/m` (id de la corrida), mensajes (borrar ruta, Diff nuevo, añadir línea, preguntas MCP) | `RESUMEN_NOCHE.md` |
 | Push de `main`: `origin/main..main` no tiene commits (según la referencia local, antes de esta noche) | – |
 
 ## Criterios de cierre (2_0_PLAN.md, sección 6)
@@ -40,7 +41,7 @@ usar la red para escribirlo.
 ## Pendiente por bloque
 
 ### B0
-- Z4 a mano (`Z4_PLAN.md`, sección 6).
+- Z4 a mano (`Z4_PLAN.md`, sección 6), sobre todo 5-6 (maximizada) y 9 (`/salir`): arreglados el 5-dic por la noche solo con ventanas falsas.
 
 ### B1
 - Manual: las variantes de B1.1 con Claude Code real (va con B6).
@@ -71,13 +72,15 @@ usar la red para escribirlo.
   secretos y `puerta_git`.
 
 ### B6
-- Manual: `check_delegar.py --iniciar-sesion` y una delegación real en un repo de juguete con un `.env` falso. Anotar
+- Manual: la sesión del delegado arranca en auto mode (comprobar con Claude Code real que el hook sigue interceptando); `check_delegar.py --iniciar-sesion` y una delegación real en un repo de juguete con un `.env` falso. Anotar
   la versión de Claude Code.
+- Decisión nueva: `/delegar` ya no pregunta "¿Lo fusiono?" (Asia nunca fusiona; propone la orden). Con 0 commits dice "No hubo cambios" y borra la rama vacía.
 - Decisiones: si Claude Code no acepta la carpeta propia, `/delegar` queda sin usar (R2); carrera entre comprobar un
   enlace y borrar; las reglas `deny` van en las dos formas de ruta sin saber cuál usa Claude Code.
 
 ### B7
 - Manual: `/laboratorio` sobre Asia con el flag; `check_pip_audit.py` (sale a la red).
+- Triage de la noche: `LAB_TRIAGE.md` (163 altos: 0 reales; `.bandit` no existe y el adaptador no lo pasa).
 - Decisiones: ¿se respeta el `.bandit` de la raíz? (D2 y PRUEBAS_SEMANA dan por hecho que sí); ¿se activan los modos de
   pip-audit?; ¿`pipx run` y `uvx` piden la pregunta del paquete?; menores abiertos de las revisiones (2_0_PLAN, B7).
 

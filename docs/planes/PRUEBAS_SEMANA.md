@@ -27,53 +27,59 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
 ## Martes 8 · Sin flag: Z4, web, MCP
 
 - [ ] 2. **Z4** (B0): `Z4_PLAN.md`, sección 6 (~20 min). Si sale "1 de 2", anota las apps y cuántas ventanas tenían.
-- [ ] 3. **Wikipedia** (B4), con otra pregunta: el artículo no dice el año de la fórmula de interpolación.
-      `& $py test\manual\check_aprender.py --real --motor wikipedia --consulta "en qué año nació Charles Hermite"`.
-      Pasa si dice "cumplido" (1822) y "Fugas de la clave en logs/: ninguna". Si no, no insistas: pásame el JSON, que
-      ahora anota las páginas leídas y las negadas.
-      **Ya no pregunta** por las consultas ni las descargas de `es.` y `en.wikipedia.org` (`web.wikipedia_sin_preguntar`,
-      encendida por defecto): si algo pregunta, tiene que ser otro sitio. Después, cada una debe estar en la bitácora:
-      `Select-String wikipedia-sin-preguntar logs\permisos.jsonl | Select-Object -Last 8`.
+  **Repetir a mano tras los arreglos del 5-dic (noche):** puntos **5 y 6** (la maximizada ahora se maximiza otra vez
+  si Windows la devuelve normal, y el foco vuelve a la terminal) y **9** (`/salir` avisa "No restauro" y al reabrir
+  pregunta "¿Restauro?"; ya no borra el estado al salir). Si 5/6 siguen mal, anota qué app y pásame el mensaje.
+- [ ] 3. **Wikipedia** (B4; ahora cada hecho se comprueba contra su cita: si la cita no lo respalda, se descarta), con otra pregunta: el artículo no dice el año de la fórmula de interpolación.
+  `& $py test\manual\check_aprender.py --real --motor wikipedia --consulta "en qué año nació Charles Hermite"`.
+  Pasa si dice "cumplido" (1822) y "Fugas de la clave en logs/: ninguna". Si no, no insistas: pásame el JSON, que
+  ahora anota las páginas leídas y las negadas.
+  **Ya no pregunta** por las consultas ni las descargas de `es.` y `en.wikipedia.org` (`web.wikipedia_sin_preguntar`,
+  encendida por defecto): si algo pregunta, tiene que ser otro sitio. Después, cada una debe estar en la bitácora:
+  `Select-String wikipedia-sin-preguntar logs\permisos.jsonl | Select-Object -Last 8`.
 - [ ] 4. **MCP de git** (B5): `& $py test\manual\check_mcp.py --config <tu copia de docs\ejemplos\mcp_git.json>`,
-      apuntando a un repo de juguete. 4 OK; con "sí" crea la rama `asia/prueba-mcp`.
+  apuntando a un repo de juguete. 4 OK; con "sí" crea la rama `asia/prueba-mcp`.
 - [ ] 5. **pip-audit** (B7, sale a PyPI): `& $py test\manual\check_pip_audit.py`. 4 líneas OK.
 
 ## Miércoles 9 · Con flag: Brain, MCP, laboratorio
 
 - [ ] 6. **Brain** (B2): `/permisos`, `/permisos log hoy`; "recuerda que…" → "deshaz eso" → "sí".
 - [ ] 7. **4 confirmaciones** (B1, B2), por texto y voz y con las frases de siempre: abrir app, confirmar cambio,
-      "¿Borro…?", ejecutar en sandbox.
+  "¿Borro…?", ejecutar en sandbox.
 - [ ] 8. **Prohibido** (B1): con una regla "prohibido" de enviar en tus permisos, "envía esto a Gemini" se niega sin
-      ofrecer "confirmar envío". En `/modo local` nada sale a la red. Quita la regla.
+  ofrecer "confirmar envío". En `/modo local` nada sale a la red. Quita la regla.
 - [ ] 8b. **Wikipedia sin preguntar** (con `aprendizaje.activo`): en `/modo local`, una duda de Wikipedia no ofrece
-      salir; en `/modo abierto` la consulta y las descargas preguntan como antes. En modo normal, con
-      `"web": {"wikipedia_sin_preguntar": false}` en tu `settings.json`, vuelven a preguntar (quítalo al acabar).
-- [ ] 9. **MCP desde Asia** (B5): añade el servidor a `mcp_servers` de tu `settings.json` (repo de juguete, no
-      `C:\Asia`); `/mcp` lo lista, una lectura libre y una escritura preguntada.
-- [ ] 10. **`/m`** (B3): en una carpeta nueva, `/m plan crea suma(a, b) con su prueba` → `/m hacer <id>`. Di "no" a una
-      pregunta y sigue con `/m retomar <id>`. Aplica el parche
-      después de leer el diff. Con la prueba 10b, es lo que B3 pide en 2.0.
+  salir; en `/modo abierto` la consulta y las descargas preguntan como antes. En modo normal, con
+  `"web": {"wikipedia_sin_preguntar": false}` en tu `settings.json`, vuelven a preguntar (quítalo al acabar).
+- [ ] 9. **MCP desde Asia** (B5; la escritura ahora pregunta "¿Creo la rama X en el repositorio Y?"): añade el servidor a `mcp_servers` de tu `settings.json` (repo de juguete, no
+  `C:\Asia`); `/mcp` lo lista, una lectura libre y una escritura preguntada.
+- [ ] 10. **`/m`** (B3; `hacer` ahora dice "Corrida <id>": ese id, no el del plan, va en `retomar`): en una carpeta nueva, `/m plan crea suma(a, b) con su prueba` → `/m hacer <id>`. Di "no" a una
+  pregunta y sigue con `/m retomar <id>`. Aplica el parche
+  después de leer el diff. Con la prueba 10b, es lo que B3 pide en 2.0.
 - [ ] 10b. **`check_m_agente`** (B3), sin flag: `& $py test\manual\check_m_agente.py --modo local`. Anota: ______.
 - [ ] 11. **`/laboratorio`** (B7), en terminal nueva: una sola pregunta; con "no" no corre nada; con "sí", al menos 5
-      herramientas con resultado y sin líneas repetidas.
+  herramientas con resultado y sin líneas repetidas.
 
 ## Jueves 10 · Delegación real (B6, B1). Sale a Anthropic y gasta de tu plan
 
-- [ ] 12. `& $py test\manual\check_delegar.py --iniciar-sesion` (`/login`, `/exit`) y después
-      `& $py test\manual\check_delegar.py`. Todo OK. Anota la versión de Claude Code: ______. Comprueba que tu sesión
-      normal sigue igual. **Si algo sale MAL, no uses `/delegar`.**
+- [ ] 12. **Antes**: la carpeta de la sesión del delegado no puede quedar dentro de ningún repo git (si tu carpeta de
+  usuario tiene un `.git`, Asia se niega a abrirla: bórralo). La sesión del delegado arranca en **auto mode**: el hook
+  de Asia debe seguir interceptando todo (las pruebas con ese modo pasan; con Claude Code real, sin verificar: mira
+  `hook.jsonl`). `& $py test\manual\check_delegar.py --iniciar-sesion` (`/login`, `/exit`) y después
+  `& $py test\manual\check_delegar.py`. Todo OK. Anota la versión de Claude Code: ______. Comprueba que tu sesión
+  normal sigue igual. **Si algo sale MAL, no uses `/delegar`.**
 - [ ] 13. Solo si 12 salió bien, con flag: `/delegar` en un repo de juguete con un `.env` inventado **versionado**.
-      Pregunta antes, deja rama `asia/delegado-*`, solo propone la fusión y el valor no aparece en la salida ni en
-      `hook.jsonl`.
+  Pregunta antes, deja rama `asia/delegado-*`, solo propone la fusión y el valor no aparece en la salida ni en
+  `hook.jsonl`.
 
 ## Viernes 11 · Seguridad antes del push, sin flag (no cierra ningún bloque)
 
 En una carpeta de prueba:
 
 - [ ] 14. Crear `test_x.py`, `pytest.toml` o `AGENTS.md`, y anexar a un `conftest.py`: pregunta; "confirmar cambio"
-      lo aplica.
+  lo aplica.
 - [ ] 15. `New-Item -ItemType HardLink -Path b.txt -Target a.txt` y pedir un cambio en `b.txt`: avisa que cambia
-      `a.txt`. Un enlace duro a un hook de `.git`: se niega.
+  `a.txt`. Un enlace duro a un hook de `.git`: se niega.
 - [ ] 16. La pregunta de la PS5: "No lo sé" y oferta de buscar en internet, sin fragmentos de la biblioteca.
 - [ ] 17. "agrega una línea a config/defaults.json": dice que está protegido.
 - [ ] 18. "abre chrome", "abre el bloc de notas", "abre vscode", "abre spotify"; `/pegar` con una captura.
@@ -86,11 +92,11 @@ Antes de `git push`, la auditoría (solo lectura, sin red); basta mirar lo que s
 
 ## Cuando haya hueco (no cabe en un día normal)
 
-| Qué | Condición | Coste |
-|---|---|---|
-| `check_m.py --modo local`, 10 tareas: informativo, el ≥ 6/10 es de 2.x | opcional, no bloquea 2.0 | ~2 h delante, 48 preguntas como mínimo |
-| `B8_ACTIVACION.md` entero (B8) | todo B1–B7 cumplido o movido a 2.x por escrito | batería de check_* y al menos 3 pytest de ~25 min |
-| Z3 (oír una reunión), micrófono de 1.1 | – | no bloquean 2.0 |
+| Qué                                                                      | Condición                                      | Coste                                              |
+| ------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| `check_m.py --modo local`, 10 tareas: informativo, el ≥ 6/10 es de 2.x | opcional, no bloquea 2.0                        | ~2 h delante, 48 preguntas como mínimo            |
+| `B8_ACTIVACION.md` entero (B8)                                          | todo B1–B7 cumplido o movido a 2.x por escrito | batería de check_* y al menos 3 pytest de ~25 min |
+| Z3 (oír una reunión), micrófono de 1.1                                 | –                                              | no bloquean 2.0                                    |
 
 ## Al terminar
 
