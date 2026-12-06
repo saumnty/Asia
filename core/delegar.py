@@ -1201,7 +1201,7 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             negados = []
         limpieza = getattr(secretos, "aviso", "")
         texto = redact(" ".join(t for t in (aviso_excluidos(prep), mensaje, oferta, limpieza) if t))[0]
-        return Informe(final, texto, prep.rama, codigo, aud, fusion, negados, list(prep.excluidos))
+        return Informe(final, texto, "" if limpiar_rama else prep.rama, codigo, aud, fusion, negados, list(prep.excluidos))
     finally:
         if not conservar_worktree:
             limpiar(prep, borrar_rama=limpiar_rama)

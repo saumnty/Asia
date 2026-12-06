@@ -132,14 +132,25 @@ def question_for(tool, action, arguments) -> str:
     """La pregunta de una escritura MCP con lo que de verdad hace ("¿Creo la rama X en el repositorio Y?"), en vez
     del nombre de la herramienta. "" si no sé redactarla: entonces vale la de siempre."""
     arguments = arguments or {}
-    repo = next((Path(arguments[k]).name for k in REPO_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
+
+    # Solo la herramienta que de verdad crea una rama: otras (create_or_update_file, push_files…) también llevan
+    # "branch" y la pregunta mentiría sobre lo que hacen.
+    if action != "crear" or not re.search(r"(?:^|_)create_branch$", str(tool)):
+        return ""
+
     branch = next((arguments[k] for k in BRANCH_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
 
-    if action == "crear" and branch:
-        branch = " ".join(redact(branch)[0].split())[:80]
-        return f"¿Creo la rama {branch} en el repositorio {repo}?" if repo else f"¿Creo la rama {branch}?"
+    # Un nombre de rama de git, nada más: texto libre aquí podría decir otra cosa en la pregunta.
+    if not re.fullmatch(r"[\w./-]{1,80}", branch):
+        return ""
 
-    return ""
+    repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
+    repo = " ".join(redact(Path(repo).name)[0].split())[:80] if repo else ""
+
+    if repo and not re.fullmatch(r"[\w. -]{1,80}", repo):
+        repo = ""
+
+    return f"¿Creo la rama «{branch}» en el repositorio «{repo}»?" if repo else f"¿Creo la rama «{branch}»?"
 
 
 def path_arguments(arguments, keys=PATH_KEYS) -> list[str]:
@@ -404,7 +415,7 @@ class MCPHub:
             if action == "leer" and os.path.normcase(os.path.abspath(path)) in leidas:
                 continue
             check = self.engine.authorize(Request(f"mcp:{name}", action, path, origen=request.origen,
-                                                  pregunta=request.pregunta if action == request.accion else ""),
+                                                  pregunta=request.pregunta if is_repo and action == request.accion else ""),
                                           self.ask)
             if not check.permitido:
                 return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False,

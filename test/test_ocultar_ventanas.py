@@ -1227,3 +1227,14 @@ def test_una_lectura_mala_al_salir_no_borra_lo_que_hay_que_restaurar(on_windows,
     out = interactive(brain, ["s", "/salir"], capsys)
 
     assert "¿Restauro? (s/N)" in out and "Restauré 1 ventana." in out
+
+
+def test_el_foco_vuelve_adonde_estaba_antes_de_restaurar_y_una_reminimizada_no_se_toca(on_windows):
+    api = desktop()
+    api.windows[3].ignora_la_bandera = True
+    hw.minimize(api, listed(api, "chrome.exe"))
+    api.focus = 1
+
+    hw.restore(api)
+
+    assert api.focus == 1

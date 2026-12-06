@@ -14,7 +14,7 @@ from memory.project_memory import OUTSIDE_PROJECTS, age_notice, stays_inside
 
 MISSING_REMEMBER = "¿Qué quieres que recuerde? Ej.: recuerda que mi color favorito es el azul"
 MISSING_RECALL = "¿Qué dato quieres que busque? Ej.: ¿cuál es mi color favorito?"
-FILE_LIKE = re.compile(r"^(?:[A-Za-z]:[\/]|\.{0,2}[\/]|~[\/])|[\/]|^\S+\.[A-Za-z][A-Za-z0-9]{0,4}$")
+FILE_LIKE = re.compile(r"^(?:[A-Za-z]:[\\/]|\.{0,2}[\\/]|~[\\/])|[\\/]|^\S+\.[A-Za-z][A-Za-z0-9]{0,4}$")
 
 
 def looks_like_file(key) -> bool:

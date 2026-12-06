@@ -695,6 +695,7 @@ def restore(api, state_path=None) -> Restored:
     records = load_state(state_path)
     result = Restored()
     sent = []
+    focus = getattr(api, "foreground", lambda: None)()       # antes de tocar nada: adonde vuelve el foco
 
     for record in sorted(records, key=lambda r: (r["lote"], -r["z"])):
         hwnd = record["hwnd"]
@@ -742,25 +743,26 @@ def restore(api, state_path=None) -> Restored:
     # Una ventana que debía volver maximizada puede tardar en estarlo (o no volver así): se espera y, si
     # sigue normal, se la maximiza (SW_SHOWMAXIMIZED la activa, así que después se devuelve el foco).
     if back:
-        result.unmaximized = _maximize_again(api, back)
+        result.unmaximized = _maximize_again(api, back, focus)
 
     save_state(left, state_path)
     return result
 
 
-def _maximize_again(api, hwnds) -> int:
+def _maximize_again(api, hwnds, focus=None) -> int:
     """Las que, ya visibles, no están maximizadas. Les da un segundo intento; devuelve las que siguen sin
     estarlo. Solo cuenta como maximizada la que no está minimizada y a la vez IsZoomed."""
     def maximized(hwnd):
         return not api.is_iconic(hwnd) and api.is_zoomed(hwnd)
 
-    _wait(api, hwnds, maximized)
-    missing = [hwnd for hwnd in hwnds if not maximized(hwnd)]
+    if not all(maximized(hwnd) for hwnd in hwnds):
+        _wait(api, hwnds, maximized)
+
+    # Una que ya vuelve a estar minimizada (la minimizaste tú mientras tanto) no se toca.
+    missing = [hwnd for hwnd in hwnds if not maximized(hwnd) and not api.is_iconic(hwnd)]
 
     if not missing:
         return 0
-
-    focus = getattr(api, "foreground", lambda: None)()
 
     for hwnd in missing:
         api.show_async(hwnd, SW_SHOWMAXIMIZED)

@@ -1041,9 +1041,9 @@ class PermissionEngine:
                 "crear": f"¿Creo {name}?", "anexar": f"¿Agrego al final de {name}?", "borrar": f"¿Borro {name}?",
                 "mover": f"¿Muevo {name}?", "indexar": f"¿Indexo {name}?",
             }.get(verb, f"¿Escribo en {name}?")
-
-        if request.pregunta and decision.nivel not in (LEER, DINERO):
-            text = request.pregunta
+            # Quien llama puede decirlo mejor (MCP: la rama y el repositorio); solo en una escritura corriente.
+            if request.pregunta:
+                text = request.pregunta
 
         if request.origen != "asia" and decision.nivel != LEER:
             text = f"{request.origen} pide: {text}"

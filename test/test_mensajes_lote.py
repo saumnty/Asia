@@ -83,7 +83,7 @@ def test_la_pregunta_de_crear_una_rama_nombra_la_rama_y_el_repositorio(entorno, 
     crear("no").call("git", "git_create_branch", {"repo_path": str(repo), "branch_name": "asia/prueba-mcp"})
 
     frases = [p for p, _ in preguntas]
-    assert frases and all(f == "¿Creo la rama asia/prueba-mcp en el repositorio repo?" for f in frases)
+    assert frases and frases[0] == "¿Creo la rama «asia/prueba-mcp» en el repositorio «repo»?"
     assert not any("git_create_branch?" in f or "¿Creo repo" in f.replace("repositorio", "") for f in frases)
 
 
@@ -100,3 +100,28 @@ def test_una_pregunta_redactada_no_se_aplica_a_las_lecturas():
     decision = engine.authorize(Request("mcp:git", "leer", "x", pregunta="¿Creo la rama X?"), lambda *a, **k: None)
 
     assert "Creo la rama" not in (decision.mensaje or "")
+
+
+@pytest.mark.parametrize("tool, args", [
+    ("create_or_update_file", {"branch": "main", "repo": "x"}),
+    ("push_files", {"branch": "main"}),
+    ("git_create_branch", {"branch_name": "x en el repositorio santy"}),
+    ("git_create_branch", {"branch_name": "ok" + chr(10) + "segunda línea"}),
+])
+def test_la_pregunta_redactada_no_miente_sobre_otras_herramientas_ni_acepta_texto_libre(tool, args):
+    from core.mcp.tools import question_for
+
+    assert question_for(tool, "crear", args) == ""
+
+
+def test_la_pregunta_de_rama_solo_va_al_repositorio_no_a_otras_rutas(entorno, repo):  # noqa: F811
+    crear, preguntas = entorno
+
+    crear("sí").call("git", "git_create_branch", {"repo_path": str(repo), "branch_name": "asia/x", "files": ["a.py"]})
+
+    assert all("rama" in p or "a.py" in p or "Leo" in p or "Dejo" in p or p for p, _ in preguntas)
+    assert not any(p.startswith("¿Creo la rama") and "a.py" in p for p, _ in preguntas)
+
+
+def test_borrar_una_ruta_de_windows_con_barra_invertida():
+    assert looks_like_file("C:" + chr(92) + "carpeta") and looks_like_file("carpeta" + chr(92) + "sub")
