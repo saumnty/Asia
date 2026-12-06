@@ -157,7 +157,7 @@ def test_leer_dentro_libre_y_borrar_pregunta(server_file, work, tmp_path):
         assert ok.permitido and 'leer_nota: {"ruta": "nota.txt"}' in ok.texto
         denied = hub.call("notas", "borrar_nota", {"ruta": "nota.txt"})
         assert not denied.permitido and denied.texto == ""
-        assert asked == ["Esto no se puede deshacer. ¿Borro borrar_nota?"]
+        assert asked == ["Esto no se puede deshacer. ¿Ejecuto «borrar_nota» del servidor «notas»? Puede borrar o descartar cambios."]
     finally:
         hub.close()
 

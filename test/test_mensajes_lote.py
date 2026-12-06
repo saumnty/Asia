@@ -103,15 +103,74 @@ def test_una_pregunta_redactada_no_se_aplica_a_las_lecturas():
 
 
 @pytest.mark.parametrize("tool, args", [
-    ("create_or_update_file", {"branch": "main", "repo": "x"}),
-    ("push_files", {"branch": "main"}),
     ("git_create_branch", {"branch_name": "x en el repositorio santy"}),
     ("git_create_branch", {"branch_name": "ok" + chr(10) + "segunda línea"}),
+    ("herramienta rara" + chr(10) + "segunda", {"repo": "x"}),
+    ("a" * 80, {}),
 ])
-def test_la_pregunta_redactada_no_miente_sobre_otras_herramientas_ni_acepta_texto_libre(tool, args):
+def test_la_pregunta_redactada_no_acepta_texto_libre(tool, args):
     from core.mcp.tools import question_for
 
     assert question_for(tool, "crear", args) == ""
+
+
+@pytest.mark.parametrize("tool", ["create_or_update_file", "push_files"])
+def test_otras_herramientas_que_llevan_rama_no_dicen_que_crean_una_rama(tool):
+    from core.mcp.tools import question_for
+
+    texto = question_for(tool, "crear", {"branch": "main", "repo": "x"})
+
+    assert "rama" not in texto and f"«{tool}»" in texto
+
+
+@pytest.mark.parametrize("tool, action, servidor, pedazos", [
+    ("git_add", "escribir", "git", ["«git_add»", "repositorio «repo»", "Cambia algo"]),
+    ("git_commit", "escribir", "git", ["«git_commit»", "Cambia algo"]),
+    ("git_reset", "borrar", "git", ["«git_reset»", "repositorio «repo»", "Puede borrar o descartar cambios"]),
+    ("git_init", "crear", "git", ["«git_init»", "Crea algo"]),
+    ("otra", "usar", "git", ["«otra»", "No está clasificada"]),
+])
+def test_las_preguntas_de_escritura_dicen_herramienta_repositorio_y_efecto(tool, action, servidor, pedazos):
+    from core.mcp.tools import question_for
+
+    texto = question_for(tool, action, {"repo_path": "C:/juguetes/repo"}, servidor)
+
+    assert texto.startswith("¿Ejecuto «") and texto.count("?") == 1
+    for pedazo in pedazos:
+        assert pedazo in texto, (pedazo, texto)
+    assert "¿Creo repo" not in texto and "¿Borro repo" not in texto and "¿Escribo en" not in texto
+
+
+def test_sin_repositorio_nombra_el_servidor_y_un_servidor_remoto_avisa_de_la_red():
+    from core.mcp.tools import question_for
+
+    assert question_for("guardar", "escribir", {}, "notas") == "¿Ejecuto «guardar» del servidor «notas»? Cambia algo."
+    assert question_for("guardar", "escribir", {}, "notas", remoto=True).endswith("Cambia algo. Sale a la red.")
+    assert question_for("leer_nota", "leer", {}, "notas") == ""          # las lecturas no preguntan
+    assert question_for("x", "servidor" + chr(10) + "falso", {}) == ""
+    assert "servidor" not in question_for("guardar", "escribir", {}, "no es un nombre" + chr(10) + "simple")
+
+
+def test_el_motor_usa_la_pregunta_de_un_mcp_remoto_y_de_uno_sin_clasificar():
+    engine = PermissionEngine(folders=[])
+    preguntas = []
+
+    for accion, nivel in (("usar", "red"), ("escribir", "red")):
+        engine.authorize(Request("mcp:nube", accion, "guardar", nivel=nivel, pregunta="¿Ejecuto «guardar»? Cambia algo."),
+                         lambda texto, detalle: preguntas.append(texto) or ("no", "texto"))
+
+    assert preguntas and all("¿Ejecuto «guardar»? Cambia algo." in p for p in preguntas)
+    assert not any("¿Consulto" in p for p in preguntas)
+
+
+def test_una_herramienta_que_no_es_mcp_no_puede_cambiar_su_pregunta_con_el_campo():
+    engine = PermissionEngine(folders=[])
+    preguntas = []
+
+    engine.authorize(Request("comando", "ejecutar", "python x.py", pregunta="¿Todo bien?"),
+                     lambda texto, detalle: preguntas.append(texto) or ("no", "texto"))
+
+    assert preguntas and "Todo bien" not in preguntas[0]
 
 
 def test_la_pregunta_de_rama_solo_va_al_repositorio_no_a_otras_rutas(entorno, repo):  # noqa: F811

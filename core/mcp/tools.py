@@ -128,20 +128,22 @@ def describe_call(name, tool, action, arguments) -> str:
 BRANCH_KEYS = ("branch_name", "branch", "new_branch")
 
 
-def question_for(tool, action, arguments) -> str:
-    """La pregunta de una escritura MCP con lo que de verdad hace ("¿Creo la rama X en el repositorio Y?"), en vez
-    del nombre de la herramienta. "" si no sé redactarla: entonces vale la de siempre."""
+EFECTOS = {"escribir": "Cambia algo.", "crear": "Crea algo.", "anexar": "Añade datos.", "mover": "Mueve cosas.",
+           "borrar": "Puede borrar o descartar cambios.", "enviar": "Envía datos fuera.",
+           "descargar": "Descarga de la red.", "ejecutar": "Ejecuta algo.", "delegar": "Delega la tarea.",
+           UNCLASSIFIED: "No está clasificada: no sé si solo lee o cambia algo."}
+
+
+def question_for(tool, action, arguments, servidor="", remoto=False) -> str:
+    """La pregunta de una escritura MCP con lo que de verdad hace, en vez de «¿Creo repo?» o «¿Escribo en git_add?»:
+    la rama y el repositorio si crea una rama; si no, qué herramienta, en qué repositorio (o servidor) y su efecto.
+    "" si no sé redactarla (nombres raros): entonces vale la de siempre."""
     arguments = arguments or {}
+    tool = str(tool)
 
-    # Solo la herramienta que de verdad crea una rama: otras (create_or_update_file, push_files…) también llevan
-    # "branch" y la pregunta mentiría sobre lo que hacen.
-    if action != "crear" or not re.search(r"(?:^|_)create_branch$", str(tool)):
-        return ""
-
-    branch = next((arguments[k] for k in BRANCH_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
-
-    # Un nombre de rama de git, nada más: texto libre aquí podría decir otra cosa en la pregunta.
-    if not re.fullmatch(r"[\w./-]{1,80}", branch):
+    # Un nombre de herramienta, de rama o de repositorio es texto de un servidor o del modelo: solo palabras simples,
+    # nunca texto libre que cambie lo que dice la pregunta.
+    if not re.fullmatch(r"[\w.-]{1,60}", tool):
         return ""
 
     repo = next((arguments[k] for k in REPO_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
@@ -150,7 +152,25 @@ def question_for(tool, action, arguments) -> str:
     if repo and not re.fullmatch(r"[\w. -]{1,80}", repo):
         repo = ""
 
-    return f"¿Creo la rama «{branch}» en el repositorio «{repo}»?" if repo else f"¿Creo la rama «{branch}»?"
+    # Solo la herramienta que de verdad crea una rama: otras (create_or_update_file, push_files…) también llevan
+    # "branch" y la pregunta mentiría sobre lo que hacen.
+    if action == "crear" and re.search(r"(?:^|_)create_branch$", tool):
+        branch = next((arguments[k] for k in BRANCH_KEYS if isinstance(arguments.get(k), str) and arguments[k]), "")
+
+        if re.fullmatch(r"[\w./-]{1,80}", branch):
+            return f"¿Creo la rama «{branch}» en el repositorio «{repo}»?" if repo else f"¿Creo la rama «{branch}»?"
+
+        return ""
+
+    efecto = EFECTOS.get(action)
+
+    if efecto is None:
+        return ""
+
+    donde = f" en el repositorio «{repo}»" if repo else (f" del servidor «{servidor}»" if re.fullmatch(r"[\w.-]{1,40}", str(servidor)) else "")
+    red = " Sale a la red." if remoto else ""
+
+    return f"¿Ejecuto «{tool}»{donde}? {efecto}{red}"
 
 
 def path_arguments(arguments, keys=PATH_KEYS) -> list[str]:
@@ -324,7 +344,7 @@ class MCPHub:
         return Request(f"mcp:{name}", action, tool, nivel="red" if server.get("remoto") else None,
                        origen=self.engine.origin, etiquetas=frozenset(etiquetas),
                        detalle=describe_call(name, tool, action, arguments),
-                       pregunta=question_for(tool, action, arguments))
+                       pregunta=question_for(tool, action, arguments, name, bool(server.get("remoto"))))
 
     def call(self, name, tool, arguments=None, etiquetas=frozenset({"usuario"})) -> ToolResult:
         """Pide permiso (la herramienta y cada ruta de sus argumentos), llama y registra."""
