@@ -10,6 +10,8 @@ class FakeWindow:
         self.admin = False          # UIPI: ShowWindowAsync "funciona" y no pasa nada
         self.children = []
         self.restore_maximized = False
+        self.ignora_la_bandera = False   # SW_SHOWNOACTIVATE la devuelve normal aunque se pidiera maximizada
+        self.nunca_maximiza = False      # ni siquiera SW_SHOWMAXIMIZED la deja maximizada
         self.placement = {"flags": 0, "show": 1, "min": [-1, -1], "max": [-1, -1], "normal": [10, 20, 300, 400]}
 
         for name, value in extra.items():
@@ -27,6 +29,7 @@ class FakeApi:
         self.descriptions = {}
         self.families = {}
         self.slept = 0.0
+        self.focus = None           # la ventana con el foco (hwnd) o None
 
         for window in windows:
             self.add(window)
@@ -124,8 +127,19 @@ class FakeApi:
         if command == hw.SW_SHOWMINNOACTIVE:
             window.restore_maximized, window.maximized, window.iconic = window.maximized, False, True
         elif command == hw.SW_SHOWNOACTIVATE:
-            window.iconic, window.maximized = False, window.restore_maximized
+            window.iconic, window.maximized = False, window.restore_maximized and not window.ignora_la_bandera
+        elif command == hw.SW_SHOWMAXIMIZED:
+            window.iconic, window.maximized = False, not window.nunca_maximiza
+            self.focus = hwnd       # esta sí activa la ventana
 
+        return True
+
+    def foreground(self):
+        return self.focus
+
+    def set_foreground(self, hwnd):
+        self.calls.append(("foco", hwnd))
+        self.focus = hwnd
         return True
 
     def sleep(self, seconds):

@@ -105,6 +105,8 @@ class Win32Api:
             (self.user32, "GetWindowPlacement", w.BOOL, [w.HWND, placement]),
             (self.user32, "SetWindowPlacement", w.BOOL, [w.HWND, placement]),
             (self.user32, "ShowWindowAsync", w.BOOL, [w.HWND, c.c_int]),
+            (self.user32, "GetForegroundWindow", w.HWND, []),
+            (self.user32, "SetForegroundWindow", w.BOOL, [w.HWND]),
             (self.kernel32, "OpenProcess", w.HANDLE, [w.DWORD, w.BOOL, w.DWORD]),
             (self.kernel32, "CloseHandle", w.BOOL, [w.HANDLE]),
             (self.kernel32, "QueryFullProcessImageNameW", w.BOOL,
@@ -274,6 +276,12 @@ class Win32Api:
 
     def show_async(self, hwnd, command):
         return bool(self.user32.ShowWindowAsync(hwnd, command))
+
+    def foreground(self):
+        return self.user32.GetForegroundWindow() or None
+
+    def set_foreground(self, hwnd):
+        return bool(self.user32.SetForegroundWindow(hwnd))
 
     def sleep(self, seconds):
         time.sleep(seconds)
@@ -718,7 +726,7 @@ def restore(api, state_path=None) -> Restored:
     if waiting:
         _wait(api, waiting, lambda hwnd: not api.is_iconic(hwnd))
 
-    left = []
+    left, back = [], []
 
     for record, asked in sent:
         if api.is_iconic(record["hwnd"]):
@@ -728,17 +736,53 @@ def restore(api, state_path=None) -> Restored:
 
         result.restored += 1
 
-        if _was_maximized(record["colocacion"]) and not api.is_zoomed(record["hwnd"]):
-            result.unmaximized += 1
+        if _was_maximized(record["colocacion"]):
+            back.append(record["hwnd"])
+
+    # Una ventana que debía volver maximizada puede tardar en estarlo (o no volver así): se espera y, si
+    # sigue normal, se la maximiza (SW_SHOWMAXIMIZED la activa, así que después se devuelve el foco).
+    if back:
+        result.unmaximized = _maximize_again(api, back)
 
     save_state(left, state_path)
     return result
 
 
+def _maximize_again(api, hwnds) -> int:
+    """Las que, ya visibles, no están maximizadas. Les da un segundo intento; devuelve las que siguen sin
+    estarlo. Solo cuenta como maximizada la que no está minimizada y a la vez IsZoomed."""
+    def maximized(hwnd):
+        return not api.is_iconic(hwnd) and api.is_zoomed(hwnd)
+
+    _wait(api, hwnds, maximized)
+    missing = [hwnd for hwnd in hwnds if not maximized(hwnd)]
+
+    if not missing:
+        return 0
+
+    focus = getattr(api, "foreground", lambda: None)()
+
+    for hwnd in missing:
+        api.show_async(hwnd, SW_SHOWMAXIMIZED)
+
+    _wait(api, missing, maximized)
+
+    if focus is not None:
+        api.set_foreground(focus)       # el segundo intento activa la ventana: el foco vuelve adonde estaba
+
+    return sum(1 for hwnd in missing if not maximized(hwnd))
+
+
+def count_minimized(api, state_path=None) -> int:
+    """Cuántas anotadas siguen minimizadas, sin tocar el archivo (al salir: una lectura equivocada no debe
+    borrar lo que hay que restaurar al volver)."""
+    return sum(1 for r in load_state(state_path) if same_window(api, r) and api.is_iconic(r["hwnd"]))
+
+
 def pending_restore(api, state_path=None) -> int:
     """Cuántas anotadas siguen minimizadas (al arrancar). Si ninguna, se olvida el archivo."""
     records = load_state(state_path)
-    count = sum(1 for r in records if same_window(api, r) and api.is_iconic(r["hwnd"]))
+    count = count_minimized(api, state_path)
 
     if records and not count:
         save_state([], state_path)

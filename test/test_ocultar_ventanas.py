@@ -305,6 +305,7 @@ def test_avisa_si_una_maximizada_no_vuelve_maximizada():
     hw.minimize(api, listed(api, "chrome.exe"))
     api.set_placement = lambda hwnd, placement: False
     api.windows[3].restore_maximized = False
+    api.windows[3].nunca_maximiza = True
 
     assert hw.restore(api).unmaximized == 1
 
@@ -929,7 +930,7 @@ def test_salir_en_silencio_no_restaura_y_avisa(on_windows, capsys, ending):
 
     out = interactive(brain, ["/silencio", "s", *ending], capsys)
 
-    assert "Dejo 1 ventana sin restaurar" in out
+    assert "dejo 1 ventana sin restaurar" in out
     assert api.shown(hw.SW_SHOWNOACTIVATE) == [] and api.windows[1].iconic
 
 
@@ -1150,5 +1151,79 @@ def test_al_salir_dice_si_una_minimizada_ya_no_figura_minimizada(on_windows, cap
 
     warning = brain.hidden_warning()
 
-    assert "Dejo 1 ventana sin restaurar" in warning
+    assert "dejo 1 ventana sin restaurar" in warning
     assert "Minimicé 2: 1 ya no figura minimizada" in warning
+
+
+# ---------------------------------------------------------------- lote de la semana de pruebas (punto 2)
+
+def test_la_maximizada_que_windows_devuelve_normal_vuelve_maximizada_y_el_foco_no_se_pierde(on_windows):
+    api = desktop()
+    api.windows[3].ignora_la_bandera = True        # lo que vio el 5-dic: el log decía "restauré" y salía normal
+    api.focus = 1
+    hw.minimize(api, listed(api, "chrome.exe"))
+    api.calls.clear()
+
+    result = hw.restore(api)
+
+    assert api.windows[3].maximized and not api.windows[2].maximized and not api.windows[3].iconic
+    assert (result.restored, result.unmaximized) == (2, 0)
+    assert api.shown(hw.SW_SHOWMAXIMIZED) == [3] and api.focus == 1 and ("foco", 1) in api.calls
+
+
+def test_si_nada_la_maximiza_se_dice_y_no_se_cuenta_como_bien(on_windows):
+    api = desktop()
+    api.windows[3].ignora_la_bandera = api.windows[3].nunca_maximiza = True
+    hw.minimize(api, listed(api, "chrome.exe"))
+
+    result = hw.restore(api)
+
+    assert result.restored == 2 and result.unmaximized == 1
+
+
+def test_sin_sin_silencio_y_con_la_normal_no_hay_segundo_intento(on_windows):
+    api = desktop()
+    hw.minimize(api, listed(api, "chrome.exe"))
+    api.calls.clear()
+
+    hw.restore(api)
+
+    assert api.shown(hw.SW_SHOWMAXIMIZED) == []
+
+
+def test_sin_silencio_con_la_ventana_que_ignora_la_bandera_la_deja_maximizada(on_windows, capsys):
+    brain, api = hide_brain()
+    api.windows[3].ignora_la_bandera = True
+    saved("chrome.exe")
+
+    out = interactive(brain, ["/silencio", "s", "/sin silencio", "/salir"], capsys)
+
+    assert api.windows[3].maximized and "Que no volvieron maximizadas" not in out
+
+
+def test_salir_avisa_no_restauro_aunque_el_silencio_ya_no_figure(on_windows, capsys):
+    from core.actions.voice import SILENT_SETTING
+    from core.actions.models import set_session
+
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+    interactive(brain, ["/silencio", "s"], capsys)
+    set_session(**{SILENT_SETTING: None})
+
+    warning = brain.hidden_warning()
+
+    assert "No restauro" in warning and api.windows[1].iconic and len(hw.load_state()) == 1
+
+
+def test_una_lectura_mala_al_salir_no_borra_lo_que_hay_que_restaurar(on_windows, capsys):
+    brain, api = hide_brain()
+    saved("whatsapp.exe")
+    interactive(brain, ["/silencio", "s"], capsys)
+    api.windows[1].iconic = False          # al salir no se ve minimizada (lectura equivocada o ya la abriste)
+
+    assert brain.hidden_warning() == "" and len(hw.load_state()) == 1
+
+    api.windows[1].iconic = True            # al volver a abrir sí lo está: pregunta y restaura
+    out = interactive(brain, ["s", "/salir"], capsys)
+
+    assert "¿Restauro? (s/N)" in out and "Restauré 1 ventana." in out

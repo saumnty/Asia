@@ -481,26 +481,24 @@ class HideActions:
         return f"La última vez dejé {count_text(count)} sin restaurar. ¿Restauro? (s/N)"
 
     def hidden_warning(self) -> str:
-        """Al salir de Asia en silencio: no se restaura (la reunión puede seguir); se avisa."""
-        if not self.settings.get(SILENT_SETTING):
-            return ""
-
+        """Al salir de Asia con ventanas que ella minimizó: no se restauran (la reunión puede seguir); se avisa.
+        Vale salga como salga ("/salir", Ctrl+C, fin de la entrada) y aunque el silencio ya no figure: lo que
+        manda es lo que Asia dejó minimizado. No borra el archivo: al volver a abrir, "offer_restore" pregunta."""
         try:
             records = hw.load_state()
 
             if not records:
                 return ""
 
-            # Las que de verdad se llegaron a minimizar, antes de que pending_restore pueda olvidar el archivo.
             minimized = sum(1 for record in records if not record.get(hw.UNCONFIRMED))
-            count = hw.pending_restore(self.hiding().api)
+            count = hw.count_minimized(self.hiding().api)
         except (hw.HideError, OSError) as error:
             return f"No sé si quedan ventanas minimizadas: {error}"
 
         if not count:
             return ""
 
-        warning = (f"Dejo {count_text(count)} sin restaurar, por si la reunión sigue. Al volver a abrir Asia te "
+        warning = (f"No restauro: dejo {count_text(count)} sin restaurar, por si la reunión sigue. Al volver a abrir Asia te "
                    "pregunto; también puedes usar la barra de tareas.")
 
         if count < minimized:
