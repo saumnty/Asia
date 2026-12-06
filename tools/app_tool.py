@@ -101,6 +101,21 @@ def registered_app(name: str) -> str | None:
     return None
 
 
+class Comprobacion:
+    """Antes y después de lanzar una app: sus ventanas (core/apps_verificadas.py)."""
+
+    def __init__(self, av, api, quien, espera=None):
+        self.av, self.api, self.quien = av, api, quien
+        self.espera = av.ESPERA_S if espera is None else espera
+
+    def antes(self):
+        return self.av.ventanas(self.api, self.quien)
+
+    def mensaje(self, shown, antes):
+        resultado = self.av.esperar(self.api, self.quien, antes, self.espera)
+        return self.av.mensaje(shown, resultado, self.espera)
+
+
 class AppTool:
     def __init__(self, config_file=APPS_FILE, learned_file=None):
         self.config_file = Path(config_file)
@@ -112,6 +127,8 @@ class AppTool:
         self.pending = None
         # Los de Brain, si los pone; sin ellos, puente usa los de Asia (settings.json y los de la sesión).
         self.settings = None
+        # Solo pruebas: la capa de ventanas (o una función que la da); por defecto, la de Windows.
+        self.api_ventanas = None
 
     def load_apps(self):
         if not self.config_file.exists():
@@ -172,11 +189,54 @@ class AppTool:
         return self.start(shown, command)
 
     def start(self, shown, command):
+        comprobacion, antes = self.comprobacion(command), None
+
+        if comprobacion:
+            try:
+                antes = comprobacion.antes()
+            except Exception:
+                comprobacion = None         # no poder mirar no impide abrir la app
+
         try:
             launch(command)
-            return f"Abriendo {shown}."
         except Exception as e:
             return f"No pude abrir {shown}. Error: {e}"
+
+        # Con el flag asia_2_x: mira si apareció su ventana. Un fallo aquí nunca cambia que se abrió.
+        if comprobacion:
+            try:
+                return comprobacion.mensaje(shown, antes)
+            except Exception:
+                pass
+
+        return f"Abriendo {shown}."
+
+    def comprobacion(self, command):
+        """Con el flag asia_2_x y en Windows, lo que sabe mirar si la ventana de esta app aparece; si no, None."""
+        from core import flag_2x
+
+        if not flag_2x.activo(self.settings) or (self.api_ventanas is None and os.name != "nt"):
+            return None
+
+        try:
+            from core import apps_verificadas as av
+
+            quien = av.identidad(command, target_of)
+
+            if quien is None:
+                return None
+
+            api = self.api_ventanas
+            api = api() if callable(api) else api
+
+            if api is None:
+                from core import hide_windows
+
+                api = hide_windows.default_api()
+        except Exception:
+            return None
+
+        return Comprobacion(av, api, quien)
 
     def open_app(self, app_name: str):
         """Abre una app de apps.json o del menú Inicio (Get-StartApps).
