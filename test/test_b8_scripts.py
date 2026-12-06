@@ -21,13 +21,15 @@ def sin_comentarios(ruta):
 
 
 def test_estan_los_scripts_esperados():
-    assert {s.name for s in SCRIPTS} >= {"bateria.ps1", "crear_rama_pre_flag.ps1", "ensayar_vuelta_atras.ps1"}
+    assert {s.name for s in SCRIPTS} >= {"bateria.ps1", "crear_rama_pre_flag.ps1", "ensayar_vuelta_atras.ps1",
+                                         "etiquetar_v2_0.ps1", "vuelta_atras_completa.ps1"}
 
 
 @pytest.mark.parametrize("ruta", SCRIPTS, ids=lambda r: r.name)
 def test_ningun_script_hace_push_ni_toca_lo_protegido(ruta):
     codigo = sin_comentarios(ruta)
-    assert not re.search(r"\bgit\b[^\n|;]*\bpush\b|&\s*git\s+push", codigo, re.I)
+    # "git push" como orden (al principio de línea o tras ; | & o paréntesis), no dentro de un mensaje.
+    assert not re.search(r"(^|[;|&(])\s*&?\s*git\s+push\b", codigo, re.I | re.M)
     assert not re.search(r"(Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Rename-Item|New-Item\s+-ItemType\s+File)"
                          r"[^\n]*(config.|memory.|settings\.json|defaults\.json)", codigo, re.I)
     assert not re.search(r"(>|>>)\s*['\"]?(config|memory).", codigo, re.I)
@@ -67,3 +69,24 @@ def test_los_scripts_parsean(ruta):
     r = subprocess.run(["powershell", "-NoProfile", "-Command", "& {" + orden + "}", str(ruta)],
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_etiquetar_solo_crea_la_etiqueta_local_y_con_condiciones():
+    codigo = sin_comentarios(B8 / "etiquetar_v2_0.ps1")
+    assert codigo.count("git tag -a") == 1 and "tag -d" not in codigo.replace("(si no se subió: git tag -d", "")
+    for condicion in ("'main'", "git status --porcelain", "refs/tags/", "pre-2.0-flag", "PLAN.md", "asia_2_0", "Read-Host"):
+        assert condicion in codigo, condicion
+    assert not re.search(r"(^|[;|&(])\s*&?\s*git\s+(branch|checkout|commit|reset|push|merge)\b", codigo, re.M)
+
+
+def test_vuelta_atras_completa_usa_revert_y_aborta_si_hay_conflicto():
+    codigo = sin_comentarios(B8 / "vuelta_atras_completa.ps1")
+    assert "git revert --no-edit" in codigo and "git revert --abort" in codigo
+    assert not re.search(r"(^|[;|&(])\s*&?\s*git\s+(reset|checkout|tag|push|branch|commit)\b", codigo, re.M)
+    assert "Read-Host" in codigo and "pre-2.0-flag" in codigo
+
+
+def test_el_readme_lista_todos_los_scripts():
+    readme = (B8 / "README.md").read_text(encoding="utf-8")
+    for script in SCRIPTS:
+        assert script.name in readme, script.name
