@@ -7,7 +7,9 @@ import pytest
 
 from core import paths
 
-SCRIPTS = sorted((paths.PROJECT_ROOT / "scripts" / "b8").glob("*.ps1"))
+# Solo los dos de la rama pre-2.0-flag: bateria, etiquetar y vuelta_atras_completa escriben/etiquetan a propósito y
+# tienen sus propias reglas en test_b8_scripts.py.
+SCRIPTS = [paths.PROJECT_ROOT / "scripts" / "b8" / n for n in ("crear_rama_pre_flag.ps1", "ensayar_vuelta_atras.ps1")]
 
 
 def test_estan_los_dos():
