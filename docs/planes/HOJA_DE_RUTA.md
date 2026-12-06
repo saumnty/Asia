@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (5-dic-2026)
+# Asia · Hoja de ruta (6-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 5-dic-2026
+ASIA · 6-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -187,7 +187,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ herramientas instaladas; 7 con resultado sobre Asia, fuera de
            /laboratorio
         ⬜ tu corrida de /laboratorio sobre Asia con el flag (≥ 5 herramientas)
-        ⬜ decidir .bandit de la raíz y que el informe lo diga
+        ✅ 6-dic: .bandit de la raíz (test, pruebas, logs, data) y el adaptador lo respeta; el informe dice qué dejó fuera
         → 2.x (propuesto): modos de pip-audit (desactivados; prueba con red en
            PRUEBAS_SEMANA, Mié 6), Robot_ROS2, hadolint, atheris
  🔄 Proveedores: capa local/nube, respaldo, tope de gasto          [2.x]
@@ -210,8 +210,9 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ rama pre-2.0-flag y pytest de partida
         ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
            esperan apagado (un commit; lo apruebas tú)
+        ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
         ⬜ batería de check_* sin bajar, prueba de humo y ensayo de la vuelta
-           atrás
+           atrás (los corres tú)
  ⬜ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
@@ -219,6 +220,11 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ etiqueta local v2.0 (el push lo haces tú)
 
 ASIA 2.x · después del núcleo
+ 🔄 Mejoras pequeñas detrás del flag asia_2_x (apagado, sin clave en defaults.json; 6-dic)
+        ✅ estado y onda en la ventanita de /ventana (2x_ESTADO_VENTANA.md)
+        ✅ al abrir una app, dice si su ventana apareció (2x_APPS_VERIFICADAS.md)
+        ✅ «¿Quisiste decir…?» y /ayuda <comando> (2x_AYUDA.md)
+        ⬜ probar los tres a mano con "asia_2_x": true y decidir si el flag pasa a defaults
  ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),
@@ -266,7 +272,7 @@ ASIA 2.x · después del núcleo
     herramientas que la skill declara. Las skills largas usan el modelo
     grande o Claude con permiso. Prueba piloto: una skill de planos con
     ezdxf.
- 🔄 Formatos: 15 lectores + PDF   ⬜ tiempo límite del PDF, escritores
+ 🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)   ⬜ escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
  🔄 Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
@@ -275,9 +281,10 @@ ASIA 2.x · después del núcleo
         volver a abrir pregunta; motor de permisos (nivel Ejecutar)
         ✅ plan aprobado (decisiones A–E): docs/planes/Z4_PLAN.md
         ✅ pasos 1–5 y 4 arreglos de la revisión de permisos y privacidad
+        ✅ 6-dic: al restaurar, cada ventana vuelve a su sitio en la pila (SetWindowPos; solo con ventanas falsas)
         ⬜ prueba manual (Z4_PLAN, sección 6): programa de administrador
-           sin comprobar; maximizada y foco medidos solo con ventanas
-           propias
+           sin comprobar; maximizada, foco y orden de la pila medidos solo con
+           ventanas propias o falsas
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
         reunión) y muestra subtítulos en español en la ventanita; todo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
@@ -372,8 +379,7 @@ ASIA 2.x · después del núcleo
 PENDIENTES DEL VIERNES 4-dic
  ✅ pipx install y uv tool install preguntan por el nombre del paquete
     (43f7699)
- ⬜ bandit ya no lee el .bandit de la raíz del repo auditado: decidir si se
-    deja así y que el informe y los documentos lo digan
+ ✅ 6-dic: el Laboratorio lee el .bandit de la raíz (solo exclude y skips sencillos) y el informe lo dice
 
 PENDIENTES TUYOS
  ✅ de 1.0: repetición de check_voz, silencio, demo, README (27-nov)
