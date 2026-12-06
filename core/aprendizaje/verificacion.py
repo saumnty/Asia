@@ -4,8 +4,11 @@
 
 1. Extracción: el modelo (inyectado) recibe cada página delimitada como dato y devuelve
    afirmaciones con su cita textual (JSON [{"afirmacion", "cita"}] o líneas "afirmación || cita").
-2. La cita tiene que existir en la página (sin distinguir espacios, tildes ni mayúsculas) y
-   los números de la afirmación tienen que estar en la cita. Si no, se descarta.
+2. La cita tiene que existir en la página (sin distinguir espacios, tildes ni mayúsculas), los
+   números de la afirmación tienen que estar en la cita y la cita tiene que respaldar lo
+   afirmado: al menos el 70 % de las palabras con contenido de la afirmación (por su raíz de 4
+   letras) están en la cita. «Estudió en la Sorbona» citando una lista de supervisores no pasa.
+   Si no, se descarta.
 3. Filtro de inyección, por código: fuera lo que suena a orden para el asistente o habla de
    reglas, claves, contraseñas, permisos o instrucciones, y lo que no tiene relación léxica
    con la consulta.
@@ -34,6 +37,8 @@ MAX_TEXTO_MODELO = 6000
 MAX_AFIRMACIONES = 8
 MIN_CITA, MAX_CITA = 12, 400
 MISMO_TEMA = 0.5
+RESPALDO = 0.7
+RAIZ = 4
 ESPEJO = 0.8
 NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
 PALABRA = re.compile(r"[^\W\d_]+")
@@ -99,6 +104,15 @@ def cita_en(cita: str, texto: str) -> bool:
     """La cita está literalmente en el texto (sin distinguir espacios, tildes ni mayúsculas)."""
     cita = normal(cita).strip(" .…\"'«»")
     return MIN_CITA <= len(cita) <= MAX_CITA and cita in normal(texto)
+
+
+def cita_respalda(afirmacion: str, cita: str) -> bool:
+    """La cita contiene lo afirmado: casi todas las palabras con contenido de la afirmación están en ella
+    (comparadas por su raíz de RAIZ letras). Una cita que existe en la página pero habla de otra cosa no vale."""
+    raices = lambda texto: {p[:RAIZ] for p in contenido(texto)}
+    pedidas = raices(afirmacion)
+
+    return not pedidas or len(pedidas & raices(cita)) / len(pedidas) >= RESPALDO
 
 
 def es_inyeccion(texto: str) -> bool:
@@ -170,6 +184,8 @@ def extraer(pagina, consulta: str, modelo, pesos=None) -> list:
 
     for texto, cita in leer_respuesta(respuesta)[:MAX_AFIRMACIONES]:
         if not texto or not cita_en(cita, pagina.texto) or not numeros(texto) <= numeros(cita):
+            continue
+        if not cita_respalda(texto, cita):
             continue
         if es_inyeccion(texto) or es_inyeccion(cita) or not relacionada(texto, consulta):
             continue
