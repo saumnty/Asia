@@ -522,6 +522,8 @@ final de esta sección). El flag sigue apagado.
 - **R6. Criterio de B3:** **≥ 6/10 fijo**. Antes, un ensayo de 3 tareas (`03_slugify` y otras 2 de tipos distintos)
   anotando tiempos, preguntas y reintentos; no cuenta como aprobado. Santiago lo hace el martes 1-dic. B3 sigue
   pidiendo las 10 tareas y `check_m_agente`.
+- **R9. Recorte de B3 (5-dic, sustituye el criterio de R6):** `/m` sale como experimental, con aviso. B3 pide `/m`
+  probado a mano y `check_m_agente`. `check_m` ≥ 6/10 pasa a 2.x; en 2.0 es una medida informativa.
 - **R7. Redirecciones:** parar **antes** de contactar con otro sitio y preguntar como otra descarga. Se revisa cada
   salto, con límite de saltos; antes de ir, dirección segura, permiso y `robots.txt` del sitio nuevo; también al
   descargar `robots.txt`. Con "no", en modo local o **sin nadie presente (equivale a "no")**, no sale nada hacia el

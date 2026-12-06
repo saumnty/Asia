@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 5-dic, sin push: ensayo de M 0/1 (03_slugify), por calidad del 7B (borró una función que ya estaba). M ahora
+  rechaza ese intento si ninguna prueba cubre lo borrado, y el prompt pide conservarlo. B3 recortado (R9): /m
+  experimental; check_m ≥ 6/10 pasa a 2.x como medida informativa. Falta el aviso en /m.
 - 5-dic, sin push: en modo normal, las consultas y descargas a es./en.wikipedia.org (https) ya no preguntan y quedan
   en la bitácora (web.wikipedia_sin_preguntar, por defecto true). Todo lo demás, igual. Revisado por Opus. Cambian
   las pruebas 3 y 8b de PRUEBAS_SEMANA.md.
@@ -457,6 +460,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - 🔄 Laboratorio de seguridad: herramientas instaladas y 7 con resultado real sobre Asia (30-nov); falta mi
   /laboratorio y confirmar pip-audit.
 - 🔄 1.1: analizadores (6 commits); quedan los dudosos de docs/planes/1_1_ANALIZADORES.md.
+- 🔄 B3 recortado: /m experimental; faltan el aviso en /m, mi prueba a mano y check_m_agente. 2.x: check_m ≥ 6/10.
 - 🔄 Conectado a Brain (B2); falta mi prueba manual y encender asia_2_0 (B8, lista en docs/planes/B8_ACTIVACION.md).
 - ✅ Decisiones del 29-nov (R1–R8 en 2_0_PLAN.md) implementadas, con la decisión 14 incluida. 🔄 Falta
   probarlas de verdad (PRUEBAS_SEMANA.md), y decidir pip-audit y las dos decisiones nuevas del 30-nov
@@ -511,11 +515,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   también en 1.0), y pegar una captura con /pegar (OCR): PRUEBAS_SEMANA.md, Mié 3.
 - Probar B2 poniendo yo "asia_2_0": true en config/settings.json: /permisos log hoy, "deshaz eso" tras
   "recuerda que…" y las 4 confirmaciones de 1.0 por texto y voz (y volver a false).
-- Martes 1-dic: ensayo de /m con el 7B (03_slugify, 04_extraer_funcion y 05_totales_csv); el mínimo sigue en
-  6/10.
+- B3: probar /m a mano y correr check_m_agente --modo local (PRUEBAS_SEMANA, 10 y 10b); check_m es informativo.
 - 2.x: revisar el precio y las condiciones de Brave antes de usarlo.
-- Pruebas manuales de la noche (sección 6 del mismo reporte): /m con juguete, check_m y
-  check_m_agente con el 7B, check_aprender --real, check_mcp, check_delegar y /laboratorio.
+- Pruebas manuales de la noche (sección 6 del mismo reporte): check_aprender --real, check_mcp, check_delegar y /laboratorio.
 - Revisar lo que quedó abierto de B1 y B2 (2_0_PLAN.md).
 - Decidir qué hago con los dos archivos grandes de Descargas y %TEMP%.
 - Revisar docs/PROGRESO_2.0.md ("Decisiones tomadas" y "Abierto"). De su sección 1 solo falta hypothesis.

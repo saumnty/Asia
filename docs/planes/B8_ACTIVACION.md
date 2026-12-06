@@ -18,7 +18,7 @@ Hoy **no**: no marques el paso 2 hasta que cada fila diga "cumplido" o la muevas
 | "prohibido" y modo local paran las 4 confirmaciones | cumplido en pytest | tu prueba manual (B2) |
 | Comandos `/` solo con el flag | cumplido en pytest | tu prueba manual (B2) |
 | Golden de 1.0 y golden con flag | cumplido en pytest | – |
-| `check_m --modo local` ≥ 6/10 y `check_m_agente` | sin medir | ensayo del 1-dic y las 10 tareas |
+| `/m` experimental a mano y `check_m_agente` (`check_m` ≥ 6/10 pasó a 2.x, R9) | sin medir; falta el aviso en `/m` | PRUEBAS_SEMANA.md, 10 y 10b |
 | Web real: Wikipedia (1 fuente) | sin red | PRUEBAS_SEMANA.md, Mié 2 |
 | Servidor MCP real usado | cumplido con `check_mcp` en un juguete (29-nov) | repetirlo (PRUEBAS_SEMANA.md, Mié 5) |
 | Delegación real a Claude Code | sin probar | PRUEBAS_SEMANA.md, Jue 1 y Jue 4 |

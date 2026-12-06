@@ -125,7 +125,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
         preguntado, reglas "prohibido" con el flag, modo autónomo)
  🔄 B2: conectado a Brain; código hecho, falta tu prueba manual
- 🔄 B3: /m; código hecho, falta medirlo con el 7B y tú presente
+ 🔄 B3: /m experimental; falta tu /m a mano, check_m_agente y el aviso
  🔄 B4: web real (Wikipedia); código hecho, falta una corrida que cite
  🔄 B5: MCP; código hecho y mcp-server-git instalado, falta usarlo desde /mcp
  🔄 B6: delegación; código hecho, falta la delegación real
@@ -135,13 +135,18 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
  ✅ F2  Ejecución segura y control de gastos (tope 5 USD/mes)
- 🔄 F3  M  Agente de varios pasos                                  [2.0]
+ 🔄 F3  M  Agente de varios pasos (/m, experimental)               [2.0]
         ✅ modo maratón, guardia de pruebas, check_m_agente --simulado 3/3
         ✅ /m plan|hacer|retomar|estado (parche propuesto, nunca aplicado)
         ✅ una tarea de una sola función queda en un paso (sin medir con el 7B)
-        ⬜ repetir el ensayo de 3 tareas (2-dic: 0/1 en 03_slugify)
-        ⬜ check_m --modo local, 10 tareas, ≥ 6/10 y 0 escrituras fuera
+        ✅ rechaza el intento que borra una función o clase sin prueba que
+           la cubra, y el prompt pide conservar lo existente
+        ⬜ aviso en /m: "experimental: revisa el diff antes de aplicar"
+        ⬜ /m plan → hacer → retomar a mano, parche aplicado por ti y 0
+           escrituras fuera
         ⬜ check_m_agente --modo local
+        → 2.x: check_m --modo local ≥ 6/10 (en 2.0 solo medida informativa,
+           no bloquea; ensayo del 5-dic: 0/1 en 03_slugify, calidad del 7B)
         → 2.x: modos openrouter y directo; AppContainer
  🔄 F4  Delegación a Claude Code                                   [2.0]
         ✅ hook (.env, settings, memory, Grep/Glob), sesión propia, /delegar,

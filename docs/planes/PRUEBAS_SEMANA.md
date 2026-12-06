@@ -6,9 +6,11 @@ con el detalle de cada código "Mar 1", "Mié 5"…) está en git: `git show 8d0
 
 "Con flag": pones `"asia_2_0": true` en tu `config\settings.json` y lo devuelves a `false` al acabar el día.
 
-## Lunes 7 · M con el modelo real (B3), sin flag
+## Lunes 7 · M con el modelo real (B3, informativo), sin flag
 
-Tienes que estar delante: cada ejecución se pregunta. Los tiempos anteriores no valen (cambiaron los prompts).
+`/m` queda **experimental** en 2.0: revisa el diff antes de aplicar un parche. `check_m` es solo una **medida
+informativa**: el criterio de 6/10 pasa a 2.x y no bloquea. Si lo corres, tienes que estar delante (cada ejecución se
+pregunta). Los tiempos anteriores no valen (cambiaron los prompts).
 
 ```powershell
 & $py test\manual\check_m.py --modo local --tarea 03_slugify
@@ -18,8 +20,8 @@ Tienes que estar delante: cada ejecución se pregunta. Los tiempos anteriores no
 
 - [ ] 1. Ensayo: aciertos __/3, preguntas ____, tiempo ____ (35–40 min estimados, sin verificar).
 
-Si salen al menos 2 de 3, agenda la corrida completa. Si no, para y pásame los JSON de `logs\checks\` y la carpeta
-`check_m_*` que nombra la salida (ahí quedan `PLAN.md` y `NOTAS.md` de lo que falló). En `03_slugify` y
+Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no del modelo, pásame el JSON de
+`logs\checks\` y la carpeta `check_m_*` que nombra la salida (de lo que falló quedan `PLAN.md` y `NOTAS.md`). En `03_slugify` y
 `04_extraer_funcion` el plan debe tener **1 paso**: "Haz toda la tarea en este paso…" o el que escriba el modelo.
 
 ## Martes 8 · Sin flag: Z4, web, MCP
@@ -49,7 +51,9 @@ Si salen al menos 2 de 3, agenda la corrida completa. Si no, para y pásame los 
 - [ ] 9. **MCP desde Asia** (B5): añade el servidor a `mcp_servers` de tu `settings.json` (repo de juguete, no
       `C:\Asia`); `/mcp` lo lista, una lectura libre y una escritura preguntada.
 - [ ] 10. **`/m`** (B3): en una carpeta nueva, `/m plan crea suma(a, b) con su prueba` → `/m hacer <id>`. Di "no" a una
-      pregunta y sigue con `/m retomar <id>`. Aplica el parche.
+      pregunta y sigue con `/m retomar <id>`. Aplica el parche
+      después de leer el diff. Con la prueba 10b, es lo que B3 pide en 2.0.
+- [ ] 10b. **`check_m_agente`** (B3), sin flag: `& $py test\manual\check_m_agente.py --modo local`. Anota: ______.
 - [ ] 11. **`/laboratorio`** (B7), en terminal nueva: una sola pregunta; con "no" no corre nada; con "sí", al menos 5
       herramientas con resultado y sin líneas repetidas.
 
@@ -84,7 +88,7 @@ Antes de `git push`, la auditoría (solo lectura, sin red); basta mirar lo que s
 
 | Qué | Condición | Coste |
 |---|---|---|
-| `check_m.py --modo local` (10 tareas, ≥ 6/10) y `check_m_agente.py --modo local` (B3) | prueba 1 aceptable | ~2 h delante, 48 preguntas como mínimo |
+| `check_m.py --modo local`, 10 tareas: informativo, el ≥ 6/10 es de 2.x | opcional, no bloquea 2.0 | ~2 h delante, 48 preguntas como mínimo |
 | `B8_ACTIVACION.md` entero (B8) | todo B1–B7 cumplido o movido a 2.x por escrito | batería de check_* y al menos 3 pytest de ~25 min |
 | Z3 (oír una reunión), micrófono de 1.1 | – | no bloquean 2.0 |
 
