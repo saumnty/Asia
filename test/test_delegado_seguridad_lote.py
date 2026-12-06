@@ -2,6 +2,7 @@
 "no hubo cambios" sin pregunta de fusión, y el hook igual en cualquier modo de permisos. Sin Claude Code ni red."""
 import io
 import json
+import subprocess
 import sys
 
 import pytest
@@ -51,7 +52,7 @@ def test_si_sigue_ocupado_avisa_sin_traceback(tmp_path, monkeypatch):
     assert info.value.__cause__ is None and info.value.__suppress_context__
 
 
-def test_limpiar_sesion_ocupada_da_no_listo_y_no_lanza_nada(repo, engine, activo, tmp_path, sesion, monkeypatch):  # noqa: F811
+def test_limpiar_al_entrar_ocupado_da_no_listo_y_no_lanza_nada(repo, engine, activo, tmp_path, sesion, monkeypatch):  # noqa: F811
     (sesion / ".claude" / "historial.jsonl").write_text("x", encoding="utf-8")
     monkeypatch.setattr(delegar, "ESPERA_OCUPADO", 0)
     monkeypatch.setattr(delegar, "_quitar_una_vez", lambda ruta: (_ for _ in ()).throw(_ocupado_32()))
@@ -60,6 +61,44 @@ def test_limpiar_sesion_ocupada_da_no_listo_y_no_lanza_nada(repo, engine, activo
     informe = delegar_claude(repo, engine, activo, falso, tmp_path, sesion)
 
     assert informe.resultado == "no_listo" and "ocupado" in informe.mensaje and falso.llamadas == []
+
+
+def test_un_archivo_ocupado_al_salir_se_avisa_y_conserva_la_rama_y_el_informe(repo, engine, activo, tmp_path, sesion, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(delegar, "ESPERA_OCUPADO", 0)
+    real = delegar._quitar_una_vez
+
+    def guion(cwd):
+        bueno(cwd)
+        (sesion / ".claude" / "historial.jsonl").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(delegar, "_quitar_una_vez", lambda ruta: (_ for _ in ()).throw(_ocupado_32()))
+
+    informe = delegar_claude(repo, engine, activo, Mirón(guion), tmp_path, sesion)
+
+    assert informe.resultado == "aceptable" and "ocupado" in informe.mensaje and informe.fusion["propuesta"]
+    monkeypatch.setattr(delegar, "_quitar_una_vez", real)
+
+
+def test_acceso_denegado_no_se_toma_por_ocupado(tmp_path, monkeypatch):
+    archivo = tmp_path / "a"
+    archivo.write_text("x", encoding="utf-8")
+    error = PermissionError(13, "denegado")
+    error.winerror = 5
+    monkeypatch.setattr(delegar, "_quitar_una_vez", lambda ruta: (_ for _ in ()).throw(error))
+    esperas = []
+
+    with pytest.raises(PermissionError):
+        delegar._quitar(archivo, espera=5, dormir=esperas.append)
+
+    assert esperas == []
+
+
+def test_un_git_dentro_de_la_sesion_lo_borra_la_limpieza_y_no_bloquea(tmp_path, sesion):
+    (sesion / ".git").mkdir()
+
+    delegar.carpeta_de_sesion(sesion)
+    delegar.limpiar_sesion(sesion)
+
+    assert not (sesion / ".git").exists()
 
 
 # ---------------------------------------------------------------- (b) la sesión dentro de un repositorio git
@@ -96,6 +135,8 @@ def test_sin_cambios_dice_no_hubo_cambios_y_no_pregunta_por_fusionar(repo, engin
     informe = correr(Encargo(repo, "x"), engine, activo, Falso(None), tmp_path)
 
     assert informe.resultado == "aceptable" and "No hubo cambios" in informe.mensaje
+    assert "asia/delegado-" not in subprocess.run(["git", "-C", str(repo), "branch", "--list"], capture_output=True,
+                                                  text=True).stdout
     assert "fusion" not in informe.mensaje.lower() and "¿" not in informe.mensaje
     assert not informe.fusion.get("propuesta")
 
@@ -132,3 +173,14 @@ def test_el_hook_esta_en_los_ajustes_con_cualquier_herramienta():
     config = delegar.config_claude_code(None, "hook.jsonl", raiz_hook="r")
 
     assert config["hooks"]["PreToolUse"][0]["matcher"] == "*"
+
+
+@pytest.mark.parametrize("modo", ["auto", "bypassPermissions"])
+def test_la_orden_real_del_hook_sale_con_2_en_modo_auto(tmp_path, modo):
+    entrada = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push origin main"},
+                          "cwd": str(tmp_path), "permission_mode": modo})
+
+    proceso = subprocess.run([sys.executable, "-I", str(delegar.HOOK), str(tmp_path / "h.jsonl"), str(tmp_path)],
+                             input=entrada, capture_output=True, text=True, timeout=60)
+
+    assert proceso.returncode == 2 and "deny" in proceso.stdout

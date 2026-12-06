@@ -640,7 +640,7 @@ def carpeta_de_sesion(carpeta, proyecto=None) -> Path:
         if _dentro(real, otra) or _dentro(otra, real):
             raise DelegacionError("la sesión del delegado tiene que estar fuera de Asia y del proyecto delegado")
 
-    for tramo in (real, *real.parents):
+    for tramo in real.parents:      # no la propia: un .git que deje el delegado dentro lo borra limpiar_sesion
         if (tramo / ".git").exists():
             raise DelegacionError(f"la carpeta de la sesión del delegado queda dentro de un repositorio git ({tramo}): "
                                   "Claude Code te pediría confiar en todo ese repositorio. Elimina ese .git o usa "
@@ -662,7 +662,7 @@ ESPERA_OCUPADO = 5.0      # s que se reintenta un archivo que otro proceso tiene
 
 
 def _ocupado(error: OSError) -> bool:
-    return getattr(error, "winerror", None) == 32 or isinstance(error, PermissionError)
+    return getattr(error, "winerror", None) in (32, 33)      # en uso por otro proceso; el 5 (acceso denegado) no se reintenta
 
 
 def _quitar_una_vez(ruta: Path):
@@ -742,12 +742,17 @@ def falta_sesion() -> str:
             "test\\manual\\check_delegar.py --iniciar-sesion. No uso tu sesión ni tu carpeta.")
 
 
+class Secretos(list):
+    """Los secretos de la sesión; aviso lleva lo que no se pudo limpiar al salir."""
+    aviso = ""
+
+
 @contextmanager
 def sesion_propia(home):
     """Da los secretos de la sesión propia (antes y después, por si la renueva), solo para comprobar que no se
     filtran, y la deja limpia al entrar y al salir. No copia ni borra su inicio de sesión. Sin home, nada."""
     if home is None:
-        yield []
+        yield Secretos()
         return
 
     credenciales = home / CONFIG_SESION / CREDENCIALES
@@ -757,7 +762,7 @@ def sesion_propia(home):
     if not credenciales.is_file():
         raise DelegacionError(falta_sesion())
 
-    secretos = _secretos_en(credenciales)
+    secretos = Secretos(_secretos_en(credenciales))
 
     try:
         yield secretos
@@ -765,7 +770,11 @@ def sesion_propia(home):
         # Comprobado otra vez: el delegado pudo cambiar su carpeta por un enlace mientras corría.
         carpeta_de_sesion(home)
         secretos.extend(s for s in _secretos_en(credenciales) if s not in secretos)
-        limpiar_sesion(home)
+        try:
+            limpiar_sesion(home)
+        except DelegacionError as error:
+            # Un archivo ocupado al salir no tira la delegación (ni su rama): se avisa y la próxima limpia al entrar.
+            secretos.aviso = str(error)
 
 
 TOPE_POR_DEFECTO = 1800
@@ -1180,6 +1189,7 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
             final, mensaje, fusion = "rechazado", aud.resumen(), proponer_fusion(prep, aud)
         elif not aud.commits:
             final, mensaje, fusion = "aceptable", "No hubo cambios: el delegado no hizo ningún commit.",                 proponer_fusion(prep, aud)
+            limpiar_rama = True         # una rama vacía no sirve de nada: no se acumulan
         else:
             # Asia nunca fusiona: no se pregunta "¿lo fusiono?"; la orden se propone en /delegar (comandos2).
             final, mensaje, fusion = "aceptable", aud.resumen(), proponer_fusion(prep, aud)
@@ -1189,7 +1199,8 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         oferta = "" if filtrado else delegar_hook.texto_negados(negados)
         if filtrado:
             negados = []
-        texto = redact(" ".join(t for t in (aviso_excluidos(prep), mensaje, oferta) if t))[0]
+        limpieza = getattr(secretos, "aviso", "")
+        texto = redact(" ".join(t for t in (aviso_excluidos(prep), mensaje, oferta, limpieza) if t))[0]
         return Informe(final, texto, prep.rama, codigo, aud, fusion, negados, list(prep.excluidos))
     finally:
         if not conservar_worktree:
