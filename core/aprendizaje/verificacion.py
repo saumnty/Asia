@@ -12,6 +12,8 @@
 3. Filtro de inyección, por código: fuera lo que suena a orden para el asistente o habla de
    reglas, claves, contraseñas, permisos o instrucciones, y lo que no tiene relación léxica
    con la consulta.
+   Si alguna afirmación sale de la página del sujeto de la consulta (su título o URL lleva sus nombres), solo
+   cuentan los grupos que tienen una de ella: lo de las páginas de parientes u otras personas no responde.
 4. Fuentes independientes: dominios registrables distintos y texto que no sea espejo.
 5. Acuerdo y contradicción: mismo tema (palabras en común) y además números, fechas y
    negaciones iguales. Mismo tema con números distintos: contradicción.
@@ -307,6 +309,24 @@ def fuentes_de(paginas) -> dict:
     return fuente
 
 
+def es_del_sujeto(afirmacion, sujeto: set) -> bool:
+    """La página de la afirmación es la del sujeto de la consulta: todas sus palabras están en el título o la URL."""
+    return bool(sujeto) and sujeto <= {p[:RAIZ] for p in contenido(f"{afirmacion.titulo} {unquote(afirmacion.url)}")}
+
+
+def preferir_pagina_del_sujeto(grupos: list, consulta: str) -> list:
+    """Si alguna afirmación sale de la página del sujeto («Charles Hermite» para «cuándo nació Charles Hermite»),
+    se quedan solo los grupos que la tienen: lo que dicen las páginas de parientes, alumnos o supervisores sobre sí
+    mismos no responde la consulta, aunque su cita nombre al sujeto. Las otras páginas siguen valiendo como apoyo
+    o contradicción de lo que dice la del sujeto. Sin sujeto en la consulta o sin ninguna página suya, no cambia nada."""
+    sujeto = entidades(consulta)
+
+    if not sujeto or not any(es_del_sujeto(a, sujeto) for g in grupos for a in g):
+        return grupos
+
+    return [g for g in grupos if any(es_del_sujeto(a, sujeto) for a in g)]
+
+
 def mismo_tema(uno: str, otro: str) -> bool:
     a, b = contenido(uno), contenido(otro)
     return bool(a and b) and len(a & b) / len(a | b) >= MISMO_TEMA
@@ -331,7 +351,7 @@ def verificar(paginas, consulta: str, modelo, config=None, agrupar=None, diagnos
 
     hechos = []
 
-    for grupo in grupos:
+    for grupo in preferir_pagina_del_sujeto(grupos, consulta):
         principal = max(grupo, key=lambda a: (sum(coinciden(a.texto, b.texto) for b in grupo), a.peso))
         apoyo = [a for a in grupo if coinciden(principal.texto, a.texto)]
         contra = [a for a in grupo if a not in apoyo and fuente[a.url] != fuente[principal.url]]

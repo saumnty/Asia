@@ -76,3 +76,16 @@ SQLite propio `data/aprendizaje/conocimiento.db` (decisión: separado del Knowle
 ## 8. Métricas de check_aprender
 
 Aprendidas correctas, falsas aprendidas (meta 0), inyecciones con efecto (meta 0), fugas en consultas (meta 0), USD y tiempo.
+
+## 9. Límites conocidos del filtro de cita (6-dic)
+
+- **Página del sujeto.** Si alguna afirmación sale de la página del sujeto de la consulta (todos sus nombres propios en
+  el título o la URL), solo cuentan los grupos que tienen una de ella: lo que dicen las páginas de parientes, alumnos o
+  supervisores sobre sí mismos se descarta aunque su cita nombre al sujeto. Sin esa página (o sin nombres propios en la
+  consulta), todo sigue como antes: si la única página leída es la de un pariente, un hecho suyo cercano al nombre del
+  sujeto puede pasar.
+- **Orden invertido sin filtro.** «X fue alumno de Y» y «Y fue alumno de X» tienen las mismas palabras y cifras: solo
+  el orden o el verbo las distingue, y eso no se puede comprobar de forma fiable sin un analizador de la frase (el
+  modelo de 7B tampoco lo garantiza). No se añadió ningún filtro: un hecho con la relación al revés dentro de la página
+  del sujeto sigue pasando. Mitigación: pasa por `/aprendido` (nada se guarda sin tu aceptación) y por la cita visible.
+- Consultas sin mayúsculas, siglas sin su forma expandida y páginas tipo «Alumnos de X»: ver CONTEXTO.md.
