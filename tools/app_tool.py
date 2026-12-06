@@ -215,7 +215,17 @@ class AppTool:
         """Con el flag asia_2_x y en Windows, lo que sabe mirar si la ventana de esta app aparece; si no, None."""
         from core import flag_2x
 
-        if not flag_2x.activo(self.settings) or (self.api_ventanas is None and os.name != "nt"):
+        settings = self.settings
+
+        if settings is None:        # Brain no los pone: los de Asia (settings.json sobre defaults.json)
+            try:
+                from config.settings_manager import SettingsManager
+
+                settings = SettingsManager()
+            except Exception:
+                return None
+
+        if not flag_2x.activo(settings) or (self.api_ventanas is None and os.name != "nt"):
             return None
 
         try:

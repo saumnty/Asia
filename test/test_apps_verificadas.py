@@ -125,3 +125,17 @@ def test_no_afirma_con_ventanas_de_otra_app(tmp_path, monkeypatch):
     texto = herramienta(tmp_path, api, monkeypatch=monkeypatch).start("Chrome", "chrome")
 
     assert texto.startswith("Lancé Chrome, pero no vi su ventana")
+
+
+def test_sin_ajustes_puestos_por_brain_lee_los_de_asia(tmp_path, monkeypatch):
+    from config.settings_manager import SettingsManager
+
+    api = Escritorio(nueva=chrome())
+    tool = herramienta(tmp_path, api, monkeypatch=monkeypatch)
+    tool.settings = None
+
+    assert tool.start("Chrome", "chrome") == "Abriendo Chrome."             # sin la clave en settings: apagado
+
+    SettingsManager().set("asia_2_x", True)
+
+    assert tool.start("Chrome", "chrome") == "Abrí Chrome: su ventana ya está a la vista."

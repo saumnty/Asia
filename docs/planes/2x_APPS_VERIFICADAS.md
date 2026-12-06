@@ -21,5 +21,5 @@ sin tocar permisos: el permiso de abrir sigue siendo el de siempre (la pregunta,
    Las apps de la tienda se reconocen por el nombre del paquete en su ruta, sin probar con Spotify o WhatsApp reales.
 8. **Prueba a mano.** `"asia_2_x": true`, «abre chrome», «abre el bloc de notas», «abre spotify» con la app cerrada y con
    ella abierta; mirar qué dice. Luego quitar la clave.
-9. **Vuelta atrás.** Quitar la clave. **Pruebas:** `test/test_apps_verificadas.py` (12), con ventanas falsas.
+9. **Vuelta atrás.** Quitar la clave. **Pruebas:** `test/test_apps_verificadas.py` (13), con ventanas falsas.
 10. **No hace.** No cierra apps, no enfoca ventanas, no lee títulos y no cambia ninguna decisión de permisos.
