@@ -135,6 +135,9 @@ class FileTool:
         if protected:
             return protected
 
+        if path.is_dir():
+            return f"{path} es una carpeta, no un archivo: no escribí nada."
+
         # .git, lo que se ejecuta solo y la memoria: siempre se pregunta, con o sin el flag asia_2_0.
         real = self.canonical(path)
         ask = self.always_ask(real)
@@ -210,6 +213,9 @@ class FileTool:
 
         if protected:
             return protected
+
+        if path.is_dir():
+            return f"{path} es una carpeta, no un archivo: no escribí nada."
 
         if not path.exists():
             return f"No encontré el archivo: {path}"

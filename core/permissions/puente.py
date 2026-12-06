@@ -176,12 +176,16 @@ def protegido(accion, ruta, settings=None) -> str | None:
     """Escribir, anexar o crear un archivo protegido de Asia (config/defaults.json…): el motivo, con o sin el flag
     y aunque el motor falle (escritura_protegida no depende de él); None si no es protegido. La negativa va a la
     bitácora por el motor cuando se puede."""
-    from core.permissions.engine import PROTECTED_MESSAGE, escritura_protegida
+    from core.permissions.engine import PROTECTED_MESSAGE, RED_MESSAGE, es_ruta_de_red, escritura_protegida
 
     nombre = escritura_protegida(ruta)
 
     if not nombre:
         return None
+
+    # Una ruta de red o de dispositivo también se niega aquí, pero no es «un archivo protegido de Asia»: se dice lo que es.
+    if es_ruta_de_red(ruta):
+        return RED_MESSAGE.format(nombre=str(ruta)[:200])
 
     try:
         motivo = antes(accion, str(Path(os.path.abspath(str(ruta)))), settings=settings)

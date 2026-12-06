@@ -166,12 +166,15 @@ class ApplyChangesTool:
         if vetoed:
             return vetoed
 
+        if path.is_dir():
+            return f"No lo hago: {file_path} es una carpeta, no un archivo."
+
         if not path.exists():
             old_content = ""
         else:
             old_content = path.read_text(encoding="utf-8")
 
-        diff = "\n".join(
+        diff ="\n".join(
             unified_diff(
                 old_content.splitlines(),
                 new_content.splitlines(),

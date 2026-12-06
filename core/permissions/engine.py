@@ -83,6 +83,24 @@ PROTECTED_WRITE_DIRS = ("data/config_buena",)
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 
+RED_MESSAGE = "No lo hago: {nombre} es una ruta de red o de un dispositivo, y solo escribo en archivos locales."
+
+
+def es_ruta_de_red(ruta) -> bool:
+    """La ruta es de red, de dispositivo o con prefijo de NT (Volume{…}, GLOBALROOT, UNC, "\??\\"): no se puede
+    comparar con nada y se niega. Solo mira el texto. Es la misma condición que usa escritura_protegida."""
+    texto = str(ruta or "")
+
+    try:
+        sin_prefijo = PermissionEngine._raw(texto)
+        barras = texto.strip().replace("/", BS)
+        largo = barras.startswith((*DEVICE_PREFIXES, NT_PREFIX))
+
+        return bool((largo and sin_prefijo[1:2] != ":") or PermissionEngine._is_network_path(texto))
+    except (OSError, ValueError, RuntimeError, IndexError):
+        return False
+
+
 def escritura_protegida(ruta) -> str | None:
     """El nombre (config/defaults.json…) si `ruta` es un archivo que ninguna acción de Asia escribe, anexa ni crea;
     None si no. No depende del flag asia_2_0 ni de config/permisos.json: es la barrera de los caminos de 1.0
