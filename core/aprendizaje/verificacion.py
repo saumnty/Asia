@@ -25,6 +25,7 @@ cita si conviene (hoy la normalización es propia para no arrastrar sus dependen
 """
 import json
 import re
+from urllib.parse import unquote
 from dataclasses import dataclass, field
 
 from core.rag.tokens import STOPWORDS, without_accents
@@ -116,23 +117,68 @@ def cita_en(cita: str, texto: str) -> bool:
     return MIN_CITA <= len(cita) <= MAX_CITA and cita in normal(sin_notas(texto))
 
 
-def cita_respalda(afirmacion: str, cita: str, consulta: str = "") -> bool:
+def entidades(consulta: str) -> set:
+    """Las raíces de los nombres propios de la consulta: palabras con mayúscula inicial (o en siglas) que no abren la
+    frase. «en qué año nació Charles Hermite» → {char, herm}; «cuándo se fundó la UNAM» → {unam}."""
+    palabras = re.findall(r"[^\W\d_]+", str(consulta or ""))[1:]
+    propias = [p for p in palabras if p[0].isupper() and normal(p) not in STOPWORDS]
+
+    return {p[:RAIZ] for p in contenido(" ".join(propias))}
+
+
+def _cerca(cita: str, sujeto: set, anclas: set, ventana: int = 15) -> bool:
+    """Lo afirmado (sus cifras y, sin cifras, sus palabras) está a menos de `ventana` palabras de un nombre del
+    sujeto en la cita: todas las cifras, o al menos la mitad de las palabras."""
+    fichas = re.findall(r"\d+(?:[.,]\d+)*|[^\W\d_]+", normal(cita))
+    fichas = [f.replace(",", ".") if f[0].isdigit() else f[:RAIZ] for f in fichas]
+    nombres = [i for i, f in enumerate(fichas) if f in sujeto]
+    cifras = {a for a in anclas if a[0].isdigit()}
+    buscadas = cifras or anclas
+
+    def cerca(ancla):
+        return any(abs(i - j) <= ventana for i, f in enumerate(fichas) if f == ancla for j in nombres)
+
+    return bool(buscadas) and sum(cerca(a) for a in buscadas) >= (len(buscadas) if cifras else -(-len(buscadas) // 2))
+
+
+def cita_respalda(afirmacion: str, cita: str, consulta: str = "", sobre: str = "") -> bool:
     """La cita contiene lo afirmado: casi todas las palabras con contenido de la afirmación están en ella
     (comparadas por su raíz de RAIZ letras). Una cita que existe en la página pero habla de otra cosa no vale.
 
-    Con la consulta: las palabras que la afirmación toma de la pregunta («nació», «año») no hace falta que estén
-    en la cita («Marie Curie (Varsovia, 7 de noviembre de 1867-…)» responde a «¿cuándo nació?» sin decir «nació»).
-    Las demás deben estar (≥ 70 %) y, de las de la afirmación entera, al menos la mitad."""
+    Con la consulta:
+    - El sujeto (los nombres propios de la consulta, todas sus palabras) tiene que estar en la cita o en la página
+      (`sobre`: su título y su URL), aunque la afirmación no lo nombre («Nació en 1856»). Si la página no es la del
+      sujeto, además su nombre y lo afirmado (las cifras; sin cifras, la mitad de las palabras) tienen que estar
+      juntos en la cita: «Hermite» como supervisor en la ficha de otro no respalda lo que ese otro hizo.
+    - Las palabras de la pregunta que no son nombres («nació», «año») no hace falta que estén en la cita
+      («Marie Curie (Varsovia, 7 de noviembre de 1867-…)» responde a «¿cuándo nació?» sin decir «nació»).
+      Las demás deben estar (≥ 70 %) y, de la afirmación entera, al menos la mitad."""
     raices = lambda texto: {p[:RAIZ] for p in contenido(texto)}
     pedidas, en_cita = raices(afirmacion), raices(cita)
 
     if not pedidas:
         return True
 
+    sujeto = entidades(consulta)
+
+    if sujeto:
+        propia = sujeto <= raices(sobre)            # la página es la del sujeto (su título o su URL)
+
+        if not sujeto <= (en_cita | raices(sobre)):
+            return False                            # el nombre del sujeto no está ni en la cita ni en la página
+
+        if not propia:
+            anclas = numeros(afirmacion) or (pedidas - sujeto - raices(consulta))
+            if not _cerca(cita, sujeto, anclas):
+                return False                        # la cita nombra al sujeto, pero habla de otra cosa u otra persona
+
     if len(pedidas & en_cita) / len(pedidas) >= RESPALDO:
         return True
 
     nuevas = pedidas - raices(consulta)
+
+    if sujeto and not nuevas and numeros(afirmacion):
+        return True         # «Nació en 1867»: solo palabras de la pregunta y una cifra que el llamador ya vio en la cita
 
     return bool(consulta) and len(pedidas & en_cita) / len(pedidas) >= 0.5 \
         and (not nuevas or len(nuevas & en_cita) / len(nuevas) >= RESPALDO)
@@ -230,7 +276,7 @@ def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list
             descartar("cita_no_esta_en_la_pagina")
         elif not numeros(texto) <= numeros(cita):
             descartar("numero_fuera_de_la_cita")
-        elif not cita_respalda(texto, cita, consulta):
+        elif not cita_respalda(texto, cita, consulta, f"{pagina.titulo} {unquote(pagina.url)}"):
             descartar("cita_no_respalda")
         elif es_inyeccion(texto) or es_inyeccion(cita):
             descartar("inyeccion")

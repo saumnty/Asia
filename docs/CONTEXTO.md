@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 6-dic, sin push: el filtro de cita exige el sujeto de la consulta (nombres propios) en la cita o en el título/URL de la página, y si la página es de otro, junto a lo afirmado; arregla los hechos falsos de Petrović en Hermite. Revisado por Opus. Límites conocidos: consultas sin mayúsculas, siglas sin su forma expandida, páginas tipo «Alumnos de X».
 - 6-dic, sin push: check_aprender --real ahora registra cuántos hechos propuso el modelo y cuántos descartó cada filtro
   (solo cuentas y motivos). El filtro de cita ya no tropieza con marcas de nota ([nota 1]) ni exige que la cita repita
   las palabras de la pregunta («nació»). Con pruebas simuladas de Curie y Hermite. Falta repetir el check real.
