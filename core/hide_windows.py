@@ -28,6 +28,7 @@ FRAME_CLASS = "ApplicationFrameWindow"
 CORE_CLASS = "Windows.UI.Core.CoreWindow"
 AUMID_PREFIX = "aumid:"
 WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_TOPMOST = 0x00000008
 SW_SHOWMINIMIZED = 2
 SW_SHOWMAXIMIZED = 3
 SW_SHOWNOACTIVATE = 4
@@ -794,7 +795,11 @@ def _recolocar(api, records, focus=None):
         encima = record.get("encima")
         ancla = encima if encima != hwnd and sirve(encima) else previa
 
-        if ancla is None or not sirve(hwnd):
+        # «Siempre encima»: ni se recoloca ni sirve de ancla (SetWindowPos le quitaría o le daría esa condición).
+        if ancla is not None and api.ex_style(ancla) & WS_EX_TOPMOST:
+            ancla = previa if previa is not None and not api.ex_style(previa) & WS_EX_TOPMOST else None
+
+        if ancla is None or not sirve(hwnd) or api.ex_style(hwnd) & WS_EX_TOPMOST:
             continue
 
         try:

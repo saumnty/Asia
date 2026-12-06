@@ -86,3 +86,16 @@ def test_una_anotacion_vieja_sin_encima_se_restaura(monkeypatch):
 
     # sin "encima": debajo de la ventana con el foco (la terminal)
     assert hw.restore(api).restored == 1 and api.order[:2] == [9, 1]
+
+
+def test_una_ventana_siempre_encima_no_se_recoloca_ni_sirve_de_ancla():
+    api = escritorio()
+    api.windows[1].ex_style = hw.WS_EX_TOPMOST            # WhatsApp, fijada encima
+    hw.minimize(api, a_ocultar(api, "whatsapp.exe", "chrome.exe"))
+    llamadas = []
+    original = api.place_below
+    api.place_below = lambda hwnd, ancla: (llamadas.append((hwnd, ancla)), original(hwnd, ancla))[1]
+
+    hw.restore(api)
+
+    assert all(h != 1 and a != 1 for h, a in llamadas) and llamadas
