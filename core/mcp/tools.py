@@ -93,6 +93,9 @@ def validate_servers(servers) -> list[str]:
         command = server.get("comando")
         if not isinstance(command, list) or not command or not all(isinstance(c, str) for c in command):
             errors.append(f"{name}: comando debe ser una lista de textos")
+        elif "obscura" in os.path.basename(command[0].replace("\\", "/")).lower():
+            errors.append(f"{name}: Obscura no se añade como servidor MCP genérico: solo por su adaptador "
+                          "(core/x2/obscura.py), que fija --obey-robots y nunca stealth")
         for tool, action in (server.get("herramientas") or {}).items():
             if action not in GENERIC_ACTION_LEVELS:
                 errors.append(f"{name}: herramientas.{tool}: acción desconocida {action!r}")
