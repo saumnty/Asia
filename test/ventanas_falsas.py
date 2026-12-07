@@ -133,6 +133,9 @@ class FakeApi:
         elif command == hw.SW_SHOWMAXIMIZED:
             window.iconic, window.maximized = False, not window.nunca_maximiza
             self.focus = hwnd       # esta sí activa la ventana
+            if hwnd in self.order:  # y activarla la sube arriba del todo
+                self.order.remove(hwnd)
+                self.order.insert(0, hwnd)
 
         return True
 

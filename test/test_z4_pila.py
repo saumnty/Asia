@@ -99,3 +99,15 @@ def test_una_ventana_siempre_encima_no_se_recoloca_ni_sirve_de_ancla():
     hw.restore(api)
 
     assert all(h != 1 and a != 1 for h, a in llamadas) and llamadas
+
+
+def test_una_que_hubo_que_maximizar_otra_vez_tambien_vuelve_a_su_sitio():
+    api = escritorio()
+    api.windows[2].maximized, api.windows[2].ignora_la_bandera = True, True    # el segundo intento la activa y sube
+    antes = list(api.order)
+    hw.minimize(api, a_ocultar(api, "whatsapp.exe", "chrome.exe"))
+
+    result = hw.restore(api)
+
+    assert result.unmaximized == 0 and api.windows[2].maximized
+    assert api.order == antes and api.focus == 9
