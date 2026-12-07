@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from core.aprendizaje.verificacion import es_inyeccion
 from core.permissions import EJECUTAR, Request
 from core.secrets_filter import redact
 from core.x2.comun import puerta
@@ -170,7 +171,10 @@ def analizar(ruta, settings, engine, ask=None, runner=None, dinamico=False, ahor
             continue
         try:
             salida = runner(h, Path(ruta))
-            informe.resultados.append(Resultado(h.nombre, "ok", [str(x)[:300] for x in (salida or {}).get("hallazgos", [])][:50]))
+            crudos = [str(x)[:300] for x in (salida or {}).get("hallazgos", [])][:50]
+            buenos = [x for x in crudos if not es_inyeccion(x)]
+            nota = f"{len(crudos) - len(buenos)} hallazgos parecían órdenes para un asistente y se quitaron" if len(buenos) < len(crudos) else ""
+            informe.resultados.append(Resultado(h.nombre, "ok", buenos, nota=nota))
         except Exception as error:                      # una caída no es «limpio»
             informe.resultados.append(Resultado(h.nombre, "desconocido", nota=f"falló: {type(error).__name__}"))
 
