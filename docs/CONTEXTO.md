@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- Acepté 10/12 en check_rag --wikipedia 0 como informativo (modelo local, no el código): base y batería en 10.
 - Después de la noche del 8-dic, sin push: B8_ORDEN y PRUEBAS_SEMANA sin contradicciones y con un «Orden único» de
   mis pruebas («abre look» es el ejemplo que pregunta; «abre outlok» no preguntaba); dos órdenes rotas de B8
   corregidas; informe de rea y replica-skill en docs/planes/S_PLUS_REPLICA.md. Nada probado a mano.
@@ -512,7 +513,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Seguir el «Orden único» de docs/planes/PRUEBAS_SEMANA.md y decidir la tabla de docs/planes/S_PLUS_REPLICA.md (sección 4).
-- Leer docs/planes/RESUMEN_NOCHE.md (8-dic): decidir si acepto 10/12 en check_rag --wikipedia 0 y seguir el guion del final de PRUEBAS_SEMANA.md.
+- Leer docs/planes/RESUMEN_NOCHE.md (8-dic): seguir el guion del final de PRUEBAS_SEMANA.md (10/12 en check_rag --wikipedia 0 ya aceptado).
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-07.md y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
 - Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
 - Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.

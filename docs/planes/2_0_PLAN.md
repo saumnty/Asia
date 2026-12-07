@@ -648,4 +648,8 @@ está «Terminado».
 - [ ] `asia_2_0: true` en `config/defaults.json`, la vuelta atrás probada, `docs/INSTALAR_2.0.md` escrito, CONTEXTO al
       día y etiqueta local `v2.0`.
 
+**Decisión de Santiago: `check_rag --wikipedia 0` en 10/12 se acepta como informativo** (la causa es el modelo local,
+no el código). La base de `test/manual/check_rag_base.json` y `scripts/b8/bateria.ps1` piden 10/12; trampas en 0. El
+criterio «Ningún check_* baja» sigue sin marcar: falta correr la batería.
+
 Modelo por bloque: va en el título de cada bloque (Opus para B1, B2 paso 1 y B6; Haiku para la batería de check_* y resúmenes de pytest).

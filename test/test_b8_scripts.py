@@ -90,3 +90,18 @@ def test_el_readme_lista_todos_los_scripts():
     readme = (B8 / "README.md").read_text(encoding="utf-8")
     for script in SCRIPTS:
         assert script.name in readme, script.name
+
+
+def test_wikipedia_acepta_10_de_12_y_ninguna_trampa():
+    import sys
+
+    sys.path.insert(0, str(RAIZ / "test" / "manual"))
+    import check_rag
+
+    base = check_rag.load_base()
+    assert check_rag.wikipedia_failures(10, 0, base) == []
+    assert check_rag.wikipedia_failures(9, 0, base) != []
+    assert check_rag.wikipedia_failures(10, 1, base) != []
+    fila = next(linea for linea in (RAIZ / "scripts" / "b8" / "bateria.ps1").read_text(encoding="utf-8-sig").splitlines()
+                if "@('check_rag --wikipedia 0'" in linea)
+    assert "10/12" in fila and "11/12" not in fila

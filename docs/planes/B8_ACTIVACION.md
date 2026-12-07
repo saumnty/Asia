@@ -79,7 +79,7 @@ Línea base: `docs/PROGRESO_2.0.md`, columna "Después" (salidas `logs/f8_*.txt`
 | `check_rag.py --calibrar` | igual que `f8_check_rag_calibrar.txt` | | |
 | `check_rag.py --punta-a-punta 1` | 20/24 | | |
 | `check_rag.py --punta-a-punta 1 --sin-glosario` | 18/24 | | |
-| `check_rag.py --wikipedia 0` | 11/12 | | |
+| `check_rag.py --wikipedia 0` | 10/12 (informativo: aceptado por Santiago; es el modelo local, no el código) | | |
 | `check_rag.py --preguntas 0` | igual que `f8_check_rag_preguntas0.txt` | | |
 | `check_confidencial.py` | 6 de 6 | | |
 | `check_afecto.py` | 26/28 | | |

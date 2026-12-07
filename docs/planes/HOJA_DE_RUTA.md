@@ -133,10 +133,9 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
         📄 orden de tus pasos: B8_ORDEN.md
         ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
-        ⬜ b8-flag sin crear: check_rag --wikipedia 0 dio 10/12 (base 11);
-           decides si se acepta o se revisa el prompt de palabras clave
-           (8-dic: 3 corridas iguales, no es regresión del código; propuesta
-           de aceptar 10/12 en B8_ORDEN.md, sin aplicar)
+        ✅ check_rag --wikipedia 0: 10/12 aceptado como informativo (modelo
+           local, no el código); base y batería en 10
+        ⬜ b8-flag sin crear (B8_ORDEN.md, Parte B)
         ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
  ✅ Fusionada en main (27-nov)
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
@@ -220,7 +219,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
            esperan apagado (un commit; lo apruebas tú)
         ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
-        ⬜ batería de check_* sin bajar (7-dic: solo baja wikipedia 10/12),
+        ⬜ batería de check_* sin bajar (wikipedia 10/12 ya aceptado),
            prueba de humo y ensayo de la vuelta atrás (los corres tú)
  ⬜ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP

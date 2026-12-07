@@ -18,7 +18,7 @@ escribes tú en `config\settings.json`: al terminar cada bloque con clave, **qu�
 | 9 | `asia_2_0` | `/m`: prueba 10 (A2) | aciertos, preguntas, tiempo (fila 4) |
 | 10 | `asia_2_0` | `/laboratorio`: prueba 11 (A5) | herramientas con resultado (fila 8) |
 | 11 | ninguna, luego `asia_2_0` | Delegación: prueba 12 y, solo si salió bien, 13 (A3). Gasta de tu plan | versión de Claude Code (fila 1) |
-| 12 | ninguna | Quita las claves (A8), marca la tabla de decisiones (la fila 11 es tu decisión sobre 10/12) y pásamela | – |
+| 12 | ninguna | Quita las claves (A8), marca la tabla de decisiones (la fila 11 ya está decidida) y pásamela | – |
 | 13 | – | Con todo «Cumplido» o «A 2.x»: `B8_ORDEN.md`, Parte B; antes del push, la auditoría | rc de cada pytest |
 
 Opcional, no bloquea 2.0: el ensayo de M (prueba 1, 35–40 min) y el Guion, Partes 2 y 3 (`asia_2_x`).
@@ -145,7 +145,7 @@ haber hecho la prueba. Después de marcar, pásame la tabla y yo actualizo `2_0_
 | 8 | `/laboratorio` con ≥ 5 herramientas con resultado | 11 | herramientas: __ | ☐ | ☐ | ☐ |
 | 9 | pip-audit (los modos ya pasaron a 2.x por tu decisión 9) | 5 | 4 líneas OK: sí / no | ☐ | ☐ | ☐ |
 | 10 | Z4 en tu PC (sección 6 y 9 de `Z4_PLAN.md`) | 2 | puntos ❌: ______ | ☐ | ☐ | ☐ |
-| 11 | Ningún check_* baja | batería de la noche (`RESUMEN_NOCHE.md`) | `check_rag --wikipedia 0`: **10/12, base 11** | ☐ aceptar 10/12 | ☐ A 2.x | ☐ Arreglar el prompt de palabras clave |
+| 11 | Ningún check_* baja | batería de la noche (`RESUMEN_NOCHE.md`) | `check_rag --wikipedia 0`: **10/12 aceptado** (informativo, modelo local) | ☒ aceptar 10/12 | ☐ A 2.x | ☐ Arreglar el prompt de palabras clave |
 | 12 | Seguridad antes del push (14 a 18 y la auditoría) | 14–18 | | ☐ | ☐ | ☐ |
 
 Las decisiones 1 y 3 a 11 de `2_0_FALTA.md` ya están aceptadas por ti (6-dic): aquí solo se marca si **la prueba**

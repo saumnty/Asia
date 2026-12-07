@@ -41,7 +41,7 @@ $checks = @(
     @('check_rag --calibrar',          @('test\manual\check_rag.py', '--calibrar'),                               'igual que f8_check_rag_calibrar.txt'),
     @('check_rag --punta-a-punta 1',   @('test\manual\check_rag.py', '--punta-a-punta', '1'),                     '20/24'),
     @('check_rag --punta-a-punta 1 --sin-glosario', @('test\manual\check_rag.py', '--punta-a-punta', '1', '--sin-glosario'), '18/24'),
-    @('check_rag --wikipedia 0',       @('test\manual\check_rag.py', '--wikipedia', '0'),                         '11/12'),
+    @('check_rag --wikipedia 0',       @('test\manual\check_rag.py', '--wikipedia', '0'),                         '10/12 (informativo, aceptado: modelo local)'),
     @('check_rag --preguntas 0',       @('test\manual\check_rag.py', '--preguntas', '0'),                         'igual que f8_check_rag_preguntas0.txt'),
     @('check_confidencial',            @('test\manual\check_confidencial.py'),                                    '6 de 6'),
     @('check_afecto',                  @('test\manual\check_afecto.py'),                                          '26/28'),

@@ -4,18 +4,13 @@ Para Santiago. Todo desde `C:\Asia`, en PowerShell, sin push en ningún paso. Ca
 sale distinto, para y pásame la salida.
 
 > **Estado de partida (noche del 6 al 7-dic):** `main` sin cambios de config y con `asia_2_0` apagado. Se corrió el paso 1
-> y el paso 2 de B8 (rama local **`pre-2.0-flag`** y batería de check_*, flag apagado). **La rama `b8-flag` NO existe:** un
-> check bajó frente a la línea base (`check_rag --wikipedia 0`: 10/12, base 11, reproducible en 3 corridas) y la orden de
-> la noche era crearla solo con todo verde. `check_m_agente --simulado` no se puede medir sin ti (pide tu «sí» por la
-> terminal antes de cada pytest). Detalle: `RESUMEN_NOCHE.md`. **Tú decides** si 10/12 es aceptable (pasarlo a 2.x por
-> escrito en `2_0_FALTA.md`) o se arregla primero; después, la Parte B lo crea.
+> y el paso 2 de B8 (rama local **`pre-2.0-flag`** y batería de check_*, flag apagado). **La rama `b8-flag` NO existe:**
+> `check_rag --wikipedia 0` dio 10/12 (base de entonces: 11). `check_m_agente --simulado` no se puede medir sin ti (pide
+> tu «sí» por la terminal antes de cada pytest). La Parte B crea la rama.
 
-> **Propuesta (noche del 7 al 8-dic), sin aplicar: aceptar 10/12 en `check_rag --wikipedia 0`.** Tres corridas
-> idénticas (`logs/diag_wikipedia_8dic.txt`). No es una regresión del código de Asia: `core/rag/keywords.py` y
-> `wikipedia.py` solo cambiaron anotaciones desde la medición del 11/12, y las opciones de la llamada al modelo no
-> cambiaron. Con temperatura 0 la salida es estable, así que tampoco es azar: el modelo da hoy otras palabras clave.
-> Causa probable, **no demostrada**: Ollama pasó de 0.40.14 a 0.40.21. Si la aceptas, anótalo en `2_0_FALTA.md` y en la
-> batería la columna «No puede bajar de» pasa a 10/12 (`scripts/b8/bateria.ps1` sigue diciendo 11/12: no lo toqué).
+> **Decidido: 10/12 en `check_rag --wikipedia 0` se acepta como informativo** (la causa es el modelo local, no el
+> código). La batería y `check_rag_base.json` piden ya 10/12; las trampas siguen en 0. Diagnóstico:
+> `logs/diag_wikipedia_8dic.txt` (causa probable, no demostrada: Ollama 0.40.14 → 0.40.21).
 
 ```powershell
 cd C:\Asia
