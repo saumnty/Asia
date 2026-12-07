@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (6-dic-2026)
+# Asia · Hoja de ruta (7-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 6-dic-2026
+ASIA · 7-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -76,9 +76,9 @@ ASIA 1.1 · deuda y pulido
  ✅ Fusionar 2.0-maraton2 y 2.0-fable a main (27-nov)
  ⬜ Borrar PLAN.md
  ⬜ Primera /buscar en frío: 78 s (las siguientes ~20 s)
- ⬜ check_chat bajó a 19/21 (antes 21/21; cumple, pero revisar)
- ⬜ Pendientes menores: "salior" no cierra, "muéstrame un resumen" va a
-    read_file_preview, "proyecto activo" sin ruta
+ ✅ 7-dic: check_chat 21/21, 0 fugas (los seguimientos van a la charla)
+ ✅ 7-dic: pendientes menores: "salior" pregunta si quieres salir, "muéstrame
+    un resumen" pide la ruta, "proyecto activo" ya respondía
  ✅ Diccionario de pronunciación antes del TTS (config/pronunciacion.json)
  ⬜ Cuaderno de voz: 8 arreglos (checkpoint ald, espeakbridge, max_time,
     Drive durante el entrenamiento, "Ejecutar todas", copia con val_mos,
@@ -131,6 +131,11 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  🔄 B6: delegación; código hecho, falta la delegación real
  🔄 B7: Laboratorio; código hecho y herramientas instaladas, falta tu /laboratorio
  ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
+        📄 orden de tus pasos: B8_ORDEN.md
+        ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
+        ⬜ b8-flag sin crear: check_rag --wikipedia 0 dio 10/12 (base 11);
+           decides si se acepta o se revisa el prompt de palabras clave
+        ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
  ✅ Fusionada en main (27-nov)
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
@@ -207,12 +212,12 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            confirmaciones de 1.0 por texto y voz; luego quitar la clave
  ⬜ Flag                                                           [2.0]
         ⬜ criterios cumplidos, o pasados a 2.x por escrito
-        ⬜ rama pre-2.0-flag y pytest de partida
+        ✅ 7-dic: rama pre-2.0-flag y pytest de partida (6629 pasan, rc=0)
         ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
            esperan apagado (un commit; lo apruebas tú)
         ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
-        ⬜ batería de check_* sin bajar, prueba de humo y ensayo de la vuelta
-           atrás (los corres tú)
+        ⬜ batería de check_* sin bajar (7-dic: solo baja wikipedia 10/12),
+           prueba de humo y ensayo de la vuelta atrás (los corres tú)
  ⬜ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
@@ -225,6 +230,16 @@ ASIA 2.x · después del núcleo
         ✅ al abrir una app, dice si su ventana apareció (2x_APPS_VERIFICADAS.md)
         ✅ «¿Quisiste decir…?» y /ayuda <comando> (2x_AYUDA.md)
         ⬜ probar los tres a mano con "asia_2_x": true y decidir si el flag pasa a defaults
+ 🔄 7-dic: módulos en core/x2/, solo con simulados y sin comando todavía
+        ✅ auditoría de CLIs, skills SKILL.md, Obscura por MCP, ingeniería
+           inversa, política de MCP, vigía de repos, proveedores (tope 5
+           USD/mes), búsqueda corroborada, propuesta de /silencio
+        ✅ pytest completo con y sin --asia-2-0: 6807 pasan, 2 saltadas
+           (antes de los 9 arreglos finales; después solo dirigidas, 230)
+        ✅ diseño de ARTEX, modelo sin censura, T, P, Q, Z5, X y O (2x_DISENO.md)
+        ⬜ cablearlos a Brain (enganchar() de proveedores no lo llama nadie)
+        ⬜ no conectar Obscura hasta que su red pase por un proxy de Asia
+        ⬜ vigía: tope de bytes y de tiempo total en el git real
  ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),

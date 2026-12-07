@@ -80,6 +80,7 @@ decidas que 10/12 es aceptable o se arregle.
 | `d45fe2d` | rev-Opus 8,9,stderr | obscura.py y mcp/tools.py | pytest test_x2_obscura y test_mcp* (104) |
 | `ab8f901` | rev-Opus 5b | core/x2/reversa.py | pytest test_x2_reversa (10) |
 | `3ad5f4c` | rev-final | 9 hallazgos bajos/medios de la revisión final | pytest dirigido (230) |
+| (este) | docs | HOJA_DE_RUTA.md con lo de la noche | leer ASIA 2.0 (B8) y ASIA 2.x |
 
 ## Cierre
 
