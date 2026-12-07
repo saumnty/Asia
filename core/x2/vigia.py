@@ -49,12 +49,20 @@ class ErrorVigia(Exception):
     pass
 
 
+class ErrorTope(ErrorVigia):
+    """Se pasó un tope de tiempo o de tamaño (core/x2/git_real.py)."""
+
+
 class GitSeguro:
     """Envuelve el git inyectado: valida cada orden antes de pasarla y le añade las opciones de seguridad."""
 
     def __init__(self, git, base_vigia, archivos=()):
         self.git, self.base = git, Path(base_vigia).resolve()
         self.archivos = [Path(a).resolve() for a in archivos]
+
+    def iniciar(self):
+        """Pone a cero el tiempo total, si el git inyectado lo lleva."""
+        getattr(self.git, "iniciar", lambda: None)()
 
     def __call__(self, args, cwd) -> str:
         args, cwd = [str(a) for a in args], Path(cwd).resolve()
@@ -151,7 +159,11 @@ class Vigia:
             return {"ok": False, "motivo": paso.motivo or "sin tu sí"}
 
         self.base.mkdir(parents=True, exist_ok=True)
-        self.git(["init", "--bare", self._bare(id_).name], self.base)
+        self.git.iniciar()
+        try:
+            self.git(["init", "--bare", self._bare(id_).name], self.base)
+        except ErrorVigia as error:
+            return {"ok": False, "motivo": str(error)}
         datos = self.repos()
         datos[id_] = {"url": url, "commit_base": self._commit_valido(self.lector_commit(ruta_copia) if self.lector_commit else ""),
                       "alta": self.ahora().isoformat(timespec="seconds")}
@@ -186,7 +198,11 @@ class Vigia:
 
         carpeta, fecha = self._bare(id_), self.ahora().strftime("%Y%m%d-%H%M%S")
         destino = f"refs/vigia/{fecha}/{rama}"
-        self.git(["fetch", "--no-tags", "--no-recurse-submodules", entrada["url"], f"+refs/heads/{rama}:{destino}"], carpeta)
+        self.git.iniciar()
+        try:
+            self.git(["fetch", "--no-tags", "--no-recurse-submodules", entrada["url"], f"+refs/heads/{rama}:{destino}"], carpeta)
+        except ErrorVigia as error:
+            return {"ok": False, "motivo": f"{error}: revisión incompleta, no es «sin cambios»"}
         resumen = Resumen(id_, self._commit_valido(entrada.get("commit_base", "")), destino)
 
         try:
@@ -202,9 +218,9 @@ class Vigia:
                     resumen.mensajes_con_ordenes += 1
             for mensaje in self.git(["log", "--format=%s", rango], carpeta).splitlines():
                 resumen.mensajes_con_ordenes += 1 if es_inyeccion(mensaje) else 0
-            resumen.licencia = aud.licencia_de(self.git(["show", f"{destino}:LICENSE"], carpeta))
+            resumen.licencia = self._licencia(destino, carpeta)
             if desde:
-                resumen.licencia_cambio = resumen.licencia != aud.licencia_de(self.git(["show", f"{desde}:LICENSE"], carpeta))
+                resumen.licencia_cambio = resumen.licencia != self._licencia(desde, carpeta)
             cambios = self.git(["diff", "-U0", "--no-ext-diff", "--no-textconv", desde or destino, destino], carpeta)
             archivo = ""
             for linea in cambios.splitlines():
@@ -217,6 +233,15 @@ class Vigia:
         except (ErrorVigia, ValueError, OSError) as error:
             resumen.incompleto = f"no pude leer todo ({error}): no es «sin cambios», es «desconocido»"
         return resumen
+
+    def _licencia(self, commit: str, carpeta) -> str:
+        """Sin archivo LICENSE git falla: es «desconocida», no un resumen a medias. Un tope sí corta."""
+        try:
+            return aud.licencia_de(self.git(["show", f"{commit}:LICENSE"], carpeta))
+        except ErrorTope:
+            raise
+        except ErrorVigia:
+            return aud.licencia_de("")
 
 
 def proponer(resumen: Resumen) -> list:
