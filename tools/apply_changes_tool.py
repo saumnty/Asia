@@ -112,14 +112,16 @@ DISCARDED = " No escribí nada y descarté el cambio; pídelo de nuevo si lo qui
 
 
 def sin_cambio_real(antes: str, despues: str) -> str:
-    """Por qué la propuesta no cambia nada que se lea, o "". Quitar líneas en blanco o tocar la sangría sí cuenta."""
+    """Por qué la propuesta no cambia nada que se lea, o "". Sí cuentan: la sangría, quitar líneas en blanco, ponerlas
+    en medio y el salto de línea final."""
     viejas, nuevas = antes.splitlines(), despues.splitlines()
 
-    if viejas == nuevas:
+    if viejas == nuevas and antes.endswith(("\n", "\r")) == despues.endswith(("\n", "\r")):
         return "el contenido propuesto es igual al que ya tiene"
 
-    if len(nuevas) > len(viejas) and [x for x in nuevas if x.strip()] == [x for x in viejas if x.strip()]:
-        return "la propuesta solo añade líneas en blanco"
+    # Solo al final: en medio, una línea en blanco separa párrafos de Markdown o cambia un texto de varias líneas.
+    if len(nuevas) > len(viejas) and nuevas[:len(viejas)] == viejas and not "".join(nuevas[len(viejas):]).strip():
+        return "la propuesta solo añade líneas en blanco al final"
 
     return ""
 

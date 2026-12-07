@@ -195,7 +195,7 @@ def test_un_repositorio_con_espacios_o_puntos_sueltos_no_entra_en_la_pregunta():
 
 
 @pytest.mark.parametrize("propuesta, motivo", [("uno\ndos\n\n\n", "solo añade líneas en blanco"),
-                                               ("uno\n\ndos\n", "solo añade líneas en blanco"),
+                                               ("uno\ndos\n\n", "solo añade líneas en blanco"),
                                                ("uno\ndos\n", "igual al que ya tiene")])
 def test_un_cambio_que_no_cambia_texto_no_se_propone(tmp_path, monkeypatch, propuesta, motivo):
     monkeypatch.chdir(tmp_path)
@@ -211,7 +211,8 @@ def test_cambiar_la_sangria_o_quitar_blancos_si_se_propone(tmp_path, monkeypatch
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.py").write_text("if x:\n  y()\n\n\n", encoding="utf-8")
 
-    for propuesta in ("if x:\n    y()\n\n\n", "if x:\n  y()\n"):
+    for propuesta in ("if x:\n    y()\n\n\n", "if x:\n  y()\n",
+                      "if x:\n\n  y()\n\n\n", "if x:\n  y()\n\n  "):
         assert "confirmar cambio" in herramienta_de_cambios(tmp_path).propose_change("a.py", propuesta)
 
 
