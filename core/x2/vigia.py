@@ -1,0 +1,223 @@
+"""Vigía de repos (2.x): revisa repos de una lista, resume qué cambió, lo audita y PROPONE qué adaptar. Nunca aplica.
+
+Funciones puras sobre un `git` inyectado (`git(args, cwd) -> str`); no hay git real aquí. Reglas (2x_DISENO.md, sección 2):
+- La copia de `C:\\archivo_repos` no se toca: de ella solo se LEE la URL del remoto y el commit de partida (con un lector
+  que se inyecta). Lo que se trae va a un repo bare PROPIO en `data/vigia/<id>.git`, en `refs/vigia/<fecha>/…`: nada se
+  sobrescribe, y si el origen borra una rama o reescribe su historia, lo anterior sigue ahí.
+- Solo `fetch`, y leer (`rev-list`, `diff`, `log`, `show`, `fsck`). Nunca pull, merge, checkout, submodule, worktree,
+  prune, gc, push ni `remote update`. El git va con protocolos limitados a https, sin hooks, sin ayudantes de
+  credenciales y sin redirecciones.
+- Nivel Red: pregunta cada vez, prohibido en modo local y sin nadie presente (un fetch programado sería red sin «sí»).
+- AGPL, GPL o licencia desconocida: solo se describe la idea; no hay parche ni se copia código.
+- `aplicar` no existe aquí: aplicar es otra pieza, con su rama, su pytest preguntado y tu «sí» cada vez.
+"""
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from core.aprendizaje.verificacion import es_inyeccion
+from core.permissions import RED, Request
+from core.web.transporte import servidor_privado
+from core.x2 import auditoria_cli as aud
+from core.x2.comun import puerta
+
+ID_VALIDO = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
+LECTURA = {"rev-list", "diff", "log", "show", "cat-file", "fsck", "for-each-ref", "rev-parse", "show-ref", "config"}
+ESCRITURA_PROPIA = {"init", "fetch"}
+PROHIBIDOS = {"pull", "merge", "checkout", "switch", "submodule", "worktree", "gc", "prune", "push", "remote", "reset",
+              "clean", "rebase", "cherry-pick", "apply", "am", "restore", "update-ref", "branch", "tag", "clone"}
+OPCIONES_PROHIBIDAS = ("--prune", "--force", "-f", "--recurse-submodules=yes", "--upload-pack", "--exec", "--ext-diff", "--textconv")
+GLOBALES = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "core.hooksPath=NUL",
+            "-c", "core.fsmonitor=false", "-c", "http.followRedirects=false", "-c", "credential.helper=",
+            "-c", "gc.auto=0", "-c", "fetch.fsckObjects=true"]
+TOPE_PROPUESTAS = 20
+SOLO_IDEA = "Licencia copyleft o desconocida: solo se describe la idea; no se genera parche ni se copia código."
+
+
+class ErrorVigia(Exception):
+    pass
+
+
+class GitSeguro:
+    """Envuelve el git inyectado: valida cada orden antes de pasarla y le añade las opciones de seguridad."""
+
+    def __init__(self, git, base_vigia, archivos=()):
+        self.git, self.base = git, Path(base_vigia).resolve()
+        self.archivos = [Path(a).resolve() for a in archivos]
+
+    def __call__(self, args, cwd) -> str:
+        args, cwd = [str(a) for a in args], Path(cwd).resolve()
+
+        if not args or args[0] in PROHIBIDOS or args[0] not in LECTURA | ESCRITURA_PROPIA:
+            raise ErrorVigia(f"git {args[0] if args else ''}: no está permitido en el vigía")
+        if any(a == o or a.startswith(o + "=") for a in args for o in OPCIONES_PROHIBIDAS):
+            raise ErrorVigia("opción de git no permitida en el vigía")
+        if args[0] == "config" and "--get" not in args:
+            raise ErrorVigia("el vigía no escribe configuración")
+        if self.base != cwd and self.base not in cwd.parents:
+            raise ErrorVigia("git solo corre dentro de data/vigia")
+        if any(a == cwd or a in cwd.parents or cwd in a.parents for a in self.archivos):
+            raise ErrorVigia("git no corre en la copia de archivo ni sobre ella")
+
+        return self.git([*GLOBALES, *args], cwd)
+
+
+@dataclass
+class Resumen:
+    repo: str
+    desde: str
+    hasta: str
+    commits: int = 0
+    archivos: list = field(default_factory=list)
+    licencia: str = "desconocida"
+    licencia_cambio: bool = False
+    hallazgos: list = field(default_factory=list)
+    mensajes_con_ordenes: int = 0
+    incompleto: str = ""
+
+    @property
+    def estado(self) -> str:
+        return "desconocido" if self.incompleto else ("con_hallazgos" if self.hallazgos else "limpio")
+
+
+def url_valida(url: str, resolver=None) -> str:
+    try:
+        partes = urlsplit(url)
+    except ValueError:
+        return "URL mal formada"
+    if partes.scheme != "https" or not partes.hostname or partes.username or partes.password:
+        return "solo https, sin usuario ni contraseña"
+    if servidor_privado(partes.hostname, resolver):
+        return "el servidor es de esta máquina o de tu red"
+    return ""
+
+
+class Vigia:
+    def __init__(self, settings, engine, ask, git, base, lista, archivos=(), lector_url=None, lector_commit=None,
+                 resolver=None, ahora=None):
+        """base: data/vigia; lista: el JSON con los repos dados de alta; archivos: carpetas de archivo que no se tocan."""
+        self.settings, self.engine, self.ask = settings, engine, ask
+        self.git = GitSeguro(git, base, archivos)
+        self.base, self.lista = Path(base), Path(lista)
+        self.lector_url, self.lector_commit, self.resolver = lector_url, lector_commit, resolver
+        self.ahora = ahora or datetime.now
+
+    # ---- la lista
+    def repos(self) -> dict:
+        try:
+            datos = json.loads(self.lista.read_text(encoding="utf-8"))
+            return datos if isinstance(datos, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _guardar_lista(self, datos: dict):
+        self.lista.parent.mkdir(parents=True, exist_ok=True)
+        self.lista.write_text(json.dumps(datos, indent=1), encoding="utf-8")
+
+    def _bare(self, id_: str) -> Path:
+        return self.base / f"{id_}.git"
+
+    def _red(self, accion: str, host: str, detalle: str):
+        return puerta(self.settings, self.engine, Request("vigia", accion, host, nivel=RED, origen="vigia", detalle=detalle),
+                      self.ask, red=True)
+
+    # ---- alta
+    def alta(self, id_: str, ruta_copia) -> dict:
+        """Da de alta un repo de archivo: lee su URL y su commit (sin tocarlo) y crea el bare propio. Es una descarga: pregunta."""
+        if not ID_VALIDO.match(id_ or ""):
+            return {"ok": False, "motivo": "el id debe ser minúsculas, números, guion y guion bajo"}
+        if id_ in self.repos():
+            return {"ok": False, "motivo": "ya está en la lista"}
+
+        url = self.lector_url(ruta_copia)
+        problema = url_valida(url, self.resolver)
+        if problema:
+            return {"ok": False, "motivo": problema}
+
+        paso = self._red("alta", urlsplit(url).hostname, f"Doy de alta «{id_}» y lo traeré de {url} a un repo propio. "
+                                                         "Tu copia de archivo no se toca. El primer fetch es una descarga.")
+        if not paso:
+            return {"ok": False, "motivo": paso.motivo or "sin tu sí"}
+
+        self.base.mkdir(parents=True, exist_ok=True)
+        self.git(["init", "--bare", self._bare(id_).name], self.base)
+        datos = self.repos()
+        datos[id_] = {"url": url, "commit_base": self.lector_commit(ruta_copia) if self.lector_commit else "",
+                      "alta": self.ahora().isoformat(timespec="seconds")}
+        self._guardar_lista(datos)
+        return {"ok": True, "url": url}
+
+    # ---- revisar
+    def revisar(self, id_: str, ruta_copia=None, rama: str = "main") -> Resumen | dict:
+        """Trae lo nuevo a refs/vigia/<fecha>/ y lo resume. Una URL que cambió en la copia no se sigue: se avisa."""
+        entrada = self.repos().get(id_)
+        if not entrada:
+            return {"ok": False, "motivo": "no está en la lista"}
+
+        if ruta_copia is not None and self.lector_url and self.lector_url(ruta_copia) != entrada["url"]:
+            return {"ok": False, "motivo": "la URL del remoto cambió en la copia: no la sigo; dilo y la vuelvo a dar de alta"}
+
+        paso = self._red("revisar", urlsplit(entrada["url"]).hostname,
+                         f"Reviso «{id_}»: fetch de {entrada['url']} a data/vigia (tope de tamaño y tiempo). Nada se aplica.")
+        if not paso:
+            return {"ok": False, "motivo": paso.motivo or "sin tu sí"}
+
+        carpeta, fecha = self._bare(id_), self.ahora().strftime("%Y%m%d-%H%M%S")
+        destino = f"refs/vigia/{fecha}/{rama}"
+        self.git(["fetch", "--no-tags", "--no-recurse-submodules", entrada["url"], f"+refs/heads/{rama}:{destino}"], carpeta)
+        resumen = Resumen(id_, entrada.get("commit_base", ""), destino)
+
+        try:
+            self.git(["fsck", "--no-dangling"], carpeta)
+            desde = resumen.desde
+            rango = f"{desde}..{destino}" if desde else destino
+            resumen.commits = int(self.git(["rev-list", "--count", rango], carpeta).strip() or 0)
+            for fila in self.git(["diff", "--numstat", "--no-ext-diff", "--no-textconv", desde or destino, destino], carpeta).splitlines():
+                resumen.archivos.append(fila.split("\t")[-1])
+            for mensaje in self.git(["log", "--format=%s", rango], carpeta).splitlines():
+                resumen.mensajes_con_ordenes += 1 if es_inyeccion(mensaje) else 0
+            resumen.licencia = aud.licencia_de(self.git(["show", f"{destino}:LICENSE"], carpeta))
+            if desde:
+                resumen.licencia_cambio = resumen.licencia != aud.licencia_de(self.git(["show", f"{desde}:LICENSE"], carpeta))
+            cambios = self.git(["diff", "-U0", "--no-ext-diff", "--no-textconv", desde or destino, destino], carpeta)
+            archivo = ""
+            for linea in cambios.splitlines():
+                if linea.startswith("+++ b/"):
+                    archivo = linea[6:]
+                elif linea.startswith("+") and not linea.startswith("+++"):
+                    for categoria, severidad, patron in aud.PATRONES:
+                        if patron.search(linea[:aud.MAX_LINEA]):
+                            resumen.hallazgos.append(aud.Hallazgo(categoria, severidad, archivo, 0))
+        except (ErrorVigia, ValueError, OSError) as error:
+            resumen.incompleto = f"no pude leer todo ({error}): no es «sin cambios», es «desconocido»"
+        return resumen
+
+
+def proponer(resumen: Resumen) -> list:
+    """Texto: qué cambió y qué podría servirle a Asia. Nunca un parche. Con licencia copyleft o desconocida, solo la idea."""
+    lineas = [f"{resumen.repo}: {resumen.commits} commits y {len(resumen.archivos)} archivos cambiados "
+              f"(licencia {resumen.licencia}{', CAMBIÓ' if resumen.licencia_cambio else ''})."]
+    if resumen.incompleto:
+        lineas.append(resumen.incompleto)
+    if resumen.mensajes_con_ordenes:
+        lineas.append(f"{resumen.mensajes_con_ordenes} mensajes de commit parecen órdenes para un asistente: se ignoran.")
+    solo_idea = resumen.licencia in aud.COPYLEFT or resumen.licencia == "desconocida"
+    for archivo in resumen.archivos[:TOPE_PROPUESTAS]:
+        lineas.append(f"- Mirar {archivo}" + (": describir la idea, sin copiar código." if solo_idea else ": ver si se adapta."))
+    if solo_idea:
+        lineas.append(SOLO_IDEA)
+    lineas.append("Esto es una propuesta. Aplicar es aparte, con tu «sí» cada vez; el vigía nunca aplica ni copia.")
+    return lineas
+
+
+def informe(resumen: Resumen) -> str:
+    cuentas = {}
+    for h in resumen.hallazgos:
+        cuentas[h.categoria] = cuentas.get(h.categoria, 0) + 1
+    return "\n".join([f"# Vigía · {resumen.repo}", f"Estado: **{resumen.estado}**",
+                      f"Hallazgos en lo nuevo: {', '.join(f'{k} {v}' for k, v in sorted(cuentas.items())) or 'ninguno'}",
+                      "", *proponer(resumen),
+                      "", "No hallar nada no prueba que sea seguro. No se ejecutó nada del repo vigilado."]) + "\n"
