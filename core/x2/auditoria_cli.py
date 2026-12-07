@@ -141,6 +141,8 @@ def dependencias_de(archivo: Path, texto: str) -> tuple:
     return deps, avisos
 
 
+# Claves y entornos: ni se abren.
+SECRETOS = re.compile(r"^\.env(\..*)?$|\.(?:key|pem|pfx|p12|kdbx)$|^id_(?:rsa|dsa|ecdsa|ed25519)$|^credentials(\.json)?$", re.I)
 GENERICAS = {"mcp", "server", "servidor", "cli", "the", "para", "con", "una", "las", "los", "del", "demo", "tool", "tools"}
 
 
@@ -200,6 +202,12 @@ def auditar(ruta, settings=None, engine=None, ask=None, actividad=None, mcp_exis
         return informe
 
     for archivo, relativa in _recorrer(raiz, informe):
+        pedido = Request("auditoria", "leer", str(archivo), nivel=LEER, origen="auditoria")
+
+        if SECRETOS.search(archivo.name) or engine.forbidden(pedido):
+            informe.no_revisados.append(f"{relativa} (protegido o de claves: no se abre)")
+            continue
+
         try:
             texto = archivo.read_text(encoding="utf-8", errors="replace")
         except OSError:

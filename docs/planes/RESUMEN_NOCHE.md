@@ -11,3 +11,4 @@ Para ti, por la mañana. La noche anterior: `RESUMEN_NOCHE_2026-12-07.md`. Regla
 | `c92e27a` | 1a | Diagnóstico: no es regresión del código; propuesta sin aplicar | Decidir si aceptas 10/12 |
 | `e41206d` | 1d | Ya hecho en 9571850 con su prueba (test_estado_ventana); no hay cambio | Nada |
 | `4b455ef` | 2a | core/x2/cableado.py; sin proveedores_2x.externos no cambia nada; /m no se engancha porque su regla es no sacar código | Con asia_2_0, asia_2_x, proveedores_2x y GEMINI_API_KEY: /aprender con Ollama apagado debe preguntar antes de enviar |
+| `f2b8084` | 2b | /reunion con asia_2_x. Es a petición: la detección automática no se hizo (habría que preguntar permiso sin que lo pidas) | Con asia_2_x, abrir Zoom/Meet, /reunion y contestar sí: propone y no activa |

@@ -12,6 +12,7 @@ from core import flag_2x
 from core.gastos.libro import LibroGastos
 from core.permissions import puente
 from core.session import Session
+from core.x2 import auditoria_cli
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
 
@@ -69,16 +70,25 @@ def proveedores(brain, engine, ask, externos=None, chat_local=None, registro=Non
 
 # ------------------------------------------------------------ comandos
 
+USO_AUDITAR = "Uso: /auditar <carpeta de un CLI o repo>. Solo lee; no ejecuta ni instala nada."
 SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 
 def comando(brain, text) -> str | None:
-    """"/reunion" con asia_2_x; None si el texto no es de aquí."""
+    """"/reunion" y "/auditar <carpeta>" con asia_2_x; None si el texto no es de aquí."""
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 
-    if nombre != "/reunion" or not flag_2x.activo(getattr(brain, "settings", None)):
+    if nombre not in ("/reunion", "/auditar") or not flag_2x.activo(getattr(brain, "settings", None)):
         return None
+
+    if nombre == "/auditar":
+        carpeta = palabras[1].strip().strip('"') if len(palabras) > 1 else ""
+
+        if not carpeta:
+            return USO_AUDITAR
+
+        return _con_motor(brain, "auditar", lambda engine, ask: auditar(brain, carpeta, engine, ask))
 
     return _con_motor(brain, "reunion", lambda engine, ask: reunion(brain, engine, ask))
 
@@ -104,3 +114,15 @@ def reunion(brain, engine, ask) -> str:
     vistas = " ".join(f"Parece que estás {'compartiendo pantalla' if p.compartiendo else 'en una reunión'} ({p.app})."
                       for p in propuestas)
     return f"{vistas} Si quieres, escribe /silencio (yo no lo activo)."
+
+
+def auditar(brain, carpeta, engine, ask) -> str:
+    """La auditoría estática, en pantalla. No va al historial ni a ningún modelo: los nombres son ajenos."""
+    ruta = Path(carpeta).expanduser()
+    ruta = ruta if ruta.is_absolute() else Session.get_user_cwd() / ruta
+    mcp = brain.settings.get("mcp_servers")
+    informe = auditoria_cli.auditar(ruta, brain.settings, engine, ask,
+                                    mcp_existentes=list(mcp) if isinstance(mcp, dict) else [])
+    texto = auditoria_cli.texto_informe(informe)
+    # Sin controles de terminal que vengan en un nombre o en una dependencia.
+    return "".join(c for c in texto if c in chr(10) or c.isprintable())

@@ -67,3 +67,37 @@ def test_desde_brain_sin_flag_es_desconocido():
     from test_ayuda_2x import brain
 
     assert brain(asia_2_x=False).process("/reunion").startswith("No conozco el comando /reunion")
+
+
+def repo(tmp_path):
+    carpeta = tmp_path / "cli ajeno"
+    carpeta.mkdir()
+    (carpeta / "LICENSE").write_text("MIT License", encoding="utf-8")
+    (carpeta / "a.py").write_text("import shutil\nshutil.rmtree('x')\n", encoding="utf-8")
+    (carpeta / ".env").write_text("TOKEN=os.system-secreto-123\n", encoding="utf-8")
+    (carpeta / "package.json").write_text(r'{"dependencies": {"x\u001b[2J": "git+https://x"}}', encoding="utf-8")
+    return carpeta
+
+
+def test_auditar_informa_sin_abrir_claves_ni_ejecutar(tmp_path):
+    carpeta = repo(tmp_path)
+    texto = cableado.comando(cerebro(tmp_path), f'/auditar "{carpeta}"')
+
+    assert "borrado" in texto and "MIT" in texto and "desconocido" in texto
+    assert ".env (protegido o de claves" in texto and "secreto-123" not in texto
+    assert "\x1b" not in texto
+
+
+def test_auditar_sin_carpeta_o_sin_flag(tmp_path):
+    assert cableado.comando(cerebro(tmp_path), "/auditar") == cableado.USO_AUDITAR
+    assert cableado.comando(cerebro(tmp_path, settings={}), f"/auditar {tmp_path}") is None
+
+
+def test_auditar_fuera_de_tus_carpetas_sin_si_no_lee(tmp_path):
+    carpeta = repo(tmp_path)
+    dentro = tmp_path / "trabajo"
+    dentro.mkdir()
+    texto = cableado.comando(cerebro(dentro, ask=lambda p, d: None), f"/auditar {carpeta}")
+
+    assert "No se auditó" in texto
+    assert "rmtree" not in texto and "a.py" not in texto
