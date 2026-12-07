@@ -127,3 +127,46 @@ haber hecho la prueba. Después de marcar, pásame la tabla y yo actualizo `2_0_
 
 Las decisiones 1 y 3 a 11 de `2_0_FALTA.md` ya están aceptadas por ti (6-dic): aquí solo se marca si **la prueba**
 salió bien. Con todas las filas en «Cumplido» o «A 2.x», sigue `B8_ORDEN.md`, Parte B.
+
+## Guion · B2 con el flag y las mejoras de 2.x (preparado el 7-dic; sin ejecutar)
+
+Con Asia cerrada, escribe tú en `config\settings.json`: `"asia_2_0": true` (parte 1) y `"asia_2_x": true` (parte 2).
+Trabaja en una carpeta de juguete nueva fuera de `C:\Asia`, con un archivo `nota.txt` y un `hola.py` que haga
+`print("hola")`. Abre `asia` desde esa carpeta.
+
+### Parte 1 · B2 (`asia_2_0`)
+
+| # | Escribe | Debe salir | ✓ |
+|---|---|---|---|
+| 1 | `/permisos` | «Modo: normal. Hay alguien presente…» y las reglas | ☐ |
+| 2 | `recuerda que mi color de prueba es verde` | confirma que lo recuerda | ☐ |
+| 3 | `deshaz eso` y, si pregunta, `sí` | dice qué restauró; luego `qué recuerdas de mí` ya no trae el color | ☐ |
+| 4 | `deshaz eso` otra vez | «No hay nada que deshacer en esta sesión.» | ☐ |
+| 5a | **Confirmación 1, abrir app:** un nombre mal escrito, p. ej. `abre outlok` | «¿Abro Outlook? s/N»; con `no`: «Vale, no abro Outlook.» Un nombre exacto abre sin preguntar | ☐ |
+| 5b | **Confirmación 2, cambio:** `agrega una línea que diga prueba a nota.txt` | un diff y la petición de «confirmar cambio»; hasta que no lo escribas, `nota.txt` no cambia. Repite con `cancelar cambio` | ☐ |
+| 5c | **Confirmación 3, olvidar:** `recuerda que mi animal de prueba es gato` → `olvida mi animal de prueba` | «¿Borro «…»? s/N» y lo que se borraría; con `no` se queda, con `sí` se borra | ☐ |
+| 5d | **Confirmación 4, ejecutar:** `ejecuta hola.py en el sandbox` | «Ejecución preparada: …» con el aviso de que no aísla el sistema; `cancelar ejecución` → «Ejecución cancelada.»; repite y `confirmar ejecución` → sale `hola` | ☐ |
+| 6 | Repite 5a a 5d **por voz** | las mismas preguntas; un «no» dicho no hace nada | ☐ |
+| 7 | `/permisos log hoy` | conteos de hoy por decisión y nivel, y las últimas entradas; sin contenido de archivos ni el dato recordado | ☐ |
+| 8 | `/modo local`, luego una pregunta que pediría internet | no ofrece salir. Vuelve con `/modo normal` | ☐ |
+
+### Parte 2 · Las tres mejoras (`asia_2_x`)
+
+| # | Escribe | Debe salir | ✓ |
+|---|---|---|---|
+| 9 | `/silencio`, `/ventana`, un mensaje, y `/escucha` + Enter con un video sonando | en la ventanita: `● Pensando…`, `● Lista`, `● Escuchando la reunión…` con la onda moviéndose | ☐ |
+| 10 | `abre el bloc de notas` (cerrado) | «Abrí …: apareció su ventana.» | ☐ |
+| 11 | `abre chrome` con Chrome ya abierto | «Lancé …; ya tenía ventanas abiertas y no vi una nueva» (o «apareció» si abrió otra); nunca afirma algo que no se vea | ☐ |
+| 12 | `/opcions` | «No conozco el comando /opcions. ¿Quisiste decir /opciones?…» | ☐ |
+| 13 | `/ayuda /silencio` y `/ayuda /zzzzqq` | la descripción con ejemplo; y «No conozco el comando /zzzzqq. (/opciones los lista todos)» | ☐ |
+
+### Parte 3 · Lo cableado esta noche (`asia_2_x`), si queda tiempo
+
+| # | Escribe | Debe salir | ✓ |
+|---|---|---|---|
+| 14 | Con una reunión de Zoom, Teams o Meet abierta: `/reunion`, y `sí` | pregunta antes de mirar; luego «Parece que estás en una reunión (…). Si quieres, escribe /silencio (yo no lo activo).» El modo silencioso **no** se activa solo | ☐ |
+| 15 | `/auditar <carpeta de un repo de juguete con un .env>` (fuera de la carpeta actual) y `sí` | pregunta; informe con licencia y hallazgos; el `.env` en «No revisado»; no ejecuta nada | ☐ |
+
+**Al terminar:** quita las dos claves de `config\settings.json` y comprueba que `/permisos` y `/ayuda` vuelven a ser
+comandos desconocidos.
+

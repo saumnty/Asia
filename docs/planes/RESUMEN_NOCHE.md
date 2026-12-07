@@ -12,3 +12,4 @@ Para ti, por la mañana. La noche anterior: `RESUMEN_NOCHE_2026-12-07.md`. Regla
 | `e41206d` | 1d | Ya hecho en 9571850 con su prueba (test_estado_ventana); no hay cambio | Nada |
 | `4b455ef` | 2a | core/x2/cableado.py; sin proveedores_2x.externos no cambia nada; /m no se engancha porque su regla es no sacar código | Con asia_2_0, asia_2_x, proveedores_2x y GEMINI_API_KEY: /aprender con Ollama apagado debe preguntar antes de enviar |
 | `f2b8084` | 2b | /reunion con asia_2_x. Es a petición: la detección automática no se hizo (habría que preguntar permiso sin que lo pidas) | Con asia_2_x, abrir Zoom/Meet, /reunion y contestar sí: propone y no activa |
+| `8f18cea` | 2c | /auditar con asia_2_x; fuera de tus carpetas pregunta; .env y claves quedan sin abrir y el estado pasa a «desconocido» | Con asia_2_x: /auditar sobre un repo de juguete; comprobar el informe y que pregunta fuera de la carpeta |
