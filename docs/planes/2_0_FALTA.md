@@ -102,7 +102,8 @@ usar la red para escribirlo.
 
 ## Menores de la revisión del 4-dic
 Arreglados el 6-dic: el mensaje de ruta de red, crear o anexar sobre una carpeta, el aviso del parche de M con carpetas y `file_tool` atómico.
-Sin arreglar: un pendiente antiguo sobre un archivo con enlaces se niega.
+Aceptado por diseño (7-dic): un pendiente antiguo sobre un archivo con enlaces se niega; es la opción segura y no se cambia.
+También arreglado el 7-dic: `launcher.py` con `getattr(brain, "settings")`, «muéstrame un resumen» sin archivo, preguntas de seguimiento sin ofrecer internet, y en aprender el orden invertido y los parientes. «salior» y «proyecto activo» ya funcionaban.
 
 ## Tus decisiones (6-dic): resueltas por escrito
 

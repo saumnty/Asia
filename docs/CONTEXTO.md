@@ -1,4 +1,4 @@
-# Contexto de Asia · 6-dic-2026
+# Contexto de Asia · 7-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 7-dic (noche larga), sin push: B8 preparado y NO ejecutado (la batería bajó check_rag --wikipedia 0 a 10/12; b8-flag no se creó, docs/planes/B8_ORDEN.md dice cómo); deuda pequeña (seguimiento sin internet, resumen sin archivo, aprender: orden invertido y parientes, Z4 y PRUEBAS_SEMANA con tabla de decisiones); 2.x detrás de `asia_2_x` (apagado), todo simulado y sin instalar: auditoría de CLIs, cargador de SKILL.md, Obscura por MCP, ingeniería inversa del Laboratorio, política de autoinstalación de MCP, vigía de repos, proveedores con tope de 5 USD/mes, búsqueda web corroborada y propuesta de /silencio en reuniones; diseño de ARTEX, modelo sin censura, T, P, Q, Z5, X y O en docs/planes/2x_DISENO.md (con lo que necesita mi «sí»). Detalle y pruebas manuales en docs/planes/RESUMEN_NOCHE.md.
 - 6-dic: acepté por escrito las decisiones 1 y 3 a 11 de docs/planes/2_0_FALTA.md con la recomendada; `aprendizaje.activo` queda APAGADO en 2.0 (se reconsidera con el servidor L o con confirmación por cada hecho); modos de pip-audit, `pipx run` y `uvx` pasan a 2.x. Registrado en 2_0_PLAN.md (sección 6). Ningún criterio se marca cumplido: faltan mis pruebas manuales.
 - 6-dic (noche), sin push: B8 cerrado en docs (INSTALAR_2.0, scripts/b8 listos sin ejecutar, 2_0_FALTA con mis 11 decisiones); Z4 recoloca la pila al restaurar; aprender prefiere la página del sujeto; preguntas de MCP mejor redactadas; `.bandit` con prueba y el laboratorio lo respeta; tres mejoras detrás del flag nuevo `asia_2_x` (apagado, no está en defaults.json): estado y onda en /ventana, apps verificadas, «¿Quisiste decir…?» y /ayuda; menores (carpeta vs archivo, escritura atómica, aviso «se ejecuta solo» con carpetas). Revisión final de Opus con 12 hallazgos, corregidos. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - 6-dic, sin push: el filtro de cita exige el sujeto de la consulta (nombres propios) en la cita o en el título/URL de la página, y si la página es de otro, junto a lo afirmado; arregla los hechos falsos de Petrović en Hermite. Revisado por Opus. Límites conocidos: consultas sin mayúsculas, siglas sin su forma expandida, páginas tipo «Alumnos de X».
@@ -479,6 +480,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
 ### ASIA 2.x
+- ✅ Hecho con simulación el 7-dic (core/x2/, detrás de `asia_2_x`; falta mi prueba real de cada uno): auditoría de CLIs,
+  skills SKILL.md (planos sin ezdxf instalado), Obscura por MCP, ingeniería inversa, política de MCP, vigía de repos,
+  proveedores (tope 5 USD/mes), búsqueda corroborada y detección de reuniones. Diseño sin código de ARTEX, T, P, Q, Z5, X y O.
 - 💡 Skills externas (SKILL.md) desde skills/: instalar pide mi sí tras la auditoría del laboratorio; scripts en
   sandbox y solo con las herramientas declaradas; piloto, planos con ezdxf (detalle en docs/planes/HOJA_DE_RUTA.md).
 - 📄 Obscura y vigía de repos: diseño en docs/planes/2x_DISENO.md (sin código; Obscura no se integra si no se puede
@@ -503,6 +507,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Leer docs/planes/RESUMEN_NOCHE.md (7-dic) y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
+- Decidir si repito check_rag --wikipedia 0 (bajó a 10/12) antes de crear b8-flag (docs/planes/B8_ORDEN.md).
 - Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
 - Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.
 - Leer docs/planes/RESUMEN_NOCHE.md (6-dic) y hacer las pruebas manuales que cierran los criterios de la sección 6 (2_0_FALTA.md); las decisiones ya están tomadas.
