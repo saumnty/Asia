@@ -80,12 +80,20 @@ class Comandos2Actions:
         from core import conocimiento
 
         base = conocimiento.BaseConocimiento(engine)
+
+        if flag_2x.activo(self.settings):           # 2.x: BM25 + embeddings (core/x2/hibrido.py)
+            from core.x2 import hibrido
+
+            base = hibrido.base_para(self.settings, engine)
         vetoed = self.knowledge_veto(text, base)
 
         if vetoed:
             return vetoed
 
         answer = conocimiento.manejar(text, base, self.settings, ask)
+
+        if answer and getattr(base, "aviso", ""):
+            answer += "\n" + base.aviso
 
         # Lo que sale de la base es de archivos del usuario: etiqueta "rag" (no sale sin autorización).
         if text.split()[1:2] == ["buscar"]:
