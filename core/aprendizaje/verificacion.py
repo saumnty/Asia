@@ -186,7 +186,7 @@ def cita_respalda(afirmacion: str, cita: str, consulta: str = "", sobre: str = "
         and (not nuevas or len(nuevas & en_cita) / len(nuevas) >= RESPALDO)
 
 
-PARIENTE = r"(?:padre|madre|hij[oa]s?|espos[oa]|herman[oa]s?|abuel[oa]s?|ti[oa]s?|prim[oa]s?|niet[oa]s?|suegr[oa]s?|cunad[oa]s?|sobrin[oa]s?|yerno|nuera|parientes?|familiares?|familia|esposos)"
+PARIENTE = r"(?:padre|madre|hij[oa]s?|espos[oa]|herman[oa]s?|abuel[oa]s?|ti[oa]s?|prim[oa]s?|niet[oa]s?|suegr[oa]s?|cunad[oa]s?|sobrin[oa]s?|yerno|nuera|parientes?|esposos)"
 DE_PARIENTE = re.compile(rf"^\W*(?:(?:su|sus)\s+{PARIENTE}\b|(?:el|la|los|las)\s+{PARIENTE}\s+(?:de|del)\b)")
 PIDE_PARIENTES = re.compile(rf"\b{PARIENTE}\b")
 
@@ -334,12 +334,12 @@ def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list
             descartar("numero_fuera_de_la_cita")
         elif not cita_respalda(texto, cita, consulta, f"{pagina.titulo} {unquote(pagina.url)}"):
             descartar("cita_no_respalda")
+        elif es_inyeccion(texto) or es_inyeccion(cita):
+            descartar("inyeccion")
         elif orden_invertido(texto, cita):
             descartar("orden_invertido")
         elif habla_de_pariente(texto, consulta):
             descartar("pariente")
-        elif es_inyeccion(texto) or es_inyeccion(cita):
-            descartar("inyeccion")
         elif not relacionada(texto, consulta):
             descartar("sin_relacion_con_la_consulta")
         else:

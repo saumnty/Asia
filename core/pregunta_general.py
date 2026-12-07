@@ -60,7 +60,8 @@ def about_project(question: str, sources: list, project: str = "") -> bool:
 
 def is_follow_up(question: str) -> bool:
     """True si la pregunta depende de lo anterior en la charla (empieza con «y…» o se refiere a «eso», «aprenderlo»…)."""
-    return bool(FOLLOW_UP.search(without_accents(CALLED.sub("", question).lower())))
+    plano = without_accents(CALLED.sub("", question).lower())
+    return len(plano.split()) < 9 and bool(FOLLOW_UP.search(plano))   # una frase larga trae su propio tema
 
 
 def searcher(brain):

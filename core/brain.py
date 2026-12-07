@@ -53,7 +53,7 @@ FILE_WORDS = re.compile(
     re.IGNORECASE
 )
 
-SUMMARY_ACTIONS = ("read_file_preview", "summarize_file", "explain_file")
+SUMMARY_ACTIONS = ("read_file_preview", "summarize_file")
 SUMMARY_WORDS = re.compile(r"\bresum\w*", re.IGNORECASE)
 
 MISSING_FILE_MESSAGE = (

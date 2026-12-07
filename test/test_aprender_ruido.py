@@ -90,3 +90,7 @@ def test_el_extractor_descarta_la_afirmacion_con_el_orden_invertido():
 
     assert [h.texto for h in hechos] == ["Hermite demostró que e es trascendente antes de publicar su tesis doctoral."]
     assert diagnostico[0]["descartadas"] == {"orden_invertido": 1}
+
+
+def test_la_familia_de_protocolos_no_es_un_pariente():
+    assert not v.habla_de_pariente("La familia de protocolos TCP/IP se definió en 1983.", "cuándo se definió TCP/IP")

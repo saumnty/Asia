@@ -154,3 +154,7 @@ def test_una_pregunta_de_charla_con_un_archivo_inventado_sigue_siendo_charla():
     brain.intent_engine = _Intent("explain_file", {"file_path": "inventado.py"})
 
     assert brain.process("explica qué es una closure") is None
+
+
+def test_una_frase_larga_no_es_un_seguimiento():
+    assert not pregunta_general.is_follow_up("y qué es esto de la fotosíntesis en las plantas del desierto de Sonora")
