@@ -7,7 +7,7 @@ de archivos o de herramientas, y como "texto del usuario" saldría a un proveedo
 from contextlib import contextmanager
 from pathlib import Path
 
-from core import prompts
+from core import flag_2x, prompts
 from core.commands import COMMANDS_2_0, name_2_0
 from core.permissions import puente
 from core.permissions.rules import RED, Request
@@ -185,6 +185,11 @@ class Comandos2Actions:
         config = dict(self.settings.get("aprendizaje") or {})
         libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
         transporte = Transporte()
+
+        if flag_2x.activo(self.settings):           # 2.x: respaldo externo solo si lo pides (core/x2/cableado.py)
+            from core.x2 import cableado
+
+            cableado.proveedores(self, engine, self.sesion_permisos().ask)
         return Aprendiz(engine, BuscadorWeb(None, engine, libro, transporte, config),
                         Descargador(engine, transporte, config), None, modelo_extraccion=self.extraction_model(),
                         config=config, datos_personales=self.personal_data())
