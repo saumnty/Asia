@@ -22,6 +22,13 @@ def looks_like_file(key) -> bool:
     return bool(FILE_LIKE.search(str(key).strip()))
 
 
+# «borra el archivo notas»: el modelo deja como clave solo «notas», sin extensión; lo dice el texto del usuario.
+BORRAR_ARCHIVO = re.compile(r"\b(?:borra|elimina|borrar|eliminar|suprime)\w*\s+(?:(?:el|la|los|las|mi|mis|este|esta)\s+)?"
+                            r"(?:archivos?|ficheros?|carpetas?|directorios?)\b", re.IGNORECASE)
+NO_BORRO = ("Asia no borra archivos ni carpetas, ni con permiso: «{key}» no es un dato de la memoria. Bórralo tú desde "
+            "el Explorador (va a la papelera; en PowerShell, Remove-Item no pasa por ella).")
+
+
 MISSING_FORGET = "¿Qué dato quieres que olvide? Ej.: olvida mi color favorito"
 # Como "¿Abro X? s/N" (core/brain.py: OPEN_IT): un sí, escrito o dicho, lo borra; un no (core/confirm.py), lo deja.
 FORGET_IT = {"borralo", "si borralo", "olvidalo", "si olvidalo"}
@@ -95,9 +102,8 @@ class MemoryActions:
         value = self.memory.recall(key)
 
         if value is None:
-            if looks_like_file(key):
-                return (f"Asia no borra archivos: «{key}» es una ruta, no un dato de la memoria. Bórralo tú desde el "
-                        "Explorador.")
+            if looks_like_file(key) or BORRAR_ARCHIVO.search(text or ""):
+                return NO_BORRO.format(key=key)
             return f"No tenía guardado ningún dato para: {key}."
 
         # Con el flag asia_2_0, una regla prohibido lo para sin preguntar: no queda un "¿Borro…?" pendiente.

@@ -213,3 +213,15 @@ def test_cambiar_la_sangria_o_quitar_blancos_si_se_propone(tmp_path, monkeypatch
 
     for propuesta in ("if x:\n    y()\n\n\n", "if x:\n  y()\n"):
         assert "confirmar cambio" in herramienta_de_cambios(tmp_path).propose_change("a.py", propuesta)
+
+
+@pytest.mark.parametrize("texto, clave", [("borra el archivo notas", "notas"), ("elimina la carpeta temp", "temp"),
+                                          ("Borrar fichero informe", "informe")])
+def test_pedir_borrar_un_archivo_sin_extension_tambien_dice_que_no(cerebro, texto, clave):
+    assert cerebro.handle_forget(texto, {"key": clave}).startswith("Asia no borra archivos")
+
+
+def test_borrar_un_dato_guardado_que_se_llama_como_un_archivo_sigue_preguntando(cerebro):
+    cerebro.memory.remember("notas", "azul")
+
+    assert cerebro.handle_forget("borra el archivo notas", {"key": "notas"}).startswith("¿Borro")
