@@ -280,6 +280,9 @@ ASIA 2.x · después del núcleo
            por el motor de permisos y en sandbox
            📄 diseño: 2x_DISENO.md (sin sección propia de ingeniería inversa)
            pide tu "sí": instalar las herramientas de ingeniería inversa
+        📄 rea y replica-skill (solo lectura): S_PLUS_REPLICA.md. No usar el
+           fork Replica-Dev-1 (añade una app cripto); solo apps propias o
+           con permiso; nada clonado ni instalado
  💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);

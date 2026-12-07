@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- Después de la noche del 8-dic, sin push: B8_ORDEN y PRUEBAS_SEMANA sin contradicciones y con un «Orden único» de
+  mis pruebas («abre look» es el ejemplo que pregunta; «abre outlok» no preguntaba); dos órdenes rotas de B8
+  corregidas; informe de rea y replica-skill en docs/planes/S_PLUS_REPLICA.md. Nada probado a mano.
 - 8-dic (maratón nocturno), sin push: check_rag --wikipedia 0 sigue en 10/12 (3 corridas iguales; no es regresión del código, causa probable la actualización de Ollama a 0.40.21, sin demostrar; propuesta de aceptarlo en B8_ORDEN.md, sin aplicar); vigía con git real y topes; proxy propio para Obscura (sigue sin conectar); cableado a Brain detrás de `asia_2_x` (apagado): respaldo de Gemini para aprender (solo si se pide, local primero, tope 5 USD), /reunion (propone /silencio) y /auditar; guion manual de B2 y 2.x en PRUEBAS_SEMANA.md. Revisión de Opus: 9 hallazgos tratados. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - 7-dic (noche larga), sin push: B8 preparado y NO ejecutado (la batería bajó check_rag --wikipedia 0 a 10/12; b8-flag no se creó, docs/planes/B8_ORDEN.md dice cómo); deuda pequeña (seguimiento sin internet, resumen sin archivo, aprender: orden invertido y parientes, Z4 y PRUEBAS_SEMANA con tabla de decisiones); 2.x detrás de `asia_2_x` (apagado), todo simulado y sin instalar: auditoría de CLIs, cargador de SKILL.md, Obscura por MCP, ingeniería inversa del Laboratorio, política de autoinstalación de MCP, vigía de repos, proveedores con tope de 5 USD/mes, búsqueda web corroborada y propuesta de /silencio en reuniones; diseño de ARTEX, modelo sin censura, T, P, Q, Z5, X y O en docs/planes/2x_DISENO.md (con lo que necesita mi «sí»). Detalle y pruebas manuales en docs/planes/RESUMEN_NOCHE.md.
 - 6-dic: acepté por escrito las decisiones 1 y 3 a 11 de docs/planes/2_0_FALTA.md con la recomendada; `aprendizaje.activo` queda APAGADO en 2.0 (se reconsidera con el servidor L o con confirmación por cada hecho); modos de pip-audit, `pipx run` y `uvx` pasan a 2.x. Registrado en 2_0_PLAN.md (sección 6). Ningún criterio se marca cumplido: faltan mis pruebas manuales.
@@ -508,6 +511,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Seguir el «Orden único» de docs/planes/PRUEBAS_SEMANA.md y decidir la tabla de docs/planes/S_PLUS_REPLICA.md (sección 4).
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic): decidir si acepto 10/12 en check_rag --wikipedia 0 y seguir el guion del final de PRUEBAS_SEMANA.md.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-07.md y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
 - Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
