@@ -29,11 +29,19 @@ LECTURA = {"rev-list", "diff", "log", "show", "cat-file", "fsck", "for-each-ref"
 ESCRITURA_PROPIA = {"init", "fetch"}
 PROHIBIDOS = {"pull", "merge", "checkout", "switch", "submodule", "worktree", "gc", "prune", "push", "remote", "reset",
               "clean", "rebase", "cherry-pick", "apply", "am", "restore", "update-ref", "branch", "tag", "clone"}
-OPCIONES_PROHIBIDAS = ("--prune", "--force", "-f", "--recurse-submodules=yes", "--upload-pack", "--exec", "--ext-diff", "--textconv")
+OPCIONES_PROHIBIDAS = ("--prune", "--force", "-f", "--recurse-submodules=yes", "--upload-pack", "--exec", "--ext-diff", "--textconv", "--output")
 GLOBALES = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "core.hooksPath=NUL",
             "-c", "core.fsmonitor=false", "-c", "http.followRedirects=false", "-c", "credential.helper=",
-            "-c", "gc.auto=0", "-c", "fetch.fsckObjects=true"]
+            "-c", "gc.auto=0", "-c", "fetch.fsckObjects=true", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30"]
 TOPE_PROPUESTAS = 20
+COMMIT_VALIDO = re.compile(r"^[0-9a-f]{7,40}$")
+RAMA_VALIDA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
+
+
+def nombre_seguro(nombre) -> str:
+    """Un nombre de archivo del repo vigilado como texto plano: sin controles, corto, y vacío si parece una orden."""
+    limpio = "".join(c for c in str(nombre) if c.isprintable())[:200]
+    return "" if es_inyeccion(limpio) else limpio
 SOLO_IDEA = "Licencia copyleft o desconocida: solo se describe la idea; no se genera parche ni se copia código."
 
 
@@ -145,10 +153,15 @@ class Vigia:
         self.base.mkdir(parents=True, exist_ok=True)
         self.git(["init", "--bare", self._bare(id_).name], self.base)
         datos = self.repos()
-        datos[id_] = {"url": url, "commit_base": self.lector_commit(ruta_copia) if self.lector_commit else "",
+        datos[id_] = {"url": url, "commit_base": self._commit_valido(self.lector_commit(ruta_copia) if self.lector_commit else ""),
                       "alta": self.ahora().isoformat(timespec="seconds")}
         self._guardar_lista(datos)
         return {"ok": True, "url": url}
+
+    @staticmethod
+    def _commit_valido(valor) -> str:
+        valor = str(valor or "").strip().lower()
+        return valor if COMMIT_VALIDO.match(valor) else ""
 
     # ---- revisar
     def revisar(self, id_: str, ruta_copia=None, rama: str = "main") -> Resumen | dict:
@@ -160,6 +173,12 @@ class Vigia:
         if ruta_copia is not None and self.lector_url and self.lector_url(ruta_copia) != entrada["url"]:
             return {"ok": False, "motivo": "la URL del remoto cambió en la copia: no la sigo; dilo y la vuelvo a dar de alta"}
 
+        if not RAMA_VALIDA.match(str(rama)):
+            return {"ok": False, "motivo": "nombre de rama no válido"}
+        problema = url_valida(entrada["url"], self.resolver)
+        if problema:
+            return {"ok": False, "motivo": f"la URL guardada ya no vale: {problema}"}
+
         paso = self._red("revisar", urlsplit(entrada["url"]).hostname,
                          f"Reviso «{id_}»: fetch de {entrada['url']} a data/vigia (tope de tamaño y tiempo). Nada se aplica.")
         if not paso:
@@ -168,7 +187,7 @@ class Vigia:
         carpeta, fecha = self._bare(id_), self.ahora().strftime("%Y%m%d-%H%M%S")
         destino = f"refs/vigia/{fecha}/{rama}"
         self.git(["fetch", "--no-tags", "--no-recurse-submodules", entrada["url"], f"+refs/heads/{rama}:{destino}"], carpeta)
-        resumen = Resumen(id_, entrada.get("commit_base", ""), destino)
+        resumen = Resumen(id_, self._commit_valido(entrada.get("commit_base", "")), destino)
 
         try:
             self.git(["fsck", "--no-dangling"], carpeta)
@@ -176,7 +195,11 @@ class Vigia:
             rango = f"{desde}..{destino}" if desde else destino
             resumen.commits = int(self.git(["rev-list", "--count", rango], carpeta).strip() or 0)
             for fila in self.git(["diff", "--numstat", "--no-ext-diff", "--no-textconv", desde or destino, destino], carpeta).splitlines():
-                resumen.archivos.append(fila.split("\t")[-1])
+                nombre = nombre_seguro(fila.split("\t")[-1])
+                if nombre:
+                    resumen.archivos.append(nombre)
+                else:
+                    resumen.mensajes_con_ordenes += 1
             for mensaje in self.git(["log", "--format=%s", rango], carpeta).splitlines():
                 resumen.mensajes_con_ordenes += 1 if es_inyeccion(mensaje) else 0
             resumen.licencia = aud.licencia_de(self.git(["show", f"{destino}:LICENSE"], carpeta))
@@ -186,7 +209,7 @@ class Vigia:
             archivo = ""
             for linea in cambios.splitlines():
                 if linea.startswith("+++ b/"):
-                    archivo = linea[6:]
+                    archivo = nombre_seguro(linea[6:])
                 elif linea.startswith("+") and not linea.startswith("+++"):
                     for categoria, severidad, patron in aud.PATRONES:
                         if patron.search(linea[:aud.MAX_LINEA]):

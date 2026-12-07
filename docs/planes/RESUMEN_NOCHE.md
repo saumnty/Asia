@@ -73,3 +73,4 @@ decidas que 10/12 es aceptable o se arregle.
 | `62da073` | 3h | core/x2/busqueda_web.py sobre core/web/busqueda.py (ya traía Brave, SearXNG sin Google y permisos) | pytest test/test_x2_busqueda_web.py (12); a mano: con BRAVE_API_KEY real y asia_2_x, una búsqueda con 2 dominios |
 | `ce6f2f0` | 3i | core/x2/pantalla_compartida.py: lista de apps/títulos conocidos, Vigilante, lector simulado | pytest test/test_x2_pantalla_compartida.py (12); a mano: abrir Zoom y ver que propone, no activa |
 | `2dda437` | 4 | docs/planes/2x_DISENO.md: Parte 2, secciones 3-10 y resumen de pendientes del sí | leer la tabla final y decir sí/no por pieza |
+| `2e72b62` | docs | CONTEXTO.md (fecha, Estado, 2.x, Pendientes) y 2_0_FALTA (menores) | leer el Estado de CONTEXTO.md |
