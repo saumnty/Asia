@@ -13,6 +13,7 @@ from core.gastos.libro import LibroGastos
 from core.permissions import puente
 from core.session import Session
 from core.x2 import auditoria_cli
+from core.x2 import comandos
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
 
@@ -90,13 +91,21 @@ USO_AUDITAR = "Uso: /auditar <carpeta de un CLI o repo>. Solo lee; no ejecuta ni
 SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 
+# "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
+OTROS = {"/skills": comandos.comando_skills}
+
+
 def comando(brain, text) -> str | None:
-    """"/reunion" y "/auditar <carpeta>" con asia_2_x; None si el texto no es de aquí."""
+    """Los "/" de 2.x, solo con asia_2_x; None si el texto no es de aquí."""
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 
-    if nombre not in ("/reunion", "/auditar") or not flag_2x.activo(getattr(brain, "settings", None)):
+    if nombre not in ("/reunion", "/auditar", *OTROS) or not flag_2x.activo(getattr(brain, "settings", None)):
         return None
+
+    if nombre in OTROS:
+        resto = palabras[1].strip() if len(palabras) > 1 else ""
+        return _con_motor(brain, nombre[1:], lambda engine, ask: OTROS[nombre](brain, resto, engine, ask))
 
     if nombre == "/auditar":
         carpeta = palabras[1].strip().strip('"') if len(palabras) > 1 else ""

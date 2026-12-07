@@ -62,3 +62,8 @@ data/salidas/
 
 # Ajustes del editor: locales.
 .vscode/
+
+# 2.x: skills externas (de terceros), lo aprobado y lo que trae el vigía.
+/skills/
+data/skills/
+data/vigia/

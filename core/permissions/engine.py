@@ -72,6 +72,8 @@ SECRET_NAMES = (".env", ".env.*", "*.key", "*.pem", "*.ppk", "*.pfx", "*.p12", "
 PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.json", "config/apps_learned.json",
                    "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
                    "data/programacion/programados.json",
+                   # 2.x: lo que aprobaste (skills), autorizaste (servidores MCP) y diste de alta (vigía).
+                   "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/vigia/lista.json",
                    # Los pendientes de "confirmar cambio" y "confirmar ejecución": solo los escriben ApplyChangesTool y
                    # PendingRun (sin pasar por aquí). Uno escrito por una herramienta haría que la confirmación
                    # escribiera o corriera algo distinto de lo que se mostró.

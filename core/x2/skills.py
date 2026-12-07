@@ -127,6 +127,10 @@ class Aprobadas:
         except (OSError, ValueError):
             return {}
 
+    def nombres(self) -> set:
+        """Las que aprobaste alguna vez, con cualquier contenido."""
+        return set(self._leer())
+
     def vigente(self, skill: Skill) -> bool:
         """Aprobada con el contenido de AHORA: el hash se recalcula, no se fía del que tenía el objeto al leerse."""
         if tiene_enlaces(skill.carpeta):
@@ -153,7 +157,8 @@ def instalar(skill: Skill, aprobadas: Aprobadas, settings, engine, ask=None, aud
         return f"No instalé «{skill.nombre}»: {informe.motivo}."
 
     resumen = f"Auditoría de «{skill.nombre}»: {informe.estado}, licencia {informe.licencia}, {len(informe.hallazgos)} hallazgos."
-    pregunta = Request("skill:" + skill.nombre, "aprobar", skill.nombre, nivel=EJECUTAR, origen="skill",
+    # El hash va en el objetivo: un «sí en esta sesión» no vale para otro contenido de la misma skill.
+    pregunta = Request("skill:" + skill.nombre, "aprobar", f"{skill.nombre}@{skill.hash[:16]}", nivel=EJECUTAR, origen="skill",
                        detalle=resumen + "\n" + auditoria_cli.texto_informe(informe)[:1500])
     paso = puerta(settings, engine, pregunta, ask)
 

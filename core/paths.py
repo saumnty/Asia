@@ -46,6 +46,12 @@ HIDE_LIST_FILE = DATA_DIR / "ventanas" / "lista.json"
 HIDE_STATE_FILE = DATA_DIR / "ventanas" / "minimizadas.json"
 # Base de conocimiento local del Knowledge Manager (2.x): SQLite FTS5, aparte de la biblioteca RAG.
 KNOWLEDGE_FILE = DATA_DIR / "conocimiento" / "base.sqlite3"
+# 2.x (asia_2_x): tus skills externas y lo que aprobaste o autorizaste (protegidos: core/permissions/engine.py).
+SKILLS_DIR = PROJECT_ROOT / "skills"
+SKILLS_APPROVED_FILE = DATA_DIR / "skills" / "aprobadas.json"
+MCP_AUTH_FILE = DATA_DIR / "mcp" / "autorizados.json"
+VIGIA_DIR = DATA_DIR / "vigia"
+VIGIA_LIST_FILE = DATA_DIR / "vigia" / "lista.json"
 SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
