@@ -130,3 +130,17 @@ def test_el_hub_niega_un_servidor_cuyo_programa_sea_obscura():
         assert errores and "Obscura" in errores[0]
 
     assert not validate_servers({"git": {"comando": ["mcp-server-git"]}})
+
+
+# ---- revisión de seguridad de Opus (7-dic)
+def test_ninguna_otra_opcion_de_robots_pasa():
+    base = o.armar_orden("obscura.exe")
+    for malo in (["--ignore-robots"], ["--no-obey-robots"], ["--obey-robots=false"], ["--obey-robots"]):
+        with pytest.raises(o.ErrorObscura):
+            o.comprobar_orden(base + malo)
+
+
+def test_el_hub_niega_obscura_tambien_detras_de_npx_o_cmd():
+    from core.mcp.tools import validate_servers
+    for comando in (["npx", "obscura"], ["cmd", "/c", "obscura.exe", "mcp"]):
+        assert validate_servers({"x": {"comando": comando}}), comando

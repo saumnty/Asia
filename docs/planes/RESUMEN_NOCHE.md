@@ -76,3 +76,4 @@ decidas que 10/12 es aceptable o se arregle.
 | `2e72b62` | docs | CONTEXTO.md (fecha, Estado, 2.x, Pendientes) y 2_0_FALTA (menores) | leer el Estado de CONTEXTO.md |
 | `f773091` | rev-Opus 2,5,7,10 | core/x2/vigia.py | pytest test_x2_vigia (29) |
 | `91d5050` | rev-Opus 3 | core/x2/skills.py | pytest test_x2_skills (14) |
+| `6043d66` | rev-Opus 1,4,11 | proveedores.py, mcp_politica.py, pantalla_compartida.py | pytest de los tres (49) |

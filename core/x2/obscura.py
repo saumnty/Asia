@@ -49,8 +49,10 @@ def armar_orden(programa, prefijo=(), base=SUBCOMANDO_MCP) -> list:
 
 def comprobar_orden(orden, env=None):
     """Niega si falta --obey-robots o si algo nombra stealth, en argumentos o en el entorno."""
-    if OBEY_ROBOTS not in orden:
-        raise ErrorObscura("falta --obey-robots")
+    if [str(x) for x in orden].count(OBEY_ROBOTS) != 1:
+        raise ErrorObscura("falta --obey-robots (o está repetido)")
+    if any("robots" in str(x).lower() and str(x) != OBEY_ROBOTS for x in orden):
+        raise ErrorObscura("ninguna otra opción sobre robots: solo --obey-robots")
 
     textos = [str(x) for x in orden] + [f"{k}={v}" for k, v in (env or {}).items()]
     if any("stealth" in t.lower() for t in textos):
@@ -125,8 +127,10 @@ class Obscura:
                     if herramienta is None:
                         return no("el servidor no ofrece una herramienta permitida para leer páginas")
                     texto = result_text(cliente.call_tool(herramienta, {"url": url}))
-            except (ErrorObscura, MCPError) as error:
-                return no(str(error))
+            except ErrorObscura as error:
+                return no(str(error))                      # mensajes propios, sin contenido ajeno
+            except MCPError as error:
+                return no(f"el servidor MCP falló ({type(error).__name__})")      # nunca su stderr
 
         limpio, quitadas = filtrar(texto)
         resultado = {"ok": True, "dato": como_dato(limpio, WEB, fuente=url), "quitadas": quitadas, "guardado": None}
