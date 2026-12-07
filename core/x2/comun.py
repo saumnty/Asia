@@ -1,0 +1,40 @@
+"""Lo común de las piezas de 2.x: el flag, el modo confidencial y la puerta del motor de permisos."""
+import hashlib
+from dataclasses import dataclass
+
+from core import flag_2x
+from core.permissions import puente
+
+FLAG_APAGADO = "Esto es de 2.x: enciende asia_2_x en tu settings.json."
+MODO_LOCAL = "En modo local no sale nada a la red."
+
+
+@dataclass
+class Puerta:
+    permitido: bool
+    motivo: str = ""
+
+    def __bool__(self):
+        return self.permitido
+
+
+def modo(settings) -> str:
+    return puente.modo(settings)
+
+
+def sha256(texto) -> str:
+    datos = texto if isinstance(texto, bytes) else str(texto).encode("utf-8", "replace")
+    return hashlib.sha256(datos).hexdigest()
+
+
+def puerta(settings, engine, request, ask=None, *, red=False) -> Puerta:
+    """Flag encendido, modo confidencial y motor de permisos, en ese orden. Con red=True, el modo local la corta
+    sin preguntar. Sin nadie que conteste (ask=None), lo que preguntaría se niega."""
+    if not flag_2x.activo(settings):
+        return Puerta(False, FLAG_APAGADO)
+
+    if red and (modo(settings) == "local" or getattr(engine, "mode", "normal") == "local"):
+        return Puerta(False, MODO_LOCAL)
+
+    resultado = engine.authorize(request, ask)
+    return Puerta(bool(resultado.permitido), resultado.mensaje or "")
