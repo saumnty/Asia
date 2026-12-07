@@ -125,3 +125,32 @@ def test_follow_up_goes_to_the_chat_not_to_the_web(question):
 @pytest.mark.parametrize("question", [PS5, "dónde está la torre Eiffel", "cuál es la capital de Australia"])
 def test_a_world_question_is_not_a_follow_up(question):
     assert not pregunta_general.is_follow_up(question)
+
+
+class _Intent:
+    def __init__(self, action, params):
+        self.action, self.params = action, params
+
+    def detect(self, text):
+        return {"action": self.action, "params": self.params}
+
+
+def test_un_resumen_sin_decir_de_que_archivo_pide_el_archivo():
+    brain, _ = make_brain([])
+    brain.intent_engine = _Intent("read_file_preview", {"file_path": "."})
+
+    assert "ruta del archivo" in brain.process("muéstrame un resumen")
+
+
+def test_proyecto_activo_sin_ruta_responde_sin_modelo():
+    brain, _ = make_brain([])
+    brain.intent_engine = _Intent("show_active_project", {})
+
+    assert brain.process("proyecto activo") == "Proyecto activo: asia"
+
+
+def test_una_pregunta_de_charla_con_un_archivo_inventado_sigue_siendo_charla():
+    brain, _ = make_brain([])
+    brain.intent_engine = _Intent("explain_file", {"file_path": "inventado.py"})
+
+    assert brain.process("explica qué es una closure") is None

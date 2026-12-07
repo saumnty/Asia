@@ -53,6 +53,9 @@ FILE_WORDS = re.compile(
     re.IGNORECASE
 )
 
+SUMMARY_ACTIONS = ("read_file_preview", "summarize_file", "explain_file")
+SUMMARY_WORDS = re.compile(r"\bresum\w*", re.IGNORECASE)
+
 MISSING_FILE_MESSAGE = (
     "Necesito la ruta del archivo: escríbela en el mensaje o adjúntalo con @ruta."
 )
@@ -615,7 +618,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # Ruta inventada: si el mensaje (corto) habla de un archivo se pide la
         # ruta; si no ("explica qué es una closure"), es conversación normal.
         if missing_file:
-            return MISSING_FILE_MESSAGE if FILE_WORDS.search(text) else None
+            # "muéstrame un resumen" (sin decir de qué): pide el archivo en vez de dejar que la charla invente uno.
+            pide_resumen = action in SUMMARY_ACTIONS and SUMMARY_WORDS.search(text)
+            return MISSING_FILE_MESSAGE if FILE_WORDS.search(text) or pide_resumen else None
 
         # "explica timing.py" sin estar en la carpeta abierta: se busca (core/file_lookup.py).
         name = params.get("file_path")
