@@ -422,6 +422,11 @@ ASIA 2.x · después del núcleo
         💡 Muse gadget SDK (Apache 2.0) como base para el aparato de
            escritorio y los satélites ESP32/Pi, cambiando la conexión a
            Meta por Asia local
+ ⬜ Cuaderno del sistema: docs/cuaderno/ con un .md por módulo (qué hace,
+    archivo por archivo, funciones clave explicadas, línea por línea en
+    los núcleos como Brain, permisos, delegado y /m, cómo se conecta con
+    los demás módulos) y un índice con el mapa general. Se hace después de
+    v2.0 y de las 2.x que se conserven, un módulo cada vez.
 
 PENDIENTES DEL VIERNES 4-dic
  ✅ pipx install y uv tool install preguntan por el nombre del paquete
