@@ -103,3 +103,27 @@ Antes de `git push`, la auditoría (solo lectura, sin red); basta mirar lo que s
 
 - [ ] `config\settings.json` con `"asia_2_0": false`.
 - [ ] Pega en el chat lo que saliera MAL y los números del ensayo.
+
+## Decisiones que salen de las pruebas (solo marca; 7-dic)
+
+Una fila por criterio de cierre de `2_0_FALTA.md` (y de B8). Marca **una** casilla por fila y anota el número que salió.
+Con «A 2.x» el criterio deja de bloquear 2.0 **por escrito** (esa marca es la que B8 pide). «Cumplido» no lo marques sin
+haber hecho la prueba. Después de marcar, pásame la tabla y yo actualizo `2_0_FALTA.md`.
+
+| # | Criterio | Prueba | Número o nota | ☐ Cumplido | ☐ A 2.x | ☐ Arreglar antes |
+|---|---|---|---|---|---|---|
+| 1 | Delegación real a Claude Code (B1.1 con la sesión propia) | 12 y 13 | versión: ______ | ☐ | ☐ | ☐ |
+| 2 | «prohibido» y modo local paran las 4 confirmaciones | 7 y 8 | | ☐ | ☐ | ☐ |
+| 3 | Comandos `/` solo con el flag; Brain con el flag | 6 | | ☐ | ☐ | ☐ |
+| 4 | `/m` experimental a mano | 10 | aciertos __/1, preguntas ____ | ☐ | ☐ | ☐ |
+| 5 | `check_m_agente --modo local` (informativo, ≥ 2/3 no bloquea) | 10b | __/3 | ☐ | ☐ | ☐ |
+| 6 | Web real: Wikipedia con 1 cita (`aprendizaje.activo` sigue APAGADO) | 3 | «cumplido»: sí / no | ☐ | ☐ | ☐ |
+| 7 | Servidor MCP real listado y usado desde `/mcp` | 4 y 9 | | ☐ | ☐ | ☐ |
+| 8 | `/laboratorio` con ≥ 5 herramientas con resultado | 11 | herramientas: __ | ☐ | ☐ | ☐ |
+| 9 | pip-audit (los modos ya pasaron a 2.x por tu decisión 9) | 5 | 4 líneas OK: sí / no | ☐ | ☐ | ☐ |
+| 10 | Z4 en tu PC (sección 6 y 9 de `Z4_PLAN.md`) | 2 | puntos ❌: ______ | ☐ | ☐ | ☐ |
+| 11 | Ningún check_* baja | batería de la noche (`RESUMEN_NOCHE.md`) | `check_rag --wikipedia 0`: **10/12, base 11** | ☐ aceptar 10/12 | ☐ A 2.x | ☐ Arreglar el prompt de palabras clave |
+| 12 | Seguridad antes del push (14 a 18 y la auditoría) | 14–18 | | ☐ | ☐ | ☐ |
+
+Las decisiones 1 y 3 a 11 de `2_0_FALTA.md` ya están aceptadas por ti (6-dic): aquí solo se marca si **la prueba**
+salió bien. Con todas las filas en «Cumplido» o «A 2.x», sigue `B8_ORDEN.md`, Parte B.
