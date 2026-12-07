@@ -22,7 +22,9 @@ def keywords_prompt(question: str, language: str, site: str) -> str:
     idiom = "en inglés" if language == "en" else "en español"
     return f"""
 Convierte la pregunta en 2 a 4 búsquedas cortas para el buscador de {site}: palabras clave o el título
-probable de un artículo o de una pregunta, {idiom}. Una por línea, sin numerar ni explicar.
+probable de un artículo o de una pregunta, {idiom}. La primera línea es el nombre propio que crees que responde
+la pregunta (una ciudad, una persona, un monte, una obra); las demás, sobre el tema. Una por línea, sin numerar
+ni explicar.
 
 Pregunta:
 {question}
