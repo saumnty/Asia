@@ -197,6 +197,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            PRUEBAS_SEMANA, Mié 6), Robot_ROS2, hadolint, atheris
  🔄 Proveedores: capa local/nube, respaldo, tope de gasto          [2.x]
         ✅ capa y OpenRouter con transporte simulado
+        ✅ tope de 5 USD también sobre el libro de gastos
         ⬜ conectar la capa (hoy no la usa Brain, M ni el aprendizaje; la
            decisión 15 la pedía para M, aprendizaje y delegación)
         ⬜ cliente real de OpenRouter probado y tarifas reales
@@ -257,19 +258,37 @@ ASIA 2.x · después del núcleo
            autorizados
            ⬜ pendiente medir la RAM con todo corriendo junto: ARTEX,
               PostgreSQL y un modelo local
+           📄 diseño: 2x_DISENO.md
+           pide tu "sí": Docker/WSL2 o VM, la imagen de ARTEX, los
+           objetivos autorizados, API externa o solo local y la primera
+           corrida
         💡 Modelo local sin censura (tipo abliterated) para el
            Laboratorio, para que no se niegue a tareas legítimas de
            seguridad; no cambia el "sí" ni el sandbox que protegen la PC
+           📄 diseño: 2x_DISENO.md
+           pide tu "sí": cuál modelo y su peso, la descarga, reservarlo
+           para el Laboratorio y medir RAM y tiempos
         💡 Ingeniería inversa y análisis de binarios (Ghidra, Frida…),
            por el motor de permisos y en sandbox
+           📄 diseño: 2x_DISENO.md (sin sección propia de ingeniería inversa)
+           pide tu "sí": instalar las herramientas de ingeniería inversa
  💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);
         Workers AI como respaldo; el modo confidencial corta todo
+        📄 diseño: 2x_DISENO.md
+        pide tu "sí": cuenta y dominio de Cloudflare, instalar cloudflared,
+        túnel con Access y MFA, qué acciones remotas, AI Gateway y su tope
  💡 P   Control de la PC por MCP: archivos, terminal y pantalla (leer libre
         en carpetas elegidas; escribir, ejecutar y pantalla piden "sí")
+        📄 diseño: 2x_DISENO.md
+        pide tu "sí": carpetas de lectura libre, qué clientes y por dónde,
+        pantalla y terminal, y la prueba con un cliente real
  💡 Q   Bolsa: MCP de datos de mercado + búsqueda web. Solo asesora, nunca
         compra ni vende
+        📄 diseño: 2x_DISENO.md
+        pide tu "sí": proveedor de datos, su clave y tope, instalar su
+        servidor MCP, qué mercados y consultas
  💡 Autoinstalación de MCP: sola para oficiales/verificados en sandbox; el
     resto, un "sí" y luego recordado
  💡 CLI-Anything (HKUDS, Apache-2.0): generar CLIs para apps sin MCP y
@@ -278,6 +297,7 @@ ASIA 2.x · después del núcleo
     red/borrado/exfiltración, prueba en sandbox sin red, comparación con MCP
     u opción generada) y me da un informe; instalar siempre requiere mi
     "sí". Nunca cli-hub install automático.
+    ✅ módulo simulado en core/x2/, falta cablear a Brain
  ⬜ Brave (decidido el 1-dic: pasa de 2.0 a 2.x): verificar precio y
     condiciones, BRAVE_API_KEY y prueba real con ≥ 2 fuentes independientes
  💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
@@ -287,6 +307,7 @@ ASIA 2.x · después del núcleo
     herramientas que la skill declara. Las skills largas usan el modelo
     grande o Claude con permiso. Prueba piloto: una skill de planos con
     ezdxf.
+    ✅ módulo simulado en core/x2/, falta cablear a Brain
  🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)   ⬜ escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
@@ -305,8 +326,13 @@ ASIA 2.x · después del núcleo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
         ~1,7 GB de RAM libre va con retraso de unos segundos; mejor con
         el servidor L
- 💡 Z   Detectar que Zoom/Meet comparte pantalla y proponer el modo
+        📄 diseño: 2x_DISENO.md
+        pide tu "sí": modelo de traducción y su descarga, Z3 probado antes
+        con audio real, si se guarda algo y la prueba en una reunión
+ 🔄 Z   Detectar que Zoom/Meet comparte pantalla y proponer el modo
         silencioso solo
+        ✅ propuesta de /silencio con ventanas simuladas
+        ⬜ prueba real
  ⬜ X   Escritorio aislado: Asia trabaja en un escritorio aparte, sin
         tocar el tuyo ni verse en tu pantalla, con sus sandbox dentro
         ⬜ X1 escritorio Linux en contenedor (Xvfb + noVNC + navegador):
@@ -320,6 +346,9 @@ ASIA 2.x · después del núcleo
         ⬜ al terminar: te muestra el resultado y los cambios, y nada sale
            del escritorio aislado sin "sí"
         💡 con el servidor L, el escritorio corre ahí siempre encendido
+        📄 diseño: 2x_DISENO.md
+        pide tu "sí": Docker/WSL2 o Windows Pro, la imagen, carpeta de
+        intercambio y dominios; en la nube, proveedor, coste y tope
  ⬜ O   Modo servidor y control remoto entre tus equipos
         ⬜ O1 asia servidor: servicio ligero siempre encendido (solo
            escucha, unas decenas de MB); los modelos se cargan al llegar
@@ -335,6 +364,9 @@ ASIA 2.x · después del núcleo
            elijas, controlar pide "sí"; puede usar el escritorio X
         💡 Wake-on-LAN para despertar un equipo dormido al pedirle algo
         💡 con el servidor L, O1 vive ahí
+        📄 diseño: 2x_DISENO.md
+        pide tu "sí": qué equipo es el servidor, instalar servicio y
+        agentes, T y su cuenta, qué expone cada equipo, Wake-on-LAN
  💡 C   Celular: "Asia, haz esto en mi celular". Android por ADB con
         mobilerun (antes droidrun, MIT, acepta Ollama) y scrcpy; sandbox en
         emulador o Waydroid. iPhone: el control de pantalla necesita
