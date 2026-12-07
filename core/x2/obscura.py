@@ -13,8 +13,9 @@ Reglas (docs/planes/2x_DISENO.md, sección 1):
 
 - Su red sale por el proxy de Asia (core/x2/proxy_obscura.py), que revisa la página, las redirecciones y los recursos.
 
-PENDIENTE (sin verificar, no hay binario): el subcomando MCP real de Obscura, los nombres de sus herramientas, y que
-respete las variables de proxy sin poder saltárselas (condición de entrada del diseño). Mientras tanto no se conecta.
+NO CONECTADO. Probado el binario v0.2.8 el 8-dic (docs/planes/OBSCURA_PRUEBA_8DIC.md): este adaptador NO sirve tal
+cual. En modo `mcp` el binario ignora --obey-robots (solo vale en `fetch` y `scrape`) y sus herramientas se llaman
+browser_*, no las de PERMITIDAS. Para conectarlo habría que rehacerlo sobre `fetch --dump text --proxy … --obey-robots`.
 """
 import json
 import tempfile
