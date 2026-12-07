@@ -8,3 +8,4 @@ Para ti, por la mañana. La noche anterior: `RESUMEN_NOCHE_2026-12-07.md`. Regla
 |---|---|---|---|
 | `96d51cb` | 1b | core/x2/git_real.py (nuevo); un tope deja la revisión «incompleta»; sin LICENSE ya no queda a medias. El resumen anterior pasa a RESUMEN_NOCHE_2026-12-07.md | pytest test_x2_git_real test_x2_vigia (38). Sin /vigia todavía |
 | `a35ecb4` | 1c | core/x2/proxy_obscura.py (nuevo): solo el sitio autorizado, GET/HEAD o túnel 443, topes. No obliga al binario: sigue sin conectarse | pytest test_x2_proxy_obscura test_x2_obscura. Con el binario real: comprobar que no puede saltarse el proxy |
+| `c92e27a` | 1a | Diagnóstico: no es regresión del código; propuesta sin aplicar | Decidir si aceptas 10/12 |
