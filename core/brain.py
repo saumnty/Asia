@@ -427,6 +427,13 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if mejoras and (ayuda := ayuda_2x.ayuda(text, dos)) is not None:
             return ayuda
 
+        if mejoras:
+            from core.x2 import cableado
+
+            if (respuesta := cableado.comando(self, text)) is not None:
+                self.offered_search = None
+                return respuesta
+
         slash = resolve_command(text)
 
         if slash:

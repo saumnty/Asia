@@ -4,10 +4,15 @@ Proveedores: al aprender de la web, el modelo local de siempre sigue primero; Ge
 pides en tu settings.json ("proveedores_2x": {"externos": ["gemini"]}), con el tope de 5 USD/mes y preguntando cada
 envío. Sin esa clave no cambia nada. /m no se engancha: el código no sale de esta máquina (core/maraton/modelo.py).
 """
+from pathlib import Path
+
 from providers.capa import GeminiAdaptador, Proveedor, RegistroGastos
 
 from core import flag_2x
 from core.gastos.libro import LibroGastos
+from core.permissions import puente
+from core.session import Session
+from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
 
 CLAVE = "proveedores_2x"
@@ -60,3 +65,42 @@ def proveedores(brain, engine, ask, externos=None, chat_local=None, registro=Non
     brain.extraction_chat_factory = lambda: pv.como_chat(completador, "general", pv.ETIQUETAS_APRENDIZAJE, ask)
     brain.completador_2x = completador
     return True
+
+
+# ------------------------------------------------------------ comandos
+
+SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
+
+
+def comando(brain, text) -> str | None:
+    """"/reunion" con asia_2_x; None si el texto no es de aquí."""
+    palabras = str(text or "").strip().split(maxsplit=1)
+    nombre = palabras[0].lower() if palabras else ""
+
+    if nombre != "/reunion" or not flag_2x.activo(getattr(brain, "settings", None)):
+        return None
+
+    return _con_motor(brain, "reunion", lambda engine, ask: reunion(brain, engine, ask))
+
+
+def _con_motor(brain, nombre, fn) -> str:
+    try:
+        engine = brain.sesion_permisos().motor()
+    except (ValueError, KeyError, TypeError) as error:
+        return puente.CONFIG_ROTA.format(error=type(error).__name__)
+
+    return brain.correr_con_permisos(nombre, lambda ask: fn(engine, ask))
+
+
+def reunion(brain, engine, ask) -> str:
+    """Mira las ventanas y PROPONE /silencio. Aquí no se activa nada: lo escribes tú."""
+    lector = getattr(brain, "lector_ventanas", None) or pantalla.lector_real()
+    vigilante = pantalla.Vigilante(brain.settings, engine, lector, silencio_activo=brain.silent)
+    propuestas = vigilante.propuestas(ask)
+
+    if not propuestas:
+        return vigilante.motivo or SIN_REUNION
+
+    vistas = " ".join(f"Parece que estás {'compartiendo pantalla' if p.compartiendo else 'en una reunión'} ({p.app})."
+                      for p in propuestas)
+    return f"{vistas} Si quieres, escribe /silencio (yo no lo activo)."
