@@ -168,3 +168,241 @@ Revisión de Opus tras 1 y tras 5.
 | W1 | ¿Bare propio o `refs/vigia/*` en tu copia? | bare propio (ocupa disco aparte) |
 | W2 | ¿Fetch sin nadie presente? | no; solo recordatorio |
 | W3 | ¿Ejecutar pruebas del repo vigilado? | no hasta tener aislamiento real |
+
+
+
+---
+
+# Parte 2 · Diseño de siete piezas de 2.x · 7-dic-2026
+
+**Solo diseño: nada de código de ejecución, nada instalado, descargado ni probado con red.** Lo que se dice de ARTEX sale
+de la hoja de ruta y del `INDICE.md` de `C:\archivo_repos` (solo leído); su comportamiento real está **sin verificar**.
+Todas van detrás de `asia_2_x` (y, las que ejecutan, también de `asia_2_0`), pasan por el motor de permisos y, en modo
+`local`, se niegan sin preguntar (decisión V1: `local` prohíbe; `normal` y `abierto` preguntan y lo local nunca entra).
+Cada sección termina con **«Necesita tu "sí"»**: la lista exacta de lo que hay que aprobar antes de instalar, descargar,
+abrir una cuenta o probar. Sin ese "sí", no se hace nada de la lista.
+
+Reglas comunes de aislamiento (valen para todas): (1) el "sí" de Asia solo controla **la llamada**; lo que haga el
+servicio después lo limita el **aislamiento de fuera** (contenedor, VM, red), no Asia. (2) Lo que vuelve de un servicio
+es **dato**, nunca instrucción. (3) Ninguna llave viaja en un prompt, un log ni un argumento visible; solo variables de
+entorno del servicio. (4) La bitácora anota qué, dónde y cuánto, no el contenido.
+
+## 3. ARTEX · pentesting autónomo como servicio aparte (S+)
+
+**Qué es.** Agentes (planner + workers) que hacen pruebas de seguridad; Go + Next.js, un binario + PostgreSQL, con API
+externa o con Ollama local. **AGPL-3.0**: su código **no entra en Asia, no se copia ni se adapta** y Asia no lo importa;
+solo lo **invoca** por una interfaz de red o línea de comandos (servicio aparte). Mirror en `C:\archivo_repos\BaaRai__ARTEX.git`
+(solo lectura; no se ejecuta ni se hace `git remote update`).
+
+**Riesgos.** (a) Es una herramienta ofensiva: apuntada a un objetivo ajeno es ilegal y puede dañar. (b) Sus agentes
+actúan por su cuenta; el "sí" de Asia no los acota. (c) Con API externa, envía lo que encuentra a un proveedor. (d) Un
+objetivo malicioso puede inyectar instrucciones a sus agentes. (e) Consume RAM: con ~1,7 GB libres no cabe junto al 7B.
+(f) Contagio de licencia si se mezcla el código.
+
+**Aislamiento necesario (condiciones de entrada).**
+- Contenedor o VM **sin acceso a tu disco, a tus claves ni a `C:\Asia`**; volumen propio y desechable.
+- Red filtrada **desde fuera** (firewall del anfitrión o red interna del contenedor): salida solo a la lista de
+  objetivos autorizados y, si usa API externa, a ese único dominio. Sin eso, **no se lanza**. Hoy no hay Docker ni WSL en
+  esta PC (sin verificar): la VM o el contenedor sería lo primero que instalar.
+- PostgreSQL dentro del mismo aislamiento, sin puerto publicado al anfitrión salvo el del servicio.
+- Modelo local solo si cabe (ver sección 4); si no, API externa con el dominio como única salida y **solo con "sí" por
+  sesión**, nunca en `local`.
+
+**Permisos.** Nivel **Red + Ejecutar**, pregunta **cada vez**; nunca en el modo autónomo ni desatendido. La pregunta
+dice el objetivo, el alcance y el aislamiento. Pre-condición dura: archivo `objetivos.json` (aparte de `settings.json`)
+con cada objetivo propio o con **permiso escrito** (ruta del documento y fecha); un objetivo que no esté ahí se niega.
+Lista de objetivos de ejemplo prohibida por código: IP privadas de otros, rangos públicos grandes, dominios de
+terceros sin documento. Un informe vuelve como dato con etiqueta `herramienta`.
+
+**Medir antes de integrar (pendiente).** RAM de ARTEX + PostgreSQL + un modelo local corriendo juntos, con
+`Get-Process`/`docker stats` y `ollama ps`, una medición con modelo real a la vez (CLAUDE.md). Criterio propuesto: ≥ 1 GB
+libre al final; si no, solo con API externa o en la VM de otro equipo.
+
+**Necesita tu "sí":**
+1. Instalar Docker/WSL2 o crear una VM (qué y cuánto pesa se dice antes; Docker Desktop ≈ cientos de MB, la imagen de
+   ARTEX y PostgreSQL ≈ cientos de MB: **sin verificar**).
+2. Descargar la imagen o compilar ARTEX (origen, tamaño y hash).
+3. Qué objetivos propios o con permiso escrito entran en `objetivos.json`.
+4. Usar una API externa (proveedor, tope de gasto) o solo modelo local.
+5. La primera corrida real, delante de ti.
+
+## 4. Modelo local sin censura para el Laboratorio (S+)
+
+**Para qué.** Que el Laboratorio no se niegue a tareas legítimas (analizar un malware propio, explicar una
+vulnerabilidad). **No cambia** el "sí" ni el sandbox: es solo quién redacta.
+
+**Riesgos.** (a) Sin los frenos del modelo, puede producir contenido dañino si se le pide fuera del Laboratorio.
+(b) Es otro modelo en 4 GB de GPU y ~1,7 GB de RAM libre: **nunca junto al 7B ni a qwen3** (CLAUDE.md). (c) Su origen
+y licencia son de terceros: puede traer puertas traseras en los pesos o en el formato de carga (sin verificar).
+(d) «Abliterated» degrada la calidad: puede alucinar peor.
+
+**Aislamiento.** Solo se enruta al Laboratorio, por una **lista de intenciones permitidas** (análisis de lo que tú
+indiques); la charla, M, el delegado y el aprendizaje **no** lo ven nunca. Tarea → modelo se decide por código, no por el
+propio modelo. Descarga de un origen con hash, formato `gguf` (nunca `pickle`), cargado por Ollama; sin red propia.
+Su salida pasa por el mismo filtro de inyección y no ejecuta nada: solo propone, y cada acción pasa por el motor.
+
+**Permisos.** Usarlo para una consulta del Laboratorio: nivel Ejecutar si sale a una herramienta; el modelo en sí es
+local y no pide nada. Cargarlo cuando hay otro modelo cargado: avisa y descarga el otro (ya lo hace
+`unload_others`).
+
+**Necesita tu "sí":**
+1. **Cuál** modelo (nombre, origen, licencia) y **cuánto pesa** antes de descargarlo (CLAUDE.md).
+2. La descarga (origen y hash).
+3. Que se reserve para el Laboratorio y no para el chat.
+4. Medir RAM/tiempos con él solo cargado.
+
+## 5. Cloudflare (T) · acceso remoto, avisos y puerta de IA
+
+**Qué.** Tunnel + Access para usar Asia desde el celular sin abrir puertos; Workers para avisos y webhooks; MCP de
+Cloudflare; AI Gateway (caché y topes); Workers AI como respaldo. El modo confidencial lo corta.
+
+**Riesgos.** (a) Un túnel expone Asia a internet: una mala regla de Access = acceso total a tu PC. (b) Un token de
+Cloudflare en disco o en logs. (c) Workers AI/AI Gateway ven los prompts (salen de tu PC). (d) Webhooks entrantes son
+**entrada no confiable** (inyección). (e) Costos fuera del tope de 5 USD/mes si no pasan por el libro de gastos.
+
+**Aislamiento.** El túnel **no** llega a Asia directamente: llega a un **servicio de entrada** (O1) que solo acepta
+JSON firmado y reenvía una lista corta de acciones permitidas (preguntar, leer estado, recordatorio); nada de ejecutar.
+Access con la cuenta de Santiago y MFA; sin acceso público. Los tokens, solo en variables de entorno del servicio.
+Los avisos salientes (Workers) son solo texto sin datos privados. AI Gateway: solo prompts con etiqueta `usuario` o
+`publica` (barrera de aprendizaje); lo `local`, `emocional` o `reunion` nunca.
+
+**Permisos.** Abrir el túnel: Red, pregunta cada vez que se enciende y dice dominio y alcance; modo `local` = túnel
+apagado, sin preguntar. Gasto: todo por el libro de gastos (Dinero). Una petición entrante **no** salta el motor:
+llega como si la hubiera escrito alguien en una sesión de nivel mínimo.
+
+**Necesita tu "sí":**
+1. Crear/usar una cuenta de Cloudflare y qué dominio (cuesta o no: se dice antes).
+2. Instalar `cloudflared` (tamaño y origen).
+3. Crear el túnel, la política de Access (quién) y el MFA.
+4. Qué acciones remotas se permiten (lista).
+5. Activar AI Gateway/Workers AI y su tope.
+
+## 6. P · Control de la PC por MCP
+
+**Qué.** Un servidor MCP (propio, en `core/mcp/servidor`, hoy solo diseño en `DISENO_MCP_SERVIDOR.md`) que expone
+archivos, terminal y pantalla de **tu equipo** a un cliente MCP (otro equipo tuyo o un agente), con leer libre en
+carpetas elegidas y todo lo demás con "sí".
+
+**Riesgos.** (a) Es el equivalente de dar control remoto: el peor caso es ejecución de código. (b) La pantalla incluye
+lo que no quieres compartir (claves, reuniones). (c) Un cliente comprometido o confundido (inyección). (d) Escritura
+en `config/`, `memory/` o en `.git`. (e) Capturas con datos de terceros.
+
+**Aislamiento.** Mismas políticas fijas del motor (protegidos, UNC, `.git`, hooks); el servidor **corre dentro del
+motor**, no al lado. Solo escucha en loopback o por el túnel de T con Access; un secreto por cliente que se rota. Pantalla
+solo bajo demanda y con indicador visible; nunca en `/silencio` ni durante Z3 (reunión). Terminal con la lista permitida
+de `run_command`, sin shell. Tope de tamaño y de frecuencia.
+
+**Permisos.** Leer: libre **solo** en las carpetas que tú elijas y fuera de lo protegido. Escribir: pregunta cada vez,
+con diff. Ejecutar y ver pantalla: pregunta cada vez (y la pregunta llega al **dueño**, no al cliente). Sin nadie
+presente = no.
+
+**Necesita tu "sí":**
+1. Qué carpetas son de lectura libre.
+2. Qué clientes se registran (nombre y secreto) y por dónde llegan (loopback o T).
+3. Si se permite pantalla (y con qué indicador) y terminal.
+4. Probar con un cliente real (Claude Desktop u otro): instalación y primer uso, delante de ti.
+
+## 7. Q · Bolsa (solo asesora)
+
+**Qué.** Datos de mercado por MCP + búsqueda web para explicar y comparar; **nunca compra ni vende**: no hay
+herramienta de órdenes, ni claves de un bróker en Asia.
+
+**Riesgos.** (a) Consejo financiero malo con apariencia de autoridad. (b) Datos retrasados, errados o manipulados.
+(c) Un servidor de datos de terceros ve tus consultas (qué te interesa). (d) Conectar un bróker "solo para ver" se
+convierte en riesgo de dinero. (e) Gastos por API de datos.
+
+**Aislamiento.** Lista **permitida** de herramientas del servidor MCP (cotizaciones, históricos, noticias): cualquier
+herramienta con nombre de orden/transferencia no se expone (se niega por nombre y por esquema). Sin claves de bróker en
+el equipo ni en `settings.json`. Consultas con etiqueta `publica`; tus posiciones, saldos o metas **nunca** salen
+(etiqueta `local`). Cada respuesta lleva fuente y fecha y la frase fija «no es asesoría financiera».
+
+**Permisos.** Lectura de datos: Red, pregunta la primera vez por servidor (después, recordado por sesión; no en `local`).
+Dinero: **prohibido** por política fija (no existe nivel que lo abra).
+
+**Necesita tu "sí":**
+1. Qué proveedor de datos (precio y condiciones; hoy sin verificar).
+2. Su clave (variable de entorno) y su tope de gasto.
+3. Instalar su servidor MCP (qué y cuánto pesa).
+4. Qué mercados y qué consultas son aceptables.
+
+## 8. Z5 · Traducción en vivo
+
+**Qué.** Escucha el audio de la reunión (Z3, loopback) en inglés y muestra subtítulos en español en la ventanita
+(Z2), todo local, sin guardar audio salvo que lo pidas.
+
+**Riesgos.** (a) Grabar a terceros sin su permiso (legalidad por país: aviso a los participantes). (b) Recursos:
+Whisper + traducción + (opcional) TTS en 4 GB de GPU y ~1,7 GB de RAM libres: retraso y competencia con la reunión.
+(c) Traducciones erróneas tratadas como hechos. (d) Fuga: lo oído **no** puede ir a un proveedor externo (etiqueta
+`reunion`, ya existe).
+
+**Aislamiento.** Todo local; el texto se queda en memoria de la sesión (no al historial, no a `memory/`). Subtítulos
+solo en la ventanita (excluida de capturas) y marcados «traducción automática». Un solo modelo a la vez: Whisper (CPU)
+y el traductor; sin el 7B cargado.
+
+**Permisos.** Escuchar audio: Ejecutar, pregunta cada vez (como `/escucha`). Guardar audio o transcripción: pregunta
+aparte, cada vez. Sin Z3 probado con audio real **no** se empieza.
+
+**Necesita tu "sí":**
+1. Qué modelo de traducción local (nombre, peso) y descargarlo.
+2. Probar Z3 con audio real antes (pendiente tuyo).
+3. Si se guarda algo (por defecto no).
+4. La prueba en una reunión real, avisando a los participantes.
+
+## 9. X · Escritorio aislado
+
+**Qué.** Asia trabaja en un escritorio aparte: X1 Linux en contenedor (Xvfb + noVNC), X2 en la nube, X3 Windows Sandbox.
+
+**Riesgos.** (a) Un contenedor mal configurado ve tu disco o red. (b) Un navegador con sesiones tuyas dentro. (c) X2:
+datos en la nube, coste. (d) Windows Sandbox solo existe en Windows Pro (hoy sin verificar: tu Windows es **Home**, que
+**no** lo trae). (e) Una copia al exterior del resultado sin "sí".
+
+**Aislamiento.** X1: contenedor sin volúmenes del anfitrión salvo uno de intercambio de **solo lectura hacia dentro** y
+una carpeta de salida; red apagada por defecto, con lista de dominios si se necesita; sin usuario root; límites de RAM y
+CPU. X3: carpetas solo lectura, red apagada. X2: nunca en `local` ni con datos `local`/`emocional`; solo lo
+estrictamente copiado. Resultado: sale como un parche/archivo para revisar, no se aplica solo.
+
+**Permisos.** Abrir el escritorio: Ejecutar. Red: Red, pregunta con la lista de dominios. Sacar un archivo: pregunta
+cada vez. X2: Red + Dinero, pregunta cada vez, prohibido en `local`.
+
+**Necesita tu "sí":**
+1. Instalar Docker/WSL2 (o cambiar a Windows Pro para X3).
+2. Descargar la imagen (cuál, cuánto pesa).
+3. Qué carpeta de intercambio y qué dominios.
+4. Para X2: proveedor, coste y tope.
+
+## 10. O · Servidor y control remoto entre equipos
+
+**Qué.** O1 servicio ligero siempre encendido (escucha, carga modelos a demanda); O2 entrada desde cualquier
+dispositivo por T; O3 agente pequeño por equipo que expone pantalla/archivos/terminal por MCP (P); O4 todo por el motor.
+
+**Riesgos.** (a) Un servicio siempre encendido es superficie de ataque permanente. (b) Cada agente por equipo es una
+puerta: robar su secreto = control del equipo. (c) Actualizaciones del agente sin firma. (d) Wake-on-LAN despierta
+equipos sin que estés. (e) Todo se mezcla con la RAM del servidor L (no existe aún).
+
+**Aislamiento.** O1 solo en loopback o detrás de T; usuario sin privilegios; sin acceso a `config/` ni `memory/` salvo la
+API interna. Cada agente O3: secreto propio rotable, lista de cosas expuestas decidida en el equipo (no desde el
+servidor), canal cifrado y mutuamente autenticado, actualización solo con binario firmado y con "sí". Modo `local` apaga
+el servicio de entrada.
+
+**Permisos.** Encender el servidor: Ejecutar (una vez por arranque, preguntando). Registrar un equipo: pregunta en **ese**
+equipo. Todo lo que llegue pasa por el motor del servidor, que **no** hereda reglas "libre" del cliente.
+
+**Necesita tu "sí":**
+1. Qué equipo hace de servidor (no existe el servidor L aún) y si es siempre encendido.
+2. Instalar el servicio y el agente en cada equipo.
+3. T (sección 5) y su cuenta.
+4. Qué expone cada equipo y qué carpetas.
+5. Wake-on-LAN: sí o no.
+
+## Resumen de pendientes del "sí" (por pieza)
+
+| Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
+|---|---|---|
+| ARTEX | Docker/WSL2 o VM, imagen, objetivos autorizados | RAM de ARTEX + PostgreSQL + modelo, uno a la vez |
+| Modelo sin censura | Cuál modelo, su peso y su descarga | RAM/tiempo con él solo cargado |
+| T (Cloudflare) | Cuenta, `cloudflared`, política de Access | Un túnel de prueba con un endpoint inocuo |
+| P (MCP del PC) | Carpetas de lectura libre, clientes | Servidor con cliente de juguete en loopback |
+| Q (bolsa) | Proveedor de datos, clave y tope | Un servidor MCP de datos falso en pytest |
+| Z5 | Modelo de traducción, Z3 con audio real | Z3 real primero |
+| X | Docker/WSL2 o Windows Pro, imagen | Contenedor sin red con un archivo inocuo |
+| O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
