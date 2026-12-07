@@ -3,6 +3,7 @@ from core.voice.notices import announce
 import threading
 from pathlib import Path
 
+from core import flag_2x
 from core import prompts
 from core.permissions import puente
 from core.provenance import current_fragments
@@ -260,14 +261,17 @@ class ExploreActions:
         return f"{prompts.INVALID_DRAFT}\n\n{lines}"
 
     def preload_answer_model(self):
-        """Con voz, la carga del modelo de las citas en un hilo: eran ~9 s esperando al final.
+        """Con voz (o asia_2_x), la carga del modelo de las citas en un hilo: eran ~9 s esperando al final.
 
         Después de la traducción (qwen3), que la precarga descarga; nomic, el de los
         embeddings, puede convivir con el 7B durante la búsqueda.
         """
         engine = getattr(self, "intent_engine", None)
 
-        if getattr(self, "action_notice", None) is None or not hasattr(engine, "preload"):
+        # Con asia_2_x también por texto: en frío, cargar el 7B a la vez que se busca ahorró ~4 s de 22 (7-dic).
+        hablado = getattr(self, "action_notice", None) is not None
+
+        if not (hablado or flag_2x.activo(getattr(self, "settings", None))) or not hasattr(engine, "preload"):
             return None
 
         # Sin descargar nomic: si no, el embedding de la pregunta esperaba a que cargara el 7B.
