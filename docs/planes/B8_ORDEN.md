@@ -24,7 +24,11 @@ git status --short          # debe salir vacío (o solo .vscode/ y docs/parches/
 git branch --list pre-2.0-flag            # debe salir
 ```
 
-## Parte A · Tus pruebas manuales (en `main`, con la clave en tu `settings.json`)
+## Parte A · Tus pruebas manuales (en `main`)
+
+**El orden y lo que anotas están en `PRUEBAS_SEMANA.md`, «Orden único»**, que incluye pruebas que aquí no salen
+(Wikipedia, `check_mcp`, pip-audit, `check_m_agente`, seguridad). A1–A8 son solo el detalle. Z4 (A6) va **sin** la
+clave.
 
 Las pruebas con flag las haces con **`"asia_2_0": true` en tu `config\settings.json`** (lo escribes tú). Un modelo a la
 vez: `ollama ps` entre una y otra.
@@ -114,15 +118,15 @@ git status --short                          # vacío (o solo .vscode/ y docs/par
 git switch -c b8-flag
 ```
 1. En `config\defaults.json` añade `"asia_2_0": true` (una línea, con su coma). Es lo único que cambia.
-2. En `test	est_comandos2.py`, `test_flag_apagado_por_defecto`: sustituye la última línea
+2. En `test\test_comandos2.py`, `test_flag_apagado_por_defecto`: sustituye la última línea
    `assert defaults.get("asia_2_0", False) is False` por `assert defaults.get("asia_2_0") is True`
    (y deja el resto: con `false` en `settings.json` sigue apagado; esas pruebas ya fijan el flag que necesitan).
 ```powershell
 & $py -m pytest; echo "rc=$LASTEXITCODE"            # flag encendido de verdad: rc=0 (~35 min)
 & $py -m pytest --asia-2-0; echo "rc=$LASTEXITCODE" # flag encendido simulado: rc=0
-git add config\defaults.json test	est_comandos2.py
+git add config\defaults.json test\test_comandos2.py
 git commit -m "B8: enciende asia_2_0 por defecto"
-.\scripts8ateria.ps1 -SoloChecks     # con el flag ya encendido; `ollama ps` vacío entre checks (el script salta un check si no)
+.\scripts\b8\bateria.ps1 -SoloChecks     # con el flag ya encendido; `ollama ps` vacío entre checks (el script salta un check si no)
 git switch main
 ```
 **Debe salir:** los dos pytest con `rc=0`; en la batería, nada por debajo de la columna «No puede bajar de» (salvo lo

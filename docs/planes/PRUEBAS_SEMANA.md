@@ -1,12 +1,35 @@
 # Mis pruebas · lunes 7 a viernes 11 de diciembre
 
+## Orden único (7-dic). Este es el orden; lo de abajo y `B8_ORDEN.md` son el detalle
+
+Si algo contradice esta tabla, manda la tabla. Hazlo de arriba abajo; puedes partirlo en varios días. "Clave" es lo que
+escribes tú en `config\settings.json`: al terminar cada bloque con clave, **quítala** (no la dejes en `false`).
+
+| Paso | Clave | Qué haces (detalle) | Qué anotas (fila de la tabla de decisiones) |
+|---|---|---|---|
+| 1 | ninguna | Z4: prueba 2 (`Z4_PLAN.md`, sección 6; incluye A6 de B8) | puntos ❌ y app (fila 10) |
+| 2 | ninguna | Wikipedia real: prueba 3 | «cumplido» sí/no y fugas (fila 6) |
+| 3 | ninguna | `check_mcp`: prueba 4 | cuántos OK de 4 (fila 7) |
+| 4 | ninguna | pip-audit: prueba 5 | 4 líneas OK sí/no (fila 9) |
+| 5 | ninguna | `check_m_agente`: prueba 10b | aciertos __/3 y tiempo (fila 5) |
+| 6 | ninguna | Seguridad: pruebas 14 a 18 | lo que salga mal (fila 12) |
+| 7 | `asia_2_0` | Brain y confirmaciones: Guion, Parte 1 (cubre 6, 7 y A1) y prueba 8 y 8b | ✓ por fila (filas 2 y 3) |
+| 8 | `asia_2_0` | `/mcp`: prueba 9 (A4) | lectura libre y escritura preguntada (fila 7) |
+| 9 | `asia_2_0` | `/m`: prueba 10 (A2) | aciertos, preguntas, tiempo (fila 4) |
+| 10 | `asia_2_0` | `/laboratorio`: prueba 11 (A5) | herramientas con resultado (fila 8) |
+| 11 | ninguna, luego `asia_2_0` | Delegación: prueba 12 y, solo si salió bien, 13 (A3). Gasta de tu plan | versión de Claude Code (fila 1) |
+| 12 | ninguna | Quita las claves (A8), marca la tabla de decisiones (la fila 11 es tu decisión sobre 10/12) y pásamela | – |
+| 13 | – | Con todo «Cumplido» o «A 2.x»: `B8_ORDEN.md`, Parte B; antes del push, la auditoría | rc de cada pytest |
+
+Opcional, no bloquea 2.0: el ensayo de M (prueba 1, 35–40 min) y el Guion, Partes 2 y 3 (`asia_2_x`).
+
 Desde `C:\Asia`, en PowerShell, con `$py = ".venv\Scripts\python.exe"`. Un modelo a la vez (`ollama ps`). Cierra y
 abre Asia antes de empezar. Las que ya te hayan salido bien, márcalas y sáltalas. La lista anterior (1 al 3 de dic,
 con el detalle de cada código "Mar 1", "Mié 5"…) está en git: `git show 8d0bc18:docs/planes/PRUEBAS_SEMANA.md`.
 
-"Con flag": pones `"asia_2_0": true` en tu `config\settings.json` y lo devuelves a `false` al acabar el día.
+"Con flag": pones `"asia_2_0": true` en tu `config\settings.json` y **quitas la clave** al acabar (un `false` olvidado taparía el encendido de B8).
 
-## Lunes 7 · M con el modelo real (B3, informativo), sin flag
+## Opcional · M con el modelo real (B3, informativo), sin flag
 
 `/m` queda **experimental** en 2.0: revisa el diff antes de aplicar un parche. `check_m` es solo una **medida
 informativa**: el criterio de 6/10 pasa a 2.x y no bloquea. Si lo corres, tienes que estar delante (cada ejecución se
@@ -24,7 +47,7 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
 `logs\checks\` y la carpeta `check_m_*` que nombra la salida (de lo que falló quedan `PLAN.md` y `NOTAS.md`). En `03_slugify` y
 `04_extraer_funcion` el plan debe tener **1 paso**: "Haz toda la tarea en este paso…" o el que escriba el modelo.
 
-## Martes 8 · Sin flag: Z4, web, MCP
+## Sin flag: Z4, web, MCP
 
 - [ ] 2. **Z4** (B0): `Z4_PLAN.md`, sección 6 (~20 min). Si sale "1 de 2", anota las apps y cuántas ventanas tenían.
   **Repetir a mano tras los arreglos del 5-dic (noche):** puntos **5 y 6** (la maximizada ahora se maximiza otra vez
@@ -42,7 +65,7 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
   apuntando a un repo de juguete. 4 OK; con "sí" crea la rama `asia/prueba-mcp`.
 - [ ] 5. **pip-audit** (B7, sale a PyPI): `& $py test\manual\check_pip_audit.py`. 4 líneas OK.
 
-## Miércoles 9 · Con flag: Brain, MCP, laboratorio
+## Con flag: Brain, MCP, laboratorio
 
 - [ ] 6. **Brain** (B2): `/permisos`, `/permisos log hoy`; "recuerda que…" → "deshaz eso" → "sí".
 - [ ] 7. **4 confirmaciones** (B1, B2), por texto y voz y con las frases de siempre: abrir app, confirmar cambio,
@@ -61,7 +84,7 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
 - [ ] 11. **`/laboratorio`** (B7), en terminal nueva: una sola pregunta; con "no" no corre nada; con "sí", al menos 5
   herramientas con resultado y sin líneas repetidas.
 
-## Jueves 10 · Delegación real (B6, B1). Sale a Anthropic y gasta de tu plan
+## Delegación real (B6, B1). Sale a Anthropic y gasta de tu plan
 
 - [ ] 12. **Antes**: la carpeta de la sesión del delegado no puede quedar dentro de ningún repo git (si tu carpeta de
   usuario tiene un `.git`, Asia se niega a abrirla: bórralo). La sesión del delegado arranca en **auto mode**: el hook
@@ -73,7 +96,7 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
   Pregunta antes, deja rama `asia/delegado-*`, solo propone la fusión y el valor no aparece en la salida ni en
   `hook.jsonl`.
 
-## Viernes 11 · Seguridad antes del push, sin flag (no cierra ningún bloque)
+## Seguridad antes del push, sin flag (no cierra ningún bloque)
 
 En una carpeta de prueba:
 
@@ -96,12 +119,12 @@ Antes de `git push`, la auditoría (solo lectura, sin red); basta mirar lo que s
 | Qué                                                                      | Condición                                      | Coste                                              |
 | ------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
 | `check_m.py --modo local`, 10 tareas: informativo, el ≥ 6/10 es de 2.x | opcional, no bloquea 2.0                        | ~2 h delante, 48 preguntas como mínimo            |
-| `B8_ACTIVACION.md` entero (B8)                                          | todo B1–B7 cumplido o movido a 2.x por escrito | batería de check_* y al menos 3 pytest de ~25 min |
+| `B8_ORDEN.md`, Parte B (B8)                                             | todo B1–B7 cumplido o movido a 2.x por escrito | batería de check_* y al menos 3 pytest de ~25 min |
 | Z3 (oír una reunión), micrófono de 1.1                                 | –                                              | no bloquean 2.0                                    |
 
 ## Al terminar
 
-- [ ] `config\settings.json` con `"asia_2_0": false`.
+- [ ] `config\settings.json` sin las claves `asia_2_0` ni `asia_2_x`.
 - [ ] Pega en el chat lo que saliera MAL y los números del ensayo.
 
 ## Decisiones que salen de las pruebas (solo marca; 7-dic)
@@ -142,7 +165,7 @@ Trabaja en una carpeta de juguete nueva fuera de `C:\Asia`, con un archivo `nota
 | 2 | `recuerda que mi color de prueba es verde` | confirma que lo recuerda | ☐ |
 | 3 | `deshaz eso` y, si pregunta, `sí` | dice qué restauró; luego `qué recuerdas de mí` ya no trae el color | ☐ |
 | 4 | `deshaz eso` otra vez | «No hay nada que deshacer en esta sesión.» | ☐ |
-| 5a | **Confirmación 1, abrir app:** un nombre mal escrito, p. ej. `abre outlok` | «¿Abro Outlook? s/N»; con `no`: «Vale, no abro Outlook.» Un nombre exacto abre sin preguntar | ☐ |
+| 5a | **Confirmación 1, abrir app:** una parte del nombre: `abre look` | «¿Abro Outlook? s/N»; con `no`: «Vale, no abro Outlook.» Un nombre exacto abre sin preguntar | ☐ |
 | 5b | **Confirmación 2, cambio:** `agrega una línea que diga prueba a nota.txt` | un diff y la petición de «confirmar cambio»; hasta que no lo escribas, `nota.txt` no cambia. Repite con `cancelar cambio` | ☐ |
 | 5c | **Confirmación 3, olvidar:** `recuerda que mi animal de prueba es gato` → `olvida mi animal de prueba` | «¿Borro «…»? s/N» y lo que se borraría; con `no` se queda, con `sí` se borra | ☐ |
 | 5d | **Confirmación 4, ejecutar:** `ejecuta hola.py en el sandbox` | «Ejecución preparada: …» con el aviso de que no aísla el sistema; `cancelar ejecución` → «Ejecución cancelada.»; repite y `confirmar ejecución` → sale `hola` | ☐ |
