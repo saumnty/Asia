@@ -92,7 +92,7 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 
 # "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
-OTROS = {"/skills": comandos.comando_skills}
+OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia}
 
 
 def comando(brain, text) -> str | None:
@@ -100,7 +100,8 @@ def comando(brain, text) -> str | None:
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 
-    if nombre not in ("/reunion", "/auditar", *OTROS) or not flag_2x.activo(getattr(brain, "settings", None)):
+    if nombre not in ("/reunion", "/auditar", *OTROS) \
+            or not flag_2x.activo(getattr(brain, "settings", None)):
         return None
 
     if nombre in OTROS:

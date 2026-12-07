@@ -16,7 +16,8 @@ NOMBRE = re.compile(r"/?[\w .-]{1,40}")
 # Los de core/x2/cableado.py: todo este módulo solo se usa con asia_2_x.
 DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no lo activa)", "/reunion"),
          ("/auditar", "auditoría estática de un CLI o repo; solo lee", "/auditar C:\\ruta\\del\\repo"),
-         ("/skills", "lista, audita y aprueba skills (SKILL.md); no ejecuta sus scripts", "/skills auditar planos-dxf"))
+         ("/skills", "lista, audita y aprueba skills (SKILL.md); no ejecuta sus scripts", "/skills auditar planos-dxf"),
+         ("/vigia", "revisa tus repos de archivo y resume lo nuevo; nunca aplica", "/vigia resumen"))
 
 
 def _cabezas(dos: bool) -> dict:

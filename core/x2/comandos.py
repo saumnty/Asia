@@ -9,7 +9,8 @@ from pathlib import Path
 from core import paths
 from core.aprendizaje.verificacion import es_inyeccion
 from core.permissions import LEER, Request
-from core.x2 import auditoria_cli, skills
+from core.session import Session
+from core.x2 import auditoria_cli, copia_archivo, skills, vigia
 from core.x2.comun import puerta
 
 USO_SKILLS = "Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre>. Aquí no se ejecuta ningún script."
@@ -84,3 +85,119 @@ def _listar(brain, raiz, aprobadas, engine, ask) -> str:
 
     lineas += [f"- {ajeno(nombre, 64)} [no vale]: {limpio(motivo)}" for nombre, motivo in errores.items()]
     return "\n".join(["Skills:", *lineas]) if lineas else f"No hay skills en {raiz}."
+
+
+# ------------------------------------------------------------ /vigia
+
+USO_VIGIA = ("Uso: /vigia · /vigia alta <carpeta de la copia> · /vigia revisar [id] · /vigia resumen [id]. "
+             "Nunca aplica ni copia nada.")
+SIN_GIT = ('El git real del vigía no está conectado. Para usarlo (descarga de internet, con tu «sí» cada vez): '
+           '"vigia": {"git_real": true} en tu config/settings.json.')
+
+
+def _git_vigia(brain):
+    """El git inyectado (pruebas); si no, el real solo si lo pides en tus ajustes. None: sin conectar."""
+    if (git := getattr(brain, "git_vigia", None)) is not None:
+        return git
+
+    config = brain.settings.get("vigia")
+
+    if not (isinstance(config, dict) and config.get("git_real") is True):
+        return None
+
+    from core.x2.git_real import GitReal
+
+    return GitReal()
+
+
+def _id_de(ruta: Path) -> str:
+    nombre = ruta.name[:-4] if ruta.name.lower().endswith(".git") else ruta.name
+    limpio_ = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "-" for c in nombre.lower())
+    return limpio_.strip("-_")[:40]
+
+
+def comando_vigia(brain, resto, engine, ask) -> str:
+    base = Path(getattr(brain, "vigia_dir", None) or paths.VIGIA_DIR)
+    lista = base / "lista.json" if getattr(brain, "vigia_dir", None) else paths.VIGIA_LIST_FILE
+    partes = resto.split(maxsplit=1)
+    accion = partes[0].lower() if partes else "lista"
+    argumento = partes[1].strip().strip('"') if len(partes) > 1 else ""
+    git = _git_vigia(brain)
+
+    def crear(archivos=()):
+        return vigia.Vigia(brain.settings, engine, ask, git, base, lista, archivos=archivos,
+                           lector_url=copia_archivo.url, lector_commit=copia_archivo.commit,
+                           resolver=getattr(brain, "resolver_dns", None))
+
+    if accion == "lista" and not argumento:
+        repos = crear().repos()
+        return "\n".join(["Repos vigilados:", *(f"- {i}: {ajeno(d.get('url', ''), 200)}" for i, d in repos.items())]) \
+            if repos else "El vigía no tiene repos. /vigia alta <carpeta de la copia>"
+
+    if accion == "resumen":
+        return _resumen_vigia(base, crear().repos(), argumento)
+
+    if accion not in ("alta", "revisar"):
+        return USO_VIGIA
+
+    if git is None:
+        return SIN_GIT
+
+    if accion == "alta":
+        if not argumento:
+            return USO_VIGIA
+
+        ruta = Path(argumento).expanduser()
+        ruta = ruta if ruta.is_absolute() else Session.get_user_cwd() / ruta
+        paso = puerta(brain.settings, engine, Request("vigia", "leer", str(ruta), nivel=LEER, origen="vigia"), ask)
+
+        if not paso:
+            return paso.motivo or "Sin permiso para leer esa copia."
+
+        if not copia_archivo.url(ruta):
+            return "Esa carpeta no es una copia git con remoto «origin»."
+
+        id_ = _id_de(ruta)
+        hecho = crear([ruta]).alta(id_, ruta, rama=copia_archivo.rama(ruta))
+        return (f"Dado de alta «{id_}». Revísalo con /vigia revisar {id_}" if hecho["ok"]
+                else f"No lo di de alta: {limpio(hecho['motivo'])}.")
+
+    vigilante = crear()
+    ids = [argumento] if argumento else list(vigilante.repos())
+
+    if not ids:
+        return "El vigía no tiene repos."
+
+    salidas = []
+
+    for id_ in ids:
+        resultado = vigilante.revisar(id_)
+
+        if isinstance(resultado, dict):
+            salidas.append(f"{ajeno(id_, 41)}: {limpio(resultado['motivo'])}.")
+            continue
+
+        texto = limpio(vigia.informe(resultado))
+        destino = base / "informes" / f"{id_}.md"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(texto, encoding="utf-8")
+        salidas.append(texto)
+
+    return "\n".join(salidas)
+
+
+def _resumen_vigia(base: Path, repos: dict, id_: str) -> str:
+    """El último informe guardado: sin red ni git."""
+    ids = [id_] if id_ else list(repos)
+    textos = []
+
+    for uno in ids:
+        if uno not in repos or not vigia.ID_VALIDO.match(uno):
+            textos.append(f"«{ajeno(uno, 41)}» no está en la lista.")
+            continue
+
+        archivo = base / "informes" / f"{uno}.md"
+        textos.append(limpio(archivo.read_text(encoding="utf-8", errors="replace")) if archivo.is_file()
+                      else f"{uno}: sin revisar todavía (/vigia revisar {uno}).")
+
+    return "\n".join(textos) or "El vigía no tiene repos."

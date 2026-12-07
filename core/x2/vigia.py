@@ -141,7 +141,7 @@ class Vigia:
                       self.ask, red=True)
 
     # ---- alta
-    def alta(self, id_: str, ruta_copia) -> dict:
+    def alta(self, id_: str, ruta_copia, rama: str = "main") -> dict:
         """Da de alta un repo de archivo: lee su URL y su commit (sin tocarlo) y crea el bare propio. Es una descarga: pregunta."""
         if not ID_VALIDO.match(id_ or ""):
             return {"ok": False, "motivo": "el id debe ser minúsculas, números, guion y guion bajo"}
@@ -166,6 +166,7 @@ class Vigia:
             return {"ok": False, "motivo": str(error)}
         datos = self.repos()
         datos[id_] = {"url": url, "commit_base": self._commit_valido(self.lector_commit(ruta_copia) if self.lector_commit else ""),
+                      "rama": rama if RAMA_VALIDA.match(str(rama)) else "main",
                       "alta": self.ahora().isoformat(timespec="seconds")}
         self._guardar_lista(datos)
         return {"ok": True, "url": url}
@@ -176,7 +177,7 @@ class Vigia:
         return valor if COMMIT_VALIDO.match(valor) else ""
 
     # ---- revisar
-    def revisar(self, id_: str, ruta_copia=None, rama: str = "main") -> Resumen | dict:
+    def revisar(self, id_: str, ruta_copia=None, rama: str | None = None) -> Resumen | dict:
         """Trae lo nuevo a refs/vigia/<fecha>/ y lo resume. Una URL que cambió en la copia no se sigue: se avisa."""
         entrada = self.repos().get(id_)
         if not entrada:
@@ -184,6 +185,8 @@ class Vigia:
 
         if ruta_copia is not None and self.lector_url and self.lector_url(ruta_copia) != entrada["url"]:
             return {"ok": False, "motivo": "la URL del remoto cambió en la copia: no la sigo; dilo y la vuelvo a dar de alta"}
+
+        rama = rama or entrada.get("rama") or "main"
 
         if not RAMA_VALIDA.match(str(rama)):
             return {"ok": False, "motivo": "nombre de rama no válido"}
