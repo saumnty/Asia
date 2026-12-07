@@ -1,53 +1,75 @@
-# Resumen de la noche · 7 al 8-dic-2026
+# Resumen de la noche, 8-dic
 
-Para ti, por la mañana. La noche anterior: `RESUMEN_NOCHE_2026-12-07.md`. Reglas: sin push, sin instalar ni descargar, sin tocar `config/` ni `data/voices`, ningún flag encendido, sin tags, ramas b8 ni `scripts/b8`, ningún bloque «Terminado».
+El resumen anterior está en `RESUMEN_NOCHE_2026-12-08.md`. Sin push. Los flags `asia_2_0`, `asia_2_x` y `aprendizaje.activo` siguen como estaban.
 
-## Commits de la noche
+## Pytest
 
-| Commit | Punto | Qué cambió | Qué probar a mano |
-|---|---|---|---|
-| `96d51cb` | 1b | core/x2/git_real.py (nuevo); un tope deja la revisión «incompleta»; sin LICENSE ya no queda a medias. El resumen anterior pasa a RESUMEN_NOCHE_2026-12-07.md | pytest test_x2_git_real test_x2_vigia (38). Sin /vigia todavía |
-| `a35ecb4` | 1c | core/x2/proxy_obscura.py (nuevo): solo el sitio autorizado, GET/HEAD o túnel 443, topes. No obliga al binario: sigue sin conectarse | pytest test_x2_proxy_obscura test_x2_obscura. Con el binario real: comprobar que no puede saltarse el proxy |
-| `c92e27a` | 1a | Diagnóstico: no es regresión del código; propuesta sin aplicar | Decidir si aceptas 10/12 |
-| `e41206d` | 1d | Ya hecho en 9571850 con su prueba (test_estado_ventana); no hay cambio | Nada |
-| `4b455ef` | 2a | core/x2/cableado.py; sin proveedores_2x.externos no cambia nada; /m no se engancha porque su regla es no sacar código | Con asia_2_0, asia_2_x, proveedores_2x y GEMINI_API_KEY: /aprender con Ollama apagado debe preguntar antes de enviar |
-| `f2b8084` | 2b | /reunion con asia_2_x. Es a petición: la detección automática no se hizo (habría que preguntar permiso sin que lo pidas) | Con asia_2_x, abrir Zoom/Meet, /reunion y contestar sí: propone y no activa |
-| `8f18cea` | 2c | /auditar con asia_2_x; fuera de tus carpetas pregunta; .env y claves quedan sin abrir y el estado pasa a «desconocido» | Con asia_2_x: /auditar sobre un repo de juguete; comprobar el informe y que pregunta fuera de la carpeta |
-| `dd0db2a` | 3 | Guion de 15 pasos con lo que debe salir | Seguir el guion |
-| `1c12cae` | rev-Opus | 9 hallazgos tratados; el del SNI en el túnel solo se documenta | pytest test_x2_* y test_ayuda_2x (208) |
-| `9a5fdc2` | 4-docs | Estado, pendientes y hoja de ruta | Leer el Estado de CONTEXTO.md |
+| Corrida | Resultado |
+|---|---|
+| Completo sin flag | 6935 passed, 2 skipped, rc=0 |
+| Completo con `--asia-2-0` | 6935 passed, 2 skipped, rc=0 |
+| Dirigidas tras los arreglos de la revisión final | 386 passed, rc=0 |
+
+El completo arrancó en `67b14fe`, antes de los dos commits de la revisión final (`344313d`, `f9cc8ab`). A esos los cubren las dirigidas.
 
 ## Qué quedó
-- Bloque 1: tope de bytes y tiempo en el git del vigía; proxy para Obscura (sin conectar); `getattr` de launcher ya estaba hecho.
-- Bloque 2: proveedores, `/reunion` y `/auditar` cableados detrás de `asia_2_x`.
-- Bloque 3: guion al final de `PRUEBAS_SEMANA.md`, sin ejecutar.
-- Bloque 4: CONTEXTO y hoja de ruta al día; revisión de Opus con 9 hallazgos (ninguno alto), tratados.
-- Pytest completo: 6858 pasan, 2 saltadas, código 0, sin flag y con `--asia-2-0`.
 
-## Qué falló o queda abierto
-- `check_rag --wikipedia 0`: 10/12 idéntico en 3 corridas (fallan «capital de Australia» y «montaña más alta»). No es el código; causa probable, sin probar: Ollama 0.40.14 → 0.40.21. `scripts/b8/bateria.ps1` sigue pidiendo 11/12.
-- Obscura: no se comprobó que el binario respete el proxy; dentro del túnel 443 no se puede mirar el SNI.
-- `/reunion` solo a petición, sin detección automática.
-- Sin cablear: skills, Obscura, reversa, mcp_politica, comando del vigía y busqueda_web.
-- La tarifa de Gemini del tope de 5 USD es una estimación sin verificar.
-- `check_m_agente` sigue necesitando tu terminal.
-- `B8_ORDEN.md` A1 espera que «abre el bloc de notas» pregunte, pero un nombre exacto de app abre sin preguntar; el guion nuevo usa un nombre mal escrito.
+| Punto | Estado |
+|---|---|
+| 1 | Cableados con `asia_2_x`: proveedores, `/skills`, `/mcp autorizar\|politica`, `/vigia`, `/buscar --web`, `/reversa`; golden con y sin flag. Revisión de seguridad: 7 hallazgos, arreglados (`a08bc9b`) |
+| A | `ezdxf` y skill piloto de planos: auditar, aprobar, correr aislada y leer el DXF |
+| B | Híbrido BM25 + `nomic-embed-text` (ya estaba instalado). Queda **apagado**: top 5 de 4/14 a 6/14, pero primeros de 4/14 a 3/14 |
+| C | Obscura descargado y probado solo en 127.0.0.1. Queda **sin conectar** |
+| D | `check_aprender` real (Hermite): nacimiento 24-dic-1822 con cita; 4 de los 5 hechos respaldados no responden la pregunta |
+| E | `pip-audit`: 22 de 223 paquetes con avisos (`AUDITORIA_DEPS_8DIC.md`). Nada actualizado |
+| 2a, 2b | «borra el archivo X» dice que no borra; no se proponen cambios vacíos |
+| 2c, 2e | Ya estaban hechos; en 2c se añadió una prueba |
+| 2d | Primera `/buscar` en frío de ~22 s a ~18 s (`BUSCAR_FRIO_8DIC.md`) |
+| 3 | `/modelos recomendar` |
+| 4 | Wikipedia 0: de 10/12 a 12/12 (3 corridas), en la rama `experimento/palabras-clave`, **sin fusionar** (`EXPERIMENTO_PALABRAS_CLAVE.md`) |
+| 5 | `PRUEBAS_SEMANA.md` Parte 4, `DECISIONES_PENDIENTES.md`, contexto y hoja de ruta |
+| 6 | `docs/cuaderno/`: permisos, delegado, `/m` e índice (borrador) |
+| Cierre | Revisión final sin huecos de seguridad, permisos ni privacidad; hallazgos tratados abajo |
 
-## Qué necesita tu «sí»
-1. Aceptar 10/12 en `check_rag --wikipedia 0`.
-2. Activar `proveedores_2x` con `GEMINI_API_KEY` (y confirmar la tarifa).
-3. Descargar el binario de Obscura.
-4. Encender `asia_2_x`.
-5. La tabla de decisiones de `2x_DISENO.md`.
+## Qué falló o quedó sin hacer
 
-## Pruebas manuales que te tocan
-- El guion de `PRUEBAS_SEMANA.md` (B2 con el flag y las tres mejoras 2.x).
-- `B8_ORDEN.md`.
+- Los 78 s de la primera `/buscar` no se reprodujeron.
+- Híbrido: la primera `/saber` con él encendido calcula todos los embeddings sin avisar y bloquea. Sin arreglar (está apagado).
+- Obscura: no se pudo demostrar que no salga por DNS o UDP; en modo `mcp` ignora `--obey-robots`.
+- Sin sandbox real para `/reversa` (solo dice qué correría).
+- El cuaderno explica las funciones clave paso a paso, no cada línea.
+- Nada probado a mano: el guion está en `PRUEBAS_SEMANA.md` Parte 4.
+
+## Sin permiso, no hecho
+
+Obscura contra internet, ARTEX, Ghidra/Frida/Java, Docker/WSL2, claves o cuentas, nada de administrador, actualizar dependencias, fusionar el experimento.
+
+## Instalado (detalle en `INSTALADO_8DIC.md`)
+
+| Qué | Dónde | Desinstalar |
+|---|---|---|
+| ezdxf 1.4.5 y fonttools 4.69.1 (dependencia obligatoria) | `C:\Asia\.venv` | `.venv\Scripts\python.exe -m pip uninstall ezdxf fonttools` |
+| Obscura v0.2.8 (~151 MB) | `C:\asia_instalados\obscura\` | borrar la carpeta |
+
+## Necesita tu «sí»
+
+Todo en `DECISIONES_PENDIENTES.md`. Lo más inmediato: A1 (fusionar el experimento), A4–A6 (actualizar dependencias) y B1–B5 (encender piezas de 2.x).
 
 ## Decisiones tomadas
-- El proveedor externo es opcional y el local va primero; `/m` no se engancha (el código no sale del equipo).
-- `/auditar` nunca abre `.env` ni claves.
-- El resumen anterior se archivó como `RESUMEN_NOCHE_2026-12-07.md`.
 
-## Modelos
-Sonnet 5.5: código, pruebas y documentos. Opus 5.5: una revisión final de solo lectura. Haiku: no se usó.
+- 2a y 2b se aplican también con el flag apagado: son arreglos de 1.x que pediste.
+- Los proveedores se enganchan solo en el launcher interactivo, nunca en `/m`.
+- `/mcp` autoriza de forma explícita y siempre pregunta.
+- `/vigia` usa git real solo si lo pides (`vigia.git_real`).
+- La búsqueda web se escribe `/buscar --web`; Brave queda fuera.
+- `/reversa` exige que exista el documento de permiso.
+- Los almacenes de confianza (lo aprobado) quedan protegidos contra escritura.
+- Híbrido apagado tras `conocimiento_2x.hibrido`.
+- La precarga por texto solo actúa con `asia_2_x`.
+- El informe del experimento está en `main`; el código, solo en la rama.
+
+## Modelos usados
+
+- Sonnet 5.5: código, pruebas, mediciones y documentos.
+- Opus 5.5: dos revisiones de solo lectura (seguridad tras el bloque 1 y final).
+- Haiku: no se usó.

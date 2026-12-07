@@ -75,7 +75,10 @@ ASIA 1.1 · deuda y pulido
         💡 v0.4 solo si se dispara en uso real
  ✅ Fusionar 2.0-maraton2 y 2.0-fable a main (27-nov)
  ⬜ Borrar PLAN.md
- ⬜ Primera /buscar en frío: 78 s (las siguientes ~20 s)
+ 🔄 Primera /buscar en frío: ~22 s por texto, ~18 s con asia_2_x (los 78 s
+    no se reprodujeron; docs/planes/BUSCAR_FRIO_8DIC.md)
+ ✅ 8-dic: 2.x cableado a Brain (apagado), /modelos recomendar y cuaderno
+    del sistema en borrador; experimento de palabras clave sin fusionar
  ✅ 7-dic: check_chat 21/21, 0 fugas (los seguimientos van a la charla)
  ✅ 7-dic: pendientes menores: "salior" pregunta si quieres salir, "muéstrame
     un resumen" pide la ruta, "proyecto activo" ya respondía
@@ -457,7 +460,8 @@ PENDIENTES TUYOS
     una reunión de prueba compartiendo pantalla
  ⬜ Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas
     maximizado, WhatsApp y un programa de administrador
- ⬜ responder las 8 decisiones de la Parte 2 (o quedan las recomendadas)
+ ⬜ contestar docs/planes/DECISIONES_PENDIENTES.md (incluye las 8 de la
+    Parte 2, las de NOCHE_PREGUNTAS y Windows Home o Pro)
  ✅ herramientas de B5 y B7 instaladas (29-nov)
  ⬜ poner las claves que quieras usar como variables de entorno
  ⬜ borrar asia_voz/entrada/fa_normal_22050.zip de Drive y vaciar la Papelera

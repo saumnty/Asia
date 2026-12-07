@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 8-dic (maratón largo), sin push: cableado a Brain detrás de `asia_2_x` (apagado) /skills, /mcp autorizar, /vigia, /buscar --web, /reversa y /modelos recomendar, y los proveedores al arrancar; instalados con mi sí ezdxf, fonttools y Obscura v0.2.8 (sin conectar; docs/planes/INSTALADO_8DIC.md); búsqueda híbrida medida y apagada; check_aprender --real con Wikipedia cumplido; pip-audit sin actualizar nada; «borra el archivo X», cambios vacíos, y primera /buscar en frío ~22→18 s con el flag. Experimento de palabras clave en la rama experimento/palabras-clave (Wikipedia 10/12→12/12), sin fusionar. Cuaderno del sistema (borrador) en docs/cuaderno/. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - Con mi sí, clonado morluto/rea en C:\archivo_repos (554 MB) y auditado en solo lectura: sección 6 de
   docs/planes/S_PLUS_REPLICA.md. Nada instalado ni ejecutado; recomendación: no instalarlo todavía.
 - Acepté 10/12 en check_rag --wikipedia 0 como informativo (modelo local, no el código): base y batería en 10.
@@ -449,7 +450,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   una reunión real); 🔄 Z4 (ocultar ventanas ajenas; falta la prueba
   manual).
 - ⬜ /buscar por voz más cerca del piso de 26–27 s (docs/CIERRE_1.0.md,
-  sección 4); la primera /buscar en frío (78 s) es la deuda 1.1.
+  sección 4). 🔄 Primera /buscar en frío: por texto ~22 s (~18 s con `asia_2_x`); los 78 s no se reprodujeron
+  (docs/planes/BUSCAR_FRIO_8DIC.md).
 
 ### VOZ PROPIA
 - ✅ Terminada e instalada (23-nov): es_MX-propia-final.
@@ -487,6 +489,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
 ### ASIA 2.x
+- 🔄 8-dic: cableado a Brain y esperando mi prueba (PRUEBAS_SEMANA.md, parte 4): proveedores, /skills, /mcp autorizar,
+  /vigia, /buscar --web, /reversa (sin sandbox: no ejecuta) y /modelos recomendar.
 - ✅ Hecho con simulación el 7-dic (core/x2/, detrás de `asia_2_x`; falta mi prueba real de cada uno): auditoría de CLIs,
   skills SKILL.md (planos sin ezdxf instalado), Obscura por MCP, ingeniería inversa, política de MCP, vigía de repos,
   proveedores (tope 5 USD/mes), búsqueda corroborada y detección de reuniones. Diseño sin código de ARTEX, T, P, Q, Z5, X y O.
@@ -499,7 +503,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
     Google), barrera de la consulta, verificación con citas y varias
     fuentes, almacén aparte y /aprendido. Hecho con simulación;
     falta conectarlo a /buscar y una prueba real con red.
-- ⬜ Explorador de modelos y especialistas destilados.
+- 🔄 Explorador de modelos: /modelos recomendar (no descarga). ⬜ Especialistas destilados.
 - 💡 Laboratorio (S+): ARTEX como servicio aparte (AGPL-3.0, sin
   mezclar su código; solo objetivos propios o con permiso escrito),
   aislado en contenedor o VM con la red limitada desde fuera (el "sí" de
@@ -514,6 +518,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Contestar docs/planes/DECISIONES_PENDIENTES.md (empezar por A1, fusionar el experimento, y A4, dependencias).
+- Probar la parte 4 de docs/planes/PRUEBAS_SEMANA.md con `asia_2_x`.
 - Seguir el «Orden único» de docs/planes/PRUEBAS_SEMANA.md y decidir la tabla de docs/planes/S_PLUS_REPLICA.md (sección 4).
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic): seguir el guion del final de PRUEBAS_SEMANA.md (10/12 en check_rag --wikipedia 0 ya aceptado).
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-07.md y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
