@@ -1,0 +1,13 @@
+# Cuaderno del sistema
+
+> **Borrador, se revisa tras v2.0.** Solo los núcleos estables.
+
+| Módulo | Archivo | Código |
+|---|---|---|
+| Permisos (F1) | [permisos.md](permisos.md) | `core/permissions/` |
+| M, modo maratón (F3) | [m.md](m.md) | `core/maraton/` |
+| Delegado (F4) | [delegado.md](delegado.md) | `core/delegar.py`, `core/delegar_hook.py` |
+
+Léelos en ese orden: los otros dos se apoyan en permisos.
+
+Las funciones clave se explican paso a paso, no cada línea del archivo.
