@@ -42,7 +42,8 @@ vez: `ollama ps` entre una y otra.
    deshacer, y después la entrada ya no está (`memory\` vuelve a como estaba).
 5. Las **4 confirmaciones por texto** y luego **por voz**, con las frases de siempre. **Debe salir** la misma frase que
    en 1.0 en cada una, y un "no" no hace nada:
-   - "abre el bloc de notas" → pregunta → "sí" abre.
+   - Abrir app: "abre look" → «¿Abro Outlook? s/N»; con "no": «Vale, no abro Outlook.»; repite y con "sí" abre.
+     Un nombre exacto ("abre el bloc de notas") abre **sin** preguntar: es lo esperado.
    - un cambio propuesto en un archivo de prueba → "confirmar cambio" lo aplica.
    - "olvida X" → "¿Borro «X»?" → "sí" borra.
    - ejecutar en sandbox → pregunta antes.
