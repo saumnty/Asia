@@ -29,7 +29,7 @@ CODE_NAME = re.compile(
 # Una pregunta que sigue a la anterior ("¿y cuánto se tarda en aprenderlo?", "¿y eso para qué sirve?"): no trae su
 # tema, lo trae la charla; buscarla sola en internet no tiene sentido y se contesta con el historial.
 FOLLOW_UP = re.compile(
-    r"^\W*y\s|\b(?:eso|esto|ello|aquello)\b|\b\w{3,}(?:ar|er|ir)(?:lo|la|los|las)\b")
+    r"^\W*y\s|\b(?:eso|esto|ello|aquello)\b(?!\s+(?:de|del)\b)|\b\w{3,}(?:ar|er|ir)(?:lo|la|los|las)\b")
 
 CALLED = re.compile(r"^\W*(?:(?:oye|hola|hey)\W+asia|asia\s*[,:])\W*", re.IGNORECASE)
 

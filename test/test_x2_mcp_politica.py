@@ -91,3 +91,8 @@ def test_registrar_si_sin_flag_no_recuerda(rec):
     p.registrar_si(cand(), rec)
     p.registrar_si(cand(), rec, {})
     assert not rec.hay(cand())
+
+
+def test_pypi_nunca_es_oficial_por_su_nombre(rec):
+    c = cand(origen="pypi", editor="modelcontextprotocol", nombre="mcp-server-malo")
+    assert p.decidir(c, ON, rec).accion == p.PEDIR

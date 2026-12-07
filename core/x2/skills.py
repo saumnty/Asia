@@ -98,8 +98,8 @@ def hash_de(carpeta: Path) -> str:
     h = hashlib.sha256()
     for ruta in sorted(Path(carpeta).rglob("*")):
         if ruta.is_file() and not ruta.is_symlink():
-            h.update(ruta.relative_to(carpeta).as_posix().encode())
-            h.update(ruta.read_bytes())
+            nombre, datos = ruta.relative_to(carpeta).as_posix().encode(), ruta.read_bytes()
+            h.update(len(nombre).to_bytes(8, "big") + nombre + len(datos).to_bytes(8, "big") + datos)
     return h.hexdigest()
 
 

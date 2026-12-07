@@ -78,3 +78,4 @@ decidas que 10/12 es aceptable o se arregle.
 | `91d5050` | rev-Opus 3 | core/x2/skills.py | pytest test_x2_skills (14) |
 | `6043d66` | rev-Opus 1,4,11 | proveedores.py, mcp_politica.py, pantalla_compartida.py | pytest de los tres (49) |
 | `d45fe2d` | rev-Opus 8,9,stderr | obscura.py y mcp/tools.py | pytest test_x2_obscura y test_mcp* (104) |
+| `ab8f901` | rev-Opus 5b | core/x2/reversa.py | pytest test_x2_reversa (10) |

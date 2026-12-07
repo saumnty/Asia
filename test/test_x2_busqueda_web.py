@@ -80,7 +80,7 @@ def test_modo_local_no_sale_nada(tmp_path):
     engine = PermissionEngine(folders=[tmp_path], mode="local")
     b, t = buscador(engine, {BRAVE_URL: brave("https://a.test/1", "https://b.test/1")}, motores=("brave",))
     r = bw.buscar(ON, engine, b, "x", si, U)
-    assert t.llamadas == [] and not r.corroborada and r.negados
+    assert t.llamadas == [] and not r.corroborada and "local" in r.motivo
 
 
 def test_sin_quien_responda_brave_se_niega(engine):
@@ -133,3 +133,9 @@ def test_consulta_vacia_no_busca(engine):
     b, t = buscador(engine, {BRAVE_URL: brave("https://a.test/1")}, motores=("brave",))
     r = bw.buscar(ON, engine, b, "   ", si, U)
     assert t.llamadas == [] and not r.resultados
+
+
+def test_settings_en_modo_local_corta_aunque_el_motor_diga_normal(engine):
+    b, t = buscador(engine, {BRAVE_URL: brave("https://a.test/1", "https://b.test/1")}, motores=("brave",))
+    r = bw.buscar({"asia_2_x": True, "confidential_mode": "local"}, engine, b, "x", si, U)
+    assert t.llamadas == [] and not r.resultados and "local" in r.motivo

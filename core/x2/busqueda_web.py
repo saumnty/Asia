@@ -74,6 +74,10 @@ def buscar(settings, engine, buscador, consulta, ask=None, etiquetas=None, n=8, 
         informe.motivo = comun.FLAG_APAGADO
         return informe
 
+    if comun.modo(settings) == "local" or getattr(engine, "mode", "normal") == "local":
+        informe.motivo = comun.MODO_LOCAL
+        return informe
+
     ignoradas = claves_en_config(config)
     if ignoradas:
         informe.avisos.append("Ignoré claves en la config (" + ", ".join(ignoradas) + "): van en variables de entorno.")

@@ -186,7 +186,7 @@ def cita_respalda(afirmacion: str, cita: str, consulta: str = "", sobre: str = "
         and (not nuevas or len(nuevas & en_cita) / len(nuevas) >= RESPALDO)
 
 
-PARIENTE = r"(?:padre|madre|hij[oa]s?|espos[oa]|herman[oa]s?|abuel[oa]s?|ti[oa]s?|prim[oa]s?|niet[oa]s?|suegr[oa]s?|cunad[oa]s?|sobrin[oa]s?|yerno|nuera|parientes?|esposos)"
+PARIENTE = r"(?:padre|madre|hij[oa]s?|espos[oa]|herman[oa]s?|abuel[oa]s?|ti[oa]s?|niet[oa]s?|suegr[oa]s?|cunad[oa]s?|sobrin[oa]s?|yerno|nuera|parientes?|esposos)"
 DE_PARIENTE = re.compile(rf"^\W*(?:(?:su|sus)\s+{PARIENTE}\b|(?:el|la|los|las)\s+{PARIENTE}\s+(?:de|del)\b)")
 PIDE_PARIENTES = re.compile(rf"\b{PARIENTE}\b")
 

@@ -166,3 +166,12 @@ def test_una_skill_con_enlaces_no_se_acepta(tmp_path):
     assert s.tiene_enlaces(carpeta)
     with pytest.raises(s.ErrorSkill):
         s.leer_skill(carpeta)
+
+
+def test_el_hash_distingue_donde_termina_cada_archivo(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    for c, (n1, d1, n2, d2) in ((a, ("x", b"yz", "w", b"")), (b, ("xy", b"z", "w", b""))):
+        c.mkdir()
+        (c / n1).write_bytes(d1)
+        (c / n2).write_bytes(d2)
+    assert s.hash_de(a) != s.hash_de(b)

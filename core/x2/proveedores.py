@@ -55,7 +55,7 @@ class Completador:
         self.capa.libro.limites = limites
 
     def _sincronizar_modo(self):
-        # Solo se aprieta: si settings dice local, el motor pasa a local; nunca se afloja.
+        # Mientras dura la llamada: si settings dice local, el motor pasa a local (nunca se afloja).
         if comun.modo(self.settings) == "local":
             self.engine.mode = "local"
 
@@ -70,9 +70,13 @@ class Completador:
         from core import flag_2x
         if not flag_2x.activo(self.settings):
             raise ErrorProveedores([{"proveedor": "-", "resultado": "descartado", "motivo": comun.FLAG_APAGADO}])
+        previo = getattr(self.engine, "mode", "normal")
         self._sincronizar_modo()
-        return self._capa_para(etiquetas).completar(mensajes, dominio=dominio, calidad_alta=calidad_alta,
-                                                    etiquetas=tuple(etiquetas), ask=ask, **opciones)
+        try:
+            return self._capa_para(etiquetas).completar(mensajes, dominio=dominio, calidad_alta=calidad_alta,
+                                                        etiquetas=tuple(etiquetas), ask=ask, **opciones)
+        finally:
+            self.engine.mode = previo           # el modo del resto de Asia no cambia por una llamada
 
     def gastado_mes(self) -> float:
         return float(self.registro.gastado(self.reloj())["mes"])

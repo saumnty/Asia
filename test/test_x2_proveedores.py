@@ -82,7 +82,7 @@ def test_modo_local_en_settings_corta_todo_externo(tmp_path):
     assert engine.mode == "normal"
     r = comp.completar([{"role": "user", "content": "hola"}], ask=si)
     assert r.proveedor == "ollama" and not ext.llamadas
-    assert engine.mode == "local"
+    assert engine.mode == "normal"        # el modo de Asia no cambia por una llamada
 
 
 def test_modo_local_nunca_se_afloja(tmp_path):

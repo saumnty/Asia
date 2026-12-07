@@ -18,8 +18,8 @@ from core.flag_2x import activo
 AUTORIZADO, RECORDADO, PEDIR, NEGAR = "autorizado", "recordado", "pedir", "negar"
 ORIGENES = ("npm", "pypi", "github", "docker")
 # (origen, editor) de los servidores oficiales. Una lista corta y fija: no se amplía por ajustes.
-OFICIALES = frozenset({("npm", "@modelcontextprotocol"), ("pypi", "modelcontextprotocol"),
-                       ("github", "modelcontextprotocol")})
+# PyPI no tiene espacios de nombre (cualquiera publica «mcp-server-x»): nunca es oficial por su nombre; va por sandbox o por tu «sí».
+OFICIALES = frozenset({("npm", "@modelcontextprotocol"), ("github", "modelcontextprotocol")})
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ def clave(candidato: dict) -> str:
 
 
 # El nombre tiene que estar DENTRO del espacio del editor oficial: el campo «editor» lo escribe el candidato, el nombre es lo que se instala.
-PREFIJOS_OFICIALES = {"npm": "@modelcontextprotocol/", "pypi": "mcp-server-", "github": "modelcontextprotocol/"}
+PREFIJOS_OFICIALES = {"npm": "@modelcontextprotocol/", "github": "modelcontextprotocol/"}
 
 
 def es_oficial(candidato: dict) -> bool:

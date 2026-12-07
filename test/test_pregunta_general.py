@@ -158,3 +158,9 @@ def test_una_pregunta_de_charla_con_un_archivo_inventado_sigue_siendo_charla():
 
 def test_una_frase_larga_no_es_un_seguimiento():
     assert not pregunta_general.is_follow_up("y qué es esto de la fotosíntesis en las plantas del desierto de Sonora")
+
+
+def test_esto_de_un_tema_no_es_seguimiento():
+    from core.pregunta_general import is_follow_up
+    assert not is_follow_up("¿qué es esto de la fotosíntesis?")
+    assert is_follow_up("¿y eso para qué sirve?")

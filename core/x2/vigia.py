@@ -180,7 +180,7 @@ class Vigia:
             return {"ok": False, "motivo": f"la URL guardada ya no vale: {problema}"}
 
         paso = self._red("revisar", urlsplit(entrada["url"]).hostname,
-                         f"Reviso «{id_}»: fetch de {entrada['url']} a data/vigia (tope de tamaño y tiempo). Nada se aplica.")
+                         f"Reviso «{id_}»: fetch de {entrada['url']} a data/vigia (se corta si va muy lento). Nada se aplica.")
         if not paso:
             return {"ok": False, "motivo": paso.motivo or "sin tu sí"}
 
