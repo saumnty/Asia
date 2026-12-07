@@ -1,7 +1,7 @@
 # S+ · Informe sobre `rea` y `replica-skill`
 
 Para Santiago. Solo lectura: páginas públicas de GitHub y los parches de `C:\archivo_repos\parches\rea\` (antes en
-`docs\parches\rea\`, que ya no existe). **Nada se clonó, instaló ni ejecutó.** Lo que digo de cada repo es lo que
+`docs\parches\rea\`, que ya no existe). **Nada se instaló ni ejecutó.** Las secciones 1 y 2 son de antes de clonar; la 6 audita el original ya clonado. Lo que digo de cada repo es lo que
 declaran sus archivos leídos, no comportamiento comprobado. No es asesoría legal.
 
 ## Resumen
@@ -78,7 +78,7 @@ No aplicar los 4 parches tal cual (motivo en `2_0_PLAN.md`, B7: el ejecutor corr
 
 | # | Cosa | Recomendación |
 |---|---|---|
-| 1 | Clonar `morluto/rea` en `C:\archivo_repos` (solo lectura) para auditarlo. Unos 286 MB (la API da 293 164 KB; un espejo puede variar). Falta tu confirmación | Sí, el original y no el fork |
+| 1 | Clonar `morluto/rea` para auditarlo | **Hecho** con tu confirmación (554 MB; ver sección 6) |
 | 2 | Instalar `rea-agents`, `frida`, Ghidra u otra herramienta | No hasta tener sandbox y un objetivo concreto |
 | 3 | Auditar `replica-skill` con `/auditar` y cargarlo como skill (`core/x2/skills.py`) | No de momento |
 | 4 | Analizar cualquier objetivo real | Solo tuyo o con permiso escrito, anotado en `reversa.objetivos` |
@@ -86,12 +86,78 @@ No aplicar los 4 parches tal cual (motivo en `2_0_PLAN.md`, B7: el ejecutor corr
 
 ## 5. Sin verificar
 
-- El upstream `morluto/rea`: código, telemetría y paquete publicado en npm (la API solo confirma licencia MIT, que no
-  es un fork y su tamaño).
+- Del original: el paquete publicado en npm, el binario de Windows, los 5 submódulos, el código de las 192
+  dependencias y la mayor parte de `src/`.
 - Del fork: `replica/server/*`, `wallets.js`, scripts de despliegue y `replica/integrations/rea`.
 - De `replica-skill`: 9 de los 11 `SKILL.md`, 5 de los 6 scripts, `.claude-plugin/` y la fecha del último commit.
 - Estrellas y forks: lo que mostraba la página, sin API.
 - Lo legal: ningún término de servicio ni ley concreta se revisó.
+
+## 6. Auditoría de `morluto/rea` (7-dic, clon espejo, solo lectura)
+
+Copia: `C:\archivo_repos\morluto__rea.git` · HEAD `f72b5d6660a4217ac4abe9f803f188465adb8553` (main) · `rea-agents`
+7.0.0 · MIT · 554 MB. Leído con `git show`, `ls-tree` y `grep`, sin checkout. Son búsquedas y lectura de partes de
+unos 10 400 archivos: **no es una revisión línea por línea** y no encontrar algo no demuestra que no exista.
+
+**Qué hace.** CLI y servidor MCP para ingeniería inversa: binarios nativos (Ghidra, Hopper, IDA, JEB, Rizin/Cutter),
+APK, .NET, Java, JS/Electron, firmware, capturas de red, navegador (CDP, Playwright), procesos en vivo (GDB, Frida) y
+apps de escritorio. Corre con los permisos de tu usuario; su `SECURITY.md` dice que **no es un sandbox** y que los
+permisos los debe imponer el agente que lo llama.
+
+**Dependencias e instalación.**
+- 44 directas más `frida` opcional; 192 paquetes de producción en el lock (934 con desarrollo), todos del registro npm.
+- Único script de instalación en producción: **`frida`** (permitido en `allowScripts`).
+- `prepare` solo actúa en un checkout de desarrollo (parche de release-please y ganchos husky, que corren npm al
+  hacer commit y push).
+- `install.sh`: macOS y Linux, no Windows. Instala desde npm la última release; no usa sudo.
+- 5 submódulos de terceros (binwalk, unblob, wakaru, ghidra-nativeaot, jadx-headless-mcp): **no están en el espejo**.
+- El paquete npm lleva un binario para Windows (`rea-windows-x64.node`) que **no está en git**: solo está su código
+  C++, así que desde el repo no se puede comprobar que coincidan.
+
+**Red.**
+
+| Cuándo | A dónde |
+|---|---|
+| Comandos en terminal, como mucho una vez al día | Registro npm, para avisar de versión nueva (proceso aparte). Se apaga con `NO_UPDATE_NOTIFIER=1` |
+| `setup` si pides Hopper, y `update` | hopperapp.com; npm |
+| Análisis web | El sitio objetivo (source maps, escenarios de navegador) |
+| Escritorio remoto (AgentEnv) | El servicio que configures |
+| MCP por HTTP (opcional) | Abre un puerto **sin TLS ni autenticación** |
+| Ghidra, Cutter | Conexiones locales con token |
+
+No encontré telemetría (busqué telemetry, analytics, posthog, sentry, opentelemetry en `src/`, `bridge/`, `native/`).
+
+**¿Ejecuta código descargado?** Sí, por varias vías previstas:
+- `mcp.json` de la raíz registra `npx -y rea-agents@7.0.0 mcp`: descarga y ejecuta sin preguntar si no está en caché.
+  La versión va fijada, no sus bytes.
+- `rea update` y `npx rea-agents@latest setup` instalan lo último publicado.
+- `setup` puede bajar e instalar Hopper tras aprobarlo (verifica firma PGP; en Linux usa `apt-get`).
+- Los `exec(compile(...))` de `bridge/` cargan archivos del propio paquete, no de la red.
+- Los análisis dinámicos **ejecutan el objetivo**, y hay una orden de consola GDB sin restricciones.
+
+**Legal.** El `DISCLAIMER.md` excluye saltarse DRM, licencias o anti-cheat, copiar software propietario y probar
+sistemas sin autorización. Recuperar código no da derechos sobre él.
+
+**En tu PC (Windows).** El soporte de Windows se declara experimental y limitado a Ghidra x64; Hopper no aplica. Pide
+Node 22.23.4+, 24.22.1+ o 26.12.1+. No comprobé qué Node tienes.
+
+**Valoración.** No vi señales de código malicioso en lo revisado. El riesgo está en su alcance: da a un agente poder
+para ejecutar y tocar programas. Conectado a Claude Code o Asia sin límites, sería demasiado.
+
+### Qué pediría tu «sí» para usarlo en S+
+
+| # | «Sí» | Condición propuesta |
+|---|---|---|
+| 1 | Instalar Node (si falta) | Versión compatible |
+| 2 | Instalar `rea-agents` desde npm, con tamaño antes | Versión fija 7.0.0, `--ignore-scripts --omit=optional` (sin frida; no probado que funcione así) |
+| 3 | Instalar Ghidra y un JDK, con tamaños antes | Solo análisis estático al principio |
+| 4 | Dónde corre | VM o contenedor sin red; el «sí» de Asia no limita lo que haga la herramienta |
+| 5 | Cómo se conecta | Por el motor de permisos, nunca con su `setup` (escribe en la configuración de tus agentes) ni por HTTP; `NO_UPDATE_NOTIFIER=1` |
+| 6 | Cada objetivo | Tuyo o con permiso escrito, anotado en `reversa.objetivos` |
+| 7 | Análisis dinámico (frida, GDB, navegador, capturas) | Otro «sí» aparte; fuera al principio |
+
+Recomendación: **no instalarlo todavía**. Primero define un objetivo propio concreto y el sandbox; sin eso no hay
+qué probar.
 
 Fuentes (7-dic-2026): <https://github.com/Replica-Dev-1/rea-ReplicaASI>,
 <https://github.com/Jakeschincariol/replica-skill>.

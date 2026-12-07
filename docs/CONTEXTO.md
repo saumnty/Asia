@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- Con mi sí, clonado morluto/rea en C:\archivo_repos (554 MB) y auditado en solo lectura: sección 6 de
+  docs/planes/S_PLUS_REPLICA.md. Nada instalado ni ejecutado; recomendación: no instalarlo todavía.
 - Acepté 10/12 en check_rag --wikipedia 0 como informativo (modelo local, no el código): base y batería en 10.
 - Después de la noche del 8-dic, sin push: B8_ORDEN y PRUEBAS_SEMANA sin contradicciones y con un «Orden único» de
   mis pruebas («abre look» es el ejemplo que pregunta; «abre outlok» no preguntaba); dos órdenes rotas de B8

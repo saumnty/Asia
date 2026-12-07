@@ -281,7 +281,8 @@ ASIA 2.x · después del núcleo
            pide tu "sí": instalar las herramientas de ingeniería inversa
         📄 rea y replica-skill (solo lectura): S_PLUS_REPLICA.md. No usar el
            fork Replica-Dev-1 (añade una app cripto); solo apps propias o
-           con permiso; nada clonado ni instalado
+           con permiso. morluto/rea clonado y auditado (solo lectura); nada
+           instalado
  💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);
