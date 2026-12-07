@@ -44,8 +44,11 @@ Tu `config/settings.json` **tiene** la clave `asia_2_0: false`; no la toqué. Ti
 
 Por qué no se creó `b8-flag`: la orden era hacerlo solo con todo verde y `check_rag --wikipedia 0` bajó de 11 a 10, de
 forma reproducible (el flag está apagado: no es del flag). Pista: dos preguntas («capital de Australia», «montaña más
-alta») terminan en artículos equivocados; el cambio es posterior a la medición del cierre de 1.0. **Sin investigar la
-causa** (el Bloque 2 la deja anotada para ti). `B8_ORDEN.md` incluye las órdenes para que **tú** crees `b8-flag` cuando
+alta») terminan en artículos equivocados; el cambio es posterior a la medición del cierre de 1.0. **Causa (investigada
+después, sin tocar prompts):** el modelo genera hoy otras palabras clave que en la línea base («Australia geografía» y
+«Ciudades de Australia» en vez de «Australia capital»), y Camberra ya no entra en los 3 primeros resultados; es variación
+del modelo y no del flag ni del código de búsqueda. Opciones para ti: aceptar 10/12 como informativo (2.x) o dejar que se
+revise el prompt de palabras clave con una medición antes y después. `B8_ORDEN.md` incluye las órdenes para que **tú** crees `b8-flag` cuando
 decidas que 10/12 es aceptable o se arregle.
 
 ## Commits de la noche
@@ -55,3 +58,4 @@ decidas que 10/12 es aceptable o se arregle.
 | `b416d32` | 1.4 | `docs/planes/B8_ORDEN.md`: tus pruebas manuales en orden, crear `b8-flag` (porque no existe), fusionar, borrar PLAN.md, etiquetar y volver atrás, con lo que debe salir en cada paso | Léelo entero y sigue la Parte A |
 | `c0f3154` | 2.check_chat | Las preguntas de seguimiento («¿y cuánto se tarda en aprenderlo?», «y eso para qué sirve») van a la charla y no a «No lo sé, ¿lo busco en internet?». Era el fallo de check_chat (20/21) | Repetir `check_chat.py`: debe dar 21/21 (usa el 4B, 3 min) |
 | `9571850` | 2.launcher | `open_window` lee `brain.settings` con getattr (la línea que quedaba sin guardia) | Nada a mano: es solo robustez |
+| `1d261df` | 2.menores-hoja | «muéstrame un resumen» (el modelo daba read_file_preview con «.») ahora dice «Necesito la ruta del archivo…» en vez de dejar a la charla inventar. «proyecto activo» sin ruta ya respondía bien y «salior» ya pregunta «¿Quieres salir?»: quedan con pruebas, eran pendientes viejos | Escribe «muéstrame un resumen» y «proyecto activo» y «salior» en Asia |

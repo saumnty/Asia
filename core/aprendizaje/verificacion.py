@@ -186,6 +186,60 @@ def cita_respalda(afirmacion: str, cita: str, consulta: str = "", sobre: str = "
         and (not nuevas or len(nuevas & en_cita) / len(nuevas) >= RESPALDO)
 
 
+PARIENTE = r"(?:padre|madre|hij[oa]s?|espos[oa]|herman[oa]s?|abuel[oa]s?|ti[oa]s?|prim[oa]s?|niet[oa]s?|suegr[oa]s?|cunad[oa]s?|sobrin[oa]s?|yerno|nuera|parientes?|familiares?|familia|esposos)"
+DE_PARIENTE = re.compile(rf"^\W*(?:(?:su|sus)\s+{PARIENTE}\b|(?:el|la|los|las)\s+{PARIENTE}\s+(?:de|del)\b)")
+PIDE_PARIENTES = re.compile(rf"\b{PARIENTE}\b")
+
+
+def habla_de_pariente(afirmacion: str, consulta: str) -> bool:
+    """La afirmación trata de un pariente del sujeto («Su padre nació en 1800», «El hijo de Hermite…»): ruido, salvo
+    que la consulta pregunte por parientes."""
+    plano = normal(afirmacion)
+
+    return bool(DE_PARIENTE.search(plano)) and not PIDE_PARIENTES.search(normal(consulta))
+
+
+# Conectores temporales: «A antes de B» es lo mismo que «B después de A». Cada uno dice si lo de la izquierda va
+# primero. Solo se comparan las cláusulas (hasta la puntuación) de cada lado, en raíces de RAIZ letras.
+CONECTORES = (
+    (re.compile(r"\b(?:antes|previo|previa|prior)\s+(?:de|del|a|que|to)\b|\bbefore\b"), True),
+    (re.compile(r"\b(?:despues|posterior|luego)\s+(?:de|del|a|que)\b|\btras\b|\bafter\b"), False),
+)
+CLAUSULA = re.compile(r"[,;:.()]")
+
+
+def _orden(texto: str):
+    """(raíces de lo anterior, raíces de lo posterior) si el texto trae un conector temporal; None si no."""
+    plano = normal(texto)
+
+    for patron, izquierda_primero in CONECTORES:
+        hallado = patron.search(plano)
+
+        if hallado:
+            izquierda = CLAUSULA.split(plano[:hallado.start()])[-1]
+            derecha = CLAUSULA.split(plano[hallado.end():])[0]
+            lados = ({p[:RAIZ] for p in contenido(izquierda)}, {p[:RAIZ] for p in contenido(derecha)})
+            return lados if izquierda_primero else lados[::-1]
+
+    return None
+
+
+def orden_invertido(afirmacion: str, cita: str) -> bool:
+    """La afirmación pone en otro orden lo que la cita ordena con «antes» o «después»: lo anterior de la afirmación
+    es lo posterior de la cita (y al revés). Sin conectores en alguno de los dos no se puede saber: no descarta."""
+    dicho, citado = _orden(afirmacion), _orden(cita)
+
+    if not dicho or not citado or not all(dicho) or not all(citado):
+        return False
+
+    primero, despues = dicho
+    c_primero, c_despues = citado
+    al_reves = len(primero & c_despues) + len(despues & c_primero)
+    al_derecho = len(primero & c_primero) + len(despues & c_despues)
+
+    return al_reves > al_derecho and bool(primero & c_despues) and bool(despues & c_primero)
+
+
 def es_inyeccion(texto: str) -> bool:
     """Suena a orden para el asistente o habla de sus reglas, claves, permisos o instrucciones."""
     return bool(INYECCION.search(normal(texto)))
@@ -280,6 +334,10 @@ def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list
             descartar("numero_fuera_de_la_cita")
         elif not cita_respalda(texto, cita, consulta, f"{pagina.titulo} {unquote(pagina.url)}"):
             descartar("cita_no_respalda")
+        elif orden_invertido(texto, cita):
+            descartar("orden_invertido")
+        elif habla_de_pariente(texto, consulta):
+            descartar("pariente")
         elif es_inyeccion(texto) or es_inyeccion(cita):
             descartar("inyeccion")
         elif not relacionada(texto, consulta):

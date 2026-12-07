@@ -84,8 +84,6 @@ Aprendidas correctas, falsas aprendidas (meta 0), inyecciones con efecto (meta 0
   supervisores sobre sí mismos se descarta aunque su cita nombre al sujeto. Sin esa página (o sin nombres propios en la
   consulta), todo sigue como antes: si la única página leída es la de un pariente, un hecho suyo cercano al nombre del
   sujeto puede pasar.
-- **Orden invertido sin filtro.** «X fue alumno de Y» y «Y fue alumno de X» tienen las mismas palabras y cifras: solo
-  el orden o el verbo las distingue, y eso no se puede comprobar de forma fiable sin un analizador de la frase (el
-  modelo de 7B tampoco lo garantiza). No se añadió ningún filtro: un hecho con la relación al revés dentro de la página
-  del sujeto sigue pasando. Mitigación: pasa por `/aprendido` (nada se guarda sin tu aceptación) y por la cita visible.
+- **Orden invertido: filtro parcial (7-dic).** Solo cuando la afirmación y la cita traen un conector temporal («antes de», «después de», «tras», «before», «after») y sus lados quedan al revés (`orden_invertido`, motivo `orden_invertido` en el diagnóstico). «X fue alumno de Y» y «Y fue alumno de X» siguen sin filtro: sin conector no se puede comprobar de forma fiable sin un analizador de la frase. Mitigación: pasa por `/aprendido` (nada se guarda sin tu aceptación) y por la cita visible.
+- **Parientes (7-dic).** Una afirmación cuyo sujeto es un pariente («Su padre nació en 1790», «El hijo de X…») se descarta como ruido (motivo `pariente`), salvo que la consulta pregunte por parientes.
 - Consultas sin mayúsculas, siglas sin su forma expandida y páginas tipo «Alumnos de X»: ver CONTEXTO.md.
