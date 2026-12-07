@@ -89,6 +89,17 @@
     ]
    ]
   },
+  "modelos_uso": {
+   "results": [
+    "No conozco el comando /modelos. Escribe /opciones para ver los comandos."
+   ],
+   "events": [
+    [
+     "process",
+     "/modelos"
+    ]
+   ]
+  },
   "auditar_uso": {
    "results": [
     "No conozco el comando /auditar. Escribe /opciones para ver los comandos."
@@ -154,6 +165,17 @@
     [
      "process",
      "/reversa"
+    ]
+   ]
+  },
+  "modelos_uso": {
+   "results": [
+    "Uso: /modelos recomendar [code|chat|intent]. No descarga nada."
+   ],
+   "events": [
+    [
+     "process",
+     "/modelos"
     ]
    ]
   },

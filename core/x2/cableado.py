@@ -14,6 +14,7 @@ from core.permissions import puente
 from core.session import Session
 from core.x2 import auditoria_cli
 from core.x2 import comandos
+from core.x2 import modelos
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
 
@@ -92,7 +93,8 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 
 # "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
-OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "/reversa": comandos.comando_reversa}
+OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "/reversa": comandos.comando_reversa,
+         "/modelos": modelos.comando_modelos}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 

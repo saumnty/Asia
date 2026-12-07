@@ -24,6 +24,7 @@ CASES_2_X = {
     "vigia_aplicar_no_existe": [step("/vigia aplicar algo")],
     "buscar_web_sin_pregunta": [step("/buscar --web")],
     "reversa_uso": [step("/reversa")],
+    "modelos_uso": [step("/modelos")],
     "auditar_uso": [step("/auditar")],
 }
 
