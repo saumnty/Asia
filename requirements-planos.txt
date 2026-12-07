@@ -1,0 +1,5 @@
+# Skill piloto de planos (docs/ejemplos/skills/planos-dxf), opcional: Asia funciona sin ella.
+#   .venv\Scripts\python.exe -m pip install -r requirements-planos.txt
+# ezdxf (MIT) y fontTools (MIT), que ezdxf necesita. Instalados el 8-dic-2026: docs/planes/INSTALADO_8DIC.md.
+ezdxf==1.4.5
+fonttools==4.69.1
