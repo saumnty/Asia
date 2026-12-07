@@ -10,7 +10,8 @@ from core import paths
 from core.aprendizaje.verificacion import es_inyeccion
 from core.permissions import LEER, Request
 from core.session import Session
-from core.x2 import auditoria_cli, copia_archivo, skills, vigia
+from core.provenance import USUARIO, Fragment
+from core.x2 import auditoria_cli, busqueda_web, copia_archivo, skills, vigia
 from core.x2.comun import puerta
 
 USO_SKILLS = "Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre>. Aquí no se ejecuta ningún script."
@@ -201,3 +202,59 @@ def _resumen_vigia(base: Path, repos: dict, id_: str) -> str:
                       else f"{uno}: sin revisar todavía (/vigia revisar {uno}).")
 
     return "\n".join(textos) or "El vigía no tiene repos."
+
+
+# ------------------------------------------------------------ /buscar --web
+
+USO_BUSCAR_WEB = "Uso: /buscar --web <pregunta>. Busca en la web y dice si lo respaldan al menos 2 sitios distintos."
+SIN_MOTORES = ("brave",)          # su clave y su coste no están verificados: sin conectar
+MAX_RESULTADOS = 8
+
+
+def comando_buscar_web(brain, pregunta, engine, ask) -> str:
+    from core.gastos.libro import LibroGastos
+    from core.web.busqueda import MOTORES_POR_DEFECTO, BuscadorWeb
+    from core.web.consulta import preparar_consulta
+
+    if not pregunta:
+        return USO_BUSCAR_WEB
+
+    personales = getattr(brain, "personal_data", None)
+    salida = preparar_consulta(pregunta, [Fragment(USUARIO, pregunta)],
+                               datos_personales=personales() if personales else ())
+
+    if not salida.ok:
+        return salida.mensaje
+
+    config = dict(brain.settings.get("aprendizaje") or {})
+    motores = [m for m in config.get("motores", MOTORES_POR_DEFECTO) if str(m).lower() not in SIN_MOTORES]
+    transporte = getattr(brain, "transporte_web", None)
+
+    if transporte is None:
+        from core.web.transporte import Transporte
+
+        transporte = Transporte()
+
+    libro = getattr(brain, "libro_gastos", None) or LibroGastos.desde_config({"gastos": brain.settings.get("gastos")})
+    buscador = BuscadorWeb(motores, engine, libro, transporte, config)
+    informe = busqueda_web.buscar(brain.settings, engine, buscador, salida.consulta, ask,
+                                  etiquetas=salida.consulta.etiquetas, n=MAX_RESULTADOS)
+    return _texto_busqueda(informe)
+
+
+def _texto_busqueda(informe) -> str:
+    if informe.corroborada:
+        cabeza = f"Lo mencionan {len(informe.fuentes)} sitios distintos: {', '.join(informe.fuentes)}."
+    else:
+        cabeza = f"No corroborado: {limpio(informe.motivo or 'sin resultados')}."
+
+    lineas = [f"Búsqueda: «{limpio(informe.consulta)}»", cabeza]
+    lineas += [f"- {ajeno(r.titulo, 100)} · {ajeno(r.url, 200)}\n  {ajeno(r.resumen, 240)}"
+               for r in informe.resultados[:MAX_RESULTADOS]]
+    lineas += [f"(sin {nombre}: {limpio(motivo)})" for nombre, motivo in [*informe.negados, *informe.errores]]
+    lineas += [limpio(a) for a in informe.avisos]
+
+    if informe.resultados:
+        lineas.append("Que varios sitios lo mencionen no prueba que sea cierto: abre las fuentes.")
+
+    return "\n".join(lineas)

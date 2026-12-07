@@ -93,6 +93,8 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 # "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
 OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia}
+# "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
+BUSCAR_WEB = "--web"
 
 
 def comando(brain, text) -> str | None:
@@ -100,9 +102,18 @@ def comando(brain, text) -> str | None:
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 
-    if nombre not in ("/reunion", "/auditar", *OTROS) \
+    if nombre not in ("/reunion", "/auditar", "/buscar", *OTROS) \
             or not flag_2x.activo(getattr(brain, "settings", None)):
         return None
+
+    if nombre == "/buscar":
+        resto = palabras[1].split(maxsplit=1) if len(palabras) > 1 else []
+
+        if not resto or resto[0].lower() != BUSCAR_WEB:
+            return None                     # la biblioteca, como siempre
+
+        pregunta = resto[1].strip() if len(resto) > 1 else ""
+        return _con_motor(brain, "buscar", lambda engine, ask: comandos.comando_buscar_web(brain, pregunta, engine, ask))
 
     if nombre in OTROS:
         resto = palabras[1].strip() if len(palabras) > 1 else ""
