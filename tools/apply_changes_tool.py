@@ -111,6 +111,19 @@ INCOMPLETE = ("No lo aplico: el cambio pendiente está incompleto o es de una ve
 DISCARDED = " No escribí nada y descarté el cambio; pídelo de nuevo si lo quieres."
 
 
+def sin_cambio_real(antes: str, despues: str) -> str:
+    """Por qué la propuesta no cambia nada que se lea, o "". Quitar líneas en blanco o tocar la sangría sí cuenta."""
+    viejas, nuevas = antes.splitlines(), despues.splitlines()
+
+    if viejas == nuevas:
+        return "el contenido propuesto es igual al que ya tiene"
+
+    if len(nuevas) > len(viejas) and [x for x in nuevas if x.strip()] == [x for x in viejas if x.strip()]:
+        return "la propuesta solo añade líneas en blanco"
+
+    return ""
+
+
 class ApplyChangesTool:
     name = "apply_changes"
     description = "Genera y aplica cambios en archivos solo después de confirmación."
@@ -183,6 +196,11 @@ class ApplyChangesTool:
                 lineterm=""
             )
         )
+
+        # Un «cambio» que no cambia ningún texto no se propone: el modelo a veces responde a «añade una línea» solo
+        # con líneas en blanco, y confirmarlo parecía haber hecho algo.
+        if path.exists() and (solo := sin_cambio_real(old_content, new_content)):
+            return f"No propongo nada para {file_path}: {solo}. Dime la línea exacta que quieres añadir o cambiar."
 
         if not diff.strip() and not path.exists():
             diff = "(archivo nuevo)"       # un archivo nuevo y vacío no tiene líneas que enseñar
