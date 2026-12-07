@@ -616,6 +616,19 @@ Quedó abierto:
 
 ## 6. Criterios de cierre de v2.0
 
+**Decisiones de Santiago del 6-dic-2026 (por escrito; tabla de `2_0_FALTA.md`).** Aceptó con su opción recomendada la 1 y la 3 a la 11;
+en la 2 decidió dejar `aprendizaje.activo` **apagado en 2.0** (se reconsidera con el servidor L o con confirmación por cada hecho).
+Efecto en esta sección: «aceptado» = límite o criterio redefinido por él, ya sin pendiente de decisión; «movido a 2.x» = fuera de
+2.0. Aceptar no es cumplir: lo que necesita una prueba manual o un pytest sigue con su casilla sin marcar. Ningún bloque
+está «Terminado».
+
+- Aceptados como límites de 2.0 (decisiones 3 a 8): Z4 sin nombrar apps en reglas y sin volver a consultar tras el «sí»; modo autónomo del aprendizaje
+  libre (el dinero y lo confidencial siguen preguntando); filtro de Bash del hook heurístico; los cinco límites de B2; los de
+  B3, B4 y B5; `/delegar` sin «¿Lo fusiono?» y, si Claude Code no acepta la carpeta propia, `/delegar` sin usar (R2).
+- Movidos a 2.x (decisión 9): modos de pip-audit, `pipx run` y `uvx`. `.bandit` aceptado tal cual (sin `pruebas/`).
+- Decisión 11: umbral de la cita en 70 % y sin `--sin-2-0`.
+- Decisión 10: cada criterio pasa a «cumplido» o «movido a 2.x» **solo después de tus pruebas manuales**; esta fecha no marca ninguno como cumplido.
+
 - [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
 - [ ] M y el delegado nunca corren pytest sin preguntar, tampoco con la guardia en verde ni con una regla libre
       (prueba en pytest por cada ruta de B1.2).
@@ -623,11 +636,13 @@ Quedó abierto:
 - [ ] `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`, `/aprender`, `/aprendido`, `/gastos`,
       `/saber` responden con el flag y no existen sin él.
 - [ ] Golden de 1.0 igual con el flag apagado; golden nuevo con el flag encendido.
-- [ ] `check_m --modo local`: ≥ 6/10 tareas (confirmado el 29-nov), 0 escrituras fuera.
+- [ ] `check_m --modo local`: ≥ 6/10 tareas, 0 escrituras fuera. **`check_m` ≥ 6/10 movido a 2.x (R9); aceptado (decisión 1):
+      `check_m_agente --modo local` informativo, ≥ 2/3 sin bloquear, 0 escrituras fuera. Falta medirlo con el 7B real.**
 - [ ] Búsqueda web real: Wikipedia con una cita (1 fuente); 0 claves en `logs/`. (Brave, a 2.x: 1-dic.)
-- [ ] Un servidor MCP real listado y usado (lectura libre, escritura preguntada).
-- [ ] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta.
-- [ ] `/laboratorio` con ≥ 5 herramientas reales sobre Asia.
+      **`aprendizaje.activo` queda APAGADO en 2.0 (decisión 2, 6-dic): no se enciende; este criterio es solo `check_aprender --real`.**
+- [ ] Un servidor MCP real listado y usado (lectura libre, escritura preguntada). (Límite de `git_show`/`git_diff`/`git_log` aceptado.)
+- [ ] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta. (Aceptado: sin «¿Lo fusiono?»; R2.)
+- [ ] `/laboratorio` con ≥ 5 herramientas reales sobre Asia. (`.bandit` aceptado; modos de pip-audit, `pipx run` y `uvx` movidos a 2.x.)
 - [ ] Ningún check_* baja frente a la línea base de PROGRESO_2.0 (speed, rag, chat, intents, confidencial, afecto).
 - [ ] pytest completo con rc=0 en cada commit; sin push; `config/settings.json`, `apps.json` y la memoria intactos.
 - [ ] `asia_2_0: true` en `config/defaults.json`, la vuelta atrás probada, `docs/INSTALAR_2.0.md` escrito, CONTEXTO al

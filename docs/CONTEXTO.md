@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 6-dic: acepté por escrito las decisiones 1 y 3 a 11 de docs/planes/2_0_FALTA.md con la recomendada; `aprendizaje.activo` queda APAGADO en 2.0 (se reconsidera con el servidor L o con confirmación por cada hecho); modos de pip-audit, `pipx run` y `uvx` pasan a 2.x. Registrado en 2_0_PLAN.md (sección 6). Ningún criterio se marca cumplido: faltan mis pruebas manuales.
 - 6-dic (noche), sin push: B8 cerrado en docs (INSTALAR_2.0, scripts/b8 listos sin ejecutar, 2_0_FALTA con mis 11 decisiones); Z4 recoloca la pila al restaurar; aprender prefiere la página del sujeto; preguntas de MCP mejor redactadas; `.bandit` con prueba y el laboratorio lo respeta; tres mejoras detrás del flag nuevo `asia_2_x` (apagado, no está en defaults.json): estado y onda en /ventana, apps verificadas, «¿Quisiste decir…?» y /ayuda; menores (carpeta vs archivo, escritura atómica, aviso «se ejecuta solo» con carpetas). Revisión final de Opus con 12 hallazgos, corregidos. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - 6-dic, sin push: el filtro de cita exige el sujeto de la consulta (nombres propios) en la cita o en el título/URL de la página, y si la página es de otro, junto a lo afirmado; arregla los hechos falsos de Petrović en Hermite. Revisado por Opus. Límites conocidos: consultas sin mayúsculas, siglas sin su forma expandida, páginas tipo «Alumnos de X».
 - 6-dic, sin push: check_aprender --real ahora registra cuántos hechos propuso el modelo y cuántos descartó cada filtro
@@ -504,7 +505,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 ## Pendientes míos
 - Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
 - Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.
-- Leer docs/planes/RESUMEN_NOCHE.md (6-dic): qué probar a mano y las decisiones que me tocan (la tabla de 2_0_FALTA.md).
+- Leer docs/planes/RESUMEN_NOCHE.md (6-dic) y hacer las pruebas manuales que cierran los criterios de la sección 6 (2_0_FALTA.md); las decisiones ya están tomadas.
 - Probar a mano los 4 arreglos de la revisión Opus del 4-dic (pendientes, destino real, unión y CLAUDE.md).
 - Probar a mano que anexar a un conftest.py pregunta y que "confirmar cambio" lo aplica.
 - Repetir "Volver a probar tras los arreglos del 3-dic" (PRUEBAS_SEMANA.md).

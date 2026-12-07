@@ -1,5 +1,9 @@
 # Qué falta para cerrar Asia 2.0 · 6-dic-2026
 
+**Actualizado el 6-dic con tus decisiones por escrito:** aceptadas la 1 y la 3 a la 11 con la recomendada; en la 2, `aprendizaje.activo`
+**apagado en 2.0** (se reconsidera con el servidor L o con confirmación por cada hecho). Registradas en `2_0_PLAN.md`, sección 6.
+Aceptar un límite no cuenta como cumplir el criterio: las pruebas manuales siguen pendientes.
+
 Estado de `main` tras la noche del 6-dic (ver `RESUMEN_NOCHE.md`). Sustituye la versión del 5-dic (`git show 9c8b793:docs/planes/2_0_FALTA.md`). Aquí
 "pendiente" es solo lo que sigue sin hacer; lo hecho va aparte. **Ningún bloque está terminado.** Sin correr modelos ni
 usar la red para escribirlo.
@@ -30,11 +34,11 @@ usar la red para escribirlo.
 | "prohibido" y modo local paran las 4 confirmaciones | cumplido en pytest | prueba manual |
 | Comandos `/` solo con el flag | cumplido en pytest | prueba manual |
 | Golden de 1.0 y golden con flag | cumplido en pytest | – |
-| `/m` (experimental) y `check_m_agente --modo local`; `check_m` ≥ 6/10 pasó a 2.x (R9) | sin medir | `/m` a mano y `check_m_agente` |
-| Web real: Wikipedia con 1 cita | **no cumplido**: el 4-dic no citó nada (el dato pedido no está en el artículo) | otra corrida con la pregunta de Hermite |
+| `/m` (experimental) y `check_m_agente --modo local`; `check_m` ≥ 6/10 pasó a 2.x (R9) | **aceptado (dec. 1):** informativo, ≥ 2/3 sin bloquear; sin medir con el 7B | `/m` a mano y `check_m_agente` |
+| Web real: Wikipedia con 1 cita | **no cumplido**: el 4-dic no citó nada (el dato pedido no está en el artículo) | otra corrida con la pregunta de Hermite (`aprendizaje.activo` sigue apagado: dec. 2) |
 | Un servidor MCP real listado y usado | `check_mcp` en un juguete | usarlo desde `/mcp` |
 | Delegación real a Claude Code | nunca lanzada | `check_delegar.py` y una delegación |
-| `/laboratorio` con ≥ 5 herramientas | 7 con resultado, fuera de `/laboratorio` | corrida con `/laboratorio` |
+| `/laboratorio` con ≥ 5 herramientas | 7 con resultado, fuera de `/laboratorio`; pip-audit (modos), `pipx run` y `uvx` movidos a 2.x (dec. 9) | corrida con `/laboratorio` |
 | Ningún check_* baja | sin medir desde el 16/17-nov | `scripts8ateria.ps1` (no ejecutado; lo corres tú) |
 | pytest rc=0 en cada commit | último completo: ver `RESUMEN_NOCHE.md` | – |
 | Flag en `defaults.json`, vuelta atrás probada, `INSTALAR_2.0.md`, CONTEXTO, `v2.0` | `INSTALAR_2.0.md` repasado y los 5 scripts de `scripts/b8/` preparados con su README | encender, ensayar, borrar `PLAN.md`, etiquetar |
@@ -63,7 +67,7 @@ usar la red para escribirlo.
 
 ### B4
 - Manual: `check_aprender --real` con "en qué año nació Charles Hermite" (PRUEBAS_SEMANA, punto 3), 0 claves en
-  `logs/`, y encender `aprendizaje.activo`.
+  `logs/`. **`aprendizaje.activo` no se enciende en 2.0 (decisión 2).**
 - Límites: el modelo solo ve los primeros 6000 caracteres de cada página; R7 resuelve por DNS la primera dirección antes
   de preguntar.
 
@@ -96,28 +100,24 @@ usar la red para escribirlo.
 - Cierre: borrar `PLAN.md`, etiqueta local `v2.0`.
 - Decisión: `--sin-2-0` no existe en el launcher (la vuelta atrás no lo necesita).
 
-## Menores de la revisión del 4-dic, sin arreglar
-- Toda ruta de red se niega con el mensaje "es un archivo protegido".
-- Crear sobre una carpeta existente como `.vscode` lanza un error sin capturar.
-- Un pendiente antiguo sobre un archivo con enlaces se niega.
-- El aviso del parche de M no mira carpetas como `.vscode`.
-- `file_tool` aún escribe sin reemplazo atómico (5-dic).
+## Menores de la revisión del 4-dic
+Arreglados el 6-dic: el mensaje de ruta de red, crear o anexar sobre una carpeta, el aviso del parche de M con carpetas y `file_tool` atómico.
+Sin arreglar: un pendiente antiguo sobre un archivo con enlaces se niega.
 
-## Tus decisiones pendientes (6-dic)
+## Tus decisiones (6-dic): resueltas por escrito
 
-Todas tienen una opción recomendada; si no dices nada, no se hace nada (ningún flag cambia solo).
+Santiago aceptó la 1 y la 3 a la 11 con la opción recomendada. Ningún flag cambia por esto; no hay nada de `config/` tocado.
 
-| # | Decisión | Recomendada | Quién la necesita |
-|---|---|---|---|
-| 1 | **`check_m_agente --modo local`**: ¿qué resultado aceptas? Simulado da 3/3; con el 7B real nunca se midió. `check_m` ≥ 6/10 ya es de 2.x (R9) | informativo: anota el número y acepta ≥ 2/3 sin bloquear | B3, B8 |
-| 2 | **`aprendizaje.activo`**: encenderlo solo tras `check_aprender --real` con Hermite (cita «1822», 0 claves en `logs/`) | encender tras esa prueba, no antes | B4 |
-| 3 | **Aceptaciones de seguridad de B1 (Z4)**: una regla no puede nombrar una app y la vigilancia no vuelve a consultar tras el «sí» | aceptar y documentarlo (el «sí» ya vale para toda la lista de esa sesión) | B1 |
-| 4 | **B1, modo autónomo del aprendizaje**: sigue libre aunque te vayas | aceptar: la pregunta ya lo avisa y el dinero y lo confidencial siguen preguntando | B1 |
-| 5 | **B1, filtro de Bash del hook del delegado**: es heurístico (no ve enlaces duros ni encadenados raros) | aceptar para 2.0; revisar con Claude Code real en `check_delegar` | B1, B6 |
-| 6 | **B2**: Z4 usa su propio motor; una regla sobre una subcarpeta no para indexar, resumir ni `/saber` de la carpeta contenedora; Ctrl+C no corta el pytest en curso; el tick da por hecho un programado de acción; una regla «preguntar» no pregunta en las confirmaciones de 1.0 | aceptar los cinco como límites de 2.0 | B2 |
-| 7 | **B3/B4/B5**: límites de B3 (`.gitignore` superior; borrados de métodos y variables), B4 (6000 caracteres por página; R7 resuelve DNS una vez) y B5 (`git_show`/`git_diff`/`git_log` muestran cualquier archivo versionado, frenado solo por el filtro de secretos y `puerta_git`) | aceptar | B3–B5 |
-| 8 | **B6**: `/delegar` ya no pregunta «¿Lo fusiono?» (Asia nunca fusiona); si Claude Code no acepta la carpeta propia, `/delegar` queda sin usar (R2) | aceptar | B6 |
-| 9 | **B7**: `.bandit` (¿también `pruebas/`?); modos de pip-audit; `pipx run` y `uvx` | `.bandit` tal cual; pip-audit y `pipx run`/`uvx` a 2.x | B7 |
-| 10 | **B8**: cada criterio de la sección 6 de `2_0_PLAN.md` «cumplido» o movido a 2.x, por escrito | tú, después de tus pruebas manuales de `PRUEBAS_SEMANA.md` | B8 |
-| 11 | **Umbral de la cita** del aprendizaje (70 % de palabras) y **`--sin-2-0`** (no existe) | dejarlos | B4, B8 |
-
+| # | Decisión | Resultado |
+|---|---|---|
+| 1 | `check_m_agente --modo local` | **Aceptada:** informativo; anotar el número y aceptar ≥ 2/3 sin bloquear. Falta medirlo con el 7B real |
+| 2 | `aprendizaje.activo` | **Otra: queda APAGADO en 2.0.** Se reconsidera con el servidor L o con confirmación por cada hecho. `check_aprender --real` sigue siendo un criterio aparte |
+| 3 | Aceptaciones de seguridad de B1 (Z4) | **Aceptada:** se documenta; el «sí» vale para toda la lista de esa sesión |
+| 4 | B1, modo autónomo del aprendizaje | **Aceptada** |
+| 5 | B1, filtro de Bash del hook del delegado | **Aceptada** para 2.0; revisar con Claude Code real en `check_delegar` |
+| 6 | B2: los cinco límites | **Aceptados** como límites de 2.0 |
+| 7 | B3, B4 y B5: límites | **Aceptados** |
+| 8 | B6: sin «¿Lo fusiono?»; R2 | **Aceptada** |
+| 9 | B7 | **Aceptada:** `.bandit` tal cual; modos de pip-audit, `pipx run` y `uvx` **movidos a 2.x** |
+| 10 | B8: cada criterio «cumplido» o movido a 2.x, por escrito | **Aceptada la forma:** tras tus pruebas manuales; hoy ninguno se marca cumplido por esto |
+| 11 | Umbral de la cita (70 %) y `--sin-2-0` | **Aceptada:** se dejan como están |
