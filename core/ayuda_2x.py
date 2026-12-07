@@ -13,6 +13,11 @@ MAX_SUGERENCIAS = 3
 NOMBRE = re.compile(r"/?[\w .-]{1,40}")
 
 
+# Los de core/x2/cableado.py: todo este módulo solo se usa con asia_2_x.
+DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no lo activa)", "/reunion"),
+         ("/auditar", "auditoría estática de un CLI o repo; solo lee", "/auditar C:\\ruta\\del\\repo"))
+
+
 def _cabezas(dos: bool) -> dict:
     """{«/silencio»: [descripción, ejemplo]} de cada comando visible (los de sintaxis, como @ruta, no)."""
     cabezas = {}
@@ -20,6 +25,9 @@ def _cabezas(dos: bool) -> dict:
     for comando in c.COMMANDS:
         if not comando.syntax:
             cabezas.setdefault(c.head(comando), (comando.description, comando.example))
+
+    for slash, descripcion, ejemplo in DE_2X:
+        cabezas.setdefault(slash, (descripcion, ejemplo))
 
     if dos:
         for slash, descripcion in c.HELP_2_0:

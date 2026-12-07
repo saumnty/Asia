@@ -186,7 +186,8 @@ class Comandos2Actions:
         libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
         transporte = Transporte()
 
-        if flag_2x.activo(self.settings):           # 2.x: respaldo externo solo si lo pides (core/x2/cableado.py)
+        # Con el flag apagado también se pasa si quedó algo enganchado: así se suelta.
+        if flag_2x.activo(self.settings) or getattr(self, "completador_2x", None) is not None:           # 2.x: respaldo externo solo si lo pides (core/x2/cableado.py)
             from core.x2 import cableado
 
             cableado.proveedores(self, engine, self.sesion_permisos().ask)
@@ -203,8 +204,16 @@ class Comandos2Actions:
         """El mismo mientras el motor no cambie: el modo autónomo dura la sesión."""
         current = getattr(self, "_learner", None)
 
-        if current is None or current.engine is not engine:
+        pedido = ()
+
+        if flag_2x.activo(getattr(self, "settings", None)):
+            from core.x2 import cableado
+
+            pedido = tuple(cableado.externos_pedidos(self.settings))
+
+        if current is None or current.engine is not engine or pedido != getattr(self, "_learner_2x", ()):
             current = self._learner = self.new_learner(engine)
+            self._learner_2x = pedido
 
         return current
 

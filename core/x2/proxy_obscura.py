@@ -5,8 +5,8 @@ pasa otra vez por aquí) y sus recursos. Solo deja el sitio de la URL autorizada
 GET o HEAD, o un túnel al 443. Cada nombre se resuelve una vez, tiene que ser público y se conecta a ESA dirección: un
 DNS que cambie después no lleva a tu red. Topes de bytes y de conexiones. Escucha solo en 127.0.0.1.
 
-Lo que NO puede hacer: dentro de un túnel https no ve el método ni la ruta (no se descifra), y no obliga al navegador a
-usarlo. Mientras no se compruebe con el binario real que no puede saltárselo (WebSocket, WebRTC, DNS propio, QUIC),
+Lo que NO puede hacer: dentro de un túnel https no ve el método, la ruta ni el nombre (no se descifra): en una IP
+compartida (CDN) el navegador podría pedir otro dominio por ese túnel. Y no obliga al navegador a usarlo. Mientras no se compruebe con el binario real que no puede saltárselo (WebSocket, WebRTC, DNS propio, QUIC),
 Obscura no se conecta.
 """
 import select
@@ -117,7 +117,9 @@ class ProxyAsia:
         cabecera, resto = datos.split(b"\r\n\r\n", 1)
         lineas = cabecera.decode("latin-1").split("\r\n")
         piezas = lineas[0].split(" ")
-        if len(piezas) != 3:
+        # Un salto de línea suelto colaría una cabecera (otro Host) al reenviar.
+        if len(piezas) != 3 or piezas[2] not in ("HTTP/1.0", "HTTP/1.1") or any(
+                c != "\t" and (c < " " or c == "\x7f") for linea in lineas for c in linea):
             return
         metodo, objetivo, version = piezas
 
@@ -161,8 +163,9 @@ class ProxyAsia:
                     if not trozo:
                         return
                     if uno is origen:
-                        trozo = trozo[:max(0, self.max_bytes - self.recibidos)]
-                        self.recibidos += len(trozo)
+                        with self._candado:
+                            trozo = trozo[:max(0, self.max_bytes - self.recibidos)]
+                            self.recibidos += len(trozo)
                     (cliente if uno is origen else origen).sendall(trozo)
                 except OSError:
                     return

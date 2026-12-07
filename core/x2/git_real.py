@@ -1,4 +1,4 @@
-"""El git real del vigía, con topes: tiempo total de la revisión, bytes del repo propio y bytes de salida.
+"""El git real del vigía, con topes: tiempo total de la revisión, bytes que añade cada orden y bytes de salida.
 
 git no sabe decir cuánto va a bajar ni tiene tope de tamaño: se mira desde fuera mientras corre y, al pasarse, se mata
 el árbol entero (git lanza git-remote-https e index-pack). Lo que quede a medias es «desconocido», nunca «sin cambios».
@@ -75,6 +75,7 @@ class GitReal:
             env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1",
                        GCM_INTERACTIVE="never")
             salida = Path(temporal) / "salida"
+            antes = tamano(cwd)
             job = _Job(None, solo_uno=False) if os.name == "nt" else None
             try:
                 with open(salida, "wb") as destino:
@@ -84,7 +85,7 @@ class GitReal:
                     try:
                         if job:
                             job.adopt(proceso)
-                        motivo = self._vigilar(proceso, cwd, salida, limite)
+                        motivo = self._vigilar(proceso, cwd, salida, limite, antes)
                     finally:
                         if proceso.poll() is None:
                             job.kill() if job else kill_tree(proceso)
@@ -102,12 +103,12 @@ class GitReal:
                 raise ErrorVigia(f"git falló (código {proceso.returncode})")
             return salida.read_bytes().decode("utf-8", errors="replace")
 
-    def _vigilar(self, proceso, cwd, salida, limite) -> str:
+    def _vigilar(self, proceso, cwd, salida, limite, antes) -> str:
         """Espera a que acabe mirando los topes. "" si no se pasó ninguno (también se miran al terminar)."""
         while True:
             terminado = proceso.poll() is not None
-            if tamano(cwd) > self.tope_bytes:
-                return f"el repo propio pasó el tope de {self.tope_bytes // (1024 * 1024)} MB"
+            if tamano(cwd) - antes > self.tope_bytes:
+                return f"esta orden pasó el tope de {self.tope_bytes // (1024 * 1024)} MB descargados"
             if salida.stat().st_size > self.tope_salida:
                 return "la salida de git pasó el tope"
             if terminado:

@@ -106,3 +106,22 @@ def test_tope_de_bytes(mundo):
     with ProxyAsia(URL, resolver=PUBLICA, conectar=conectar, max_bytes=10) as proxy:
         assert len(pedir(proxy, f"GET {URL} HTTP/1.1")) == 10
         assert pedir(proxy, f"GET {URL} HTTP/1.1").startswith(b"HTTP/1.1 403")
+
+
+def test_el_tunel_al_443_del_sitio_pasa_los_bytes(mundo):
+    origen, conectados, conectar = mundo
+    with ProxyAsia("https://ejemplo.com/", resolver=PUBLICA, conectar=conectar) as proxy:
+        respuesta = pedir(proxy, "CONNECT ejemplo.com:443 HTTP/1.1", "\r\nsaludo")
+    assert respuesta.startswith(b"HTTP/1.1 200") and b"302 Found" in respuesta
+    assert conectados == [("93.184.216.34", 443)]
+
+
+@pytest.mark.parametrize("linea, extra", [
+    (f"GET {URL} HTTP/1.1", "X: a\nHost: otro.com\r\n"),
+    (f"GET {URL} HTTP/9", ""),
+])
+def test_cabeceras_con_saltos_sueltos_o_version_rara_no_salen(mundo, linea, extra):
+    _, conectados, conectar = mundo
+    with ProxyAsia(URL, resolver=PUBLICA, conectar=conectar) as proxy:
+        assert pedir(proxy, linea, extra) == b""
+    assert conectados == []

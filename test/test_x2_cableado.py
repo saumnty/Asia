@@ -52,8 +52,18 @@ def test_el_local_va_primero_y_nada_sale(tmp_path):
 
 
 def test_si_el_local_falla_el_externo_pregunta(tmp_path):
+    preguntas = []
+    brain, externo, _ = montar(tmp_path, dict(PEDIDO), local=roto, ask=lambda p, d: preguntas.append(p) or si(p, d))
+    assert brain.extraction_chat_factory()("p") == "externo" and len(externo.llamadas) == 1 and len(preguntas) == 1
+
+
+def test_el_tope_mensual_cuenta_y_corta(tmp_path):
     brain, externo, _ = montar(tmp_path, dict(PEDIDO), local=roto)
-    assert brain.extraction_chat_factory()("p") == "externo" and len(externo.llamadas) == 1
+    chat = brain.extraction_chat_factory()
+    chat("x" * 400_000)
+    assert brain.completador_2x.gastado_mes() > 0
+    brain.completador_2x.capa.libro.limites["usd_mes"] = brain.completador_2x.gastado_mes()
+    assert chat("x" * 400_000) == "" and len(externo.llamadas) == 1
 
 
 def test_sin_si_o_en_modo_local_no_sale(tmp_path):
@@ -80,3 +90,16 @@ def test_aprender_pasa_por_el_cableado_solo_con_el_flag(tmp_path, monkeypatch):
         brain.sesion_permisos = lambda: SimpleNamespace(ask=si)
         brain.new_learner(PermissionEngine(folders=[tmp_path]))
         assert len(llamadas) == veces
+
+
+def test_el_aprendiz_se_rehace_al_quitar_la_clave():
+    from core.actions.comandos_2_0 import Comandos2Actions
+
+    brain, motor, hechos = Comandos2Actions(), object(), []
+    brain.new_learner = lambda engine: hechos.append(1) or SimpleNamespace(engine=engine)
+    brain.settings = dict(PEDIDO)
+    brain.learner(motor)
+    brain.learner(motor)
+    brain.settings = {}
+    brain.learner(motor)
+    assert len(hechos) == 2

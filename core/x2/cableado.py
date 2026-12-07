@@ -19,6 +19,9 @@ from core.x2 import proveedores as pv
 CLAVE = "proveedores_2x"
 EXTERNOS = {"gemini": GeminiAdaptador}
 TOKENS_EXTRACCION = 1024
+# USD por millón de tokens (estimados): sin tarifa la capa apunta 0 USD y el tope no cortaría nunca. Sin verificar contra
+# el precio actual: el recuento es una estimación, no la factura.
+TARIFAS = {"gemini": {"entrada": 0.30, "salida": 2.50}}
 SEGUNDOS = 600          # un 7B en frío puede tardar: que la lentitud local no mande fuera
 
 
@@ -60,7 +63,7 @@ def proveedores(brain, engine, ask, externos=None, chat_local=None, registro=Non
 
     externos = externos if externos is not None else [EXTERNOS[n]() for n in nombres]
     registro = registro or RegistroGastos(libro=LibroGastos.desde_config({"gastos": brain.settings.get("gastos")}))
-    config = {"cadenas": {"general": ["ollama", *nombres]}, "timeout": SEGUNDOS}
+    config = {"cadenas": {"general": ["ollama", *nombres]}, "timeout": SEGUNDOS, "tarifas": TARIFAS}
     completador = pv.crear(brain.settings, engine, [LocalExtraccion(chat_local), *externos], config, registro)
 
     brain.extraction_chat_factory = lambda: pv.como_chat(completador, "general", pv.ETIQUETAS_APRENDIZAJE, ask)

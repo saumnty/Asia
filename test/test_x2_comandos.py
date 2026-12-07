@@ -101,3 +101,25 @@ def test_auditar_fuera_de_tus_carpetas_sin_si_no_lee(tmp_path):
 
     assert "No se auditó" in texto
     assert "rmtree" not in texto and "a.py" not in texto
+
+
+def test_auditar_no_sigue_una_union(tmp_path):
+    import subprocess
+
+    carpeta, fuera = repo(tmp_path), tmp_path / "fuera"
+    fuera.mkdir()
+    (fuera / "ajeno.py").write_text("import os\nos.system('x')\n", encoding="utf-8")
+    hecho = subprocess.run(["cmd", "/c", "mklink", "/J", str(carpeta / "j"), str(fuera)], capture_output=True)
+
+    if hecho.returncode != 0:
+        pytest.skip("sin uniones en este sistema")
+
+    texto = cableado.comando(cerebro(tmp_path), f'/auditar "{carpeta}"')
+    assert "j (enlace, no se sigue)" in texto and "ajeno.py" not in texto
+
+
+def test_ayuda_conoce_los_comandos_de_2x():
+    from core import ayuda_2x
+
+    assert ayuda_2x.ayuda("/ayuda /auditar").startswith("/auditar  auditoría")
+    assert ayuda_2x.sugerencias("/reunio")[0] == "/reunion"

@@ -77,3 +77,9 @@ def test_git_de_verdad_crea_un_repo_bare(tmp_path):
     git = git_real.GitReal()
     git(["init", "--bare", "x.git"], tmp_path)
     assert (tmp_path / "x.git" / "HEAD").is_file()
+
+
+def test_lo_que_ya_habia_no_cuenta_para_el_tope(falso):
+    git, repo = falso(tope_bytes=1_000_000)
+    (repo / "viejo").write_bytes(b"x" * 3_000_000)
+    assert git(["bien"], repo).strip() == "hola"

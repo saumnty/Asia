@@ -10,6 +10,7 @@ Estados, como en el laboratorio: «limpio» solo si se revisó todo y no hubo ha
 import json
 import os
 import re
+import stat
 import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -164,11 +165,22 @@ def comparar_con_mcp(nombre: str, descripcion: str, mcp_existentes) -> list:
     return parecidos
 
 
+def _es_enlace(ruta) -> bool:
+    """Enlace simbólico o unión de Windows (que islink no ve)."""
+    try:
+        datos = os.lstat(ruta)
+    except OSError:
+        return True
+    return stat.S_ISLNK(datos.st_mode) or bool(getattr(datos, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def _recorrer(raiz: Path, informe: Informe):
     contados = 0
 
     for carpeta, subs, archivos in os.walk(raiz, followlinks=False):
-        subs[:] = [s for s in subs if s not in FUERA and not os.path.islink(os.path.join(carpeta, s))]
+        enlaces = [s for s in subs if s not in FUERA and _es_enlace(os.path.join(carpeta, s))]
+        informe.no_revisados += [f"{(Path(carpeta) / s).relative_to(raiz).as_posix()} (enlace, no se sigue)" for s in enlaces]
+        subs[:] = [s for s in subs if s not in FUERA and s not in enlaces]
         for nombre in sorted(archivos):
             ruta = Path(carpeta) / nombre
             relativa = ruta.relative_to(raiz).as_posix()
@@ -176,7 +188,7 @@ def _recorrer(raiz: Path, informe: Informe):
             if contados > MAX_ARCHIVOS:
                 informe.no_revisados.append(f"más de {MAX_ARCHIVOS} archivos: el resto no se miró")
                 return
-            if ruta.is_symlink():
+            if _es_enlace(ruta):
                 informe.no_revisados.append(f"{relativa} (enlace, no se sigue)")
             elif ruta.suffix.lower() in BINARIOS:
                 informe.hallazgos.append(Hallazgo("binario", "media", relativa, 0, "binario: no se puede leer como texto"))
