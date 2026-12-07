@@ -1,6 +1,8 @@
 """2.x: la capa de proveedores enganchada a Brain. Proveedores falsos; sin red ni modelos."""
 from types import SimpleNamespace
 
+import pytest
+
 from providers.capa import Proveedor, RegistroGastos
 
 from core.gastos.libro import LibroGastos
@@ -103,3 +105,49 @@ def test_el_aprendiz_se_rehace_al_quitar_la_clave():
     brain.settings = {}
     brain.learner(motor)
     assert len(hechos) == 2
+
+
+# ------------------------------------------------------------ al arrancar
+
+def _cerebro_arranque(tmp_path, settings):
+    pedidos = []
+
+    def sesion():
+        pedidos.append(1)
+        return SimpleNamespace(motor=lambda: PermissionEngine(folders=[tmp_path]), ask=si)
+
+    return SimpleNamespace(settings=settings, sesion_permisos=sesion), pedidos
+
+
+def test_al_arrancar_sin_pedir_proveedores_ni_se_crea_el_motor(tmp_path):
+    for settings in ({}, {"asia_2_x": True}, {"proveedores_2x": {"externos": ["gemini"]}}):
+        brain, pedidos = _cerebro_arranque(tmp_path, settings)
+        assert cableado.arrancar(brain) is None and not pedidos and not hasattr(brain, "completador_2x")
+
+
+def test_al_arrancar_con_proveedores_pedidos_queda_enganchado(tmp_path, monkeypatch):
+    monkeypatch.setitem(cableado.EXTERNOS, "gemini", Externo)
+    brain, _ = _cerebro_arranque(tmp_path, dict(PEDIDO))
+    assert cableado.arrancar(brain) is None and brain.completador_2x is not None
+    assert not hasattr(brain, "m_chat_factory")
+
+
+def test_al_arrancar_unas_reglas_rotas_avisan_y_no_enganchan(tmp_path):
+    def sesion():
+        raise ValueError("permisos.json roto")
+
+    brain = SimpleNamespace(settings=dict(PEDIDO), sesion_permisos=sesion)
+    assert "sigue el modelo local" in cableado.arrancar(brain) and not hasattr(brain, "completador_2x")
+
+
+@pytest.mark.parametrize("encendido, esperado", [(False, 0), (True, 1)])
+def test_el_launcher_arranca_los_proveedores_solo_con_el_flag(monkeypatch, encendido, esperado):
+    import launcher
+    from config.settings_manager import SettingsManager
+    from test_confidencial import make_brain
+
+    SettingsManager().set("asia_2_x", encendido)
+    llamadas = []
+    monkeypatch.setattr(cableado, "arrancar", lambda brain: llamadas.append(brain))
+    launcher.interactive_mode(make_brain(), read=lambda prompt="": "salir")
+    assert len(llamadas) == esperado

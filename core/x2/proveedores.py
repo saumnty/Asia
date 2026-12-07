@@ -105,12 +105,14 @@ def como_chat(completador, dominio="general", etiquetas=(), ask=None):
     return chat
 
 
-def enganchar(brain, completador, ask=None):
-    """Pone la capa en el brain para aprendizaje (afirmaciones de páginas públicas) y M (código, etiqueta
-    «archivo»). No toca el chat por defecto ni el modelo por defecto. Sin completador, no hace nada."""
+def enganchar(brain, completador, ask=None, para_m=False):
+    """Pone la capa en el brain para aprendizaje (afirmaciones de páginas públicas). M solo con para_m=True, que hoy
+    nadie pasa: el código no sale de esta máquina (core/maraton/modelo.py). No toca el chat por defecto ni el modelo
+    por defecto. Sin completador, no hace nada."""
     if completador is None:
         return False
     brain.extraction_chat_factory = lambda: como_chat(completador, "general", ETIQUETAS_APRENDIZAJE, ask)
-    brain.m_chat_factory = lambda: como_chat(completador, "codigo", ETIQUETAS_M, ask)
+    if para_m:
+        brain.m_chat_factory = lambda: como_chat(completador, "codigo", ETIQUETAS_M, ask)
     brain.completador_2x = completador
     return True

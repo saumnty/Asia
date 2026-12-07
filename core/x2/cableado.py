@@ -66,9 +66,22 @@ def proveedores(brain, engine, ask, externos=None, chat_local=None, registro=Non
     config = {"cadenas": {"general": ["ollama", *nombres]}, "timeout": SEGUNDOS, "tarifas": TARIFAS}
     completador = pv.crear(brain.settings, engine, [LocalExtraccion(chat_local), *externos], config, registro)
 
-    brain.extraction_chat_factory = lambda: pv.como_chat(completador, "general", pv.ETIQUETAS_APRENDIZAJE, ask)
-    brain.completador_2x = completador
-    return True
+    return pv.enganchar(brain, completador, ask)
+
+
+def arrancar(brain) -> str | None:
+    """Lo llama el launcher al arrancar el modo interactivo (con asia_2_x). Sin proveedores pedidos no crea nada, ni
+    siquiera el motor. Devuelve un aviso si no pudo; si todo va bien, None."""
+    if not externos_pedidos(brain.settings):
+        return None
+
+    try:
+        sesion = brain.sesion_permisos()
+        proveedores(brain, sesion.motor(), sesion.ask)
+    except (ValueError, KeyError, TypeError, OSError) as error:
+        return f"No enganché los proveedores de 2.x ({type(error).__name__}): sigue el modelo local."
+
+    return None
 
 
 # ------------------------------------------------------------ comandos

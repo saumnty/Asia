@@ -122,7 +122,8 @@ def test_enganchar_pone_fabricas_y_no_toca_el_modelo_por_defecto(tmp_path):
     class Brain:
         extraction_chat_factory = None
     b = Brain()
-    assert pv.enganchar(b, comp, si) is True
+    assert pv.enganchar(b, comp, si) is True and not hasattr(b, "m_chat_factory")      # M no, salvo que se pida
+    assert pv.enganchar(b, comp, si, para_m=True) is True
     assert callable(b.extraction_chat_factory()) and callable(b.m_chat_factory())
     assert b.completador_2x is comp
     assert not hasattr(b, "provider_router")

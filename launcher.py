@@ -1240,6 +1240,13 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
     # B2: lo mismo con la del motor de permisos, que solo puede preguntar en el modo interactivo.
     permission_asked = None
     brain.permisos_interactivos = True
+
+    # 2.x: la capa de proveedores se engancha al arrancar (después de saber que hay quien conteste).
+    if flag_2x.activo(getattr(brain, "settings", None)):
+        from core.x2 import cableado
+
+        if aviso := cableado.arrancar(brain):
+            print(aviso)
     watcher = start_hide_watcher(brain)
     reminders = start_reminder_watcher(brain)
     forget_delegate_sessions(brain)
