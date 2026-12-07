@@ -273,3 +273,26 @@ dice al salir («1 ya no figura minimizada»).
 
 Sin descartar, porque solo se ve con ventanas reales: una app que al minimizarse se va a la bandeja, o que cambia de
 ventana. Si vuelve a salir, anota qué apps había en la lista, cuántas ventanas tenía cada una y cuál faltó.
+
+## 9. Qué falta probar a mano (7-dic): resumen de los menores
+
+Todo lo de aquí se midió **solo con ventanas falsas o propias de prueba**. Nada se cerró. Marca ✅ o ❌ en la sección 6 y
+anota la app si algo sale mal; esta lista dice qué mirar en cada punto y por qué.
+
+| Qué | Dónde (sección 6) | Qué debe pasar | Por qué sigue pendiente |
+|---|---|---|---|
+| Administrador de tareas (corre elevado) | 1 y 3 | aparece como «(protegida)» o falta de la lista; en `/silencio` o se minimiza o dice «No pude con 1 de…». Falla si dice que lo minimizó y sigue a la vista | abrir o tocar un programa elevado pide UAC; solo probado con la API falsa |
+| Maximizada vuelve maximizada | 5 y 6 | el Bloc de notas vuelve **maximizado**; si lo abriste tú a mano, no se toca | medido solo con ventanas propias; Windows deja `WPF_RESTORETOMAXIMIZED` en una ya normal |
+| El foco no se mueve | 3 y 5 | sigues escribiendo en la terminal sin hacer clic | idem |
+| **Orden de la pila (6-dic)** | 5 (con 3 ventanas solapadas) | al restaurar, cada ventana vuelve bajo la que tenía encima (Alt+Tab o apilándolas); no al fondo | `SetWindowPos` probado con ventanas falsas |
+| Ventana «siempre encima» (6-dic) | 5 | una ventana con «siempre encima» (por ejemplo la propia ventanita de `/ventana`) no se recoloca ni sirve de ancla para las demás | probado con ventanas falsas |
+| `/salir` en silencio | 9 | avisa «No restauro»; al volver a abrir pregunta «¿Restauro?» | arreglado el 5-dic solo con ventanas falsas |
+| Caída (cerrar con la X) | 8 | al volver a abrir pregunta «¿Restauro?» y con «s» las devuelve | – |
+| Ventanita + `/ocultar` | 7 | en la terminal no aparece ningún nombre; el foco queda en la ventanita | – |
+| Filtro de título | 10 | `/ocultar chrome:"texto"` solo minimiza esa ventana de Chrome | – |
+| Compartiendo pantalla | 11 | desde otro dispositivo se ve lo esperado (barra de tareas, Alt+Tab y notificaciones NO las tapa Z4) | necesita una reunión de prueba |
+| El «1 de 2» (sección 8) | 3 | si vuelve: qué apps había, cuántas ventanas tenía cada una y cuál faltó | no reproducido con ventanas falsas |
+
+Límites aceptados que no hay que «arreglar» al probar: Z4 no tapa la barra de tareas, Alt+Tab ni las notificaciones;
+compartir **una ventana** es más seguro que compartir la pantalla; una app que se va a la bandeja al minimizarse puede no
+contar como minimizada.
