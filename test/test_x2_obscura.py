@@ -57,6 +57,8 @@ def test_lee_una_pagina_la_devuelve_como_dato_y_arranca_con_obey_robots(entorno)
     assert "--obey-robots" in lanzado["argv"] and not any("stealth" in a for a in lanzado["argv"])
     assert not any("stealth" in n.lower() for n in lanzado["env"])
     assert "AWS_SECRET_ACCESS_KEY" not in lanzado["env"]            # entorno mínimo, no el tuyo
+    assert {"HTTP_PROXY", "HTTPS_PROXY"} <= set(lanzado["env"])       # su red sale por el proxy de Asia
+    assert resultado["bloqueadas"] == 0
 
 
 def test_la_instruccion_de_la_pagina_se_quita_y_no_llega_al_dato(entorno):

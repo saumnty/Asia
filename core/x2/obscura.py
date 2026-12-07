@@ -11,8 +11,10 @@ Reglas (docs/planes/2x_DISENO.md, sección 1):
   inyecciones de Aprender) y se guarda con su fuente y su fecha, pasando por el motor.
 - Un proceso por consulta, con entorno mínimo y carpeta temporal propia; no queda residente.
 
-PENDIENTE (sin verificar, no hay binario): el subcomando MCP real de Obscura, los nombres de sus herramientas, y que su
-red pase por un control de Asia fuera de su proceso (condición de entrada del diseño). Mientras tanto no se conecta.
+- Su red sale por el proxy de Asia (core/x2/proxy_obscura.py), que revisa la página, las redirecciones y los recursos.
+
+PENDIENTE (sin verificar, no hay binario): el subcomando MCP real de Obscura, los nombres de sus herramientas, y que
+respete las variables de proxy sin poder saltárselas (condición de entrada del diseño). Mientras tanto no se conecta.
 """
 import json
 import tempfile
@@ -25,8 +27,10 @@ from core.mcp.client import MCPError, StdioClient
 from core.mcp.tools import result_text
 from core.permissions import RED, Request
 from core.web.datos import WEB, como_dato
+from core.web.descarga import DescargaNegada
 from core.web.transporte import servidor_privado
 from core.x2.comun import puerta, sha256
+from core.x2.proxy_obscura import ProxyAsia
 from tools.sandbox import minimal_env
 
 OBEY_ROBOTS = "--obey-robots"
@@ -89,10 +93,12 @@ def url_valida(url: str, resolver=None) -> str:
 
 
 class Obscura:
-    def __init__(self, settings, engine, ask, orden, cliente=StdioClient, guardar_en=None, resolver=None, ahora=None):
+    def __init__(self, settings, engine, ask, orden, cliente=StdioClient, guardar_en=None, resolver=None, ahora=None,
+                 proxy=ProxyAsia):
         self.settings, self.engine, self.ask, self.orden = settings, engine, ask, list(orden)
         self.cliente, self.guardar_en, self.resolver = cliente, guardar_en, resolver
         self.ahora = ahora or datetime.now
+        self.proxy = proxy
 
     def activo(self) -> bool:
         config = self.settings.get("obscura") if hasattr(self.settings, "get") else None
@@ -120,20 +126,26 @@ class Obscura:
         with tempfile.TemporaryDirectory(prefix="asia_obscura_") as carpeta:
             env = minimal_env(Path(carpeta))
             try:
-                comprobar_orden(self.orden, env)
-                with self.cliente(self.orden, cwd=carpeta, env=env, timeout=30) as cliente:
-                    nombres = [t["name"] for t in cliente.list_tools()]
-                    herramienta = next((n for n in PERMITIDAS if n in nombres and herramienta_permitida(n)), None)
-                    if herramienta is None:
-                        return no("el servidor no ofrece una herramienta permitida para leer páginas")
-                    texto = result_text(cliente.call_tool(herramienta, {"url": url}))
+                with self.proxy(url, resolver=self.resolver) as proxy:
+                    env.update(proxy.entorno())
+                    comprobar_orden(self.orden, env)
+                    with self.cliente(self.orden, cwd=carpeta, env=env, timeout=30) as cliente:
+                        nombres = [t["name"] for t in cliente.list_tools()]
+                        herramienta = next((n for n in PERMITIDAS if n in nombres and herramienta_permitida(n)), None)
+                        if herramienta is None:
+                            return no("el servidor no ofrece una herramienta permitida para leer páginas")
+                        texto = result_text(cliente.call_tool(herramienta, {"url": url}))
+                    bloqueadas = len(proxy.negadas)
+            except DescargaNegada as error:
+                return no(str(error))
             except ErrorObscura as error:
                 return no(str(error))                      # mensajes propios, sin contenido ajeno
             except MCPError as error:
                 return no(f"el servidor MCP falló ({type(error).__name__})")      # nunca su stderr
 
         limpio, quitadas = filtrar(texto)
-        resultado = {"ok": True, "dato": como_dato(limpio, WEB, fuente=url), "quitadas": quitadas, "guardado": None}
+        resultado = {"ok": True, "dato": como_dato(limpio, WEB, fuente=url), "quitadas": quitadas, "guardado": None,
+                     "bloqueadas": bloqueadas}
         resultado["guardado"] = self._guardar(url, limpio, quitadas)
         return resultado
 
