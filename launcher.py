@@ -948,7 +948,9 @@ WINDOW_NEEDS_TERMINAL = "La ventana necesita la terminal interactiva (con prompt
 
 def open_window(brain, read, factory):
     """"/ventana": la abre y la devuelve, o None (con el motivo en pantalla)."""
-    if not brain.settings.get(SILENT_SETTING):
+    settings = getattr(brain, "settings", None)   # un brain sin ajustes (de prueba o a medio crear) no tumba el launcher
+
+    if not getattr(settings, "get", lambda *_: None)(SILENT_SETTING):
         print(WINDOW_NEEDS_SILENCE)
         return None
 
@@ -958,7 +960,7 @@ def open_window(brain, read, factory):
 
     try:
         window = factory(lambda: read.interrupt(WINDOW_LINE)).start()
-        window.con_estado = flag_2x.activo(brain.settings)
+        window.con_estado = flag_2x.activo(settings)
         show_state(window, "libre")
     except WindowError as e:
         print(f"No abro la ventana: {e}. La terminal sigue funcionando, pero sí se ve al compartir pantalla.")

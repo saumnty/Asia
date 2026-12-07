@@ -224,3 +224,15 @@ def test_si_responder_falla_la_ventana_no_se_queda_en_pensando(monkeypatch):
         pass                                        # suba o la capture in_window, el estado debe quedar en libre
 
     assert ventana.estados == ["pensando", "libre"]
+
+
+def test_un_brain_sin_ajustes_no_tumba_el_comando_ventana(capsys):
+    class SinAjustes:
+        pass
+
+    class Lector:
+        def interrupt(self, linea):
+            pass
+
+    assert launcher.open_window(SinAjustes(), Lector(), lambda on_activity: None) is None
+    assert launcher.WINDOW_NEEDS_SILENCE in capsys.readouterr().out
