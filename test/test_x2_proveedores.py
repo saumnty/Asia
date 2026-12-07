@@ -149,3 +149,15 @@ def test_la_clave_no_aparece_en_el_libro_ni_en_el_error(tmp_path):
         comp2.completar([{"role": "user", "content": CLAVE}], ask=si)
     except Exception as exc:
         assert CLAVE not in str(exc)
+
+
+# ---- revisión de seguridad de Opus (7-dic)
+def test_un_libro_con_limites_propios_tampoco_pasa_de_5(tmp_path):
+    for limites in ({"usd_mes": 50}, {"usd_dia": 100}, {"usd_mes": "x"}, {"usd_mes": -3}):
+        libro = LibroGastos(tmp_path / "l.jsonl", limites)
+        comp = pv.crear(dict(ON), PermissionEngine(folders=[tmp_path]), [Falso("ollama", True)],
+                        {"cadenas": {"general": ["ollama"]}}, RegistroGastos(libro=libro))
+        assert comp.capa.libro.limites["usd_mes"] <= 5.0, limites
+    libro = LibroGastos(tmp_path / "l2.jsonl", {"usd_mes": 2})
+    comp = pv.crear(dict(ON), PermissionEngine(folders=[tmp_path]), [Falso("ollama", True)], None, RegistroGastos(libro=libro))
+    assert comp.capa.libro.limites["usd_mes"] == 2.0

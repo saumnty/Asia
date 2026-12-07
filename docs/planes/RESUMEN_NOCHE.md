@@ -75,3 +75,4 @@ decidas que 10/12 es aceptable o se arregle.
 | `2dda437` | 4 | docs/planes/2x_DISENO.md: Parte 2, secciones 3-10 y resumen de pendientes del sí | leer la tabla final y decir sí/no por pieza |
 | `2e72b62` | docs | CONTEXTO.md (fecha, Estado, 2.x, Pendientes) y 2_0_FALTA (menores) | leer el Estado de CONTEXTO.md |
 | `f773091` | rev-Opus 2,5,7,10 | core/x2/vigia.py | pytest test_x2_vigia (29) |
+| `91d5050` | rev-Opus 3 | core/x2/skills.py | pytest test_x2_skills (14) |

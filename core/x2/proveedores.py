@@ -40,6 +40,19 @@ class Completador:
         self.config = config_segura(config)
         self.capa = Capa(self.proveedores, self.config, engine, registro, reloj)
         self.registro, self.reloj = self.capa.registro, self.capa.reloj
+        self._topar_libro()
+
+    def _topar_libro(self):
+        """Un libro con límites propios (settings «gastos») manda sobre la config: el tope mensual se aplica también a él."""
+        limites = self.capa.libro.limites
+        try:
+            mes = float(limites.get("usd_mes", TOPE_MES))
+            if not (0 <= mes <= TOPE_MES):
+                mes = TOPE_MES
+        except (TypeError, ValueError):
+            mes = TOPE_MES
+        limites["usd_mes"] = mes
+        self.capa.libro.limites = limites
 
     def _sincronizar_modo(self):
         # Solo se aprieta: si settings dice local, el motor pasa a local; nunca se afloja.

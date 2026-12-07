@@ -36,8 +36,15 @@ def clave(candidato: dict) -> str:
     return "|".join(str(candidato.get(k, "")) for k in ("origen", "nombre", "version", "hash"))
 
 
+# El nombre tiene que estar DENTRO del espacio del editor oficial: el campo «editor» lo escribe el candidato, el nombre es lo que se instala.
+PREFIJOS_OFICIALES = {"npm": "@modelcontextprotocol/", "pypi": "mcp-server-", "github": "modelcontextprotocol/"}
+
+
 def es_oficial(candidato: dict) -> bool:
-    return (candidato.get("origen"), str(candidato.get("editor", "")).lower()) in OFICIALES
+    origen, nombre = candidato.get("origen"), str(candidato.get("nombre", "")).lower()
+    if (origen, str(candidato.get("editor", "")).lower()) not in OFICIALES:
+        return False
+    return nombre.startswith(PREFIJOS_OFICIALES.get(origen, "\0"))
 
 
 def verificado(candidato: dict, sandbox) -> bool:
@@ -80,6 +87,8 @@ def decidir(candidato: dict, settings, recordados: Recordados, sandbox=None) -> 
         return Decision(NEGAR, "falta el origen, el nombre o el hash exacto de lo que se instalaría")
     if candidato.get("ejecuta_al_instalar") is True:
         return Decision(NEGAR, "ejecuta código al instalarse (postinstall, setup.py): no se autoriza solo")
+    if candidato.get("ejecuta_al_instalar") is not False:
+        return Decision(PEDIR, "no consta que NO ejecute código al instalarse: necesita tu «sí»")
     if es_oficial(candidato):
         return Decision(AUTORIZADO, "servidor oficial")
     if verificado(candidato, sandbox):
@@ -89,6 +98,8 @@ def decidir(candidato: dict, settings, recordados: Recordados, sandbox=None) -> 
     return Decision(PEDIR, "no es oficial ni está verificado: necesita tu «sí»")
 
 
-def registrar_si(candidato: dict, recordados: Recordados):
-    """Tras tu «sí» a un candidato que pedía permiso: se recuerda para ese hash."""
+def registrar_si(candidato: dict, recordados: Recordados, settings=None):
+    """Tras tu «sí» a un candidato que pedía permiso: se recuerda para ese hash (solo con asia_2_x encendido)."""
+    if settings is None or not activo(settings):
+        return
     recordados.recordar(candidato)

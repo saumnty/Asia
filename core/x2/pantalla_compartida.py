@@ -10,6 +10,7 @@
 import re
 from dataclasses import dataclass, field
 
+from core import flag_2x
 from core.permissions import Request
 
 from core.x2 import comun
@@ -107,6 +108,8 @@ class Vigilante:
         return [Propuesta(d.app, d.compartiendo, pregunta_de(d)) for d in detectadas if d.app not in self.rechazadas]
 
     def preguntar(self, propuesta: Propuesta, ask) -> bool:
+        if not flag_2x.activo(self.settings):
+            return False
         """True solo si dijiste que sí. Sin quien conteste o con un no, False (y no se repite esa reunión)."""
         respuesta = None
         if ask is not None:

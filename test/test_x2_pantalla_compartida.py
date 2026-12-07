@@ -124,3 +124,10 @@ def test_lector_real_con_api_falsa_solo_toma_programa_y_titulo():
             return "C:\\Zoom\\Zoom.exe"
 
     assert pc.lector_real(Api())() == [Ventana("zoom.exe", "Zoom Meeting")]
+
+
+def test_preguntar_sin_flag_no_pregunta(tmp_path):
+    preguntas = []
+    v = pc.Vigilante({}, motor(tmp_path), lambda: ZOOM)
+    assert v.preguntar(pc.Propuesta("Zoom", False, "q"), lambda q, d: preguntas.append(q) or ("sí", "t")) is False
+    assert preguntas == []
