@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (7-dic-2026)
+# Asia · Hoja de ruta (8-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 7-dic-2026
+ASIA · 8-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -135,6 +135,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
         ⬜ b8-flag sin crear: check_rag --wikipedia 0 dio 10/12 (base 11);
            decides si se acepta o se revisa el prompt de palabras clave
+           (8-dic: 3 corridas iguales, no es regresión del código; propuesta
+           de aceptar 10/12 en B8_ORDEN.md, sin aplicar)
         ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
  ✅ Fusionada en main (27-nov)
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
@@ -198,6 +200,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  🔄 Proveedores: capa local/nube, respaldo, tope de gasto          [2.x]
         ✅ capa y OpenRouter con transporte simulado
         ✅ tope de 5 USD también sobre el libro de gastos
+        ✅ 8-dic: respaldo de Gemini en la extracción de aprender (2.x)
         ⬜ conectar la capa (hoy no la usa Brain, M ni el aprendizaje; la
            decisión 15 la pedía para M, aprendizaje y delegación)
         ⬜ cliente real de OpenRouter probado y tarifas reales
@@ -238,9 +241,14 @@ ASIA 2.x · después del núcleo
         ✅ pytest completo con y sin --asia-2-0: 6807 pasan, 2 saltadas
            (antes de los 9 arreglos finales; después solo dirigidas, 230)
         ✅ diseño de ARTEX, modelo sin censura, T, P, Q, Z5, X y O (2x_DISENO.md)
-        ⬜ cablearlos a Brain (enganchar() de proveedores no lo llama nadie)
-        ⬜ no conectar Obscura hasta que su red pase por un proxy de Asia
-        ⬜ vigía: tope de bytes y de tiempo total en el git real
+        ✅ 8-dic: cableados a Brain: respaldo de Gemini al aprender (opt-in,
+           tope 5 USD con tarifa estimada), /reunion y /auditar
+        ⬜ cablear el resto (skills, Obscura, ingeniería inversa, política de
+           MCP, vigía, búsqueda corroborada)
+        ✅ 8-dic: proxy de Asia para Obscura (página, redirecciones y recursos)
+        ⬜ no conectar Obscura hasta comprobar con el binario que no puede
+           saltarse el proxy
+        ✅ 8-dic: vigía: tope de bytes y de tiempo total en el git real
  ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),
@@ -297,7 +305,8 @@ ASIA 2.x · después del núcleo
     red/borrado/exfiltración, prueba en sandbox sin red, comparación con MCP
     u opción generada) y me da un informe; instalar siempre requiere mi
     "sí". Nunca cli-hub install automático.
-    ✅ módulo simulado en core/x2/, falta cablear a Brain
+    ✅ 8-dic: la auditoría está en Brain como /auditar (asia_2_x)
+    ⬜ generar CLIs, prueba en sandbox e informe de instalación
  ⬜ Brave (decidido el 1-dic: pasa de 2.0 a 2.x): verificar precio y
     condiciones, BRAVE_API_KEY y prueba real con ≥ 2 fuentes independientes
  💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
@@ -332,6 +341,7 @@ ASIA 2.x · después del núcleo
  🔄 Z   Detectar que Zoom/Meet comparte pantalla y proponer el modo
         silencioso solo
         ✅ propuesta de /silencio con ventanas simuladas
+        ✅ 8-dic: /reunion (a petición; no hay detección automática)
         ⬜ prueba real
  ⬜ X   Escritorio aislado: Asia trabaja en un escritorio aparte, sin
         tocar el tuyo ni verse en tu pantalla, con sus sandbox dentro

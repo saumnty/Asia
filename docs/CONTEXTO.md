@@ -1,4 +1,4 @@
-# Contexto de Asia · 7-dic-2026
+# Contexto de Asia · 8-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 8-dic (maratón nocturno), sin push: check_rag --wikipedia 0 sigue en 10/12 (3 corridas iguales; no es regresión del código, causa probable la actualización de Ollama a 0.40.21, sin demostrar; propuesta de aceptarlo en B8_ORDEN.md, sin aplicar); vigía con git real y topes; proxy propio para Obscura (sigue sin conectar); cableado a Brain detrás de `asia_2_x` (apagado): respaldo de Gemini para aprender (solo si se pide, local primero, tope 5 USD), /reunion (propone /silencio) y /auditar; guion manual de B2 y 2.x en PRUEBAS_SEMANA.md. Revisión de Opus: 9 hallazgos tratados. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - 7-dic (noche larga), sin push: B8 preparado y NO ejecutado (la batería bajó check_rag --wikipedia 0 a 10/12; b8-flag no se creó, docs/planes/B8_ORDEN.md dice cómo); deuda pequeña (seguimiento sin internet, resumen sin archivo, aprender: orden invertido y parientes, Z4 y PRUEBAS_SEMANA con tabla de decisiones); 2.x detrás de `asia_2_x` (apagado), todo simulado y sin instalar: auditoría de CLIs, cargador de SKILL.md, Obscura por MCP, ingeniería inversa del Laboratorio, política de autoinstalación de MCP, vigía de repos, proveedores con tope de 5 USD/mes, búsqueda web corroborada y propuesta de /silencio en reuniones; diseño de ARTEX, modelo sin censura, T, P, Q, Z5, X y O en docs/planes/2x_DISENO.md (con lo que necesita mi «sí»). Detalle y pruebas manuales en docs/planes/RESUMEN_NOCHE.md.
 - 6-dic: acepté por escrito las decisiones 1 y 3 a 11 de docs/planes/2_0_FALTA.md con la recomendada; `aprendizaje.activo` queda APAGADO en 2.0 (se reconsidera con el servidor L o con confirmación por cada hecho); modos de pip-audit, `pipx run` y `uvx` pasan a 2.x. Registrado en 2_0_PLAN.md (sección 6). Ningún criterio se marca cumplido: faltan mis pruebas manuales.
 - 6-dic (noche), sin push: B8 cerrado en docs (INSTALAR_2.0, scripts/b8 listos sin ejecutar, 2_0_FALTA con mis 11 decisiones); Z4 recoloca la pila al restaurar; aprender prefiere la página del sujeto; preguntas de MCP mejor redactadas; `.bandit` con prueba y el laboratorio lo respeta; tres mejoras detrás del flag nuevo `asia_2_x` (apagado, no está en defaults.json): estado y onda en /ventana, apps verificadas, «¿Quisiste decir…?» y /ayuda; menores (carpeta vs archivo, escritura atómica, aviso «se ejecuta solo» con carpetas). Revisión final de Opus con 12 hallazgos, corregidos. Detalle en docs/planes/RESUMEN_NOCHE.md.
@@ -507,8 +508,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
-- Leer docs/planes/RESUMEN_NOCHE.md (7-dic) y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
-- Decidir si repito check_rag --wikipedia 0 (bajó a 10/12) antes de crear b8-flag (docs/planes/B8_ORDEN.md).
+- Leer docs/planes/RESUMEN_NOCHE.md (8-dic): decidir si acepto 10/12 en check_rag --wikipedia 0 y seguir el guion del final de PRUEBAS_SEMANA.md.
+- Leer docs/planes/RESUMEN_NOCHE_2026-12-07.md y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
 - Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
 - Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.
 - Leer docs/planes/RESUMEN_NOCHE.md (6-dic) y hacer las pruebas manuales que cierran los criterios de la sección 6 (2_0_FALTA.md); las decisiones ya están tomadas.
