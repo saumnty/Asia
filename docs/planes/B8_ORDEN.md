@@ -10,6 +10,13 @@ sale distinto, para y pásame la salida.
 > terminal antes de cada pytest). Detalle: `RESUMEN_NOCHE.md`. **Tú decides** si 10/12 es aceptable (pasarlo a 2.x por
 > escrito en `2_0_FALTA.md`) o se arregla primero; después, la Parte B lo crea.
 
+> **Propuesta (noche del 7 al 8-dic), sin aplicar: aceptar 10/12 en `check_rag --wikipedia 0`.** Tres corridas
+> idénticas (`logs/diag_wikipedia_8dic.txt`). No es una regresión del código de Asia: `core/rag/keywords.py` y
+> `wikipedia.py` solo cambiaron anotaciones desde la medición del 11/12, y las opciones de la llamada al modelo no
+> cambiaron. Con temperatura 0 la salida es estable, así que tampoco es azar: el modelo da hoy otras palabras clave.
+> Causa probable, **no demostrada**: Ollama pasó de 0.40.14 a 0.40.21. Si la aceptas, anótalo en `2_0_FALTA.md` y en la
+> batería la columna «No puede bajar de» pasa a 10/12 (`scripts/b8/bateria.ps1` sigue diciendo 11/12: no lo toqué).
+
 ```powershell
 cd C:\Asia
 $py = ".venv\Scripts\python.exe"
