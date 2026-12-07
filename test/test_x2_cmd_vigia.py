@@ -97,3 +97,23 @@ def test_sin_si_o_en_local_no_hay_fetch(tmp_path):
 
 def test_aplicar_no_existe(tmp_path):
     assert cableado.comando(cerebro(tmp_path, git=GitFalso()), "/vigia aplicar x") == comandos.USO_VIGIA
+
+
+def test_una_rama_que_es_ruta_de_red_no_se_abre(tmp_path):
+    ruta = copia(tmp_path)
+
+    for mala in ("//servidor.example/s/x", "/Users/x/secreto"):
+        (ruta / ".git" / "HEAD").write_text(f"ref: refs/heads/{mala}\n", encoding="utf-8")
+        assert copia_archivo.rama(ruta) == "main" and copia_archivo.commit(ruta) == ""
+
+
+def test_en_local_o_sin_nadie_ni_se_resuelve_el_nombre(tmp_path):
+    ruta = copia(tmp_path)
+
+    def resolver(host):
+        raise AssertionError("no debía resolver")
+
+    for brain in (cerebro(tmp_path, git=GitFalso(), settings={"asia_2_x": True, "confidential_mode": "local"}),
+                  cerebro(tmp_path, git=GitFalso(), ask=None)):
+        brain.resolver_dns = resolver
+        assert "No lo di de alta" in cableado.comando(brain, f"/vigia alta {ruta}")

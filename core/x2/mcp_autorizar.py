@@ -1,20 +1,23 @@
 """/mcp consulta la política antes de usar un servidor nuevo (asia_2_x). Solo decide: nunca instala ni descarga.
 
 Un servidor de `mcp_servers` no se lanza hasta autorizarlo (`/mcp autorizar <nombre>`), y lo autorizado es SU
-DEFINICIÓN entera (hash): si cambia el comando, la carpeta o sus herramientas, vuelve a pedirse. Con un bloque
-"paquete" {origen, nombre, version, hash, editor, ejecuta_al_instalar} decide además core/x2/mcp_politica.py. Sin
-tu «sí» solo pasa un oficial cuyo nombre esté en el comando y que no se lance con un instalador (npx, uvx…).
+DEFINICIÓN entera (hash): si cambia el comando, la carpeta o sus herramientas, vuelve a pedirse. Siempre con tu «sí»:
+el bloque "paquete" {origen, nombre, version, hash, editor, ejecuta_al_instalar} lo escribe quien redacta la config y
+nada lo comprueba contra lo que se ejecuta, así que core/x2/mcp_politica.py solo puede negar o informar en la pregunta.
 El archivo del servidor de archivos propio de Asia no pasa por aquí.
 """
 import json
 
-from core.permissions import EJECUTAR, Request
+from core.permissions import EJECUTAR, RED, Request
 from core.secrets_filter import redact
 from core.x2 import mcp_politica as politica
 from core.x2.comun import modo, puerta, sha256
 
 # Pueden bajar e instalar al lanzarse: nunca se autorizan solos.
-INSTALADORES = frozenset({"npx", "uvx", "pipx", "bunx", "pnpm", "yarn", "npm", "uv", "docker", "pip"})
+INSTALADORES = frozenset({"npx", "uvx", "pipx", "bunx", "bun", "pnpx", "pnpm", "yarn", "npm", "uv", "docker", "pip",
+                          "pip3", "corepack", "deno", "npx-cli", "npm-cli", "winget", "choco", "curl", "wget"})
+# Un intérprete de órdenes puede lanzar cualquiera de los anteriores: se trata igual.
+SHELLS = frozenset({"cmd", "powershell", "pwsh", "sh", "bash", "wsl", "wscript", "cscript", "mshta"})
 
 
 def huella(nombre, servidor) -> str:
@@ -35,27 +38,30 @@ def separar(listados: dict, recordados) -> tuple:
     return si, [n for n in listados if n not in si]
 
 
-def _programa(servidor) -> str:
+def _nombres(servidor) -> list:
+    """Cada trozo del comando como nombre de programa (sin ruta, extensión ni versión)."""
     comando = servidor.get("comando") if isinstance(servidor, dict) else None
-    primero = str(comando[0]) if isinstance(comando, list) and comando else ""
-    return primero.replace("\\", "/").rsplit("/", 1)[-1].lower().rsplit(".", 1)[0]
+    trozos = " ".join(str(c) for c in comando).split() if isinstance(comando, list) else []
+    return [t.strip("\"'").replace("\\", "/").rsplit("/", 1)[-1].lower().split("@")[0].split(".")[0] for t in trozos]
 
 
-def _en_el_comando(paquete, servidor) -> bool:
-    nombre = str(paquete.get("nombre", "")).lower()
-    argumentos = [str(a).lower() for a in (servidor.get("comando") or [])[1:]]
-    return bool(nombre) and any(a == nombre or a.startswith(nombre + "@") for a in argumentos)
+def puede_instalar(servidor) -> bool:
+    """Un instalador en cualquier parte del comando, o un intérprete de órdenes al frente."""
+    nombres = _nombres(servidor)
+    return bool(nombres) and (nombres[0] in SHELLS or any(n in INSTALADORES for n in nombres))
+
+
+def sale_a_la_red(servidor) -> bool:
+    return bool(servidor.get("remoto")) or puede_instalar(servidor)
 
 
 def decidir(nombre, servidor, settings, recordados) -> politica.Decision:
     """Lo que haría «/mcp autorizar», sin hacer nada."""
+    if sale_a_la_red(servidor) and modo(settings) == "local":
+        return politica.Decision(politica.NEGAR, "es remoto o puede descargar al lanzarse, y el modo es local")
+
     if autorizado(nombre, servidor, recordados):
         return politica.Decision(politica.RECORDADO, "ya autorizaste esta definición")
-
-    instala = _programa(servidor) in INSTALADORES
-
-    if instala and modo(settings) == "local":
-        return politica.Decision(politica.NEGAR, "ese comando puede descargar al lanzarse y el modo es local")
 
     paquete = servidor.get("paquete")
 
@@ -67,11 +73,10 @@ def decidir(nombre, servidor, settings, recordados) -> politica.Decision:
 
     decision = politica.decidir(paquete, settings, recordados)
 
-    if decision.sin_preguntar and (instala or not _en_el_comando(paquete, servidor)):
-        return politica.Decision(politica.PEDIR, "el comando no es solo ese paquete (o instala al lanzarse): "
-                                                 "necesita tu «sí»")
+    if decision.accion == politica.NEGAR:
+        return decision
 
-    return decision
+    return politica.Decision(politica.PEDIR, f"necesita tu «sí»; según lo que declara: {decision.motivo}")
 
 
 def autorizar(nombre, servidor, settings, engine, ask, recordados) -> str:
@@ -80,12 +85,13 @@ def autorizar(nombre, servidor, settings, engine, ask, recordados) -> str:
     if decision.accion == politica.NEGAR:
         return f"No autorizo «{nombre}»: {decision.motivo}."
 
-    if not decision.sin_preguntar:
+    if decision.accion != politica.RECORDADO:
         orden = redact(" ".join(str(c) for c in servidor.get("comando") or []))[0]
-        aviso = " Puede descargar e instalar al lanzarse." if _programa(servidor) in INSTALADORES else ""
+        sale = sale_a_la_red(servidor)
+        aviso = " Es remoto o puede descargar e instalar al lanzarse." if sale else ""
         paso = puerta(settings, engine, Request(
-            "mcp:" + nombre, "autorizar", f"{nombre}@{huella(nombre, servidor)[:16]}", nivel=EJECUTAR,
-            origen="asia", detalle=f"Autorizar el servidor MCP «{nombre}» ({decision.motivo}).{aviso}\n{orden}"), ask)
+            "mcp:" + nombre, "autorizar", f"{nombre}@{huella(nombre, servidor)[:16]}", nivel=RED if sale else EJECUTAR,
+            origen="asia", pregunta=f"¿Autorizo el servidor MCP «{nombre}» para que se pueda lanzar?", detalle=f"Autorizar el servidor MCP «{nombre}» ({decision.motivo}).{aviso}\n{orden}"), ask, red=sale)
 
         if not paso:
             return f"No autoricé «{nombre}»."

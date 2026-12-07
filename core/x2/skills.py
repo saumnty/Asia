@@ -158,12 +158,17 @@ def instalar(skill: Skill, aprobadas: Aprobadas, settings, engine, ask=None, aud
 
     resumen = f"Auditoría de «{skill.nombre}»: {informe.estado}, licencia {informe.licencia}, {len(informe.hallazgos)} hallazgos."
     # El hash va en el objetivo: un «sí en esta sesión» no vale para otro contenido de la misma skill.
-    pregunta = Request("skill:" + skill.nombre, "aprobar", f"{skill.nombre}@{skill.hash[:16]}", nivel=EJECUTAR, origen="skill",
+    pregunta = Request("skill:" + skill.nombre, "aprobar", f"{skill.nombre}@{skill.hash[:16]}", nivel=EJECUTAR,
+                       pregunta=f"¿Apruebo la skill «{skill.nombre}» con el contenido que tiene ahora?",
                        detalle=resumen + "\n" + auditoria_cli.texto_informe(informe)[:1500])
     paso = puerta(settings, engine, pregunta, ask)
 
     if not paso:
         return f"No aprobé «{skill.nombre}». {resumen}"
+
+    # Se vuelve a leer: si cambió mientras se auditaba o preguntaba, lo que viste no es lo que hay.
+    if tiene_enlaces(skill.carpeta) or hash_de(skill.carpeta) != skill.hash:
+        return f"No aprobé «{skill.nombre}»: cambió mientras la revisaba. Vuelve a pedirlo."
 
     aprobadas.aprobar(skill)
     return f"Aprobada «{skill.nombre}». {resumen} Sus scripts seguirán pidiendo tu «sí» uno a uno, en el sandbox."

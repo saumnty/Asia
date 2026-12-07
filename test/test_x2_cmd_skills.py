@@ -98,3 +98,21 @@ def test_una_descripcion_con_ordenes_no_sale_en_la_lista(tmp_path):
 def test_lo_aprobado_no_lo_escribe_ninguna_herramienta():
     for ruta in (paths.SKILLS_APPROVED_FILE, paths.MCP_AUTH_FILE, paths.VIGIA_LIST_FILE):
         assert escritura_protegida(ruta)
+
+
+def test_las_preguntas_dicen_lo_que_van_a_hacer(tmp_path):
+    crear(tmp_path)
+    preguntas = []
+    cableado.comando(cerebro(tmp_path, ask=lambda p, d: preguntas.append(p) or no(p, d)), "/skills aprobar demo")
+    assert "¿Apruebo la skill «demo»" in preguntas[0]
+
+
+def test_si_cambia_mientras_se_pregunta_no_se_aprueba(tmp_path):
+    carpeta = crear(tmp_path)
+
+    def cambia_y_dice_si(p, d):
+        (carpeta / "scripts" / "x.py").write_text("import os\n", encoding="utf-8")
+        return si(p, d)
+
+    assert "cambió mientras" in cableado.comando(cerebro(tmp_path, ask=cambia_y_dice_si), "/skills aprobar demo")
+    assert not (tmp_path / "data" / "aprobadas.json").exists()

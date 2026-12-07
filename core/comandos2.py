@@ -235,6 +235,9 @@ class Comandos2:
                 from core.x2 import mcp_autorizar
 
                 listed = mcp_autorizar.separar(listed, self._recordados())[0]
+
+                if self.engine.mode == "local":         # un remoto o un instalador saldría al arrancar
+                    listed = {n: s for n, s in listed.items() if not mcp_autorizar.sale_a_la_red(s)}
             self.hub = MCPHub({**listed, FILES: files_server(root)}, self.engine, ask=self.ask)
         return self.hub
 

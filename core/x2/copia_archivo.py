@@ -39,7 +39,10 @@ def url(ruta) -> str:
 def rama(ruta) -> str:
     """La rama de HEAD ("main" si no se sabe)."""
     partes = re.fullmatch(r"ref: refs/heads/([A-Za-z0-9._/-]{1,100})", _leer(_git_dir(ruta) / "HEAD").strip())
-    return partes.group(1) if partes and ".." not in partes.group(1) else "main"
+    nombre = partes.group(1) if partes else "main"
+
+    # Un nombre que empiece por "/" o lleve "//" sería una ruta absoluta o de red (\\\\servidor), no una rama.
+    return "main" if nombre.startswith("/") or "//" in nombre or ".." in nombre else nombre
 
 
 def commit(ruta) -> str:

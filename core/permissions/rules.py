@@ -97,6 +97,10 @@ def level_of(tool: str, action: str, level=None) -> str:
     if action in GENERIC_ACTION_LEVELS:
         return GENERIC_ACTION_LEVELS[action]
 
+    # 2.x: aprobar una skill o autorizar un servidor MCP deja que luego se ejecute; no sale a la red por sí solo.
+    if (tool.split(":", 1)[0], action) in (("skill", "aprobar"), ("mcp", "autorizar")):
+        return EJECUTAR
+
     # Lo desconocido se trata como lo más delicado que no cuesta dinero.
     return RED
 

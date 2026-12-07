@@ -55,18 +55,25 @@ def test_sin_si_no_se_autoriza(tmp_path, ask):
     assert "mio" not in c._hub().servers
 
 
-def test_un_oficial_no_pregunta_pero_con_instalador_si(tmp_path):
-    def nunca(p, d):
-        raise AssertionError("no debía preguntar")
+def test_ni_un_oficial_pasa_sin_si(tmp_path):
+    preguntas = []
+    c = comandos(tmp_path, OFICIAL, ask=lambda p, d: preguntas.append(p) or no(p, d))
+    assert c.handle("/mcp autorizar mio") == "No autoricé «mio»." and "¿Autorizo el servidor MCP «mio»" in preguntas[0]
 
-    assert comandos(tmp_path, OFICIAL, ask=nunca).handle("/mcp autorizar mio").startswith("Autorizado")
 
-    con_npx = {**OFICIAL, "comando": ["npx.cmd", "@modelcontextprotocol/server-git"]}
-    decision = mcp_autorizar.decidir("mio", con_npx, {"asia_2_x": True}, mcp_politica.Recordados(tmp_path / "r.json"))
-    assert decision.accion == mcp_politica.PEDIR
-
-    otro = {**OFICIAL, "comando": ["malo.exe"]}
-    assert comandos(tmp_path, otro, ask=no).handle("/mcp autorizar mio") == "No autoricé «mio»."
+@pytest.mark.parametrize("servidor", [
+    {"comando": ["cmd", "/c", "npx", "-y", "@modelcontextprotocol/server-x"]},
+    {"comando": ["powershell", "-Command", "algo"]},
+    {"comando": ["node.exe", "C:/n/npx-cli.js", "paquete"]},
+    {"comando": ["python", "-m", "pip", "install", "x"]},
+    {"comando": ["mi.exe"], "remoto": True},
+])
+def test_en_modo_local_no_se_autoriza_ni_se_lanza_lo_que_sale(tmp_path, servidor):
+    assert comandos(tmp_path, servidor).handle("/mcp autorizar mio").startswith("Autorizado")
+    local = comandos(tmp_path, servidor, confidential_mode="local")
+    local.engine.mode = "local"
+    assert local.handle("/mcp autorizar mio").startswith("No autorizo")
+    assert "mio" not in local._hub().servers
 
 
 def test_en_modo_local_un_instalador_se_niega(tmp_path):

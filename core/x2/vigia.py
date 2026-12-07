@@ -22,7 +22,7 @@ from core.aprendizaje.verificacion import es_inyeccion
 from core.permissions import RED, Request
 from core.web.transporte import servidor_privado
 from core.x2 import auditoria_cli as aud
-from core.x2.comun import puerta
+from core.x2.comun import MODO_LOCAL, modo, puerta
 
 ID_VALIDO = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 LECTURA = {"rev-list", "diff", "log", "show", "cat-file", "fsck", "for-each-ref", "rev-parse", "show-ref", "config"}
@@ -136,9 +136,16 @@ class Vigia:
     def _bare(self, id_: str) -> Path:
         return self.base / f"{id_}.git"
 
+    def _sin_red(self) -> str:
+        """Antes de resolver ningún nombre: en modo local o sin nadie presente, ni siquiera una consulta DNS."""
+        if modo(self.settings) == "local" or getattr(self.engine, "mode", "normal") == "local":
+            return MODO_LOCAL
+        return "sin nadie presente no salgo a la red (sin tu sí)" if self.ask is None else ""
+
     def _red(self, accion: str, host: str, detalle: str):
-        return puerta(self.settings, self.engine, Request("vigia", accion, host, nivel=RED, origen="vigia", detalle=detalle),
-                      self.ask, red=True)
+        frase = "¿Doy de alta el repo y descargo de" if accion == "alta" else "¿Descargo lo nuevo de"
+        return puerta(self.settings, self.engine, Request("vigia", accion, host, nivel=RED, origen="vigia", detalle=detalle,
+                                                          pregunta=f"{frase} {host}?"), self.ask, red=True)
 
     # ---- alta
     def alta(self, id_: str, ruta_copia, rama: str = "main") -> dict:
@@ -147,6 +154,9 @@ class Vigia:
             return {"ok": False, "motivo": "el id debe ser minúsculas, números, guion y guion bajo"}
         if id_ in self.repos():
             return {"ok": False, "motivo": "ya está en la lista"}
+
+        if (corte := self._sin_red()):
+            return {"ok": False, "motivo": corte}
 
         url = self.lector_url(ruta_copia)
         problema = url_valida(url, self.resolver)
@@ -190,6 +200,8 @@ class Vigia:
 
         if not RAMA_VALIDA.match(str(rama)):
             return {"ok": False, "motivo": "nombre de rama no válido"}
+        if (corte := self._sin_red()):
+            return {"ok": False, "motivo": corte}
         problema = url_valida(entrada["url"], self.resolver)
         if problema:
             return {"ok": False, "motivo": f"la URL guardada ya no vale: {problema}"}

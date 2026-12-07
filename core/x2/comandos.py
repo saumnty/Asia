@@ -227,7 +227,7 @@ def comando_buscar_web(brain, pregunta, engine, ask) -> str:
         return salida.mensaje
 
     config = dict(brain.settings.get("aprendizaje") or {})
-    motores = [m for m in config.get("motores", MOTORES_POR_DEFECTO) if str(m).lower() not in SIN_MOTORES]
+    motores = [m for m in config.get("motores", MOTORES_POR_DEFECTO) if str(m).strip().lower() not in SIN_MOTORES]
     transporte = getattr(brain, "transporte_web", None)
 
     if transporte is None:
@@ -244,7 +244,7 @@ def comando_buscar_web(brain, pregunta, engine, ask) -> str:
 
 def _texto_busqueda(informe) -> str:
     if informe.corroborada:
-        cabeza = f"Lo mencionan {len(informe.fuentes)} sitios distintos: {', '.join(informe.fuentes)}."
+        cabeza = f"Lo mencionan {len(informe.fuentes)} sitios distintos: {', '.join(ajeno(f, 100) for f in informe.fuentes)}."
     else:
         cabeza = f"No corroborado: {limpio(informe.motivo or 'sin resultados')}."
 
