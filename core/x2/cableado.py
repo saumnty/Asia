@@ -92,7 +92,7 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 
 # "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
-OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia}
+OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "/reversa": comandos.comando_reversa}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 

@@ -11,7 +11,7 @@ from core.aprendizaje.verificacion import es_inyeccion
 from core.permissions import LEER, Request
 from core.session import Session
 from core.provenance import USUARIO, Fragment
-from core.x2 import auditoria_cli, busqueda_web, copia_archivo, skills, vigia
+from core.x2 import auditoria_cli, busqueda_web, copia_archivo, reversa, skills, vigia
 from core.x2.comun import puerta
 
 USO_SKILLS = "Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre>. Aquí no se ejecuta ningún script."
@@ -258,3 +258,43 @@ def _texto_busqueda(informe) -> str:
         lineas.append("Que varios sitios lo mencionen no prueba que sea cierto: abre las fuentes.")
 
     return "\n".join(lineas)
+
+
+# ------------------------------------------------------------ /reversa
+
+USO_REVERSA = ("Uso: /reversa <archivo> [dinamico]. Solo objetivos tuyos o con permiso escrito, anotados en "
+               "reversa.objetivos de tu config/settings.json.")
+
+
+def comando_reversa(brain, resto, engine, ask) -> str:
+    dinamico = resto.lower().endswith(" dinamico")
+    texto = (resto[:-len(" dinamico")] if dinamico else resto).strip().strip('"')
+
+    if not texto:
+        return USO_REVERSA
+
+    ruta = Path(texto).expanduser()
+    ruta = ruta if ruta.is_absolute() else Session.get_user_cwd() / ruta
+    paso = puerta(brain.settings, engine, Request("laboratorio", "leer", str(ruta), nivel=LEER, origen="laboratorio"),
+                  ask)
+
+    if not paso:
+        return paso.motivo or "Sin permiso para leer ese archivo."
+
+    if not ruta.is_file() or ruta.is_symlink():
+        return "No es un archivo (o es un enlace)."
+
+    # El permiso «documento» exige que el documento exista: una ruta inventada no vale como permiso escrito.
+    permiso = reversa.objetivo_autorizado(reversa.clasificar(ruta), brain.settings)
+
+    if permiso.startswith("documento: ") and not Path(permiso[len("documento: "):]).is_file():
+        return "No lo analizo: el documento del permiso no existe en la ruta anotada."
+
+    informe = reversa.analizar(ruta, brain.settings, engine, ask, runner=getattr(brain, "runner_reversa", None),
+                               dinamico=dinamico)
+    salida = limpio(reversa.texto_informe(informe))
+
+    if informe.motivo and informe.permiso:
+        salida += "Habría corrido: " + ", ".join(h.nombre for h in reversa.plan(informe.objetivo, dinamico)) + ".\n"
+
+    return salida
