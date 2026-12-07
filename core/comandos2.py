@@ -21,6 +21,7 @@ defecto); sus nombres están en core/commands.py, COMMANDS_2_0, aparte de la tab
 import json
 from dataclasses import dataclass, field
 
+from core import flag_2x, paths
 from core.mcp.client import MCPError
 from core.mcp.tools import MCPHub, files_server
 from core.permissions import PermissionEngine
@@ -49,6 +50,7 @@ class Comandos2:
     files_root: str | None = None         # raíz del servidor de archivos; por defecto la carpeta de trabajo
     m_chat: object = None                 # () -> chat(prompt) de M; por defecto, el modelo local de código
     delegado: dict | None = None          # solo pruebas: argumentos de core.delegar.delegar (ejecutor falso…)
+    mcp_autorizados: object = None        # solo pruebas: el archivo de autorizados (2.x)
 
     def __post_init__(self):
         if self.journal is None:
@@ -229,11 +231,53 @@ class Comandos2:
             listed = (getter("mcp_servers", None) if getter else None) or {}
             if not isinstance(listed, dict):
                 raise MCPError("mcp_servers debe ser un objeto {nombre: servidor}")
+            if flag_2x.activo(self.settings):           # 2.x: solo se lanza lo que autorizaste
+                from core.x2 import mcp_autorizar
+
+                listed = mcp_autorizar.separar(listed, self._recordados())[0]
             self.hub = MCPHub({**listed, FILES: files_server(root)}, self.engine, ask=self.ask)
         return self.hub
 
+    def _recordados(self):
+        from core.x2 import mcp_politica
+
+        return mcp_politica.Recordados(self.mcp_autorizados or paths.MCP_AUTH_FILE)
+
+    def _mcp_2x(self, args) -> str | None:
+        """"/mcp autorizar|politica <nombre>" y el aviso de lo que falta por autorizar. Solo con asia_2_x."""
+        from core.x2 import mcp_autorizar
+
+        listed = self.settings.get("mcp_servers", None) or {}
+        listed = listed if isinstance(listed, dict) else {}
+        sub = args[0].lower() if args else ""
+
+        if sub in ("autorizar", "politica"):
+            if len(args) != 2 or not isinstance(listed.get(args[1]), dict) or args[1] == FILES:
+                return f"Uso: /mcp {sub} <servidor de mcp_servers>"
+
+            name, server = args[1], listed[args[1]]
+
+            if sub == "politica":
+                decision = mcp_autorizar.decidir(name, server, self.settings, self._recordados())
+                return f"{name}: {decision.accion} ({decision.motivo})."
+
+            answer = mcp_autorizar.autorizar(name, server, self.settings, self.engine, self.ask, self._recordados())
+            self.close()
+            self.hub = None                 # el siguiente /mcp ya lo ve
+            return answer
+
+        if args:
+            server = args[1] if sub == "usar" and len(args) > 1 else None
+
+            if server in mcp_autorizar.separar(listed, self._recordados())[1]:
+                return f"{server} está sin autorizar: /mcp autorizar {server}"
+
+        return None
+
     def mcp(self, args, rest: str) -> str:
         try:
+            if flag_2x.activo(self.settings) and (answer := self._mcp_2x(args)) is not None:
+                return answer
             hub = self._hub()
             if not args:
                 lines = ["Servidores MCP permitidos:"]
@@ -241,6 +285,12 @@ class Comandos2:
                     lines.append(f"- {name}:")
                     for tool in hub.list_tools(name):
                         lines.append(f"    {tool['nombre']} ({tool['accion']}): {tool['descripcion']}")
+                if flag_2x.activo(self.settings):
+                    from core.x2 import mcp_autorizar
+
+                    listed = self.settings.get("mcp_servers", None) or {}
+                    lines += [f"- {name}: sin autorizar (/mcp autorizar {name})"
+                              for name in mcp_autorizar.separar(listed, self._recordados())[1]]
                 return "\n".join(lines)
             sub = args[0].lower()
             if sub in ("listar", "leer"):

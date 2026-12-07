@@ -37,7 +37,7 @@ from core.secrets_filter import redact
 from core.provenance import DESCONOCIDO, HERRAMIENTA, como_dato
 from tools.sandbox import minimal_env
 
-SERVER_KEYS = {"comando", "remoto", "herramientas", "permisos", "path_extra", "raiz"}
+SERVER_KEYS = {"comando", "remoto", "herramientas", "permisos", "path_extra", "raiz", "paquete"}   # paquete: 2.x
 # "raiz": carpeta contra la que el servidor resuelve las rutas relativas; el motor revisa esa ruta real.
 PATH_KEYS = {"path", "paths", "file", "filename", "filepath", "file_path", "ruta", "archivo", "directory", "dir",
              "folder", "carpeta", "source", "destination", "target", "uri",
