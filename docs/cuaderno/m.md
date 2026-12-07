@@ -82,7 +82,7 @@ El agente de `agente.py` (usado por `/m plan` para listar los pasos) sigue la mi
 
 ## Cómo se conecta con lo demás
 
-- `core/brain.py` llama a `comandos.manejar`.
+- `/m` entra por `core/comandos2.py` (desde `core/brain.py`), que llama a `comandos.manejar`.
 - Cada escritura y cada ejecución pasan por el motor ([permisos.md](permisos.md)) con origen `M`.
 - Los proveedores externos de 2.x no se enganchan a M: el código no sale de la máquina.
 - El delegado ([delegado.md](delegado.md)) es la vía distinta para usar un agente de fuera.

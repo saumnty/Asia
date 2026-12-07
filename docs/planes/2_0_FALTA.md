@@ -39,7 +39,7 @@ usar la red para escribirlo.
 | Un servidor MCP real listado y usado | `check_mcp` en un juguete | usarlo desde `/mcp` |
 | Delegación real a Claude Code | nunca lanzada | `check_delegar.py` y una delegación |
 | `/laboratorio` con ≥ 5 herramientas | 7 con resultado, fuera de `/laboratorio`; pip-audit (modos), `pipx run` y `uvx` movidos a 2.x (dec. 9) | corrida con `/laboratorio` |
-| Ningún check_* baja | sin medir desde el 16/17-nov | `scripts8ateria.ps1` (no ejecutado; lo corres tú) |
+| Ningún check_* baja | sin medir desde el 16/17-nov | `scripts\b8\bateria.ps1` (no ejecutado; lo corres tú) |
 | pytest rc=0 en cada commit | último completo: ver `RESUMEN_NOCHE.md` | – |
 | Flag en `defaults.json`, vuelta atrás probada, `INSTALAR_2.0.md`, CONTEXTO, `v2.0` | `INSTALAR_2.0.md` repasado y los 5 scripts de `scripts/b8/` preparados con su README | encender, ensayar, borrar `PLAN.md`, etiquetar |
 

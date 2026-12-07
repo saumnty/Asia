@@ -42,7 +42,7 @@ detalle = f"Delegar a {encargo.delegado} en «{encargo.nombre}»: {encargo.tarea
 resultado = engine.authorize(Request("delegado", "delegar", encargo.objetivo(), ...), ask)
 ```
 
-- Un proyecto confidencial ni siquiera pregunta.
+- Con un proyecto confidencial y un delegado externo, ni siquiera pregunta: se niega.
 - La petición va etiquetada como contenido del proyecto: el motor sabe que eso saldría.
 - El detalle (a quién, dónde y qué) es lo que lees en la pregunta.
 - A un modelo externo se le pregunta cada vez ([permisos.md](permisos.md), paso 5).

@@ -208,7 +208,7 @@ Con `"asia_2_x": true` en **tu** `config\settings.json`, y desde la carpeta de j
 | 18 | | `/skills aprobar planos-dxf` y `no`; repite y `sí` | pregunta con el hash; con `no` no queda aprobada | si la pregunta dice claro qué apruebas | ☐ |
 | 19 | Cambia una letra de su `SKILL.md` | `/skills` | «CAMBIÓ desde que la aprobaste» | | ☐ |
 | 20 | Un servidor en `mcp_servers` que aún no hayas autorizado | `/mcp`, luego `/mcp politica <nombre>` y `/mcp autorizar <nombre>` | sin autorizar no se lanza; «autorizar» siempre pregunta y dice que no instaló nada | si la orden mostrada coincide con tu config | ☐ |
-| 21 | | `/vigia` y `/vigia alta C:rchivo_repos\<un repo>` | sin `"vigia": {"git_real": true}`, la lista está vacía y el alta dice que el git real no está conectado | si el aviso dice qué hacer | ☐ |
+| 21 | | `/vigia` y `/vigia alta C:\archivo_repos\<un repo>` | sin `"vigia": {"git_real": true}`, la lista está vacía y el alta dice que el git real no está conectado | si el aviso dice qué hacer | ☐ |
 | 22 | **Solo si quieres usar internet:** añade `"vigia": {"git_real": true}` | `/vigia alta <copia>`, `/vigia revisar <id>`, `/vigia resumen <id>` | pregunta antes de salir; informe de lo nuevo; nunca aplica ni copia | si el resumen sirve para decidir | ☐ |
 | 23 | | `/buscar --web quién fue Charles Hermite` | pregunta antes de salir; fuentes y si lo mencionan 2 sitios; Brave no aparece | motores que fallen y por qué | ☐ |
 | 24 | `/modo local` | `/buscar --web quién fue Charles Hermite` | no sale nada; vuelve con `/modo normal` | | ☐ |
