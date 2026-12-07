@@ -52,3 +52,4 @@ decidas que 10/12 es aceptable o se arregle.
 
 | Commit | Punto | Qué cambió | Qué probar a mano |
 |---|---|---|---|
+| `b416d32` | 1.4 | `docs/planes/B8_ORDEN.md`: tus pruebas manuales en orden, crear `b8-flag` (porque no existe), fusionar, borrar PLAN.md, etiquetar y volver atrás, con lo que debe salir en cada paso | Léelo entero y sigue la Parte A |

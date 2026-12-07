@@ -26,6 +26,11 @@ CODE_NAME = re.compile(
     r"\w\.(py|md|json|toml|txt|yaml|yml|ini|ps1|bat|js|ts|cpp|slx|m)\b|\w_\w|[a-záéíóúñ][A-Z]\w|\w\(\)"
 )
 
+# Una pregunta que sigue a la anterior ("¿y cuánto se tarda en aprenderlo?", "¿y eso para qué sirve?"): no trae su
+# tema, lo trae la charla; buscarla sola en internet no tiene sentido y se contesta con el historial.
+FOLLOW_UP = re.compile(
+    r"^\W*y\s|\b(?:eso|esto|ello|aquello)\b|\b\w{3,}(?:ar|er|ir)(?:lo|la|los|las)\b")
+
 CALLED = re.compile(r"^\W*(?:(?:oye|hola|hey)\W+asia|asia\s*[,:])\W*", re.IGNORECASE)
 
 DONT_KNOW = "No lo sé."
@@ -51,6 +56,11 @@ def about_project(question: str, sources: list, project: str = "") -> bool:
 
     names = [project] + [source.name for source in sources]
     return any(name and re.search(rf"\b{re.escape(without_accents(name.lower()))}\b", plain) for name in names)
+
+
+def is_follow_up(question: str) -> bool:
+    """True si la pregunta depende de lo anterior en la charla (empieza con «y…» o se refiere a «eso», «aprenderlo»…)."""
+    return bool(FOLLOW_UP.search(without_accents(CALLED.sub("", question).lower())))
 
 
 def searcher(brain):

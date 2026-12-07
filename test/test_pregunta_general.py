@@ -109,3 +109,19 @@ def test_local_mode_does_not_offer(monkeypatch):
 
     assert brain.process(PS5) == DONT_KNOW
     assert not brain.pending_web and not engine.asked
+
+
+@pytest.mark.parametrize("question", [
+    "¿y cuánto se tarda en aprenderlo?", "y eso para qué sirve", "¿y cómo se usa esto?", "¿cuánto cuesta comprarla?",
+])
+def test_follow_up_goes_to_the_chat_not_to_the_web(question):
+    brain, engine = make_brain([])
+
+    assert pregunta_general.is_follow_up(question)
+    assert brain.process(question) is None
+    assert not brain.pending_web and not engine.asked
+
+
+@pytest.mark.parametrize("question", [PS5, "dónde está la torre Eiffel", "cuál es la capital de Australia"])
+def test_a_world_question_is_not_a_follow_up(question):
+    assert not pregunta_general.is_follow_up(question)

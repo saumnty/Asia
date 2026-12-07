@@ -596,6 +596,11 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # Una pregunta del mundo no se busca en la biblioteca del proyecto (core/pregunta_general.py).
         if action == "search_project_rag" and not pregunta_general.about_project(
                 text, Library().all(), self.active_project()):
+            # Una pregunta de seguimiento ("¿y cuánto se tarda en aprenderlo?") la contesta la charla, que tiene el tema.
+            if pregunta_general.is_follow_up(text):
+                self.last_action = "chat"
+                return None
+
             return pregunta_general.offer(self, text)
 
         # Sin archivo, run_sandbox prueba el cambio pendiente.
