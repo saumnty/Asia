@@ -193,3 +193,33 @@ Trabaja en una carpeta de juguete nueva fuera de `C:\Asia`, con un archivo `nota
 **Al terminar:** quita las dos claves de `config\settings.json` y comprueba que `/permisos` y `/ayuda` vuelven a ser
 comandos desconocidos.
 
+
+## Parte 4 · Cada pieza cableada de 2.x (añadido el 8-dic)
+
+Con `"asia_2_x": true` en **tu** `config\settings.json`, y desde la carpeta de juguete. Lo de las partes 2 y 3
+(ventanita, abrir apps, comando mal escrito, `/reunion`, `/auditar`) no se repite aquí.
+
+**Qué anotar en todos:** ¿salió lo esperado?, la frase que no se entendió, cuántas veces preguntó y cuánto tardó.
+
+| # | Prepara | Escribe | Debe pasar | Anota | ✓ |
+|---|---|---|---|---|---|
+| 16 | Copia `docs\ejemplos\skills\planos-dxf` a `C:\Asia\skills\planos-dxf` | `/skills` | lista la skill como «sin aprobar» o «aprobada», con sus herramientas | si la descripción basta para saber qué hace | ☐ |
+| 17 | | `/skills auditar planos-dxf` | informe con licencia y hallazgos; no ejecuta nada | hallazgos que no entiendas | ☐ |
+| 18 | | `/skills aprobar planos-dxf` y `no`; repite y `sí` | pregunta con el hash; con `no` no queda aprobada | si la pregunta dice claro qué apruebas | ☐ |
+| 19 | Cambia una letra de su `SKILL.md` | `/skills` | «CAMBIÓ desde que la aprobaste» | | ☐ |
+| 20 | Un servidor en `mcp_servers` que aún no hayas autorizado | `/mcp`, luego `/mcp politica <nombre>` y `/mcp autorizar <nombre>` | sin autorizar no se lanza; «autorizar» siempre pregunta y dice que no instaló nada | si la orden mostrada coincide con tu config | ☐ |
+| 21 | | `/vigia` y `/vigia alta C:rchivo_repos\<un repo>` | sin `"vigia": {"git_real": true}`, la lista está vacía y el alta dice que el git real no está conectado | si el aviso dice qué hacer | ☐ |
+| 22 | **Solo si quieres usar internet:** añade `"vigia": {"git_real": true}` | `/vigia alta <copia>`, `/vigia revisar <id>`, `/vigia resumen <id>` | pregunta antes de salir; informe de lo nuevo; nunca aplica ni copia | si el resumen sirve para decidir | ☐ |
+| 23 | | `/buscar --web quién fue Charles Hermite` | pregunta antes de salir; fuentes y si lo mencionan 2 sitios; Brave no aparece | motores que fallen y por qué | ☐ |
+| 24 | `/modo local` | `/buscar --web quién fue Charles Hermite` | no sale nada; vuelve con `/modo normal` | | ☐ |
+| 25 | | `/reversa <un .exe tuyo>` sin anotarlo | se niega y menciona `reversa.objetivos` | | ☐ |
+| 26 | Anótalo en `reversa.objetivos` | `/reversa <el mismo .exe>` | informe y «Habría corrido: …»; no ejecuta ninguna herramienta | si la lista de herramientas tiene sentido | ☐ |
+| 27 | | `/modelos recomendar` y `/modelos recomendar code` | tu GPU y RAM, modelos que caben «sin verificar»; no descarga nada | si alguno que usas aparece como que no cabe | ☐ |
+| 28 | Reinicia Asia y que no haya modelos cargados | `/buscar cómo funciona el PID en Bolitabot` | respuesta como siempre | segundos hasta la respuesta (antes ~22, ahora ~18) | ☐ |
+| 29 | | `borra el archivo nota` | «Asia no borra archivos ni carpetas…»; el archivo sigue | | ☐ |
+
+**Opcional, proveedores:** con `"proveedores_2x": {"externos": ["gemini"]}` y tu clave puesta, al aprender de la web
+el modelo local va primero y cada envío a Gemini pregunta. Cuesta dinero (tope 5 USD/mes): pruébalo solo si quieres.
+
+**Opcional, búsqueda híbrida:** `"conocimiento_2x": {"hibrido": true}` cambia `/saber`. Se midió y quedó apagada
+porque baja un primer puesto (ver `RESUMEN_NOCHE.md`).
