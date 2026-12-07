@@ -10,6 +10,16 @@ from core.permissions import PermissionEngine
 from core.x2 import cableado
 
 
+class Ajustes:
+    """Como SettingsManager: solo get()."""
+
+    def __init__(self, datos):
+        self.datos = datos
+
+    def get(self, clave, defecto=None):
+        return self.datos.get(clave, defecto)
+
+
 def equipo(vram=4.0, ram=15.3, libre=1.7, fuente_vram="nvidia-smi"):
     return Hardware(ram, libre, vram, vram, "RTX falsa" if vram else None, 8, 16, False,
                     {"ram": "psutil", "vram": fuente_vram})
@@ -24,6 +34,7 @@ def brain(tmp_path):
     for clave in ("model_catalog", "model_explorer", "ollama_num_ctx", "ollama_model_options"):
         brain.settings[clave] = defaults.get(clave)
     brain.detectar_hardware, brain.disco_libre = equipo, 100.0
+    brain.settings = Ajustes(brain.settings)
     return brain
 
 
@@ -54,6 +65,6 @@ def test_cualquier_otra_cosa_da_el_uso(brain, orden):
 
 
 def test_sin_el_flag_no_responde(brain):
-    brain.settings["asia_2_x"] = False
+    brain.settings.datos["asia_2_x"] = False
 
     assert cableado.comando(brain, "/modelos recomendar") is None

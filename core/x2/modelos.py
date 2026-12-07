@@ -12,6 +12,7 @@ from core.x2.comun import puerta
 USO = "Uso: /modelos recomendar [code|chat|intent]. No descarga nada."
 USOS = ("code", "chat", "intent")
 MAXIMO = 8
+CLAVES = ("model_catalog", "model_explorer", "ollama_num_ctx", "ollama_model_options")
 MODOS = {"gpu_completa": "entero en la GPU", "parcial": "parte en GPU, parte en RAM", "cpu": "solo CPU"}
 
 
@@ -27,7 +28,8 @@ def comando_modelos(brain, resto, engine, ask) -> str:
     if not paso:
         return paso.motivo
 
-    settings = brain.settings
+    # Los ajustes de Brain solo tienen get(); core/model_explorer.py espera un dict.
+    settings = {k: v for k in CLAVES if (v := brain.settings.get(k)) is not None}
 
     if not settings.get("model_catalog") or not settings.get("model_explorer"):
         return "Falta el catálogo de modelos (model_catalog y model_explorer en config/defaults.json)."
