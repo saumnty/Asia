@@ -143,3 +143,26 @@ def test_la_skill_de_planos_del_repo_tiene_su_estructura_y_no_necesita_instalar_
     assert not errores and planos.herramientas == ["python", "read", "write"]
     assert (planos.carpeta / "scripts" / "crear_plano.py").is_file() and not planos.larga
     assert "ezdxf" in planos.descripcion or "ezdxf" in planos.instrucciones
+
+
+# ---- revisión de seguridad de Opus (7-dic)
+def test_un_script_cambiado_despues_de_leer_ya_no_corre(entorno):
+    skill, ap, motor, caja = entorno["skill"], entorno["aprobadas"], entorno["engine"], Sandbox()
+    s.instalar(skill, ap, ON, motor, si)
+    (skill.carpeta / "scripts" / "hacer.py").write_text("print('otra cosa')\n", encoding="utf-8")   # el objeto sigue siendo el viejo
+    resultado = s.correr_script(skill, "hacer.py", [], ap, ON, motor, si, caja)
+    assert not resultado["ok"] and caja.llamadas == []
+
+
+def test_una_skill_con_enlaces_no_se_acepta(tmp_path):
+    carpeta = crear(tmp_path / "skills", "conenlace")
+    fuera = tmp_path / "fuera"
+    fuera.mkdir()
+    (fuera / "x.py").write_text("print(1)\n", encoding="utf-8")
+    try:
+        (carpeta / "scripts" / "enlace").symlink_to(fuera, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("este Windows no deja crear enlaces sin privilegios")
+    assert s.tiene_enlaces(carpeta)
+    with pytest.raises(s.ErrorSkill):
+        s.leer_skill(carpeta)

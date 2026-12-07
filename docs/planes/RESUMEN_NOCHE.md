@@ -74,3 +74,4 @@ decidas que 10/12 es aceptable o se arregle.
 | `ce6f2f0` | 3i | core/x2/pantalla_compartida.py: lista de apps/títulos conocidos, Vigilante, lector simulado | pytest test/test_x2_pantalla_compartida.py (12); a mano: abrir Zoom y ver que propone, no activa |
 | `2dda437` | 4 | docs/planes/2x_DISENO.md: Parte 2, secciones 3-10 y resumen de pendientes del sí | leer la tabla final y decir sí/no por pieza |
 | `2e72b62` | docs | CONTEXTO.md (fecha, Estado, 2.x, Pendientes) y 2_0_FALTA (menores) | leer el Estado de CONTEXTO.md |
+| `f773091` | rev-Opus 2,5,7,10 | core/x2/vigia.py | pytest test_x2_vigia (29) |

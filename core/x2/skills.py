@@ -10,6 +10,7 @@
 Nada de aquí instala dependencias ni ejecuta nada por sí solo.
 """
 import hashlib
+import os
 import json
 import re
 from dataclasses import dataclass, field
@@ -73,9 +74,23 @@ def leer_skill(carpeta: Path) -> Skill:
     if not NOMBRE_VALIDO.match(nombre) or nombre != Path(carpeta).name:
         raise ErrorSkill("el nombre debe ser minúsculas, números y guiones, y coincidir con su carpeta")
 
+    if tiene_enlaces(carpeta):
+        raise ErrorSkill("la skill tiene enlaces simbólicos o junctions: no se acepta")
+
     herramientas = _lista(campos.get("allowed-tools", campos.get("tools", "")))
     return Skill(nombre, campos.get("description", ""), Path(carpeta), herramientas, partes.group(2).strip(),
                  hash_de(carpeta))
+
+
+def tiene_enlaces(carpeta: Path) -> bool:
+    """True si hay algún enlace simbólico o junction dentro de la skill: el hash no vería lo que hay detrás."""
+    es_junction = getattr(os.path, "isjunction", lambda _p: False)
+    for raiz, carpetas, archivos in os.walk(carpeta, followlinks=False):
+        for nombre in [*carpetas, *archivos]:
+            ruta = os.path.join(raiz, nombre)
+            if os.path.islink(ruta) or es_junction(ruta):
+                return True
+    return False
 
 
 def hash_de(carpeta: Path) -> str:
@@ -113,7 +128,11 @@ class Aprobadas:
             return {}
 
     def vigente(self, skill: Skill) -> bool:
-        return self._leer().get(skill.nombre) == skill.hash
+        """Aprobada con el contenido de AHORA: el hash se recalcula, no se fía del que tenía el objeto al leerse."""
+        if tiene_enlaces(skill.carpeta):
+            return False
+        aprobado = self._leer().get(skill.nombre)
+        return aprobado == skill.hash and aprobado == hash_de(skill.carpeta)
 
     def aprobar(self, skill: Skill):
         datos = self._leer()
