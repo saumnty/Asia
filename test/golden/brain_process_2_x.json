@@ -1,0 +1,172 @@
+{
+ "apagado": {
+  "skills_sin_carpeta": {
+   "results": [
+    "No conozco el comando /skills. Escribe /opciones para ver los comandos."
+   ],
+   "events": [
+    [
+     "process",
+     "/skills ejecutar algo"
+    ]
+   ]
+  },
+  "vigia_sin_git": {
+   "results": [
+    "No conozco el comando /vigia. Escribe /opciones para ver los comandos."
+   ],
+   "events": [
+    [
+     "process",
+     "/vigia alta algo"
+    ]
+   ]
+  },
+  "vigia_aplicar_no_existe": {
+   "results": [
+    "No conozco el comando /vigia. Escribe /opciones para ver los comandos."
+   ],
+   "events": [
+    [
+     "process",
+     "/vigia aplicar algo"
+    ]
+   ]
+  },
+  "buscar_web_sin_pregunta": {
+   "results": [
+    "No encontré una respuesta directa. Esto es lo más relevante:\n\n"
+   ],
+   "events": [
+    [
+     "process",
+     "/buscar --web"
+    ],
+    [
+     "tool",
+     "search_project_rag",
+     [
+      [
+       "keywords",
+       "{}"
+      ],
+      [
+       "n_results",
+       "5"
+      ],
+      [
+       "project_name",
+       "'asia'"
+      ],
+      [
+       "question",
+       "'--web'"
+      ],
+      [
+       "translated",
+       "''"
+      ]
+     ]
+    ],
+    [
+     "ask",
+     "\nCopia de estos fragmentos las líneas que responden la pregunta. No respondas la pregunta.\n\nPregunta:\n--web\n\nFragmentos encontrados:\n<search_project_rag>\n\nInstrucciones:\n- Copia cada línea textualmente, sin cambiar ni una palabra, con la etiqueta de su fragmento.\n- La primera línea de cada Contenido dice de dónde es el fragmento (título > sección): no la copies; copia las de debajo.\n- Una línea por renglón, con este formato:\n[archivo:líneas] línea copiada\n- Si la pregunta es solo un nombre de función, clase o variable, copia las líneas donde se define y las que explican qué hace.\n- Si lo que se pregunta no aparece en los fragmentos, escribe solo: NINGUNA\n- No expliques nada.\n",
+     false,
+     {
+      "max_tokens": 1024
+     }
+    ]
+   ]
+  },
+  "reversa_uso": {
+   "results": [
+    "No conozco el comando /reversa. Escribe /opciones para ver los comandos."
+   ],
+   "events": [
+    [
+     "process",
+     "/reversa"
+    ]
+   ]
+  },
+  "auditar_uso": {
+   "results": [
+    "No conozco el comando /auditar. Escribe /opciones para ver los comandos."
+   ],
+   "events": [
+    [
+     "process",
+     "/auditar"
+    ]
+   ]
+  }
+ },
+ "encendido": {
+  "skills_sin_carpeta": {
+   "results": [
+    "Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre>. Aquí no se ejecuta ningún script."
+   ],
+   "events": [
+    [
+     "process",
+     "/skills ejecutar algo"
+    ]
+   ]
+  },
+  "vigia_sin_git": {
+   "results": [
+    "El git real del vigía no está conectado. Para usarlo (descarga de internet, con tu «sí» cada vez): \"vigia\": {\"git_real\": true} en tu config/settings.json."
+   ],
+   "events": [
+    [
+     "process",
+     "/vigia alta algo"
+    ]
+   ]
+  },
+  "vigia_aplicar_no_existe": {
+   "results": [
+    "Uso: /vigia · /vigia alta <carpeta de la copia> · /vigia revisar [id] · /vigia resumen [id]. Nunca aplica ni copia nada."
+   ],
+   "events": [
+    [
+     "process",
+     "/vigia aplicar algo"
+    ]
+   ]
+  },
+  "buscar_web_sin_pregunta": {
+   "results": [
+    "Uso: /buscar --web <pregunta>. Busca en la web y dice si lo respaldan al menos 2 sitios distintos."
+   ],
+   "events": [
+    [
+     "process",
+     "/buscar --web"
+    ]
+   ]
+  },
+  "reversa_uso": {
+   "results": [
+    "Uso: /reversa <archivo> [dinamico]. Solo objetivos tuyos o con permiso escrito, anotados en reversa.objetivos de tu config/settings.json."
+   ],
+   "events": [
+    [
+     "process",
+     "/reversa"
+    ]
+   ]
+  },
+  "auditar_uso": {
+   "results": [
+    "Uso: /auditar <carpeta de un CLI o repo>. Solo lee; no ejecuta ni instala nada."
+   ],
+   "events": [
+    [
+     "process",
+     "/auditar"
+    ]
+   ]
+  }
+ }
+}
