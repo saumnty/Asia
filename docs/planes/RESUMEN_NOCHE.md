@@ -79,3 +79,42 @@ decidas que 10/12 es aceptable o se arregle.
 | `6043d66` | rev-Opus 1,4,11 | proveedores.py, mcp_politica.py, pantalla_compartida.py | pytest de los tres (49) |
 | `d45fe2d` | rev-Opus 8,9,stderr | obscura.py y mcp/tools.py | pytest test_x2_obscura y test_mcp* (104) |
 | `ab8f901` | rev-Opus 5b | core/x2/reversa.py | pytest test_x2_reversa (10) |
+| `3ad5f4c` | rev-final | 9 hallazgos bajos/medios de la revisión final | pytest dirigido (230) |
+
+## Cierre
+
+### Qué quedó
+- **B8 preparado, no ejecutado.** `b8-flag` no existe. `docs/planes/B8_ORDEN.md` dice cómo crearla, probarla y volver atrás.
+- **Deuda pequeña** (Bloque 2): seguimiento sin ofrecer internet, «muéstrame un resumen» sin archivo, `launcher` con `getattr`, aprender (orden invertido y parientes), Z4 y PRUEBAS_SEMANA documentados.
+- **2.x, todo simulado y detrás de `asia_2_x`** (a–i): auditoría de CLIs, skills SKILL.md, Obscura por MCP, ingeniería inversa, política de MCP, vigía de repos, proveedores (tope 5 USD/mes), búsqueda corroborada, propuesta de /silencio. Ninguno está cableado a Brain todavía salvo `enganchar()` de proveedores, que nadie llama.
+- **Diseño** (Bloque 4) de ARTEX, modelo sin censura, T, P, Q, Z5, X y O en `2x_DISENO.md`, con la tabla de lo que pide tu «sí».
+- **Revisiones de Opus 5.5**: Bloque 2 (4 bajos arreglados), Bloque 3 (11 hallazgos, todos arreglados salvo el 6 de abajo) y final (9 hallazgos, ninguno alto, arreglados).
+
+### Qué falló o quedó abierto
+| Cosa | Detalle |
+|---|---|
+| `check_rag --wikipedia 0` | 10/12 en 3 corridas (base 11): Camberra fuera del top 3 por las palabras clave del modelo. Por eso no se creó `b8-flag`. |
+| `check_m_agente --simulado` | 0/3 por falta de TTY: no se puede medir sin ti. |
+| Obscura (Opus, media) | `url_valida` solo mira la URL inicial: redirecciones, DNS rebinding y el JavaScript de la página podrían llegar a tu red. **No conectar Obscura hasta que su red pase por un proxy de Asia.** Hoy el módulo no está cableado. |
+| Vigía | Solo corta por lentitud (`lowSpeed`), sin tope de bytes ni de tiempo total: falta ponerlo en el `git` real. |
+| Bloqueo de Obscura en el hub | Mira el nombre del programa y sus argumentos; un binario renombrado lo evade (defensa en profundidad, documentado). |
+| `enganchar()` | Escribe `brain.extraction_chat_factory` y `m_chat_factory`; falta decidir quién lo llama al arrancar con `asia_2_x`. |
+
+### Pruebas
+- check_chat con el 4B: **21/21**, 0 fugas, 174 s.
+- pytest completo **sin flag**: 6807 passed, 2 skipped, rc=0. **Con `--asia-2-0`**: 6807 passed, 2 skipped, rc=0 (antes de los 9 arreglos finales; después se corrieron solo las pruebas dirigidas, 230 pasan).
+
+### Lo que necesita tu «sí»
+Ver la tabla final de `docs/planes/2x_DISENO.md` (ARTEX, modelo sin censura, T, P, Q, Z5, X, O). Aparte: crear `b8-flag` (tras decidir lo de `check_rag --wikipedia 0`), encender `asia_2_x`, cablear `enganchar()`, y cualquier instalación (ezdxf, herramientas de ingeniería inversa, Docker/WSL2).
+
+### Qué probar a mano (resumen)
+Una línea por punto en la tabla de arriba. Lo más importante: `docs/planes/B8_ORDEN.md` parte A; con `asia_2_x` encendido, `/silencio` propuesto en una reunión real; Brave con clave real (solo de entorno).
+
+### Modelos usados
+| Parte | Modelo |
+|---|---|
+| Todo el código, pruebas y documentos | Sonnet 5.5 |
+| Revisión de seguridad del Bloque 2, del Bloque 3 y revisión final independiente | Opus 5.5 (subagentes, solo lectura) |
+| Haiku | no se usó |
+
+No se hizo push, no se instaló ni descargó nada, ni se tocó `config/`, `memory/*.json`, `data/voices`; ningún flag cambió en main. Sugerencia: `/compact` antes del siguiente prompt.
