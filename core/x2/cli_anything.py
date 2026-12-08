@@ -156,7 +156,10 @@ def correr(brain, cli: Cli, args: list, aprobados, engine, ask) -> str:
         return "No lo corrí: cambió mientras preguntaba."
 
     try:
-        salida = runner(cli.carpeta, list(args))
+        with skills.copia_aprobada(cli.carpeta, cli.hash) as copia:
+            salida = runner(copia, list(args))
+    except skills.ErrorSkill as error:
+        return f"No lo corrí: {error}."
     except Exception as error:
         return f"El CLI falló en el sandbox ({type(error).__name__})."
 

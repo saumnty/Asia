@@ -66,7 +66,8 @@ def test_aprobar_y_correr_en_el_sandbox_simulado(tmp_path):
 
     salida = pedir(brain, f'/cli correr "{carpeta}" --x 1')
     assert "salida" in salida and "\x1b" not in salida
-    assert caja.corridas == [(carpeta.resolve(), ["--x", "1"])]
+    (copia, args), = caja.corridas
+    assert copia.name == carpeta.name and copia != carpeta.resolve() and args == ["--x", "1"]
 
 
 def test_sin_si_no_se_aprueba_ni_corre(tmp_path):

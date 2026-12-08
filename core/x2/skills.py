@@ -10,9 +10,12 @@
 Nada de aquí instala dependencias ni ejecuta nada por sí solo.
 """
 import hashlib
+import tempfile
+import shutil
 import os
 import json
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -59,6 +62,8 @@ def leer_skill(carpeta: Path) -> Skill:
     if archivo.is_symlink() or not archivo.is_file() or archivo.stat().st_size > MAX_SKILL:
         raise ErrorSkill("falta SKILL.md, es un enlace o es demasiado grande")
 
+    # El hash se toma antes de leer y se compara después: lo que se enseña es lo que se aprueba.
+    antes = hash_de(carpeta)
     texto = archivo.read_text(encoding="utf-8", errors="replace")
     partes = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n?(.*)$", texto, re.S)
 
@@ -79,16 +84,21 @@ def leer_skill(carpeta: Path) -> Skill:
         raise ErrorSkill("la skill tiene enlaces simbólicos o junctions: no se acepta")
 
     herramientas = _lista(campos.get("allowed-tools", campos.get("tools", "")))
+    if hash_de(carpeta) != antes:
+        raise ErrorSkill("la skill cambió mientras la leía")
+
     return Skill(nombre, campos.get("description", ""), Path(carpeta), herramientas, partes.group(2).strip(),
-                 hash_de(carpeta))
+                 antes)
 
 
 def tiene_enlaces(carpeta: Path) -> bool:
-    """True si hay algún enlace simbólico o junction dentro de la skill: el hash no vería lo que hay detrás."""
+    """True si hay un enlace simbólico, junction o enlace duro dentro: el hash no vería lo que hay detrás, o el
+    archivo es también otro de fuera."""
     for raiz, carpetas, archivos in os.walk(carpeta, followlinks=False):
         for nombre in [*carpetas, *archivos]:
             # is_link mira la marca de Windows: os.path.isjunction no existe antes de Python 3.12.
-            if is_link(os.path.join(raiz, nombre)):
+            ruta = os.path.join(raiz, nombre)
+            if is_link(ruta) or (nombre in archivos and os.stat(ruta).st_nlink > 1):
                 return True
     return False
 
@@ -101,6 +111,19 @@ def hash_de(carpeta: Path) -> str:
             nombre, datos = ruta.relative_to(carpeta).as_posix().encode(), ruta.read_bytes()
             h.update(len(nombre).to_bytes(8, "big") + nombre + len(datos).to_bytes(8, "big") + datos)
     return h.hexdigest()
+
+
+@contextmanager
+def copia_aprobada(carpeta: Path, aprobado: str):
+    """Una copia privada cuyo hash es el aprobado: lo que corre no cambia aunque cambie la carpeta original."""
+    with tempfile.TemporaryDirectory(prefix="asia-aprobado-") as temporal:
+        copia = Path(temporal) / Path(carpeta).name
+        shutil.copytree(carpeta, copia, symlinks=True)
+
+        if tiene_enlaces(copia) or hash_de(copia) != aprobado:
+            raise ErrorSkill("cambió mientras la preparaba")
+
+        yield copia
 
 
 def listar(raiz: Path) -> tuple:
@@ -235,5 +258,10 @@ def correr_script(skill: Skill, script: str, args, aprobadas: Aprobadas, setting
     if not aprobadas.vigente(skill):
         return no("la skill cambió mientras preguntaba")
 
-    salida = runner(interprete, real, list(args))
+    try:
+        with copia_aprobada(skill.carpeta, skill.hash) as copia:
+            salida = runner(interprete, copia / "scripts" / real.relative_to((skill.carpeta / "scripts").resolve()),
+                            list(args))
+    except (ErrorSkill, OSError) as e:
+        return no(str(e))
     return {"ok": True, "salida": como_dato(str(salida)[:20000], HERRAMIENTA, fuente=f"skill:{skill.nombre}/{script}")}
