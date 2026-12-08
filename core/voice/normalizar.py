@@ -7,6 +7,8 @@ siglas del diccionario ya los resuelven config/pronunciacion.json y core/voice/p
 import re
 
 NUMERO = r"\d+(?:[.,]\d+)*"
+# Sin esto, una racha larga de cifras se reintentaba desde cada una (10 000 dígitos: 18 s).
+INICIO = r"(?<![\d])(?<!\d[.,])"
 
 # unidad -> (una, varias). Distinguen mayúsculas: "m" son metros y "MB", megas.
 UNIDADES = {
@@ -20,8 +22,8 @@ UNIDADES = {
     "W": ("vatio", "vatios"),
 }
 UNIDAD = re.compile(rf"(?<![\w.,])({NUMERO})\s?({'|'.join(sorted(UNIDADES, key=len, reverse=True))})(?![\w/°])")
-GRADOS = re.compile(rf"({NUMERO})\s?(?:°|º(?=\s?[CF]\b))(?:\s?([CF])\b)?")
-PORCIENTO = re.compile(rf"({NUMERO})\s?%")
+GRADOS = re.compile(rf"{INICIO}({NUMERO})\s?(?:°|º(?=\s?[CF]\b))(?:\s?([CF])\b)?")
+PORCIENTO = re.compile(rf"{INICIO}({NUMERO})\s?%")
 DOLARES = re.compile(rf"(?:US\$|USD\s?)\s?({NUMERO})|(?<![\w.,])({NUMERO})\s?USD\b")
 PESOS = re.compile(rf"(?:(?<!\w)\$\s?({NUMERO})(?:\s?MXN\b)?)|(?<![\w.,])({NUMERO})\s?MXN\b")
 HORA = re.compile(r"(?<![\w:.,])([01]?\d|2[0-3]):([0-5]\d)(?![\w:]|[.,]\d)")

@@ -53,3 +53,12 @@ def test_la_sesion_de_voz_lo_usa_solo_con_asia_2_x(encendido, esperado):
     lectura.wait(5)
 
     assert lectura.spoken == [esperado]
+
+
+def test_una_racha_larga_de_cifras_no_congela_la_lectura():
+    import time
+
+    inicio = time.perf_counter()
+    di("1" * 20000 + " y " + "1," * 5000)
+
+    assert time.perf_counter() - inicio < 3
