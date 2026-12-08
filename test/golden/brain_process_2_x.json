@@ -115,7 +115,7 @@
  "encendido": {
   "skills_sin_carpeta": {
    "results": [
-    "Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre>. Aquí no se ejecuta ningún script."
+    "Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre> · /skills ver <nombre> · /skills correr <nombre> <script> [argumentos]. Los scripts solo corren en un sandbox."
    ],
    "events": [
     [

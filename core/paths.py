@@ -50,6 +50,7 @@ KNOWLEDGE_FILE = DATA_DIR / "conocimiento" / "base.sqlite3"
 SKILLS_DIR = PROJECT_ROOT / "skills"
 SKILLS_APPROVED_FILE = DATA_DIR / "skills" / "aprobadas.json"
 MCP_AUTH_FILE = DATA_DIR / "mcp" / "autorizados.json"
+CLI_APPROVED_FILE = DATA_DIR / "cli" / "aprobados.json"
 VIGIA_DIR = DATA_DIR / "vigia"
 VIGIA_LIST_FILE = DATA_DIR / "vigia" / "lista.json"
 SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)

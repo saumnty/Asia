@@ -228,5 +228,9 @@ def correr_script(skill: Skill, script: str, args, aprobadas: Aprobadas, setting
     if not paso:
         return no(paso.motivo or "sin tu sí")
 
+    # Lo mismo que al aprobar: si cambió mientras preguntaba, lo que aprobaste ya no es lo que correría.
+    if not aprobadas.vigente(skill):
+        return no("la skill cambió mientras preguntaba")
+
     salida = runner(interprete, real, list(args))
     return {"ok": True, "salida": como_dato(str(salida)[:20000], HERRAMIENTA, fuente=f"skill:{skill.nombre}/{script}")}
