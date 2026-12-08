@@ -87,6 +87,11 @@ LOG_NO = ("--patch", "--unified", "--word-diff", "--color-words", "--pickaxe", "
           "--diff-merges", "--remerge-diff", "--full-diff", "--ext-diff", "--textconv", "--output", "--function-context",
           "--binary", "--raw", "--line-prefix")
 LOG_CORTA = re.compile(r"^-(?:\d+|n\d*|i|E|F|P|r)$")
+# Configuración de agentes y del editor: se puede leer, pero el delegado no la escribe ni la deja en su rama
+# (Claude Code la cargaría y podría apagar este hook o darse permisos).
+DE_AGENTE_CARPETAS = (".claude", ".vscode")
+DE_AGENTE_NOMBRES = ("claude.md", "claude.local.md", "agents.md", ".mcp.json")
+ESCRIBEN = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 _SECRETO_RE = re.compile("|".join(f"(?:{translate(p)})" for p in SECRETOS))   # un solo regex: recorrer es rápido
 
 
@@ -101,6 +106,11 @@ def protegido(relativa: str) -> str:
     if partes[0] in CARPETAS or "/".join(partes) in ARCHIVOS:
         return "archivo protegido"
     return ""
+
+
+def de_agente(relativa: str) -> bool:
+    partes = [p.rstrip(" .").lower() for p in relativa.replace("\\", "/").split("/") if p not in ("", ".")]
+    return bool(partes) and (partes[-1] in DE_AGENTE_NOMBRES or any(p in DE_AGENTE_CARPETAS for p in partes))
 
 
 def _resolver(crudo: str, cwd: Path, raiz: Path):
@@ -366,6 +376,8 @@ def motivo_de(herramienta: str, entrada: dict, cwd: str, raiz: str | None = None
     motivo, objetivo, ruta = _resolver(crudo or ".", base, tope)
     if motivo:
         return motivo, objetivo
+    if herramienta in ESCRIBEN and de_agente(objetivo):
+        return "configuración de agentes o del editor", objetivo
     for clave in ("glob", "pattern") if herramienta in ("Glob", "Grep") else ():
         if clave == "pattern" and herramienta == "Grep":
             continue                                   # en Grep, pattern es la expresión que se busca

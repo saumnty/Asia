@@ -530,13 +530,18 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
                "Bash(git pull:*)", "Bash(git clone:*)", "Bash(ssh:*)", "Bash(scp:*)"]
     for patron in _protegidos_glob():
         negadas += [f"Read(./{patron})", f"Edit(./{patron})"]
+    for carpeta in delegar_hook.DE_AGENTE_CARPETAS:
+        negadas += [f"{h}(./{carpeta}/**)" for h in ("Edit", "Write")]
+    negadas += [f"{h}(./**/{n})" for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json")
+                for h in ("Edit", "Write")]
     # El proyecto original y la sesión propia del delegado (rutas absolutas, prefijo "//") quedan fuera de alcance.
     for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR)):
         for raiz in _raices_negadas(fuera):
             negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
     negadas += [f"Bash({c}:*)" for c in COMANDOS_PRUEBAS]
     permitidas += reglas_extra(permitir_extra)
-    config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": [], "deny": negadas}}
+    config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": [], "deny": negadas},
+              "disableAllHooks": False}
     if registro_hook:
         # Hook PreToolUse de Asia (core/delegar_hook.py): niega lo protegido y anota cada llamada.
         # SIN VERIFICAR: la forma exacta de "hooks" en los ajustes de Claude Code.
@@ -573,7 +578,7 @@ def preparar_comando(encargo: Encargo, prep: Preparacion, ejecutable: str = "") 
         ajustes = config_claude_code(prep.repo, config_dir / "hook.jsonl", encargo.permitir_extra, prep.worktree)
         archivos = {archivo: json.dumps(ajustes, indent=2, ensure_ascii=False)}
         comando = [ejecutable or "claude", "-p", "--permission-mode", "dontAsk", "--settings", str(archivo),
-                   "--setting-sources", "local"]
+                   "--setting-sources", "user"]   # su HOME (de Asia); "local" saldría del worktree
         if encargo.modelo:
             comando += ["--model", encargo.modelo]
         comando += ["--", texto]
@@ -1036,6 +1041,8 @@ def _leer_diff(crudo: str, aud: Auditoria, rechazar, prep: Preparacion):
     for ruta, info in modos.items():
         if _protegido(ruta):
             rechazar(f"toca un archivo protegido: {ruta}")
+        if delegar_hook.de_agente(ruta):
+            rechazar(f"toca la configuración de agentes o del editor: {ruta}")
         partes = Path(ruta.replace("\\", "/")).parts
         if Path(ruta).is_absolute() or ".." in partes or (ruta and ruta[1:2] == ":"):
             rechazar(f"ruta fuera del proyecto: {ruta}")
