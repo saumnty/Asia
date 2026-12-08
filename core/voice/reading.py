@@ -101,8 +101,9 @@ class SentenceSplitter:
 class Reading:
     """Una respuesta que se lee frase por frase. timings: la medición del mensaje (--timing)."""
 
-    def __init__(self, tts, speaker, timings=None, notices=None):
+    def __init__(self, tts, speaker, timings=None, notices=None, normalizar=False):
         self.tts = tts
+        self.normalizar = normalizar          # asia_2_x
         # Avisos ya sintetizados (core/voice/notices.py).
         self.notices = notices
         # Texto guardado hasta el primer hallazgo completo (review), o None.
@@ -141,7 +142,7 @@ class Reading:
             chunk, self.waiting = self.waiting[start:], None
 
         for part in self.splitter.feed(chunk or ""):
-            self.say(to_speakable(part, note=False))
+            self.say(to_speakable(part, note=False, normalizar=self.normalizar))
 
     def finish(self, answer: str | None = None):
         """Fin de la respuesta: lo que quedaba y "te dejo el código en pantalla" si hacía falta."""
@@ -154,7 +155,7 @@ class Reading:
         if answer and not self.splitter.buffer:
             self.feed(answer)
 
-        self.say(to_speakable(self.splitter.flush(), note=False))
+        self.say(to_speakable(self.splitter.flush(), note=False, normalizar=self.normalizar))
         self.say(screen_note(answer if answer is not None else self.splitter.buffer))
         self.texts.put(END)
 

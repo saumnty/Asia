@@ -9,6 +9,7 @@ Siglas, palabras, símbolos y abreviaturas se dicen como indique config/pronunci
 """
 import re
 
+from core.voice import normalizar as medidas_2x
 from core.voice import paths_speech, pronunciation
 
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
@@ -28,12 +29,13 @@ EMPHASIS = re.compile(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1")
 NOTICE = re.compile(r"^\s*\[[^\]]*\]\s*$")
 
 
-def to_speakable(text: str, note=True, dictionary=None) -> str:
+def to_speakable(text: str, note=True, dictionary=None, normalizar=False) -> str:
     """Texto para leer en voz alta.
 
     note=False: sin "te dejo el código en pantalla" (la lectura frase por
     frase lo dice una vez al final, con screen_note).
     dictionary: otro archivo de pronunciación (por defecto, el de config/).
+    normalizar: lo de asia_2_x (core/voice/normalizar.py).
     """
     spoken = pronunciation.load(dictionary)
     had_code = bool(FENCE.search(text or ""))
@@ -75,6 +77,7 @@ def to_speakable(text: str, note=True, dictionary=None) -> str:
     # En este orden: "km/h" y "3/4" antes de que parezcan rutas.
     text = pronunciation.replace_expressions(text, expressions)
     text = pronunciation.replace_symbols(text, symbols)
+    text = medidas_2x.medidas(text) if normalizar else text
     text = paths_speech.speak_numbers(text)
     text = paths_speech.speak_paths(text, extensions)
     text = UNDERSCORE.sub(" ", text)
@@ -82,6 +85,7 @@ def to_speakable(text: str, note=True, dictionary=None) -> str:
     text = re.sub(r"[*_#`|]+", " ", text)
     text = pronunciation.expand_abbreviations(text, spoken.get("abreviaturas", {}))
     text = pronunciation.replace_words(text, spoken.get("palabras", {}))
+    text = medidas_2x.siglas(text) if normalizar else text
     text = sentences(text)
 
     if note:

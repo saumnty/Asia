@@ -1,0 +1,73 @@
+"""2.x (asia_2_x): porcentajes, grados, unidades, horas, dinero, ordinales y siglas sin vocales, dichos con palabras.
+
+Solo cambia lo que oye Piper. Los números se quedan en cifras (Piper los lee bien). "km/h", "3/4", "24/7" y las
+siglas del diccionario ya los resuelven config/pronunciacion.json y core/voice/paths_speech.py, que mandan.
+"$" sin país se lee como pesos.
+"""
+import re
+
+NUMERO = r"\d+(?:[.,]\d+)*"
+
+# unidad -> (una, varias). Distinguen mayúsculas: "m" son metros y "MB", megas.
+UNIDADES = {
+    "km": ("kilómetro", "kilómetros"), "m": ("metro", "metros"), "cm": ("centímetro", "centímetros"),
+    "mm": ("milímetro", "milímetros"), "kg": ("kilo", "kilos"), "g": ("gramo", "gramos"),
+    "mg": ("miligramo", "miligramos"), "ml": ("mililitro", "mililitros"), "L": ("litro", "litros"),
+    "h": ("hora", "horas"), "min": ("minuto", "minutos"), "s": ("segundo", "segundos"),
+    "ms": ("milisegundo", "milisegundos"), "KB": ("kilobyte", "kilobytes"), "MB": ("mega", "megas"),
+    "TB": ("tera", "teras"), "Hz": ("hercio", "hercios"), "kHz": ("kilohercio", "kilohercios"),
+    "MHz": ("megahercio", "megahercios"), "GHz": ("gigahercio", "gigahercios"), "V": ("voltio", "voltios"),
+    "W": ("vatio", "vatios"),
+}
+UNIDAD = re.compile(rf"(?<![\w.,])({NUMERO})\s?({'|'.join(sorted(UNIDADES, key=len, reverse=True))})(?![\w/°])")
+GRADOS = re.compile(rf"({NUMERO})\s?(?:°|º(?=\s?[CF]\b))(?:\s?([CF])\b)?")
+PORCIENTO = re.compile(rf"({NUMERO})\s?%")
+DOLARES = re.compile(rf"(?:US\$|USD\s?)\s?({NUMERO})|(?<![\w.,])({NUMERO})\s?USD\b")
+PESOS = re.compile(rf"(?:(?<!\w)\$\s?({NUMERO})(?:\s?MXN\b)?)|(?<![\w.,])({NUMERO})\s?MXN\b")
+HORA = re.compile(r"(?<![\w:.,])([01]?\d|2[0-3]):([0-5]\d)(?![\w:]|[.,]\d)")
+ORDINAL = re.compile(r"(?<![\w.,])(10|[1-9])(?:\.?([ºª])(?![CF]\b)|(er)(?!\w))")
+ORDINALES = ("primero", "segundo", "tercero", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo")
+# Los romanos ("XV") no son siglas.
+SIGLA = re.compile(r"(?<![\w.\/-])(?![IVX]+(?![\w]))[BCDFGHJKLMNPQRSTVWXZ]{2,5}(?![\w\/-]|\.\w)")
+LETRAS = dict(zip("BCDFGHJKLMNPQRSTVWXZ", (
+    "be", "ce", "de", "efe", "ge", "hache", "jota", "ka", "ele", "eme", "ene", "pe", "cu", "erre", "ese", "te", "uve",
+    "doble uve", "equis", "zeta")))
+
+
+def _con(numero: str, formas: tuple) -> str:
+    return f"{numero} {formas[0] if numero == '1' else formas[1]}"
+
+
+def _grados(match) -> str:
+    escala = {"C": " centígrados", "F": " fahrenheit", None: ""}[match.group(2)]
+    return _con(match.group(1), ("grado", "grados")) + escala
+
+
+def _hora(match) -> str:
+    horas, minutos = int(match.group(1)), int(match.group(2))
+    return f"{horas} y {minutos}" if minutos else f"{horas} en punto"
+
+
+def _ordinal(match) -> str:
+    palabra = ORDINALES[int(match.group(1)) - 1]
+
+    if match.group(3):                                  # "1er", "3er"
+        return palabra[:-1] if palabra in ("primero", "tercero") else palabra
+
+    return palabra[:-1] + "a" if match.group(2) == "ª" else palabra
+
+
+def medidas(text: str) -> str:
+    """Antes de mirar rutas y abreviaturas."""
+    text = GRADOS.sub(_grados, text)
+    text = ORDINAL.sub(_ordinal, text)
+    text = PORCIENTO.sub(r"\1 por ciento", text)
+    text = DOLARES.sub(lambda m: _con(m.group(1) or m.group(2), ("dólar", "dólares")), text)
+    text = PESOS.sub(lambda m: _con(m.group(1) or m.group(2), ("peso", "pesos")), text)
+    text = HORA.sub(_hora, text)
+    return UNIDAD.sub(lambda m: _con(m.group(1), UNIDADES[m.group(2)]), text)
+
+
+def siglas(text: str) -> str:
+    """Después del diccionario: lo que quede en mayúsculas y sin vocales se deletrea ("PDF")."""
+    return SIGLA.sub(lambda m: " ".join(LETRAS[letra] for letra in m.group()), text)

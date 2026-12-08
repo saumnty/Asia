@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from core import timing
+from core import flag_2x, timing
 from core.voice import build_stt, build_tts, voice_settings
 from core.voice.corrections import fix_commands
 from core.voice.notices import Notices
@@ -178,7 +178,8 @@ class VoiceSession:
     def start_reading(self) -> Reading:
         """Una lectura frase por frase (core/voice/reading.py); corta la anterior si seguía."""
         self.stop_speaking()
-        self.reading = Reading(self.tts, self.speaker, timing.current(), self.notices)
+        self.reading = Reading(self.tts, self.speaker, timing.current(), self.notices,
+                               normalizar=flag_2x.activo(self.settings))
         return self.reading
 
     @property
