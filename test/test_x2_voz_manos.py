@@ -6,6 +6,9 @@ import pytest
 from core.x2 import voz_manos
 
 
+NADA = lambda: False             # sin confirmaciones pendientes
+
+
 class Sesion:
     def __init__(self, *frases):
         self.config = {"silence_ms": 800, "start_timeout_s": 5}
@@ -38,14 +41,14 @@ def test_con_la_tecla_una_pausa_no_corta_y_al_soltar_para():
 def test_sigue_hasta_el_silencio():
     sesion, dichas = Sesion("qué hora es", "y mañana"), []
 
-    assert voz_manos.conversacion_seguida(sesion, dichas.append) == 2 and dichas == ["qué hora es", "y mañana"]
+    assert voz_manos.conversacion_seguida(sesion, dichas.append, NADA) == 2 and dichas == ["qué hora es", "y mañana"]
     assert sesion.vistas[0]["start_timeout_s"] == voz_manos.ESPERA_S and sesion.config["start_timeout_s"] == 5
 
 
 def test_una_despedida_termina():
     dichas = []
 
-    assert voz_manos.conversacion_seguida(Sesion("Gracias.", "más"), dichas.append) == 0 and not dichas
+    assert voz_manos.conversacion_seguida(Sesion("Gracias.", "más"), dichas.append, NADA) == 0 and not dichas
 
 
 def test_con_una_confirmacion_pendiente_no_escucha():
@@ -57,7 +60,7 @@ def test_con_una_confirmacion_pendiente_no_escucha():
 
 
 def test_tiene_tope():
-    assert voz_manos.conversacion_seguida(Sesion(*["otra"] * 50), lambda t: None) == voz_manos.MAX_TURNOS
+    assert voz_manos.conversacion_seguida(Sesion(*["otra"] * 50), lambda t: None, NADA) == voz_manos.MAX_TURNOS
 
 
 class Motor:
@@ -75,3 +78,9 @@ def test_activar_pide_flag_y_motor(ajustes, si, esperado, pregunta):
     motor = Motor(si)
 
     assert bool(voz_manos.activar("pulsar-y-hablar", ajustes, motor)) is esperado and len(motor.pedidos) == pregunta
+
+
+def test_si_la_pregunta_sale_mientras_escucha_lo_oido_no_la_contesta():
+    sesion, estados, dichas = Sesion("sí"), iter([False, True]), []
+
+    assert voz_manos.conversacion_seguida(sesion, dichas.append, lambda: next(estados)) == 0 and not dichas

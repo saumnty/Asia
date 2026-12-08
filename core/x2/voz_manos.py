@@ -48,7 +48,7 @@ def despedida(texto: str) -> bool:
     return " ".join(texto.lower().strip(" .,!¡¿?").split()) in DESPEDIDAS
 
 
-def conversacion_seguida(session, responder, hay_pendiente=lambda: False, max_turnos: int = MAX_TURNOS) -> int:
+def conversacion_seguida(session, responder, hay_pendiente, max_turnos: int = MAX_TURNOS) -> int:
     """Tras una respuesta, sigue escuchando ESPERA_S sin palabra de activación. responder(texto) atiende cada frase.
     Termina con silencio, una despedida, una confirmación pendiente o max_turnos. Devuelve las frases atendidas."""
     turnos = 0
@@ -59,7 +59,8 @@ def conversacion_seguida(session, responder, hay_pendiente=lambda: False, max_tu
         with _config(session, start_timeout_s=ESPERA_S):
             oido = session.listen()
 
-        if not oido.text or despedida(oido.text):
+        # Otra vez: la pregunta pudo salir mientras escuchaba.
+        if not oido.text or despedida(oido.text) or hay_pendiente():
             break
 
         responder(oido.text)
