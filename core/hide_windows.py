@@ -34,6 +34,7 @@ SW_SHOWMAXIMIZED = 3
 SW_SHOWNOACTIVATE = 4
 SW_SHOWMINNOACTIVE = 7
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
+HWND_TOP = 0              # arriba de las normales; las "siempre encima" siguen por delante
 WPF_RESTORETOMAXIMIZED = 0x0002
 WPF_ASYNCWINDOWPLACEMENT = 0x0004
 # Lo que se espera a que Windows confirme: tramos de POLL_S, mínimo MIN_POLLS y máximo MAX_POLLS.
@@ -777,9 +778,11 @@ def restore(api, state_path=None) -> Restored:
 
 def _recolocar(api, records, focus=None):
     """Windows devuelve una ventana restaurada al fondo de la pila. Cada una vuelve justo debajo de la que tenía
-    encima al minimizarla (si sigue ahí, a la vista y sin minimizar); si no, debajo de la anterior ya colocada y,
-    la primera, debajo de la ventana que tenía el foco. Es una aproximación: lo que cambió de sitio mientras tanto
-    no se reconstruye. Un fallo al colocar no deshace la restauración."""
+    encima al minimizarla (si sigue ahí, a la vista y sin minimizar); si era la de más arriba (o encima solo había
+    una "siempre encima"), arriba de las normales; si la de encima ya no sirve, debajo de la anterior ya colocada o
+    de la que tenía el foco. Como la restauración es asíncrona, la que no haya quedado en su sitio se coloca una
+    segunda vez. Es una aproximación: lo que cambió de sitio mientras tanto no se reconstruye. Un fallo al colocar
+    no deshace la restauración."""
     colocar = getattr(api, "place_below", None)
 
     if colocar is None:
@@ -788,18 +791,30 @@ def _recolocar(api, records, focus=None):
     def sirve(hwnd):
         return hwnd is not None and api.is_window(hwnd) and api.is_visible(hwnd) and not api.is_iconic(hwnd)
 
-    previa = focus if sirve(focus) else None
+    def fija(hwnd):
+        return bool(api.ex_style(hwnd) & WS_EX_TOPMOST)
 
-    for record in sorted(records, key=lambda r: r["z"]):
+    previa = focus if sirve(focus) else None
+    hechas = []
+
+    for record in sorted(records, key=lambda r: (r["lote"], r["z"])):
         hwnd = record["hwnd"]
         encima = record.get("encima")
-        ancla = encima if encima != hwnd and sirve(encima) else previa
 
-        # «Siempre encima»: ni se recoloca ni sirve de ancla (SetWindowPos le quitaría o le daría esa condición).
-        if ancla is not None and api.ex_style(ancla) & WS_EX_TOPMOST:
-            ancla = previa if previa is not None and not api.ex_style(previa) & WS_EX_TOPMOST else None
+        # "Siempre encima": ni se recoloca ni sirve de ancla (SetWindowPos le quitaría o le daría esa condición).
+        if not sirve(hwnd) or fija(hwnd):
+            continue
 
-        if ancla is None or not sirve(hwnd) or api.ex_style(hwnd) & WS_EX_TOPMOST:
+        if "encima" in record and (encima is None or api.is_window(encima) and fija(encima)):
+            ancla = HWND_TOP
+        elif encima != hwnd and sirve(encima):
+            ancla = encima
+        elif previa is not None and fija(previa):
+            ancla = HWND_TOP
+        else:
+            ancla = previa
+
+        if ancla is None:
             continue
 
         try:
@@ -807,7 +822,39 @@ def _recolocar(api, records, focus=None):
         except OSError:
             continue
 
+        hechas.append((hwnd, ancla))
         previa = hwnd
+
+    _repasar(api, colocar, hechas)
+
+
+def _repasar(api, colocar, hechas):
+    """Una segunda vuelta, solo para las que no quedaron donde se pidió."""
+    if not hechas:
+        return
+
+    api.sleep(POLL_S)
+
+    for hwnd, ancla in hechas:
+        pila = api.enum_windows()
+
+        if hwnd not in pila or ancla != HWND_TOP and ancla not in pila:
+            continue
+
+        if ancla == HWND_TOP:
+            bien = all(api.ex_style(otra) & WS_EX_TOPMOST for otra in pila[:pila.index(hwnd)]
+                       if api.is_visible(otra) and not api.is_iconic(otra))
+        else:
+            sitio, base = pila.index(hwnd), pila.index(ancla)
+            # Entre las dos puede haber ventanas que no se ven.
+            bien = base < sitio and not any(api.is_visible(otra) and not api.is_iconic(otra)
+                                            for otra in pila[base + 1:sitio])
+
+        if not bien:
+            try:
+                colocar(hwnd, ancla)
+            except OSError:
+                continue
 
 
 def _maximize_again(api, hwnds, focus=None) -> int:

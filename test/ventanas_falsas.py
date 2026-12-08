@@ -147,7 +147,11 @@ class FakeApi:
     def place_below(self, hwnd, above):
         """SetWindowPos(hwnd, above, ...): hwnd queda justo debajo de above, sin activarse."""
         self.calls.append(("debajo", hwnd, above))
-        if hwnd in self.order and above in self.order and hwnd != above:
+        if above == hw.HWND_TOP and hwnd in self.order:      # arriba de las normales
+            self.order.remove(hwnd)
+            fijas = [i for i, h in enumerate(self.order) if self.windows[h].ex_style & hw.WS_EX_TOPMOST]
+            self.order.insert(max(fijas) + 1 if fijas else 0, hwnd)
+        elif hwnd in self.order and above in self.order and hwnd != above:
             self.order.remove(hwnd)
             self.order.insert(self.order.index(above) + 1, hwnd)
         return True
