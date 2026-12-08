@@ -379,13 +379,19 @@ def motivo_de(herramienta: str, entrada: dict, cwd: str, raiz: str | None = None
     return "", objetivo
 
 
+def _entrada() -> str:
+    """Claude Code manda UTF-8; con -I, Windows leería cp1252 y una ruta con tildes saldría "fuera de la carpeta"."""
+    crudo = getattr(sys.stdin, "buffer", None)
+    return sys.stdin.read() if crudo is None else crudo.read().decode("utf-8-sig")
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     registro = Path(argv[0]) if argv else None
     raiz = argv[1] if len(argv) > 1 else None      # el worktree: fijo aunque el delegado haga cd
 
     try:
-        data = json.loads(sys.stdin.read() or "{}")
+        data = json.loads(_entrada() or "{}")
         herramienta = str(data.get("tool_name") or "")
         motivo, objetivo = motivo_de(herramienta, data.get("tool_input") or {}, str(data.get("cwd") or ""), raiz)
     except Exception as error:                     # ante la duda, se niega

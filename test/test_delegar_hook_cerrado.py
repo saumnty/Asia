@@ -35,3 +35,13 @@ def test_lo_permitido_sigue_saliendo_con_0(monkeypatch, tmp_path):
         {"tool_name": "Read", "tool_input": {"file_path": str(tmp_path / "a.py")}, "cwd": str(tmp_path)})))
 
     assert delegar_hook.cerrado() == 0
+
+
+def test_una_ruta_con_tildes_dentro_de_la_carpeta_no_se_niega(tmp_path):
+    carpeta = tmp_path / "diseño"
+    carpeta.mkdir()
+    (carpeta / "año.py").write_text("x = 1\n", encoding="utf-8")
+    entrada = json.dumps({"tool_name": "Read", "tool_input": {"file_path": str(carpeta / "año.py")},
+                          "cwd": str(carpeta)}, ensure_ascii=False)
+
+    assert correr(entrada, str(tmp_path / "r.jsonl"), str(carpeta)).returncode == 0
