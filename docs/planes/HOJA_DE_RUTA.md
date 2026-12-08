@@ -341,6 +341,8 @@ ASIA 2.x · después del núcleo
         ✅ plan aprobado (decisiones A–E): docs/planes/Z4_PLAN.md
         ✅ pasos 1–5 y 4 arreglos de la revisión de permisos y privacidad
         ✅ 6-dic: al restaurar, cada ventana vuelve a su sitio en la pila (SetWindowPos; solo con ventanas falsas)
+        ✅ 8-dic: la que estaba arriba ya no vuelve al fondo; se repasa la pila una vez (solo ventanas falsas;
+           PRUEBAS_SEMANA, filas 52 a 54)
         ⬜ prueba manual (Z4_PLAN, sección 6): programa de administrador
            sin comprobar; maximizada, foco y orden de la pila medidos solo con
            ventanas propias o falsas
@@ -419,7 +421,13 @@ ASIA 2.x · después del núcleo
         ejecución de código en modo restringido o sandbox y por el motor de
         permisos. Mejor con el servidor L.
  ⬜ J4  Voz en segundo plano
- ⬜ Conversación seguida (escucha ~8 s tras responder)
+ 🔄 Conversación seguida (escucha ~8 s tras responder) y pulsar-y-hablar
+        ✅ módulo simulado (core/x2/voz_manos.py): flag y motor; sin comando ni tecla; no escucha con una
+           confirmación pendiente
+        ⬜ cablear al launcher, elegir la tecla y probar con micrófono
+ 🔄 Voz: números y siglas
+        ✅ 8-dic: %, grados, unidades, horas, dinero, ordinales y siglas sin vocales (asia_2_x, sin oírlo)
+        ⬜ tu prueba de oído (PRUEBAS_SEMANA, filas 55 a 57)
  ⬜ Bots personalizados con credenciales limitadas
  ⬜ V   Visión
  ⬜ K   Avatar bóxer e identidad visual completa

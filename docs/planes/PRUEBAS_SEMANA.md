@@ -21,6 +21,9 @@ escribes tú en `config\settings.json`: al terminar cada bloque con clave, **qu�
 | 12 | ninguna | Quita las claves (A8), marca la tabla de decisiones (la fila 11 ya está decidida) y pásamela | – |
 | 13 | – | Con todo «Cumplido» o «A 2.x»: `B8_ORDEN.md`, Parte B; antes del push, la auditoría | rc de cada pytest |
 
+Después del paso 1, con Asia aún sin claves: Parte 5, paso H (filas 52 a 54: la pila de Z4). Los pasos I y J de la
+Parte 5 son opcionales, como la Parte 4.
+
 Opcional, no bloquea 2.0: el ensayo de M (prueba 1, 35–40 min), el Guion, Partes 2 y 3, y la Parte 4 (`asia_2_x`, con
 su propio orden).
 
@@ -335,3 +338,39 @@ Solo con `"asia_2_x": true`. No hay sandbox real todavía: **nada se ejecuta**, 
 | 49 | `/cli aprobar C:\juguete\micli` y `sí` | pregunta; «Aprobado «micli». No instalé nada…» y la auditoría | ______ |
 | 50 | `/cli` | «CLIs aprobados:» con su ruta | ______ |
 | 51 | `/cli correr C:\juguete\micli` | «No lo corrí: no hay sandbox sin red: un CLI ajeno no corre fuera de él.» | ______ |
+
+## Parte 5 · Lo del tercer maratón (8-dic)
+
+Mismas reglas que la Parte 4. Pulsar-y-hablar y la conversación seguida no tienen filas: son módulos simulados, sin
+comando ni tecla, y no hay nada que pegar.
+
+### Paso H · Z4, la pila al restaurar (sin claves, sin internet)
+
+Antes: abre el Bloc de notas, WhatsApp u otras dos apps y déjalas solapadas, con el Bloc **arriba del todo**. Anota el
+orden con Alt+Tab. La app que se oculta se elige con `/ocultar`.
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 52 | `/silencio`, `sí` a minimizar y luego `/mostrar` | cada ventana vuelve a su sitio: la que estaba arriba no queda al fondo | ______ |
+| 53 | `/ventana` y, **dentro de la ventanita**, `/mostrar` (tras minimizar otra vez) | igual que la fila 52; la ventanita sigue encima | ______ |
+| 54 | `/sin silencio` | restaura lo que quedara, en el mismo orden | ______ |
+
+### Paso I · números y siglas para la voz (`asia_2_x`)
+
+Clave:
+
+```json
+"asia_2_x": true
+```
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 55 | PS: `cd C:\Asia; .venv\Scripts\python.exe -c "from core.voice.speakable import to_speakable as t; print(t('Subio 50% a las 18:30, 20 °C, 5 km, `$1,200, el PDF', normalizar=True))"` | por ciento, 18 y 30, grados centígrados, kilómetros, pesos, pe de efe | ______ |
+| 56 | Con `asia --voz`: `repite tal cual: sube 50% a las 18:30 y pesa 2,5 kg` | se **oye** con palabras; en pantalla, las cifras de siempre. Anota lo que suene mal | ______ |
+| 57 | Quita la clave y repite `repite tal cual: sube 50% a las 18:30 y pesa 2,5 kg` | suena como antes | ______ |
+
+### Paso J · hook del delegado (sin internet, no lanza Claude Code)
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 58 | PS: `cd C:\Asia; Set-Content -Encoding ascii C:\juguete\hook.json '{"tool_name":"Bash","tool_input":{"command":"curl \ud800"}}'; cmd /c ".venv\Scripts\python.exe -I core\delegar_hook.py C:\juguete\hook.jsonl < C:\juguete\hook.json"; $LASTEXITCODE` | «Asia lo niega: …» y `2` (antes salía `1`, que no bloquea) | ______ |
