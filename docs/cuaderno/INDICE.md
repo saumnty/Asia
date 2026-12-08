@@ -11,6 +11,7 @@
 | M, modo maratón (F3) | [m.md](m.md) | `core/maraton/` |
 | Delegado (F4) | [delegado.md](delegado.md) | `core/delegar.py`, `core/delegar_hook.py` |
 | Voz (J1–J3, Z3) | [voz.md](voz.md) | `core/voice/`, `core/actions/voice.py` |
+| Memoria y biblioteca (RAG) | [memoria_rag.md](memoria_rag.md) | `memory/`, `core/rag/`, `tools/rag_tool.py` |
 
 Léelos en ese orden: Brain da el mapa; permisos, escritura y confidencial son las tres barreras; M y delegado se apoyan en ellas.
 
