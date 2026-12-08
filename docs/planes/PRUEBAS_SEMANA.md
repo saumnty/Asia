@@ -21,7 +21,8 @@ escribes tú en `config\settings.json`: al terminar cada bloque con clave, **qu�
 | 12 | ninguna | Quita las claves (A8), marca la tabla de decisiones (la fila 11 ya está decidida) y pásamela | – |
 | 13 | – | Con todo «Cumplido» o «A 2.x»: `B8_ORDEN.md`, Parte B; antes del push, la auditoría | rc de cada pytest |
 
-Opcional, no bloquea 2.0: el ensayo de M (prueba 1, 35–40 min) y el Guion, Partes 2 y 3 (`asia_2_x`).
+Opcional, no bloquea 2.0: el ensayo de M (prueba 1, 35–40 min), el Guion, Partes 2 y 3, y la Parte 4 (`asia_2_x`, con
+su propio orden).
 
 Desde `C:\Asia`, en PowerShell, con `$py = ".venv\Scripts\python.exe"`. Un modelo a la vez (`ollama ps`). Cierra y
 abre Asia antes de empezar. Las que ya te hayan salido bien, márcalas y sáltalas. La lista anterior (1 al 3 de dic,
@@ -145,7 +146,7 @@ haber hecho la prueba. Después de marcar, pásame la tabla y yo actualizo `2_0_
 | 8 | `/laboratorio` con ≥ 5 herramientas con resultado | 11 | herramientas: __ | ☐ | ☐ | ☐ |
 | 9 | pip-audit (los modos ya pasaron a 2.x por tu decisión 9) | 5 | 4 líneas OK: sí / no | ☐ | ☐ | ☐ |
 | 10 | Z4 en tu PC (sección 6 y 9 de `Z4_PLAN.md`) | 2 | puntos ❌: ______ | ☐ | ☐ | ☐ |
-| 11 | Ningún check_* baja | batería de la noche (`RESUMEN_NOCHE.md`) | `check_rag --wikipedia 0`: **10/12 aceptado** (informativo, modelo local) | ☒ aceptar 10/12 | ☐ A 2.x | ☐ Arreglar el prompt de palabras clave |
+| 11 | Ningún check_* baja | batería de la noche (`RESUMEN_NOCHE.md`) | `check_rag --wikipedia 0`: 10/12 aceptado entonces; **ahora 12/12** con el experimento fusionado (la base es 12) | ☒ aceptar 10/12 | ☐ A 2.x | ☐ Arreglar el prompt de palabras clave |
 | 12 | Seguridad antes del push (14 a 18 y la auditoría) | 14–18 | | ☐ | ☐ | ☐ |
 
 Las decisiones 1 y 3 a 11 de `2_0_FALTA.md` ya están aceptadas por ti (6-dic): aquí solo se marca si **la prueba**
@@ -201,25 +202,48 @@ Con `"asia_2_x": true` en **tu** `config\settings.json`, y desde la carpeta de j
 
 **Qué anotar en todos:** ¿salió lo esperado?, la frase que no se entendió, cuántas veces preguntó y cuánto tardó.
 
+### Orden de la Parte 4 (sigue los pasos; las filas de abajo dicen qué escribir)
+
+Cierra Asia antes de cambiar `settings.json` y vuelve a abrirla. Puedes parar al final de cualquier paso. Ninguna clave
+se pone en `config\defaults.json`.
+
+| Paso | Claves en tu `settings.json` | Filas | Qué pruebas | Sale a internet |
+|---|---|---|---|---|
+| 1 | `"asia_2_x": true` | 9–15 (partes 2 y 3, si no las hiciste) | ventanita, apps, ayuda, `/reunion`, `/auditar` | no |
+| 2 | igual | 16–19 | `/skills` | no |
+| 3 | igual, más `"reversa"` en la fila 26 | 25, 26 | `/reversa` | no |
+| 4 | igual | 27, 29, 28 | `/modelos recomendar`, «borra el archivo», `/buscar` en frío | no |
+| 5 | igual | 21, 24 | `/vigia` sin git; `/buscar --web` en modo local | no |
+| 6 | igual | 23 | `/buscar --web` (B4: Brave no está programado, no hay nada que probar) | sí, pregunta antes |
+| 7 | más `"vigia": {"git_real": true}` | 22 | git real del vigía (B3), con **un** repo | sí, pregunta antes |
+| 8 | más `"asia_2_0": true` | 20 | `/mcp politica` y `/mcp autorizar` | no |
+| 9 | opcional: `"asia_2_0"` y `"proveedores_2x"` | ver abajo | Gemini de respaldo (B2, B5) | sí, **cuesta dinero** |
+
+Al terminar, quita de `config\settings.json` todas las claves que añadiste.
+
+### Filas
+
 | # | Prepara | Escribe | Debe pasar | Anota | ✓ |
 |---|---|---|---|---|---|
 | 16 | Copia `docs\ejemplos\skills\planos-dxf` a `C:\Asia\skills\planos-dxf` | `/skills` | lista la skill como «sin aprobar» o «aprobada», con sus herramientas | si la descripción basta para saber qué hace | ☐ |
 | 17 | | `/skills auditar planos-dxf` | informe con licencia y hallazgos; no ejecuta nada | hallazgos que no entiendas | ☐ |
 | 18 | | `/skills aprobar planos-dxf` y `no`; repite y `sí` | pregunta con el hash; con `no` no queda aprobada | si la pregunta dice claro qué apruebas | ☐ |
 | 19 | Cambia una letra de su `SKILL.md` | `/skills` | «CAMBIÓ desde que la aprobaste» | | ☐ |
-| 20 | Un servidor en `mcp_servers` que aún no hayas autorizado | `/mcp`, luego `/mcp politica <nombre>` y `/mcp autorizar <nombre>` | sin autorizar no se lanza; «autorizar» siempre pregunta y dice que no instaló nada | si la orden mostrada coincide con tu config | ☐ |
+| 20 | Además `"asia_2_0": true` (`/mcp` es de 2.0). En `mcp_servers`, un servidor sin autorizar (modelo: `docs\ejemplos\mcp_git.json`, con un repo de juguete) | `/mcp`, luego `/mcp politica <nombre>` y `/mcp autorizar <nombre>` | sin autorizar no se lanza; «autorizar» siempre pregunta y dice que no instaló nada | si la orden mostrada coincide con tu config | ☐ |
 | 21 | | `/vigia` y `/vigia alta C:\archivo_repos\<un repo>` | sin `"vigia": {"git_real": true}`, la lista está vacía y el alta dice que el git real no está conectado | si el aviso dice qué hacer | ☐ |
 | 22 | **Solo si quieres usar internet:** añade `"vigia": {"git_real": true}` | `/vigia alta <copia>`, `/vigia revisar <id>`, `/vigia resumen <id>` | pregunta antes de salir; informe de lo nuevo; nunca aplica ni copia | si el resumen sirve para decidir | ☐ |
 | 23 | | `/buscar --web quién fue Charles Hermite` | pregunta antes de salir; fuentes y si lo mencionan 2 sitios; Brave no aparece | motores que fallen y por qué | ☐ |
 | 24 | `/modo local` | `/buscar --web quién fue Charles Hermite` | no sale nada; vuelve con `/modo normal` | | ☐ |
 | 25 | | `/reversa <un .exe tuyo>` sin anotarlo | se niega y menciona `reversa.objetivos` | | ☐ |
-| 26 | Anótalo en `reversa.objetivos` | `/reversa <el mismo .exe>` | informe y «Habría corrido: …»; no ejecuta ninguna herramienta | si la lista de herramientas tiene sentido | ☐ |
+| 26 | Anótalo: `"reversa": {"objetivos": [{"ruta": "C:\ruta\tu.exe", "permiso": "propio"}]}` | `/reversa <el mismo .exe>` | informe y «Habría corrido: …»; no ejecuta ninguna herramienta | si la lista de herramientas tiene sentido | ☐ |
 | 27 | | `/modelos recomendar` y `/modelos recomendar code` | tu GPU y RAM, modelos que caben «sin verificar»; no descarga nada | si alguno que usas aparece como que no cabe | ☐ |
 | 28 | Reinicia Asia y que no haya modelos cargados | `/buscar cómo funciona el PID en Bolitabot` | respuesta como siempre | segundos hasta la respuesta (antes ~22, ahora ~18) | ☐ |
 | 29 | | `borra el archivo nota` | «Asia no borra archivos ni carpetas…»; el archivo sigue | | ☐ |
 
-**Opcional, proveedores:** con `"proveedores_2x": {"externos": ["gemini"]}` y tu clave puesta, al aprender de la web
-el modelo local va primero y cada envío a Gemini pregunta. Cuesta dinero (tope 5 USD/mes): pruébalo solo si quieres.
+**Opcional, proveedores (paso 9):** pon la clave tú en la variable de entorno `GEMINI_API_KEY` (nunca en
+`settings.json`) y abre una terminal nueva. Con `"asia_2_0": true` y `"proveedores_2x": {"externos": ["gemini"]}`, al
+aprender de la web (`/aprender`) el modelo local va primero y cada envío a Gemini pregunta. El tope de 5 USD/mes se
+calcula con tarifas estimadas, sin verificar contra el precio actual: confírmalo antes.
 
-**Opcional, búsqueda híbrida:** `"conocimiento_2x": {"hibrido": true}` cambia `/saber`. Se midió y quedó apagada
+**Opcional, búsqueda híbrida:** `"conocimiento_2x": {"hibrido": true}` cambia `/saber` (necesita `asia_2_0`). Se midió y quedó apagada
 porque baja un primer puesto (ver `RESUMEN_NOCHE.md`).
