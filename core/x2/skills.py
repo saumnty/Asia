@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.permissions import EJECUTAR, RED, Request
+from core.rag.exclusions import is_link
 from core.web.datos import HERRAMIENTA, como_dato
 from core.x2 import auditoria_cli
 from core.x2.comun import modo, puerta
@@ -84,11 +85,10 @@ def leer_skill(carpeta: Path) -> Skill:
 
 def tiene_enlaces(carpeta: Path) -> bool:
     """True si hay algún enlace simbólico o junction dentro de la skill: el hash no vería lo que hay detrás."""
-    es_junction = getattr(os.path, "isjunction", lambda _p: False)
     for raiz, carpetas, archivos in os.walk(carpeta, followlinks=False):
         for nombre in [*carpetas, *archivos]:
-            ruta = os.path.join(raiz, nombre)
-            if os.path.islink(ruta) or es_junction(ruta):
+            # is_link mira la marca de Windows: os.path.isjunction no existe antes de Python 3.12.
+            if is_link(os.path.join(raiz, nombre)):
                 return True
     return False
 
@@ -219,8 +219,8 @@ def correr_script(skill: Skill, script: str, args, aprobadas: Aprobadas, setting
     if not interprete or interprete not in skill.herramientas:
         return no(f"la skill no declara la herramienta «{interprete or real.suffix}» en allowed-tools")
 
-    if runner is None or getattr(runner, "sandbox", False) is not True:
-        return no("no hay sandbox: los scripts de una skill no corren fuera de él")
+    if runner is None or getattr(runner, "sandbox", False) is not True or getattr(runner, "red", True) is not False:
+        return no("no hay sandbox sin red: los scripts de una skill no corren fuera de él")
 
     comando = f"{interprete} {real.name} " + " ".join(str(a) for a in args)
     paso = puerta(settings, engine, Request("skill:" + skill.nombre, "ejecutar", comando.strip(), nivel=EJECUTAR,

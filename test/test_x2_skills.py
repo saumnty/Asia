@@ -29,7 +29,7 @@ def crear(raiz, nombre="demo", herramientas="python, read", cuerpo="Haz esto.", 
 
 
 class Sandbox:
-    sandbox = True
+    sandbox, red = True, False
 
     def __init__(self):
         self.llamadas = []

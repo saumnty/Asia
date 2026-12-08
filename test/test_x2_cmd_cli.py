@@ -1,4 +1,5 @@
 """2.x: /cli y /skills ver|correr desde Brain. Sandbox simulado y carpetas temporales: nada se ejecuta."""
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -107,6 +108,22 @@ def test_un_cambio_invalida_tambien_mientras_pregunta(tmp_path):
 @pytest.mark.parametrize("texto", ["/cli instalar x", "/cli aprobar", "/cli aprobar a b", '/cli correr "sin cerrar'])
 def test_lo_que_no_entiende_da_el_uso(tmp_path, texto):
     assert pedir(cerebro(tmp_path), texto) == cli_anything.USO
+
+
+@pytest.mark.skipif(os.name != "nt", reason="las uniones son de Windows")
+def test_una_union_no_se_acepta_ni_en_cli_ni_en_skills(tmp_path):
+    import _winapi
+
+    fuera = tmp_path / "fuera"
+    fuera.mkdir()
+    (fuera / "oculto.py").write_text("x", encoding="utf-8")
+    cli, skill = un_cli(tmp_path), crear_skill(tmp_path)
+
+    for carpeta in (cli, skill):
+        _winapi.CreateJunction(str(fuera), str(carpeta / "enlace"))
+
+    assert "enlaces" in pedir(cerebro(tmp_path), f'/cli aprobar "{cli}"')
+    assert "enlaces" in pedir(cerebro(tmp_path), "/skills aprobar demo")
 
 
 def test_una_carpeta_enorme_no_se_lee(tmp_path, monkeypatch):

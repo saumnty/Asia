@@ -407,7 +407,9 @@ después.
 | X2: datos y costo en la nube | tope por el libro de gastos; apagado automático |
 
 **Contrato del runner** (ya lo esperan `/skills`, `/cli` y `/reversa`): `sandbox = True`, `red = False`, y una llamada
-que devuelve texto. Un runner sin esas marcas no se usa.
+que devuelve texto. Un runner sin esas marcas no se usa. Además tiene
+que **copiar** la carpeta al sandbox y comprobar allí que su hash es el aprobado antes de ejecutar: hoy Asia lo
+comprueba justo antes de llamarlo, pero le pasa la carpeta viva.
 
 **Permisos.**
 

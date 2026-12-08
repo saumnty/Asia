@@ -57,7 +57,7 @@ def test_preguntar_solo_texto_corto():
 
     assert ok == sv.Respuesta(200, {"respuesta": "hola"}) and vistos == ["qué tal"]
 
-    for cuerpo in (b"x", b"[]", b'{"texto": 3}', b'{"texto": "  "}', json.dumps({"texto": "a" * 3000}).encode()):
+    for cuerpo in (b"x", b"[]", b'{"texto": 3}', b'{"texto": "  "}', b"[" * 7000, json.dumps({"texto": "a" * 3000}).encode()):
         assert pedir(servicio, "POST", "/preguntar", cuerpo).codigo == 400
 
     assert pedir(servicio, "POST", "/preguntar", b"a" * (sv.MAX_CUERPO + 1)).codigo == 413

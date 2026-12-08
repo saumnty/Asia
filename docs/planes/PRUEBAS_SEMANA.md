@@ -222,7 +222,7 @@ Clave:
 | # | Pega esto | Debe salir | Resultado |
 |---|---|---|---|
 | 16 | PS: `Copy-Item -Recurse -Force C:\Asia\docs\ejemplos\skills\planos-dxf C:\Asia\skills\` | nada (copia la skill) | ______ |
-| 17 | `/skills` | «Skills:» y una línea de la skill con `[sin aprobar]` (o `[aprobada]`) y sus herramientas | ______ |
+| 17 | `/skills` | «Skills:» y, entre las que haya, `planos-dxf` con `[sin aprobar]` (o `[aprobada]`) y sus herramientas | ______ |
 | 18 | `/skills auditar planos-dxf` | informe con licencia y hallazgos; no ejecuta nada | ______ |
 | 19 | `/skills aprobar planos-dxf` | pregunta «¿Apruebo la skill…?» | ______ |
 | 20 | `no` | «No aprobé «planos-dxf».» | ______ |

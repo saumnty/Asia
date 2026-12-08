@@ -262,7 +262,7 @@ def _texto_busqueda(informe) -> str:
     if informe.corroborada:
         cabeza = f"Lo mencionan {len(informe.fuentes)} sitios distintos: {', '.join(ajeno(f, 100) for f in informe.fuentes)}."
     else:
-        cabeza = f"No corroborado: {limpio(informe.motivo or 'sin resultados')}."
+        cabeza = f"No corroborado: {limpio(informe.motivo or 'sin resultados').rstrip('.')}."
 
     lineas = [f"Búsqueda: «{limpio(informe.consulta)}»", cabeza]
     lineas += [f"- {ajeno(r.titulo, 100)} · {ajeno(r.url, 200)}\n  {ajeno(r.resumen, 240)}"

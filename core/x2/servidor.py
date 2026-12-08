@@ -11,6 +11,11 @@
 
 La lógica (Servicio.atender) no sabe de sockets: las pruebas la llaman directamente y sustituyen el servidor HTTP.
 No sustituye a un túnel ni a TLS: no está pensado para salir de este equipo.
+
+Límites conocidos, a resolver antes de darle un comando:
+- Otro programa de este equipo puede dejarlo ocupado: con tokens malos bloquea a todos BLOQUEO segundos, y atiende
+  una conexión a la vez (una colgada lo para ESPERA segundos).
+- En Windows el modo 0600 no restringe el token: manda el permiso de la carpeta, y otra cuenta del equipo podría leerlo.
 """
 import hmac
 import json
@@ -128,7 +133,7 @@ class Servicio:
 
         try:
             texto = json.loads(cuerpo.decode("utf-8"))["texto"]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RecursionError):
             return Respuesta(400, {"error": 'se espera {"texto": "..."}'})
 
         if not isinstance(texto, str) or not texto.strip() or len(texto) > MAX_PREGUNTA:

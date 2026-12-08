@@ -26,7 +26,7 @@ AJUSTES = {"asia_2_x": True}
 
 class RunnerDeM:
     """runner(intérprete, script, args) para skills.correr_script: solo Python y solo en `carpeta`."""
-    sandbox = True
+    sandbox, red = True, False
 
     def __init__(self, carpeta):
         self.carpeta = Path(carpeta)

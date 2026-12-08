@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from core import paths
+from core import conocimiento, paths
 from core.commands import COMMANDS_2_0, resolve
 from core.x2 import cableado, comandos, modelos
 
@@ -57,6 +57,8 @@ def test_los_subcomandos_de_la_lista_estan_en_las_ayudas_del_codigo():
     for sub in SUBCOMANDOS["/vigia"] - {""}:
         assert sub in comandos.USO_VIGIA
     assert "recomendar" in modelos.USO
+    assert all(f"/saber {sub}" in conocimiento.USO for sub in SUBCOMANDOS["/saber"])
+    assert 'sub in ("autorizar", "politica")' in (paths.PROJECT_ROOT / "core" / "comandos2.py").read_text(encoding="utf-8")
 
 
 def test_cada_fila_tiene_que_pegar_que_debe_salir_y_donde_anotar():
