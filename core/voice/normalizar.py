@@ -27,6 +27,13 @@ PORCIENTO = re.compile(rf"{INICIO}({NUMERO})\s?%")
 DOLARES = re.compile(rf"(?:US\$|USD\s?)\s?({NUMERO})|(?<![\w.,])({NUMERO})\s?USD\b")
 PESOS = re.compile(rf"(?:(?<!\w)\$\s?({NUMERO})(?:\s?MXN\b)?)|(?<![\w.,])({NUMERO})\s?MXN\b")
 HORA = re.compile(r"(?<![\w:.,])([01]?\d|2[0-3]):([0-5]\d)(?![\w:]|[.,]\d)")
+# "Juan 3:16" es capítulo y versículo. Un versículo no empieza por cero: "Juan 3:05" sigue siendo una hora.
+LIBROS = ("Génesis|Éxodo|Levítico|Números|Deuteronomio|Josué|Jueces|Rut|Samuel|Reyes|Crónicas|Esdras|Nehemías|Ester|"
+          "Job|Salmos?|Proverbios|Eclesiastés|Cantares|Isaías|Jeremías|Lamentaciones|Ezequiel|Daniel|Oseas|Joel|Amós|"
+          "Abdías|Jonás|Miqueas|Nahúm|Habacuc|Sofonías|Hageo|Zacarías|Malaquías|Mateo|Marcos|Lucas|Juan|Hechos|"
+          "Romanos|Corintios|Gálatas|Efesios|Filipenses|Colosenses|Tesalonicenses|Timoteo|Tito|Filemón|Hebreos|"
+          "Santiago|Pedro|Judas|Apocalipsis")
+CITA = re.compile(rf"\b({LIBROS}) (\d{{1,3}}):([1-9]\d{{0,2}})(?:[-–](\d{{1,3}}))?(?![\w:]|[.,]\d)")
 ORDINAL = re.compile(r"(?<![\w.,])(10|[1-9])(?:\.?([ºª])(?![CF]\b)|(er)(?!\w))")
 # "º" también se teclea por "°": es de grados si el texto lo dice (temperatura, ángulo, bajo cero, negativo).
 GRADO_DESPUES = re.compile(r"\s(?:bajo cero|sobre cero|de (?:temperatura|inclinación|ángulo|giro|latitud|longitud))\b")
@@ -74,6 +81,11 @@ def _de_grados(match) -> str:
     return match.group()
 
 
+def _cita(match) -> str:
+    libro, capitulo, desde, hasta = match.groups()
+    return f"{libro} {capitulo}, {desde}" + (f" al {hasta}" if hasta else "")
+
+
 def medidas(text: str) -> str:
     """Antes de mirar rutas y abreviaturas."""
     text = GRADOS.sub(_grados, text)
@@ -82,6 +94,7 @@ def medidas(text: str) -> str:
     text = PORCIENTO.sub(r"\1 por ciento", text)
     text = DOLARES.sub(lambda m: _con(m.group(1) or m.group(2), ("dólar", "dólares")), text)
     text = PESOS.sub(lambda m: _con(m.group(1) or m.group(2), ("peso", "pesos")), text)
+    text = CITA.sub(_cita, text)
     text = HORA.sub(_hora, text)
     return UNIDAD.sub(lambda m: _con(m.group(1), UNIDADES[m.group(2)]), text)
 

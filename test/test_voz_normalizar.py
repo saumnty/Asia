@@ -76,3 +76,15 @@ def test_una_racha_larga_de_cifras_no_congela_la_lectura():
 ])
 def test_5o_es_quinto_solo_cuando_es_ordinal(texto, esperado):
     assert di(texto) == esperado
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("Lee Juan 3:16", "Lee Juan 3, 16."),
+    ("En 1 Corintios 13:4-7 dice", "En 1 Corintios 13, 4 al 7 dice."),
+    ("Salmo 23:1", "Salmo 23, 1."),
+    ("Juan llega 3:16", "Juan llega 3 y 16."),
+    ("Marcos, 18:30", "Marcos, 18 y 30."),
+    ("Avísale a Pedro 18:05", "Avísale a Pedro 18 y 5."),
+])
+def test_una_cita_biblica_no_es_una_hora(texto, esperado):
+    assert di(texto) == esperado
