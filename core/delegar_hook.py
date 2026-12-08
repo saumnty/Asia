@@ -461,5 +461,17 @@ def texto_negados(negadas) -> str:
     return "El delegado pidió y le negué: " + "; ".join(partes) + ". ¿Quieres permitir alguno y repetir?"
 
 
+def cerrado() -> int:
+    """main(), pero cualquier fallo niega: Claude Code solo bloquea con código 2."""
+    try:
+        return main()
+    except BaseException as error:                  # también un Ctrl+C a medias
+        try:
+            print(f"Asia lo niega: hook: {type(error).__name__}.", file=sys.stderr)
+        except (OSError, ValueError):
+            pass
+        return 2
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(cerrado())
