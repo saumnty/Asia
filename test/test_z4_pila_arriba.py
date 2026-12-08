@@ -65,3 +65,19 @@ def test_el_segundo_intento_es_solo_uno():
     api.place_below = lambda hwnd, ancla: llamadas.append(hwnd) or True
 
     assert hw.restore(api).restored == 1 and llamadas == [1, 1]
+
+
+def test_si_pasa_a_siempre_encima_antes_del_repaso_no_se_vuelve_a_mover():
+    api = escritorio()
+    hw.minimize(api, a_ocultar(api, "whatsapp.exe"))
+    llamadas = []
+
+    def se_fija(hwnd, ancla):
+        llamadas.append(hwnd)
+        api.windows[hwnd].ex_style = hw.WS_EX_TOPMOST
+        return True
+
+    api.place_below = se_fija
+    hw.restore(api)
+
+    assert llamadas == [1]

@@ -841,6 +841,10 @@ def _repasar(api, colocar, hechas):
         if hwnd not in pila or ancla != HWND_TOP and ancla not in pila:
             continue
 
+        # Pudo volverse "siempre encima" entretanto: moverla se lo quitaría o se lo daría.
+        if api.ex_style(hwnd) & WS_EX_TOPMOST or ancla != HWND_TOP and api.ex_style(ancla) & WS_EX_TOPMOST:
+            continue
+
         if ancla == HWND_TOP:
             bien = all(api.ex_style(otra) & WS_EX_TOPMOST for otra in pila[:pila.index(hwnd)]
                        if api.is_visible(otra) and not api.is_iconic(otra))
