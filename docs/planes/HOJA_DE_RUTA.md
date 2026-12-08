@@ -79,6 +79,10 @@ ASIA 1.1 · deuda y pulido
     no se reprodujeron; docs/planes/BUSCAR_FRIO_8DIC.md)
  ✅ 8-dic: 2.x cableado a Brain (apagado), /modelos recomendar y cuaderno
     del sistema en borrador; experimento de palabras clave sin fusionar
+ ✅ 8-dic (otro maratón): pypdf y pillow en requirements; cuaderno de Brain,
+    permisos, escritura segura y confidencial (borrador); Parte 4 de
+    PRUEBAS_SEMANA lista para pegar; /cli y /skills ver|correr y el esqueleto
+    de O1 como módulos simulados; diseño de Z5 y X; pytest 7040, 2 saltadas
  ✅ 7-dic: check_chat 21/21, 0 fugas (los seguimientos van a la charla)
  ✅ 7-dic: pendientes menores: "salior" pregunta si quieres salir, "muéstrame
     un resumen" pide la ruta, "proyecto activo" ya respondía

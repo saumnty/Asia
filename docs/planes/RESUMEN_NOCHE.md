@@ -1,75 +1,71 @@
-# Resumen de la noche, 8-dic
+# Resumen del maratón (8-dic, segundo)
 
-El resumen anterior está en `RESUMEN_NOCHE_2026-12-08.md`. Sin push. Los flags `asia_2_0`, `asia_2_x` y `aprendizaje.activo` siguen como estaban.
+El anterior está en `RESUMEN_NOCHE_2026-12-08_2.md`. Sin push, sin instalar ni descargar, ningún flag encendido.
 
 ## Pytest
 
-| Corrida | Resultado |
+| Corrida (en `7631793`) | Resultado |
 |---|---|
-| Completo sin flag | 6935 passed, 2 skipped, rc=0 |
-| Completo con `--asia-2-0` | 6935 passed, 2 skipped, rc=0 |
-| Dirigidas tras los arreglos de la revisión final | 386 passed, rc=0 |
+| Completo sin flag | 7040 passed, 2 skipped, rc=0 |
+| Completo con `--asia-2-0` | 7040 passed, 2 skipped, rc=0 |
 
-El completo arrancó en `67b14fe`, antes de los dos commits de la revisión final (`344313d`, `f9cc8ab`). A esos los cubren las dirigidas.
+Después solo cambiaron documentos y la prueba de la Parte 4 (dirigidas).
 
 ## Qué quedó
 
 | Punto | Estado |
 |---|---|
-| 1 | Cableados con `asia_2_x`: proveedores, `/skills`, `/mcp autorizar\|politica`, `/vigia`, `/buscar --web`, `/reversa`; golden con y sin flag. Revisión de seguridad: 7 hallazgos, arreglados (`a08bc9b`) |
-| A | `ezdxf` y skill piloto de planos: auditar, aprobar, correr aislada y leer el DXF |
-| B | Híbrido BM25 + `nomic-embed-text` (ya estaba instalado). Queda **apagado**: top 5 de 4/14 a 6/14, pero primeros de 4/14 a 3/14 |
-| C | Obscura descargado y probado solo en 127.0.0.1. Queda **sin conectar** |
-| D | `check_aprender` real (Hermite): nacimiento 24-dic-1822 con cita; 4 de los 5 hechos respaldados no responden la pregunta |
-| E | `pip-audit`: 22 de 223 paquetes con avisos (`AUDITORIA_DEPS_8DIC.md`). Nada actualizado |
-| 2a, 2b | «borra el archivo X» dice que no borra; no se proponen cambios vacíos |
-| 2c, 2e | Ya estaban hechos; en 2c se añadió una prueba |
-| 2d | Primera `/buscar` en frío de ~22 s a ~18 s (`BUSCAR_FRIO_8DIC.md`) |
-| 3 | `/modelos recomendar` |
-| 4 | Wikipedia 0: de 10/12 a 12/12 (3 corridas), en la rama `experimento/palabras-clave`, **sin fusionar** (`EXPERIMENTO_PALABRAS_CLAVE.md`) |
-| 5 | `PRUEBAS_SEMANA.md` Parte 4, `DECISIONES_PENDIENTES.md`, contexto y hoja de ruta |
-| 6 | `docs/cuaderno/`: permisos, delegado, `/m` e índice (borrador) |
-| Cierre | Revisión final sin huecos de seguridad, permisos ni privacidad; hallazgos tratados abajo |
+| 1 | `pypdf==7.0.1` y `pillow==13.0.0` en requirements; prueba de imports de terceros, con 10 excepciones con motivo |
+| 2 | Cuaderno: `brain.md`, `permisos.md` ampliado, `escritura_segura.md`, `confidencial.md`, índice con mapa |
+| 3 | Parte 4 de `PRUEBAS_SEMANA.md` para pegar (filas 16 a 51), con prueba de comandos y JSON |
+| 4 | `test/test_huecos_core.py` |
+| 5 | Revisión de Opus: 6 hallazgos |
+| 6a | `/cli aprobar\|correr` y `/skills ver\|correr` (`asia_2_x`); sin sandbox real no ejecutan nada |
+| 6b | `core/x2/servidor.py`: 127.0.0.1 y token; sin comando; nunca abrió un puerto |
+| 6c | Z5 y X en `2x_DISENO.md`, secciones 8 y 9 |
 
-## Qué falló o quedó sin hacer
+## Revisión de Opus
 
-- Los 78 s de la primera `/buscar` no se reprodujeron.
-- Híbrido: la primera `/saber` con él encendido calcula todos los embeddings sin avisar y bloquea. Sin arreglar (está apagado).
-- Obscura: no se pudo demostrar que no salga por DNS o UDP; en modo `mcp` ignora `--obey-robots`.
-- Sin sandbox real para `/reversa` (solo dice qué correría).
-- El cuaderno explica las funciones clave paso a paso, no cada línea.
-- Nada probado a mano: el guion está en `PRUEBAS_SEMANA.md` Parte 4.
+| Hallazgo | Qué se hizo |
+|---|---|
+| Grave: con Python 3.11 una unión (junction) dentro de una skill o CLI no se detectaba; se aprobaba código sin auditar | Arreglado, con prueba. Si ya aprobaste alguna skill, revisa que no tenga uniones (ahora ya no pasaría) |
+| JSON muy anidado tumbaba la petición de O1 | Arreglado |
+| `/skills correr` aceptaba un sandbox con red | Arreglado |
+| El runner recibe la carpeta viva tras comprobar el hash | Anotado como requisito del sandbox (`2x_DISENO.md`, 9) |
+| Otro programa local puede dejar O1 ocupado | Anotado en el módulo; resolver antes de darle comando |
+| En Windows `0600` no protege el token de otras cuentas | Igual |
 
-## Sin permiso, no hecho
+## Sin verificar
 
-Obscura contra internet, ARTEX, Ghidra/Frida/Java, Docker/WSL2, claves o cuentas, nada de administrador, actualizar dependencias, fusionar el experimento.
+- Nada probado a mano. Los «Debe salir» de la Parte 4 los contrastó Opus en parte (no todas las filas) y las filas 45 a 51 no.
+- El cuaderno explica el camino principal de cada función, no cada línea.
+- Los diseños de Z5 y X: nada medido; pesos y licencias sin comprobar.
 
-## Instalado (detalle en `INSTALADO_8DIC.md`)
+## Pruebas flojas que quedan (huecos no cubiertos)
 
-| Qué | Dónde | Desinstalar |
-|---|---|---|
-| ezdxf 1.4.5 y fonttools 4.69.1 (dependencia obligatoria) | `C:\Asia\.venv` | `.venv\Scripts\python.exe -m pip uninstall ezdxf fonttools` |
-| Obscura v0.2.8 (~151 MB) | `C:\asia_instalados\obscura\` | borrar la carpeta |
+Sin prueba directa o casi: `core/actions/review.py` (los handlers), `core/actions/hide.py` (por nombre; se prueba vía Z4),
+`core/actions/code.py` (handlers sueltos), `core/voice/pronunciation.py`, `core/maraton/_guardia.py` (corre en un
+subproceso) y `core/rag/*` (muchas funciones internas solo por la búsqueda completa). Es lectura por nombres, no cobertura
+medida (no hay `coverage` instalado).
 
-## Necesita tu «sí»
+## Efectos secundarios
 
-Todo en `DECISIONES_PENDIENTES.md`. Lo más inmediato: A1 (fusionar el experimento), A4–A6 (actualizar dependencias) y B1–B5 (encender piezas de 2.x).
+La revisión de Opus añadió 3 líneas a `logs/permisos.jsonl` real (ignorado por git).
 
 ## Decisiones tomadas
 
-- 2a y 2b se aplican también con el flag apagado: son arreglos de 1.x que pediste.
-- Los proveedores se enganchan solo en el launcher interactivo, nunca en `/m`.
-- `/mcp` autoriza de forma explícita y siempre pregunta.
-- `/vigia` usa git real solo si lo pides (`vigia.git_real`).
-- La búsqueda web se escribe `/buscar --web`; Brave queda fuera.
-- `/reversa` exige que exista el documento de permiso.
-- Los almacenes de confianza (lo aprobado) quedan protegidos contra escritura.
-- Híbrido apagado tras `conocimiento_2x.hibrido`.
-- La precarga por texto solo actúa con `asia_2_x`.
-- El informe del experimento está en `main`; el código, solo en la rama.
+- `numpy`, `httpx`, `onnxruntime`, `scipy`, `av` (llegan con otras) y los opcionales no se añadieron a requirements.
+- `/cli` es lo mínimo: aprobar por hash y correr en sandbox; no genera ni instala CLIs.
+- O1 sin comando y apagado en modo `local`.
+- En la Parte 4 el vigía usa la copia de ARTEX (la más pequeña).
 
-## Modelos usados
+## Necesita tu decisión
 
-- Sonnet 5.5: código, pruebas, mediciones y documentos.
-- Opus 5.5: dos revisiones de solo lectura (seguridad tras el bloque 1 y final).
-- Haiku: no se usó.
+1. ¿Fijar también `numpy`, `httpx` y `defusedxml` en requirements? Recomendado: no.
+2. X: ¿activar WSL2 e instalar Docker o Podman? Sin eso `/cli`, `/skills correr` y `/reversa` no ejecutan nada. Recomendado: todavía no.
+3. Z5: probar Z3 con audio real antes de nada.
+4. Lo que ya estaba abierto en `DECISIONES_PENDIENTES.md` (A3, A6, A7, A8, B, C1, C2).
+
+## Modelos
+
+Sonnet 5.5: todo el código, las pruebas y los documentos. Opus 5.5: una revisión de solo lectura.
