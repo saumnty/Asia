@@ -94,6 +94,8 @@ LOG_CORTA = re.compile(r"^-(?:\d+|n\d*|i|E|F|P|r)$")
 # (Claude Code la cargaría y podría apagar este hook o darse permisos).
 DE_AGENTE_CARPETAS = (".claude", ".vscode")
 DE_AGENTE_NOMBRES = ("claude.md", "claude.local.md", "agents.md", ".mcp.json")
+# Sin rutas ni comandos. Cualquier otra herramienta que no se conozca se niega.
+INOFENSIVAS = {"TodoWrite", "TodoRead", "BashOutput", "KillShell", "KillBash"}
 ESCRIBEN = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 _SECRETO_RE = re.compile("|".join(f"(?:{translate(p)})" for p in SECRETOS))   # un solo regex: recorrer es rápido
 
@@ -376,8 +378,8 @@ def motivo_de(herramienta: str, entrada: dict, cwd: str, raiz: str | None = None
         return _shell(comando, base, herramienta == "PowerShell"), resumen
 
     crudo = next((str(entrada[k]) for k in CLAVES_RUTA if entrada.get(k)), "")
-    if herramienta not in DE_ARCHIVO and not crudo:
-        return "", herramienta
+    if herramienta not in DE_ARCHIVO:
+        return ("" if herramienta in INOFENSIVAS else "herramienta que el hook no conoce"), herramienta
     motivo, objetivo, ruta = _resolver(crudo or ".", base, tope)
     if motivo:
         return motivo, objetivo
