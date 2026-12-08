@@ -62,3 +62,17 @@ def test_una_racha_larga_de_cifras_no_congela_la_lectura():
     di("1" * 20000 + " y " + "1," * 5000)
 
     assert time.perf_counter() - inicio < 3
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("Vive en el 5º piso", "Vive en el quinto piso."),
+    ("Va en 5º semestre", "Va en quinto semestre."),
+    ("Estamos a 5º", "Estamos a 5 grados."),
+    ("Hace 8º afuera", "Hace 8 grados afuera."),
+    ("Quedó a -5º", "Quedó a -5 grados."),
+    ("Marca 3º bajo cero", "Marca 3 grados bajo cero."),
+    ("Gira 45º a la izquierda", "Gira 45 grados a la izquierda."),
+    ("Un ángulo de 1º", "Un ángulo de 1 grado."),
+])
+def test_5o_es_quinto_solo_cuando_es_ordinal(texto, esperado):
+    assert di(texto) == esperado

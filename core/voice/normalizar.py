@@ -28,6 +28,11 @@ DOLARES = re.compile(rf"(?:US\$|USD\s?)\s?({NUMERO})|(?<![\w.,])({NUMERO})\s?USD
 PESOS = re.compile(rf"(?:(?<!\w)\$\s?({NUMERO})(?:\s?MXN\b)?)|(?<![\w.,])({NUMERO})\s?MXN\b")
 HORA = re.compile(r"(?<![\w:.,])([01]?\d|2[0-3]):([0-5]\d)(?![\w:]|[.,]\d)")
 ORDINAL = re.compile(r"(?<![\w.,])(10|[1-9])(?:\.?([ºª])(?![CF]\b)|(er)(?!\w))")
+# "º" también se teclea por "°": es de grados si el texto lo dice (temperatura, ángulo, bajo cero, negativo).
+GRADO_DESPUES = re.compile(r"\s(?:bajo cero|sobre cero|de (?:temperatura|inclinación|ángulo|giro|latitud|longitud))\b")
+GRADO_ANTES = re.compile(r"(?:(?<![\w])[-−]|\b(?:temperatura|ángulo|inclinación|gira|girar|giro|rota|rotar|inclina|hace|"
+                         r"estamos a|está a|están a)(?:\s+(?:de|a|en|unos))?\s+)$", re.IGNORECASE)
+CON_MASCULINA = re.compile(rf"{INICIO}({NUMERO})º(?![CF]\b)")
 ORDINALES = ("primero", "segundo", "tercero", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo")
 # Los romanos ("XV") no son siglas.
 SIGLA = re.compile(r"(?<![\w.\/-])(?![IVX]+(?![\w]))[BCDFGHJKLMNPQRSTVWXZ]{2,5}(?![\w\/-]|\.\w)")
@@ -59,9 +64,20 @@ def _ordinal(match) -> str:
     return palabra[:-1] + "a" if match.group(2) == "ª" else palabra
 
 
+def _de_grados(match) -> str:
+    texto = match.string
+    antes = texto[max(0, match.start() - 30):match.start()]
+
+    if GRADO_DESPUES.match(texto, match.end()) or GRADO_ANTES.search(antes):
+        return _con(match.group(1), ("grado", "grados"))
+
+    return match.group()
+
+
 def medidas(text: str) -> str:
     """Antes de mirar rutas y abreviaturas."""
     text = GRADOS.sub(_grados, text)
+    text = CON_MASCULINA.sub(_de_grados, text)
     text = ORDINAL.sub(_ordinal, text)
     text = PORCIENTO.sub(r"\1 por ciento", text)
     text = DOLARES.sub(lambda m: _con(m.group(1) or m.group(2), ("dólar", "dólares")), text)
