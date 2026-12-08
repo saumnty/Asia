@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 8-dic (quinto maratón), sin push, nada instalado ni encendido: Opus halló 7 fallos (el grave: el delegado podía
+  apagar su hook), arreglados; «Oye Asia» avisa si falla el micrófono; tabla para decidir en DECISIONES_PENDIENTES.md.
+  pytest completo con y sin flag: 7161 pasan, 2 saltadas. Sin probar con Claude Code ni micrófono reales.
 - 8-dic (cuarto maratón), sin push, nada instalado ni encendido: la voz de 2.x lee bien «5º», las citas bíblicas y
   «MX$5»; cuaderno de voz, memoria/RAG y Z4; pruebas nuevas; INSTALAR_2.0 al día. pytest completo con y sin flag: 7131
   pasan, 2 saltadas.
@@ -506,6 +509,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
 ### ASIA 2.x
+- ✅ 8-dic: revisión de seguridad de /cli, /skills, O1, voz y hook del delegado. 🔄 Falta probar el delegado real.
 - 🔄 8-dic: números y siglas para la voz (falta oírlos) y conversación seguida / pulsar-y-hablar como módulo simulado.
 - 🔄 8-dic: módulos simulados nuevos: /cli, /skills ver|correr y el servicio local de O1 (sin comando). Z5 y X, diseño
   completo en docs/planes/2x_DISENO.md.
@@ -540,7 +544,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
-- Leer docs/planes/RESUMEN_NOCHE.md (8-dic, cuarto maratón): 4 decisiones.
+- Leer docs/planes/RESUMEN_NOCHE.md (8-dic, quinto maratón): 3 decisiones.
+- Leer docs/planes/RESUMEN_NOCHE_2026-12-08_5.md (8-dic, cuarto maratón): 4 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_4.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic, segundo maratón): 4 decisiones; Parte 4 de PRUEBAS_SEMANA, filas 16 a 51.
 - Contestar docs/planes/DECISIONES_PENDIENTES.md (quedan A3, A6, A7, A8, B, C1 y C2).

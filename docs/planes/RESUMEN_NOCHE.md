@@ -1,47 +1,58 @@
-# Resumen del maratón (8-dic, cuarto)
+# Resumen del maratón (8-dic, quinto)
 
-El anterior: `RESUMEN_NOCHE_2026-12-08_4.md`. Sin push, sin instalar ni descargar, ningún flag encendido.
+El anterior: `RESUMEN_NOCHE_2026-12-08_5.md`. Sin push, sin instalar ni descargar, ningún flag encendido.
 
-## Pytest (en `2fcdde5`)
+## Pytest (en `2f362cc`)
 
 | Corrida | Resultado |
 |---|---|
-| Completo sin flag | 7131 passed, 2 skipped, rc=0 |
-| Completo con `--asia-2-0` | 7131 passed, 2 skipped, rc=0 |
+| Completo sin flag | 7161 passed, 2 skipped, rc=0 |
+| Completo con `--asia-2-0` | 7161 passed, 2 skipped, rc=0 |
 
 Después solo cambiaron documentos. `logs/permisos.jsonl` sigue en 717 líneas.
 
-## Qué se hizo
+## Revisión de Opus (punto 1): 7 hallazgos, un commit cada uno
 
-| Punto | Estado |
-|---|---|
-| 1 | Voz (`asia_2_x`): «5º», «Juan 3:16» y «MX$5», un commit cada uno |
-| 2 | Cuaderno: `voz.md`, `memoria_rag.md`, `ventanas_z4.md` e índice |
-| 3 | Pruebas nuevas: pronunciación, «revisa el proyecto» / «código muerto» y clases del `.gitignore` |
-| 4 | `INSTALAR_2.0.md`: `pypdf` ya va en requirements, repo *bare*, límites de M y de la búsqueda web |
+| Gravedad | Hallazgo | Arreglo |
+|---|---|---|
+| Alta | El delegado podía apagar su hook o darse permisos con `.claude/settings.local.json` | `--setting-sources user`, `disableAllHooks: false`; no escribe ni deja en su rama configuración de agentes o del editor |
+| Media | Un flujo NTFS en una skill aprobada no cambiaba el hash | El nombre del script no admite «:» |
+| Media | PowerShell salía con `\Users\…`, `HKCU:` o `Env:` | El hook lo niega |
+| Baja | El hook dejaba pasar herramientas desconocidas | Lista cerrada |
+| Baja | `/cli aprobar` entraba en junctions | El recorrido las poda |
+| Baja | Lo que corría podía no ser lo aprobado | Al sandbox va una copia con el hash aprobado; los enlaces duros no pasan |
+| Baja | Un token en la URL de una dependencia salía en la auditoría | Se quita |
+
+Limpio según Opus: `comun.puerta`, los flags, el motor para `/cli` y `/skills`, `servidor.py` (O1), la normalización de
+voz (sin regex lentas) y `voz_manos.py`.
+
+## Otros puntos
+
+- 2: si el micrófono falla o no entrega audio, «Oye Asia» avisa una vez y lo anota en la bitácora.
+- 3: `coverage` no está instalado. Medí qué funciones se llaman durante las pruebas en una parte de `core/` (no toda).
+  Sin red ni hardware solo quedaban dos sin ejecutar, ya con prueba. Quedan las llamadas Win32 de `hide_windows.py`.
+- 4: tabla al final de `DECISIONES_PENDIENTES.md`.
 
 ## Sin verificar
 
-- La voz no se ha oído.
-- El cuaderno sale de leer el código. El riesgo del hilo de «Oye Asia» (si falla el micrófono, el hilo terminaría) no
-  está reproducido.
-- `INSTALAR_2.0.md`: no se instaló desde cero.
-- Los huecos se buscaron por nombre, no con cobertura (no hay `coverage`). Quedan funciones internas de `core/rag/` sin
-  prueba directa.
-- Sin revisión de Opus: no cambió nada de seguridad ni de permisos.
+- Nada con Claude Code real: ni `--setting-sources user`, ni `disableAllHooks`, ni las reglas deny nuevas.
+- El micrófono, solo simulado: no se desconectó uno de verdad.
+- El sandbox sigue sin existir: la copia aprobada solo se probó con uno falso.
 
 ## Decisiones tomadas
 
-- «º» se lee como grados solo con pistas (temperatura, ángulo, giro, negativo, «bajo cero»); si no, ordinal.
-- Una cita bíblica se dice «Juan 3, 16»; con el versículo empezando en cero («Juan 3:05») sigue siendo una hora.
+- El aviso del micrófono va **sin flag**: arregla un fallo de la voz que ya usas, no es una función nueva.
+- El delegado puede leer `CLAUDE.md` y `.claude/`, pero no cambiarlos.
+- El delegado sí puede seguir tocando `conftest.py` y `test_*.py`: bloquearlos impediría encargarle pruebas.
+- Cambié una aserción de `test_x2_cmd_cli.py`: el sandbox ya no recibe la carpeta original.
 
 ## Necesita tu decisión
 
-1. «Estamos a 5º» se lee «5 grados». Recomendado: dejarlo.
-2. ¿Atrapar el error en el hilo de «Oye Asia» y avisar? Recomendado: sí.
-3. ¿Das por buena la corrida de Wikipedia del 8-dic (fila 6 de `PRUEBAS_SEMANA.md`)? Recomendado: repetirla tú.
-4. Lo que sigue abierto del anterior: cablear pulsar-y-hablar, `$` como pesos y `DECISIONES_PENDIENTES.md`.
+1. ¿Rechazar también `conftest.py`, `pyproject.toml` y demás autoejecutables en la rama del delegado? Recomendado: no
+   rechazar; avisar en el informe (por programar). Revísalos antes de fusionar.
+2. ¿Dejas el aviso del micrófono sin flag? Recomendado: sí.
+3. Lo abierto de `DECISIONES_PENDIENTES.md`.
 
 ## Modelos
 
-Sonnet 5.5: todo.
+Opus 5.5: la revisión del punto 1. Sonnet 5.5: arreglos, pruebas y lo demás.
