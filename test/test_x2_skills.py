@@ -175,3 +175,13 @@ def test_el_hash_distingue_donde_termina_cada_archivo(tmp_path):
         (c / n1).write_bytes(d1)
         (c / n2).write_bytes(d2)
     assert s.hash_de(a) != s.hash_de(b)
+
+
+def test_un_flujo_ntfs_junto_a_un_script_aprobado_no_corre(entorno):
+    skill, ap, motor, caja = entorno["skill"], entorno["aprobadas"], entorno["engine"], Sandbox()
+    s.instalar(skill, ap, ON, motor, si)
+    (skill.carpeta / "scripts" / "hacer.py:otro.py").write_text("print('no aprobado')\n", encoding="utf-8")
+
+    resultado = s.correr_script(skill, "hacer.py:otro.py", [], ap, ON, motor, si, caja)
+
+    assert not resultado["ok"] and "«:»" in resultado["motivo"] and caja.llamadas == []

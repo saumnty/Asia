@@ -206,6 +206,9 @@ def correr_script(skill: Skill, script: str, args, aprobadas: Aprobadas, setting
     if not aprobadas.vigente(skill):
         return no("la skill no está aprobada con este contenido")
 
+    if ":" in str(script):    # "run.py:otro.py" es un flujo NTFS: el hash no lo ve
+        return no("el nombre del script no puede llevar «:»")
+
     ruta = (skill.carpeta / "scripts" / script)
     try:
         real = ruta.resolve(strict=True)
