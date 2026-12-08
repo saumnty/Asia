@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 8-dic (tercer maratón), sin push, nada instalado ni encendido: el hook del delegado ya no falla abierto y lee
+  UTF-8; Z4 no deja al fondo la ventana de arriba (solo con ventanas falsas); normalización para la voz (`asia_2_x`);
+  pulsar-y-hablar y conversación seguida simulados. pytest completo con y sin flag: 7097 pasan, 2 saltadas.
 - 8-dic (segundo maratón), sin push, nada instalado ni encendido: pypdf y pillow en requirements; cuaderno de Brain,
   permisos, escritura segura y confidencial; Parte 4 de PRUEBAS_SEMANA para pegar; `/cli` y `/skills ver|correr`
   (`asia_2_x`, sin sandbox no ejecutan) y esqueleto de O1 (127.0.0.1 y token, sin comando); diseño de Z5 y X. Opus
@@ -500,6 +503,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
 ### ASIA 2.x
+- 🔄 8-dic: números y siglas para la voz (falta oírlos) y conversación seguida / pulsar-y-hablar como módulo simulado.
 - 🔄 8-dic: módulos simulados nuevos: /cli, /skills ver|correr y el servicio local de O1 (sin comando). Z5 y X, diseño
   completo en docs/planes/2x_DISENO.md.
 - 🔄 8-dic: cableado a Brain y esperando mi prueba (PRUEBAS_SEMANA.md, parte 4): proveedores, /skills, /mcp autorizar,
@@ -531,6 +535,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
+- Leer docs/planes/RESUMEN_NOCHE.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic, segundo maratón): 4 decisiones; Parte 4 de PRUEBAS_SEMANA, filas 16 a 51.
 - Contestar docs/planes/DECISIONES_PENDIENTES.md (quedan A3, A6, A7, A8, B, C1 y C2).
 - Probar la parte 4 de docs/planes/PRUEBAS_SEMANA.md con `asia_2_x`.
