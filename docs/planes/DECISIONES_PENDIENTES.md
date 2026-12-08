@@ -87,3 +87,42 @@ abierta: no se desinstaló nada.
 |---|---|---|---|---|
 | G1 | Instalar `rea-agents`, Ghidra, JDK o Frida | No hasta tener sandbox y un objetivo tuyo concreto | Antes te digo los tamaños | `/reversa` solo dice qué correría |
 | G2 | Cargar `replica-skill` | No | — | — |
+
+## Para decidir rápido (quinto maratón)
+
+Solo lo que sigue abierto. Los costes en horas son estimaciones mías, sin medir. Nada de esto está aplicado.
+
+| # | Punto | Qué haría yo | Qué costaría | Qué riesgo |
+|---|---|---|---|---|
+| A3 | Conectar Obscura | No todavía | 3–5 h programar y demostrar que DNS y UDP pasan por el proxy | Alto: tráfico que se salta el proxy |
+| A6 | Desinstalar `torch` y compañía | Sí, si no entrenas en local | 15 min; libera ~730 MB | Medio: volver exige descargarlo |
+| A7 | Búsqueda híbrida en `/saber` | Sí, a prueba | 2 min en tu `settings.json` | Bajo: medida con las mismas preguntas con que se ajustó |
+| A8 | Precarga del 7B en `/buscar` | Dejarla | Nada | Bajo: a veces carga el 7B en balde |
+| B1 | Encender `asia_2_x` | Sí, para probar | 2 min, más la Parte 4 (2–3 h) | Medio: piezas probadas solo con simulación; se apaga igual |
+| B2 | Gemini de respaldo | No hasta ver el precio | 15 min; dinero, tope 5 USD/mes | Medio: salen datos a un tercero |
+| B3 | Git real del vigía | Sí, con un repo | 10 min | Bajo–medio: red, pregunta cada vez |
+| B4 | Brave | No | 1–2 h y clave | Bajo hoy; condiciones y precio sin revisar |
+| B5 | Claves por variable de entorno | Sí | 5 min | Bajo |
+| C1 | Cerrar criterios de B8 | Hacer el «Orden único» | Varias sesiones tuyas | Sin ello 2.0 no se puede etiquetar |
+| C2 | `asia_2_0` en `defaults.json` | Solo tras C1 | 10 min | Alto si va antes de C1 |
+| D1 | ARTEX | No | Docker o VM, RAM sin medir | Alto: herramienta ofensiva |
+| D2 | Modelo sin censura | No | Descarga de varios GB | Medio |
+| D3 | Acceso remoto (T) | No hasta cerrar 2.0 | Cuenta y `cloudflared` | Alto: algo tuyo expuesto |
+| D4 | Control del PC por MCP (P) | Sí, solo lectura y loopback | 3–4 h | Medio |
+| D5 | Bolsa (Q) | Más adelante | Proveedor y clave | Bajo |
+| D6 | Traducción en vivo (Z5) | Antes, probar Z3 | 30 min tu prueba; luego un modelo | Bajo |
+| D7 | Escritorio aislado (X) | Confirmar E1 primero | Docker/WSL2 o VM | Medio; sin él no se ejecutan skills ni `/cli` |
+| D8 | Servidor (O) | No hasta D3 | Un equipo dedicado | Alto: servicio escuchando |
+| E1 | ¿Windows Home? | Confirmarlo (el sistema dice Home) | 1 min | Ninguno |
+| F3 | Borrar `noche-2026-11-11` | Borrarla tú | 1 min | Bajo: ya está fusionada |
+| F4 | Contrastar el catálogo con `ollama show` | Sí | 30 min | Bajo |
+| F7 | Regenerar `sintetico.zip` | Solo si reentrenas | Horas en Colab | Bajo |
+| G1 | `rea-agents`, Ghidra, Frida | No sin sandbox | Descargas grandes | Alto |
+| G2 | `replica-skill` | No | — | — |
+| H1 | «Estamos a 5º» se lee «grados» | Dejarlo | Nada | Bajo |
+| H2 | Corrida de Wikipedia (fila 6) | Repetirla tú | 10 min con red | Bajo |
+| H3 | Cablear pulsar-y-hablar | Después de oír la voz (filas 55–57) | 2–3 h | Medio: micrófono abierto más tiempo |
+| H4 | `$` como pesos | Dejar pesos | Nada | Bajo: un precio en dólares se oiría como pesos |
+
+Lotes que propongo: **hoy, sin riesgo** (A7, A8, B5, E1, H1, H4); **con una sesión de pruebas** (B1, B3, A6, H2, luego C1);
+**dejar en «no»** (A3, B2, B4, D1–D3, D8, G1, G2).
