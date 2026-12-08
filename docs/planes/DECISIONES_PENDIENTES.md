@@ -16,7 +16,7 @@ abierta: no se desinstaló nada.
 | A3 | ¿Conectar Obscura por `fetch` (un proceso por consulta, con proxy y `--obey-robots`)? | No todavía: no se pudo demostrar que DNS y UDP pasen por el proxy | Hay que programarlo y probarlo en local | Se queda descargado y sin usar (se puede borrar) |
 | A4 | ¿Actualizar `certifi`, `urllib3`, `pip` y `soupsieve`? | Sí | Un commit y pytest completo; menos avisos | Siguen los avisos |
 | A5 | ¿Actualizar `pillow`, `cryptography`, `pyasn1`, `anyio`, `httplib2`? | Después de A4, midiendo | Puede romper voz o Google; se mide antes y después | Siguen los avisos |
-| A6 | ¿Desinstalar lo que no está en `requirements` (`edge-tts`, `aiohttp`, `spotipy`, `Flask`, `kubernetes`, `torch`, `sentence-transformers`)? | Revisar antes quién los usa | Quita más avisos que actualizar | Ocupan disco y suman avisos |
+| A6 | ¿Desinstalar lo que no está en `requirements`? (revisado: `AUDITORIA_DEPS_8DIC.md`, «A6») | Solo `torch`, `sentence-transformers` y sus huérfanos, si no entrenas en local (~730 MB) | Quita avisos y disco; volver exige descargar | Ocupan disco y suman avisos |
 | A7 | ¿Encender la búsqueda híbrida en `/saber`? | No: sube en 5 (4→6 de 14) pero baja un primer puesto | `/saber` mezcla BM25 y embeddings | Sigue BM25 |
 | A8 | ¿La precarga del 7B en `/buscar` por texto se queda (con `asia_2_x`)? | Sí (~4 s menos en frío) | Ya está | Se quita; si la biblioteca no tiene nada, el 7B no se carga en balde |
 

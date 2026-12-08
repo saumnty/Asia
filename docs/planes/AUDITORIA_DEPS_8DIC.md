@@ -62,3 +62,51 @@ Repetir: `.venv\Scripts\pip-audit.exe`
   nueva tomará lo que resuelva pip.
 - `pip check` ya fallaba antes y sigue igual: `gtts` pide `click<8.2` y hay 8.5.0.
 - No se desinstaló nada (A6 sigue abierta).
+
+## A6 · Instalado y fuera de `requirements*.txt` (solo lectura; no se desinstaló nada)
+
+224 paquetes instalados; 155 salen de `requirements*.txt` y sus dependencias; **69 quedan fuera**.
+Método: metadatos del `.venv` y búsqueda de `import` en los `.py` y `.ipynb` que git sigue.
+
+### Los usa Asia y faltan en `requirements` (no quitar)
+
+| Paquete | Quién lo importa | Sin él |
+|---|---|---|
+| pypdf 7.0.1 | `core/pdf_lector.py:16` (lo elige `core/formatos.py:600`) | No se leen PDF (salvo con PyMuPDF) |
+| pillow 13.0.0 | `core/ocr.py:53`, `test/test_ocr.py:5` | `/pegar` no lee el portapapeles |
+| psutil 7.2.2 | `core/model_explorer.py:87` y `:123`, `test/manual/check_obscura_proxy.py:21` | Opcional: hay alternativa (F5) |
+
+`asia` es el propio proyecto.
+
+### `torch`, `sentence-transformers`, `chromadb`, `setuptools`
+
+| Paquete | Quién lo importa en el repo | Si se quita | Coste |
+|---|---|---|---|
+| torch 2.12.0 | Solo `test/manual/colab/entrenar_voz_propia.ipynb:157` (corre en Colab, no aquí) | Se rompe `sentence-transformers`. `piper.train` y `openwakeword.train` (entrenar en local) dejarían de funcionar | Libera 526 MB. Volver: descargar unos 127 MB |
+| sentence-transformers 5.6.0 | Nadie (los embeddings son `nomic-embed-text` por Ollama) | Nada de Asia. Nadie más lo pide | Con torch, `transformers`, `sympy`, `mpmath`, `networkx`, `safetensors` y `regex`: unos 730 MB |
+| chromadb 1.5.9 | **Sí está en `requirements.txt`**. `core/rag/vector_store.py:47` y `:155`, `test/test_rag_hybrid.py:3`, `test/manual/check_rag.py:407` | Se rompen la biblioteca, `/buscar` e indexar (`indexer.py`, `retriever.py`) | No quitar. Sustituirlo es reescribir `vector_store.py` (172 líneas) y reindexar |
+| setuptools 81.0.0 | Nadie en el repo. `pyproject.toml:2` lo pide para construir; `win10toast` importa `pkg_resources` | Se rompe `win10toast` (que nadie usa). `pip install -e .` tendría que obtenerlo otra vez (sin probar) | 8 MB. No merece la pena. Sin torch ni `win10toast` se podría **actualizar** y cerrar sus avisos |
+
+Comprobado sin desinstalar: con `torch`, `sentence_transformers`, `transformers`, `sympy`, `networkx`, `pkg_resources`
+y `setuptools` bloqueados con módulos falsos en `PYTHONPATH`, importan `launcher`, `chromadb`, voz y RAG, y pasan
+768 pruebas (`test_rag_*`, `test_voice_*`, `test_wake`, `test_ocr`, `test_entry_point`, `test_lazy_imports`). No se
+probó con micrófono, modelo real ni reinstalación.
+
+### El resto: nadie lo importa en el repo
+
+| Grupo | Paquetes | MB aprox. |
+|---|---|---|
+| Interfaz Qt | PyQt6, PyQt6-WebEngine, PyQt6-sip y sus dos `-Qt6` | 578 |
+| IA (cuelgan de torch) | sentence-transformers, torch, transformers, sympy, mpmath, networkx, safetensors, regex | 727 |
+| Visión y navegador | opencv-python, playwright, greenlet, pyee, mss | 228 |
+| Google | google-api-python-client, google-api-core, google-auth-httplib2, google-auth-oauthlib, httplib2, uritemplate, proto-plus | 102 |
+| Web y servidor | Flask, Flask-SocketIO, eventlet, werkzeug, jinja2, MarkupSafe, itsdangerous, blinker, python-socketio, python-engineio, simple-websocket, wsproto, bidict, dnspython | 11 |
+| Control del escritorio | pyautogui, MouseInfo, PyScreeze, PyGetWindow, PyMsgBox, PyRect, pytweening, pyperclip, pywinauto, pycaw, comtypes, send2trash, win10toast, pypiwin32, openrgb-python | 7 |
+| Otros | duckduckgo-search, primp, edge-tts, tabulate, gTTS, spotipy, redis, python-pptx, XlsxWriter, youtube-transcript-api | 23 |
+
+- `google-api-core` y compañía no son `google-genai` (el que usa `providers/gemini_provider.py:8`).
+- `aiohttp` y `kubernetes`, citados antes, **sí** cuelgan de `requirements*.txt` (kubernetes, de `chromadb`): no se quitan sueltos.
+- Límite: no se buscó en proyectos de fuera de este repo que usen el mismo `.venv` (en `C:\AsiaVoz` no hay `.py` que importen torch).
+
+**Recomendación A6:** desinstalar solo `sentence-transformers` y `torch` con sus huérfanos si no vas a entrenar en local,
+y añadir `pypdf` y `pillow` a `requirements.txt`. `chromadb` y `setuptools` se quedan.
