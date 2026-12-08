@@ -195,55 +195,129 @@ Trabaja en una carpeta de juguete nueva fuera de `C:\Asia`, con un archivo `nota
 comandos desconocidos.
 
 
-## Parte 4 · Cada pieza cableada de 2.x (añadido el 8-dic)
+## Parte 4 · Cada pieza cableada de 2.x (añadido el 8-dic; reescrita para pegar)
 
-Con `"asia_2_x": true` en **tu** `config\settings.json`, y desde la carpeta de juguete. Lo de las partes 2 y 3
-(ventanita, abrir apps, comando mal escrito, `/reunion`, `/auditar`) no se repite aquí.
+Cada fila es **una cosa que pegar**. «PS» se pega en PowerShell; lo demás, dentro de Asia. En «Resultado» escribe ✓,
+o lo que salió. Si antes de contestar pregunta por leer algo de fuera de `C:\juguete`, escribe `sí` (es lo esperado). Anota además cuántas veces preguntó y si alguna frase no se entendió. Lo de las partes 2 y 3
+(ventanita, abrir apps, comando mal escrito, `/reunion`, `/auditar`) no se repite aquí: hazlo antes (filas 9 a 15).
 
-**Qué anotar en todos:** ¿salió lo esperado?, la frase que no se entendió, cuántas veces preguntó y cuánto tardó.
+**Antes de empezar** (PS, una vez): crea la carpeta de juguete y un repo de juguete.
 
-### Orden de la Parte 4 (sigue los pasos; las filas de abajo dicen qué escribir)
+```powershell
+New-Item -ItemType Directory -Force C:\juguete\repo | Out-Null; Set-Content C:\juguete\nota.txt "hola"; git -C C:\juguete\repo init
+```
 
-Cierra Asia antes de cambiar `settings.json` y vuelve a abrirla. Puedes parar al final de cualquier paso. Ninguna clave
-se pone en `config\defaults.json`.
+Cierra Asia antes de cada cambio en `C:\Asia\config\settings.json`, y ábrela desde `C:\juguete` (`cd C:\juguete; asia`).
+Las claves se pegan **dentro** de las llaves que ya tiene el archivo, separadas por comas. Ninguna va en
+`config\defaults.json`. Al terminar, quítalas todas.
 
-| Paso | Claves en tu `settings.json` | Filas | Qué pruebas | Sale a internet |
-|---|---|---|---|---|
-| 1 | `"asia_2_x": true` | 9–15 (partes 2 y 3, si no las hiciste) | ventanita, apps, ayuda, `/reunion`, `/auditar` | no |
-| 2 | igual | 16–19 | `/skills` | no |
-| 3 | igual, más `"reversa"` en la fila 26 | 25, 26 | `/reversa` | no |
-| 4 | igual | 27, 29, 28 | `/modelos recomendar`, «borra el archivo», `/buscar` en frío | no |
-| 5 | igual | 21, 24 | `/vigia` sin git; `/buscar --web` en modo local | no |
-| 6 | igual | 23 | `/buscar --web` (B4: Brave no está programado, no hay nada que probar) | sí, pregunta antes |
-| 7 | más `"vigia": {"git_real": true}` | 22 | git real del vigía (B3), con **un** repo | sí, pregunta antes |
-| 8 | más `"asia_2_0": true` | 20 | `/mcp politica` y `/mcp autorizar` | no |
-| 9 | opcional: `"asia_2_0"` y `"proveedores_2x"` | ver abajo | Gemini de respaldo (B2, B5) | sí, **cuesta dinero** |
+### Paso A · skills, reversa, modelos, borrar y búsqueda en frío (sin internet)
 
-Al terminar, quita de `config\settings.json` todas las claves que añadiste.
+Clave:
 
-### Filas
+```json
+"asia_2_x": true
+```
 
-| # | Prepara | Escribe | Debe pasar | Anota | ✓ |
-|---|---|---|---|---|---|
-| 16 | Copia `docs\ejemplos\skills\planos-dxf` a `C:\Asia\skills\planos-dxf` | `/skills` | lista la skill como «sin aprobar» o «aprobada», con sus herramientas | si la descripción basta para saber qué hace | ☐ |
-| 17 | | `/skills auditar planos-dxf` | informe con licencia y hallazgos; no ejecuta nada | hallazgos que no entiendas | ☐ |
-| 18 | | `/skills aprobar planos-dxf` y `no`; repite y `sí` | pregunta con el hash; con `no` no queda aprobada | si la pregunta dice claro qué apruebas | ☐ |
-| 19 | Cambia una letra de su `SKILL.md` | `/skills` | «CAMBIÓ desde que la aprobaste» | | ☐ |
-| 20 | Además `"asia_2_0": true` (`/mcp` es de 2.0). En `mcp_servers`, un servidor sin autorizar (modelo: `docs\ejemplos\mcp_git.json`, con un repo de juguete) | `/mcp`, luego `/mcp politica <nombre>` y `/mcp autorizar <nombre>` | sin autorizar no se lanza; «autorizar» siempre pregunta y dice que no instaló nada | si la orden mostrada coincide con tu config | ☐ |
-| 21 | | `/vigia` y `/vigia alta C:\archivo_repos\<un repo>` | sin `"vigia": {"git_real": true}`, la lista está vacía y el alta dice que el git real no está conectado | si el aviso dice qué hacer | ☐ |
-| 22 | **Solo si quieres usar internet:** añade `"vigia": {"git_real": true}` | `/vigia alta <copia>`, `/vigia revisar <id>`, `/vigia resumen <id>` | pregunta antes de salir; informe de lo nuevo; nunca aplica ni copia | si el resumen sirve para decidir | ☐ |
-| 23 | | `/buscar --web quién fue Charles Hermite` | pregunta antes de salir; fuentes y si lo mencionan 2 sitios; Brave no aparece | motores que fallen y por qué | ☐ |
-| 24 | `/modo local` | `/buscar --web quién fue Charles Hermite` | no sale nada; vuelve con `/modo normal` | | ☐ |
-| 25 | | `/reversa <un .exe tuyo>` sin anotarlo | se niega y menciona `reversa.objetivos` | | ☐ |
-| 26 | Anótalo: `"reversa": {"objetivos": [{"ruta": "C:\ruta\tu.exe", "permiso": "propio"}]}` | `/reversa <el mismo .exe>` | informe y «Habría corrido: …»; no ejecuta ninguna herramienta | si la lista de herramientas tiene sentido | ☐ |
-| 27 | | `/modelos recomendar` y `/modelos recomendar code` | tu GPU y RAM, modelos que caben «sin verificar»; no descarga nada | si alguno que usas aparece como que no cabe | ☐ |
-| 28 | Reinicia Asia y que no haya modelos cargados | `/buscar cómo funciona el PID en Bolitabot` | respuesta como siempre | segundos hasta la respuesta (antes ~22, ahora ~18) | ☐ |
-| 29 | | `borra el archivo nota` | «Asia no borra archivos ni carpetas…»; el archivo sigue | | ☐ |
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 16 | PS: `Copy-Item -Recurse -Force C:\Asia\docs\ejemplos\skills\planos-dxf C:\Asia\skills\` | nada (copia la skill) | ______ |
+| 17 | `/skills` | «Skills:» y una línea de la skill con `[sin aprobar]` (o `[aprobada]`) y sus herramientas | ______ |
+| 18 | `/skills auditar planos-dxf` | informe con licencia y hallazgos; no ejecuta nada | ______ |
+| 19 | `/skills aprobar planos-dxf` | pregunta «¿Apruebo la skill…?» | ______ |
+| 20 | `no` | «No aprobé «planos-dxf».» | ______ |
+| 21 | `/skills aprobar planos-dxf` y luego `sí` | «Aprobada «planos-dxf».» | ______ |
+| 22 | PS: `Add-Content C:\Asia\skills\planos-dxf\SKILL.md "x"` y después `/skills` | `[CAMBIÓ desde que la aprobaste]` | ______ |
+| 23 | `/reversa C:\Asia\.venv\Scripts\asia.exe` | «No se analizó: el objetivo no está en reversa.objetivos…» | ______ |
+| 24 | `/modelos recomendar` | «Equipo: …», modelos que caben «(tamaños sin verificar)», «No descargué nada» | ______ |
+| 25 | `/modelos recomendar code` | lo mismo, solo modelos de código | ______ |
+| 26 | `borra el archivo nota` | «Asia no borra archivos ni carpetas, ni con permiso…»; `C:\juguete\nota.txt` sigue | ______ |
+| 27 | Reinicia Asia sin modelos cargados (`ollama ps` vacío): `/buscar cómo funciona el PID en Bolitabot` | respuesta como siempre; anota los segundos (antes ~22, ahora ~18) | ______ |
 
-**Opcional, proveedores (paso 9):** pon la clave tú en la variable de entorno `GEMINI_API_KEY` (nunca en
-`settings.json`) y abre una terminal nueva. Con `"asia_2_0": true` y `"proveedores_2x": {"externos": ["gemini"]}`, al
-aprender de la web (`/aprender`) el modelo local va primero y cada envío a Gemini pregunta. El tope de 5 USD/mes se
-calcula con tarifas estimadas, sin verificar contra el precio actual: confírmalo antes.
+Para que `/reversa` reconozca el objetivo, añade esta clave, reinicia y repite:
 
-**Opcional, búsqueda híbrida:** `"conocimiento_2x": {"hibrido": true}` cambia `/saber` (necesita además `asia_2_0` y `asia_2_x`). Sigue apagada hasta que
-decidas (A7 de `DECISIONES_PENDIENTES.md`); el primer resultado de BM25 ya no baja.
+```json
+"reversa": {"objetivos": [{"ruta": "C:\\Asia\\.venv\\Scripts\\asia.exe", "permiso": "propio"}]}
+```
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 28 | `/reversa C:\Asia\.venv\Scripts\asia.exe` | informe con «Permiso: …», «No se analizó: no hay sandbox sin red…» y «Habría corrido: strings, …»; no ejecuta nada | ______ |
+
+### Paso B · vigía sin git y búsqueda web en modo local (sin internet)
+
+Las mismas claves.
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 29 | `/vigia` | «El vigía no tiene repos. /vigia alta <carpeta de la copia>» | ______ |
+| 30 | `/vigia alta C:\archivo_repos\BaaRai__ARTEX.git` | «El git real del vigía no está conectado…» | ______ |
+| 31 | `/modo local` | confirma el modo local | ______ |
+| 32 | `/buscar --web quién fue Charles Hermite` | «No corroborado: En modo local no sale nada a la red.»; no pregunta por salir | ______ |
+| 33 | `/modo normal` | confirma el modo normal | ______ |
+
+### Paso C · búsqueda web (**sale a internet**, pregunta antes)
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 34 | `/buscar --web quién fue Charles Hermite` y `sí` | pregunta antes de salir; fuentes y si lo mencionan 2 sitios; Brave no aparece (B4: no está programado) | ______ |
+
+### Paso D · git real del vigía (B3; **sale a internet**, pregunta antes)
+
+Añade:
+
+```json
+"vigia": {"git_real": true}
+```
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 35 | `/vigia alta C:\archivo_repos\BaaRai__ARTEX.git` y `sí` | pregunta antes de salir; «Dado de alta «baarai__artex».» | ______ |
+| 36 | `/vigia revisar baarai__artex` y `sí` | informe de lo nuevo; nunca aplica ni copia | ______ |
+| 37 | `/vigia resumen baarai__artex` | el mismo informe, sin red | ______ |
+
+### Paso E · `/mcp politica` y `/mcp autorizar` (sin internet)
+
+Añade `"asia_2_0": true` (`/mcp` es de 2.0) y el contenido de `docs\ejemplos\mcp_git.json` (la clave `mcp_servers`),
+cambiando las dos `C:\\ruta\\al\\repo` por `C:\\juguete\\repo` (en JSON las barras van dobles).
+
+```json
+"asia_2_0": true
+```
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 38 | `/mcp` | «git: sin autorizar (/mcp autorizar git)»; no lo lanza | ______ |
+| 39 | `/mcp politica git` | «git: pedir (no declara de qué paquete viene: necesita tu «sí»).» | ______ |
+| 40 | `/mcp autorizar git` y `sí` | pregunta con la orden completa; «Autorizado «git»… No instalé nada.» | ______ |
+| 41 | `/mcp` | ahora lista las herramientas de `git` | ______ |
+
+### Paso F · opcional: proveedores (B2, B5; **cuesta dinero**)
+
+Pon tú la clave en la variable de entorno `GEMINI_API_KEY` (nunca en `settings.json`) y abre una terminal nueva. El tope
+de 5 USD/mes se calcula con tarifas estimadas, sin verificar contra el precio actual: confírmalo antes.
+
+El respaldo solo actúa al aprender de la web, así que necesita además `aprendizaje.activo` (lo enciendes tú para la
+prueba y lo quitas al acabar; si ya tienes un bloque `aprendizaje`, solo cambia `activo`).
+
+```json
+"proveedores_2x": {"externos": ["gemini"]},
+"aprendizaje": {"activo": true}
+```
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 42 | `/buscar quién ganó el premio Abel de 2031` | no lo encuentra y pregunta si lo investiga en la web | ______ |
+| 43 | `sí` | el modelo local saca las afirmaciones; un envío a Gemini solo ocurre si el local falla, y pregunta antes | ______ |
+
+### Opcional · búsqueda híbrida (A7)
+
+Con `asia_2_0` y `asia_2_x`, añade la clave y compara `/saber buscar` antes y después. Sigue apagada hasta que decidas.
+
+```json
+"conocimiento_2x": {"hibrido": true}
+```
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| 44 | `/saber buscar lo que tengo que probar yo estos días` | resultados con cita; el primero de BM25 no cambia | ______ |
