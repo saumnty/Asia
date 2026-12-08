@@ -456,6 +456,8 @@ ASIA 2.x · después del núcleo
         💡 Muse gadget SDK (Apache 2.0) como base para el aparato de
            escritorio y los satélites ESP32/Pi, cambiando la conexión a
            Meta por Asia local
+ 🔄 8-dic: cuaderno en borrador de Brain, permisos, escritura segura, confidencial, M, delegado, voz,
+    memoria/RAG y Z4 (se revisa tras v2.0)
  ⬜ Cuaderno del sistema: docs/cuaderno/ con un .md por módulo (qué hace,
     archivo por archivo, funciones clave explicadas, línea por línea en
     los núcleos como Brain, permisos, delegado y /m, cómo se conecta con

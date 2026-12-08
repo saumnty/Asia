@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 8-dic (cuarto maratón), sin push, nada instalado ni encendido: la voz de 2.x lee bien «5º», las citas bíblicas y
+  «MX$5»; cuaderno de voz, memoria/RAG y Z4; pruebas nuevas; INSTALAR_2.0 al día. pytest completo con y sin flag: 7131
+  pasan, 2 saltadas.
 - 8-dic (tercer maratón), sin push, nada instalado ni encendido: el hook del delegado ya no falla abierto y lee
   UTF-8; Z4 no deja al fondo la ventana de arriba (solo con ventanas falsas); normalización para la voz (`asia_2_x`);
   pulsar-y-hablar y conversación seguida simulados. pytest completo con y sin flag: 7097 pasan, 2 saltadas.
