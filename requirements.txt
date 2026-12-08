@@ -5,6 +5,6 @@ libzim==4.0.0
 lxml==6.1.1
 ollama==0.6.2
 prompt_toolkit==3.0.52
-certifi==2026.5.20
+certifi==2026.10.18
 requests==2.34.2
 snowballstemmer==3.1.1

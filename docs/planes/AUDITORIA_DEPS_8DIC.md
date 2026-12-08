@@ -37,3 +37,28 @@ Que un paquete tenga un aviso no significa que Asia use la parte afectada; la ú
 4. `chromadb`: sin versión corregida publicada; no lo levantes como servidor.
 
 Repetir: `.venv\Scripts\pip-audit.exe`
+
+## Actualización (con tu «sí», después de la auditoría)
+
+`pip-audit`: de 22 paquetes con avisos a **3 (9 avisos)**. pytest completo sin flag y con `--asia-2-0`: 6935 passed,
+2 skipped, rc=0 los dos. No se repitieron los `check_*` con modelo real ni se probó voz o micrófono tras actualizar.
+
+| Tanda | Actualizados | Pruebas dirigidas |
+|---|---|---|
+| 1 | certifi 2026.10.18, urllib3 2.8.0, soupsieve 2.10.0, pip 26.2 | 528 pasan |
+| 2 | pillow 13.0.0, cryptography 50.0.0, pyasn1 0.6.5, anyio 4.14.2, httplib2 0.32.0 | 3063 pasan, 2 saltadas |
+| 3 | aiohttp 3.14.4, multidict 6.9.1, dnspython 2.9.2 (y yarl 1.25.1) | 542 pasan |
+| 4 | filelock 4.3.0, fsspec 2026.6.0, oauthlib 4.0.1, pydantic-settings 2.14.2, werkzeug 3.1.9 | 1121 pasan |
+| 5 | sentence-transformers 5.6.0; opentelemetry-api, -sdk y exportadores 1.45.2 (semantic-conventions 0.66b2; entra `opentelemetry-exporter-otlp-common`) | 2393 pasan, 2 saltadas |
+| 6 | soupsieve 4.0.0 (2.10.0 dejaba 3 avisos) | 1595 pasan, 2 saltadas |
+
+| Sin actualizar | Por qué |
+|---|---|
+| chromadb 1.5.9 | No hay versión corregida. Los avisos son del servidor HTTP; Asia usa el cliente local |
+| setuptools 81.0.0 | `torch` 2.12.0 exige `setuptools<82`. Solo afecta al construir o instalar paquetes |
+| torch 2.12.0 | 1 aviso; arreglarlo es bajar otro torch (~127 MB) y no vi que Asia lo use directamente |
+
+- Solo `certifi` está fijado en `requirements*.txt` (actualizado). El resto son dependencias indirectas: una instalación
+  nueva tomará lo que resuelva pip.
+- `pip check` ya fallaba antes y sigue igual: `gtts` pide `click<8.2` y hay 8.5.0.
+- No se desinstaló nada (A6 sigue abierta).
