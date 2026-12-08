@@ -8,9 +8,8 @@ sale distinto, para y pásame la salida.
 > `check_rag --wikipedia 0` dio 10/12 (base de entonces: 11). `check_m_agente --simulado` no se puede medir sin ti (pide
 > tu «sí» por la terminal antes de cada pytest). La Parte B crea la rama.
 
-> **Decidido: 10/12 en `check_rag --wikipedia 0` se acepta como informativo** (la causa es el modelo local, no el
-> código). La batería y `check_rag_base.json` piden ya 10/12; las trampas siguen en 0. Diagnóstico:
-> `logs/diag_wikipedia_8dic.txt` (causa probable, no demostrada: Ollama 0.40.14 → 0.40.21).
+> **Actualizado:** `experimento/palabras-clave` está fusionado en `main` y `check_rag --wikipedia 0` da 12/12. La
+> batería y `check_rag_base.json` piden ya 12/12; las trampas siguen en 0. Sustituye al 10/12 informativo.
 
 ```powershell
 cd C:\Asia

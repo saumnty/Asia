@@ -92,16 +92,16 @@ def test_el_readme_lista_todos_los_scripts():
         assert script.name in readme, script.name
 
 
-def test_wikipedia_acepta_10_de_12_y_ninguna_trampa():
+def test_wikipedia_exige_12_de_12_y_ninguna_trampa():
     import sys
 
     sys.path.insert(0, str(RAIZ / "test" / "manual"))
     import check_rag
 
     base = check_rag.load_base()
-    assert check_rag.wikipedia_failures(10, 0, base) == []
-    assert check_rag.wikipedia_failures(9, 0, base) != []
-    assert check_rag.wikipedia_failures(10, 1, base) != []
+    assert check_rag.wikipedia_failures(12, 0, base) == []
+    assert check_rag.wikipedia_failures(11, 0, base) != []
+    assert check_rag.wikipedia_failures(12, 1, base) != []
     fila = next(linea for linea in (RAIZ / "scripts" / "b8" / "bateria.ps1").read_text(encoding="utf-8-sig").splitlines()
                 if "@('check_rag --wikipedia 0'" in linea)
-    assert "10/12" in fila and "11/12" not in fila
+    assert "12/12" in fila and "10/12" not in fila
