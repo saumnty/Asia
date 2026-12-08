@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- Después, sin push, nada instalado ni encendido: A6 revisada en solo lectura (69 paquetes fuera de requirements; pypdf y
+  pillow se usan y faltan; AUDITORIA_DEPS_8DIC.md); la búsqueda híbrida deja primero el resultado de BM25 (4→6 de 14,
+  sigue apagada); límites de Z4 en INSTALAR_2.0; recomendación por punto abierto en DECISIONES_PENDIENTES.md.
 - Después de la noche del 8-dic, con mi sí, sin push: fusionado experimento/palabras-clave (check_rag --wikipedia 0
   12/12; base y batería en 12); dependencias actualizadas en 6 tandas (pip-audit: de 22 paquetes con avisos a 3:
   chromadb, setuptools y torch; docs/planes/AUDITORIA_DEPS_8DIC.md); PRUEBAS_SEMANA Parte 4 con orden de prueba.
@@ -522,7 +525,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
-- Contestar docs/planes/DECISIONES_PENDIENTES.md (quedan A3, A6, A7, A8, B y C).
+- Contestar docs/planes/DECISIONES_PENDIENTES.md (quedan A3, A6, A7, A8, B, C1 y C2).
 - Probar la parte 4 de docs/planes/PRUEBAS_SEMANA.md con `asia_2_x`.
 - Seguir el «Orden único» de docs/planes/PRUEBAS_SEMANA.md y decidir la tabla de docs/planes/S_PLUS_REPLICA.md (sección 4).
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic): seguir el guion del final de PRUEBAS_SEMANA.md (check_rag --wikipedia 0 ya en 12/12).

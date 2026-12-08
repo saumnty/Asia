@@ -245,5 +245,5 @@ Al terminar, quita de `config\settings.json` todas las claves que añadiste.
 aprender de la web (`/aprender`) el modelo local va primero y cada envío a Gemini pregunta. El tope de 5 USD/mes se
 calcula con tarifas estimadas, sin verificar contra el precio actual: confírmalo antes.
 
-**Opcional, búsqueda híbrida:** `"conocimiento_2x": {"hibrido": true}` cambia `/saber` (necesita `asia_2_0`). Sigue apagada hasta que
+**Opcional, búsqueda híbrida:** `"conocimiento_2x": {"hibrido": true}` cambia `/saber` (necesita además `asia_2_0` y `asia_2_x`). Sigue apagada hasta que
 decidas (A7 de `DECISIONES_PENDIENTES.md`); el primer resultado de BM25 ya no baja.

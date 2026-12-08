@@ -24,7 +24,7 @@ abierta: no se desinstaló nada.
 
 - A3: no conectar Obscura hasta demostrar que DNS y UDP no se saltan el proxy.
 - A6: desinstalar solo `torch`, `sentence-transformers` y huérfanos si no entrenas en local; añadir `pypdf` y `pillow` a `requirements.txt`.
-- A7: encender la híbrida a prueba en tu `settings.json` y volver a BM25 si no te convence.
+- A7: encender la híbrida a prueba en tu `settings.json` (`asia_2_0`, `asia_2_x` y `"conocimiento_2x": {"hibrido": true}`) y quitarlas si no te convence.
 - A8: dejar la precarga (~4 s menos en frío; cuando no hay nada que citar, el 7B se carga en balde).
 - C1: hacer el «Orden único» de `PRUEBAS_SEMANA.md` y marcar cada fila; sin eso no se puede cerrar.
 - C2: no tocar `config/defaults.json` hasta que C1 esté completo.

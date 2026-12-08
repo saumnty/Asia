@@ -33,7 +33,7 @@ Que un paquete tenga un aviso no significa que Asia use la parte afectada; la ú
 ## Recomendación
 1. Con tu «sí»: `certifi`, `urllib3`, `pip` y `soupsieve` (cambios pequeños), un commit y pytest completo.
 2. Aparte, y midiendo antes y después: `pillow`, `cryptography`, `pyasn1`, `anyio`, `httplib2`.
-3. Revisar si sobran `edge-tts`, `aiohttp`, `spotipy`, `Flask`, `kubernetes`, `torch` y `sentence-transformers`: no están en requirements*.txt (sin comprobar quién los instaló). Desinstalar quita más avisos que actualizar.
+3. Revisar si sobran `edge-tts`, `aiohttp`, `spotipy`, `Flask`, `kubernetes`, `torch` y `sentence-transformers`: no están en requirements*.txt (sin comprobar quién los instaló). Desinstalar quita más avisos que actualizar. *(Superado por «A6», al final.)*
 4. `chromadb`: sin versión corregida publicada; no lo levantes como servidor.
 
 Repetir: `.venv\Scripts\pip-audit.exe`
