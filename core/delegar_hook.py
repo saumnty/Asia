@@ -62,6 +62,9 @@ COMODIN = re.compile(r"[*?\[~]")               # Git Bash y PowerShell los expan
 EXPANSION = re.compile(r"[$`]|%\w+%|\{[^{}]*(?:,|\.\.)[^{}]*\}")      # variables, $(…), `…`, %VAR%, {a,b}
 PADRE = re.compile(r"(?:^|[\s\"'=:/\\(<>|;&@,])\.\.(?=$|[/\\\s\"';&|<>),])")
 ABSOLUTA = re.compile(r"(?i)(?:^|[\s\"'=(<>|;&@,])(?:/(?!dev/null(?=$|[\s\"';&|<>)]))|\\\\|[a-z]:(?!\s))")
+# Solo PowerShell: una barra suelta al principio es la raíz de la unidad, y HKCU:, Env:… son unidades de proveedor.
+PS_FUERA = re.compile(r"(?i)(?:^|[\s\"'=(<>|;&@,])(?:\\(?![\s\"'])|(?:hklm|hkcu|hkcr|hku|hkcc|env|cert|variable|"
+                      r"function|alias|wsman|registry):)")
 CD_SOLO = re.compile(r"(?i)(?:^|[;&|(\n])\s*(?:cd|pushd|popd|set-location|sl|chdir)\s*(?:$|[;&|)\n]|-(?=$|[\s;&|)]))")
 VARIABLE_GIT = re.compile(r"(?i)\bGIT_\w*\s*=")
 PS_ARMAR = re.compile(r"(?i)[\"']\s*\+|\+\s*[\"']|\s-(?:f|join|replace|split|enc\w*|e|c|command)(?=\s|$)")
@@ -330,6 +333,8 @@ def _shell(comando: str, cwd: Path, powershell: bool) -> str:
     if EXPANSION.search(comando):
         return "expansión en el comando ($, `, %VAR%, {a,b}): escribe el comando literal"
     if PADRE.search(comando) or ABSOLUTA.search(comando) or CD_SOLO.search(comando):
+        return "fuera de la carpeta de trabajo"
+    if powershell and any(PS_FUERA.search(v) for v in (comando, plano)):
         return "fuera de la carpeta de trabajo"
     if VARIABLE_GIT.search(comando):
         return "variable GIT_* que cambia la configuración de git"
