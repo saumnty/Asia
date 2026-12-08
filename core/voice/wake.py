@@ -25,6 +25,7 @@ REFRACTORY_S = 2.0
 MEL_FLUSH_CHUNKS = 10
 DEFAULT_MODEL_INPUTS = 16
 MISSING_PACKAGE = "Falta openwakeword: .venv\\Scripts\\python.exe -m pip install openwakeword==0.6.0 --no-deps"
+NO_AUDIO = "el micrófono no entrega audio"
 MISSING_MODELS = "Faltan los modelos de openWakeWord en {folder}: {names} (versión v0.5.1)."
 
 
@@ -169,7 +170,8 @@ class WakeListener:
 
     paused(): True mientras Asia lee en voz alta; el micrófono se suelta y se
     espera a que termine. on_wake() se llama con el micrófono ya cerrado, para
-    que lo abra Whisper.
+    que lo abra Whisper. Si el micrófono (o el modelo) falla, el hilo termina y
+    llama a on_error(excepción); on_audio() avisa de que sí llega audio.
     """
 
     def __init__(self, model, microphone, threshold, on_wake, paused=lambda: False, min_chunks=1):
@@ -181,6 +183,9 @@ class WakeListener:
         self.paused = paused
         self.stopping = threading.Event()
         self.heard = threading.Event()
+        self.on_error = None
+        self.on_audio = None
+        self.received = 0
         self.thread = threading.Thread(target=self.run, name="asia-wake", daemon=True)
 
     def start(self):
@@ -199,7 +204,18 @@ class WakeListener:
                 self.stopping.wait(0.1)
                 continue
 
-            if self.listen_once():
+            try:
+                found = self.listen_once()
+            except Exception as e:
+                if self.on_error is None:
+                    raise
+
+                if not self.stopping.is_set():
+                    self.on_error(e)
+
+                return
+
+            if found:
                 self.heard.set()
                 self.on_wake()
                 return
@@ -209,10 +225,16 @@ class WakeListener:
         reset_model(self.model)
         found = Activations(self.threshold, min_chunks=self.min_chunks)
 
+        self.received = 0
+
         with self.microphone.open() as stream:
             for score in scores(self.model, self.until_stopped(stream)):
                 if found.feed(score):
                     return True
+
+        # Un micrófono desconectado puede no dar error: simplemente no llega nada.
+        if not self.received and not self.stopping.is_set() and not self.paused():
+            raise OSError(NO_AUDIO)
 
         return False
 
@@ -221,4 +243,8 @@ class WakeListener:
             if self.stopping.is_set() or self.paused():
                 return
 
+            if not self.received and self.on_audio is not None:
+                self.on_audio()
+
+            self.received += 1
             yield frame

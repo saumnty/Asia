@@ -43,6 +43,7 @@ from core.memory_review import find_proposals
 from core.reflection import DEFAULT_SUMMARY_IDLE, SessionLog, SessionSummarizer, close_session, local_model, opening_text
 from core.paths import PROJECT_ROOT
 from core.permissions import puente
+from core.permissions.audit import log_decision
 from providers.ollama_models import full_name, installed_models as ollama_installed_models
 from core.session import Session
 from core import flag_2x
@@ -615,10 +616,30 @@ def start_wake(voice, read, settings):
         return None
 
     try:
-        return voice.wake_listener(read.interrupt).start()
+        listener = voice.wake_listener(read.interrupt)
+        listener.on_error = lambda e: wake_failed(voice, settings, e)
+        listener.on_audio = lambda: setattr(voice, "wake_warned", False)
+        return listener.start()
     except Exception as e:
-        print(f"No puedo escuchar la palabra de activación: {e}", file=sys.stderr)
+        wake_failed(voice, settings, e)
         return None
+
+
+def wake_failed(voice, settings, error):
+    """La palabra de activación falló: se avisa y se anota una sola vez, hasta que vuelva a llegar audio."""
+    if getattr(voice, "wake_warned", False):
+        return
+
+    voice.wake_warned = True
+    reason = " ".join(str(error).split()) or type(error).__name__
+    print(f"No puedo escuchar «{wake_label(settings)}»: {reason}. Revisa el micrófono; mientras tanto, "
+          "escribe o pulsa Enter en una línea vacía.", file=sys.stderr, flush=True)
+
+    try:
+        log_decision({"origen": "voz", "herramienta": "voz", "accion": "palabra_de_activacion",
+                      "parametros": {"objetivo": reason}, "nivel": "—", "decision": "error", "decidio": "sistema"})
+    except OSError:
+        pass
 
 
 def meeting_enabled(settings) -> bool:
