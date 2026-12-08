@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.permissions import LEER, Request
+from core.secrets_filter import redact
 from core.x2.comun import puerta
 
 MAX_ARCHIVO = 1_000_000
@@ -132,6 +133,9 @@ def dependencias_de(archivo: Path, texto: str) -> tuple:
             avisos.append("setup.py corre código al instalar")
     except (ValueError, tomllib.TOMLDecodeError):
         avisos.append(f"{archivo.name} no se pudo leer")
+
+    # Una dependencia puede traer un token en su URL: no va al informe.
+    deps = [redact(re.sub(r"(?<=://)[^/\s]+@", "", str(d)))[0] for d in deps]
 
     for d in deps:
         if re.search(r"git\+|https?://|\bfile:", d):
