@@ -19,6 +19,8 @@ from core.conocimiento import BaseConocimiento, Cita
 
 CANDIDATOS = 20
 RRF = 60
+TANDA = 64
+CALCULANDO = "Calculando {n} embeddings en tu equipo (solo la primera vez); puede tardar."
 SIN_VECTORES = "(sin embeddings: resultados solo por palabras, BM25)"
 
 
@@ -27,9 +29,10 @@ def clave(modelo: str, texto: str) -> str:
 
 
 class BaseHibrida(BaseConocimiento):
-    def __init__(self, engine=None, ruta=None, embedder=None):
+    def __init__(self, engine=None, ruta=None, embedder=None, avisar=print):
         super().__init__(engine, ruta)
         self._embedder, self.aviso = embedder, ""
+        self.avisar = avisar
 
     @property
     def vectores(self):
@@ -77,8 +80,11 @@ class BaseHibrida(BaseConocimiento):
 
         faltan = [c for c in textos if c not in hay]
 
-        for inicio in range(0, len(faltan), 64):            # por tandas: lo hecho queda aunque se corte
-            tanda = faltan[inicio:inicio + 64]
+        if len(faltan) > TANDA:
+            self.avisar(CALCULANDO.format(n=len(faltan)))
+
+        for inicio in range(0, len(faltan), TANDA):         # por tandas: lo hecho queda aunque se corte
+            tanda = faltan[inicio:inicio + TANDA]
             hechos = self.embedder.embed_documents([textos[c] for c in tanda])
 
             with self._vec() as db:
