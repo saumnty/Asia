@@ -245,8 +245,8 @@ ASIA 2.x · después del núcleo
         ✅ diseño de ARTEX, modelo sin censura, T, P, Q, Z5, X y O (2x_DISENO.md)
         ✅ 8-dic: cableados a Brain: respaldo de Gemini al aprender (opt-in,
            tope 5 USD con tarifa estimada), /reunion y /auditar
-        ⬜ cablear el resto (skills, Obscura, ingeniería inversa, política de
-           MCP, vigía, búsqueda corroborada)
+        ✅ 8-dic: cableados skills, ingeniería inversa, política de MCP, vigía
+           y búsqueda corroborada (Obscura sigue sin conectar)
         ✅ 8-dic: proxy de Asia para Obscura (página, redirecciones y recursos)
         ⬜ no conectar Obscura hasta comprobar con el binario que no puede
            saltarse el proxy
@@ -312,7 +312,9 @@ ASIA 2.x · después del núcleo
     u opción generada) y me da un informe; instalar siempre requiere mi
     "sí". Nunca cli-hub install automático.
     ✅ 8-dic: la auditoría está en Brain como /auditar (asia_2_x)
-    ⬜ generar CLIs, prueba en sandbox e informe de instalación
+    ✅ módulo simulado: /cli aprobar|correr (asia_2_x); sin sandbox real no
+       ejecuta nada
+    ⬜ generar CLIs, sandbox real e informe de instalación
  ⬜ Brave (decidido el 1-dic: pasa de 2.0 a 2.x): verificar precio y
     condiciones, BRAVE_API_KEY y prueba real con ≥ 2 fuentes independientes
  💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
@@ -322,7 +324,9 @@ ASIA 2.x · después del núcleo
     herramientas que la skill declara. Las skills largas usan el modelo
     grande o Claude con permiso. Prueba piloto: una skill de planos con
     ezdxf.
-    ✅ módulo simulado en core/x2/, falta cablear a Brain
+    ✅ módulo simulado, cableado a Brain: /skills listar|auditar|aprobar|ver|
+       correr (asia_2_x); sin sandbox real no corre scripts
+    ⬜ sandbox real (X) y que un modelo use las instrucciones
  🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)   ⬜ escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
@@ -341,9 +345,9 @@ ASIA 2.x · después del núcleo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
         ~1,7 GB de RAM libre va con retraso de unos segundos; mejor con
         el servidor L
-        📄 diseño: 2x_DISENO.md
-        pide tu "sí": modelo de traducción y su descarga, Z3 probado antes
-        con audio real, si se guarda algo y la prueba en una reunión
+        📄 diseño completo: 2x_DISENO.md, sección 8
+        pide tu "sí": Z3 probado con audio real, medir qwen3 traduciendo y,
+        solo si no basta, un modelo de traducción; la prueba en una reunión
  🔄 Z   Detectar que Zoom/Meet comparte pantalla y proponer el modo
         silencioso solo
         ✅ propuesta de /silencio con ventanas simuladas
@@ -362,13 +366,15 @@ ASIA 2.x · después del núcleo
         ⬜ al terminar: te muestra el resultado y los cambios, y nada sale
            del escritorio aislado sin "sí"
         💡 con el servidor L, el escritorio corre ahí siempre encendido
-        📄 diseño: 2x_DISENO.md
-        pide tu "sí": Docker/WSL2 o Windows Pro, la imagen, carpeta de
-        intercambio y dominios; en la nube, proveedor, coste y tope
+        📄 diseño completo: 2x_DISENO.md, sección 9 (tu Windows es Home: X3 no)
+        pide tu "sí": WSL2 (administrador), Docker o Podman, la imagen,
+        carpetas y dominios; en la nube, proveedor, coste y tope
  ⬜ O   Modo servidor y control remoto entre tus equipos
         ⬜ O1 asia servidor: servicio ligero siempre encendido (solo
            escucha, unas decenas de MB); los modelos se cargan al llegar
            una petición y se descargan solos, como hoy con Ollama
+           ✅ módulo simulado (core/x2/servidor.py): solo 127.0.0.1, token y
+              permiso para encender; sin comando, nunca se ha abierto el puerto
         ⬜ O2 entrada desde cualquier dispositivo (celular, laptop, lentes)
            por T (Cloudflare Tunnel + Access): sin abrir puertos, con tu
            cuenta
