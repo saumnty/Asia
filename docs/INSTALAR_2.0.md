@@ -32,15 +32,14 @@ La voz es opcional y está en el [README](../README.md#voz-opcional).
 
 ## 2. Piezas opcionales de 2.0
 
-Asia arranca sin ellas. Cada función dice qué le falta.
+Asia arranca sin ellas. Cada función dice qué le falta. (Leer PDF ya no es aparte: `pypdf` va en `requirements.txt`.)
 
 | Función | Qué instalar |
 |---|---|
 | Pruebas (`pytest`) | `& $py -m pip install -r requirements-dev.txt` |
 | `/laboratorio` y MCP de git | `& $py -m pip install -r requirements-lab.txt` |
 | `/laboratorio`: secretos y Dockerfiles | `winget install --id Gitleaks.Gitleaks --version 8.30.1` y `winget install --id hadolint.hadolint --version 2.15.1` |
-| Leer PDF (`/saber`) | `& $py -m pip install pypdf` (probado con 7.0.1) |
-| `/delegar` | Claude Code: la extensión de VS Code basta. Tu carpeta de usuario no puede estar dentro de un repo git (si tiene un `.git`, Asia se niega a abrir la sesión del delegado) |
+| `/delegar` | Claude Code: la extensión de VS Code basta. Tu carpeta de usuario no puede estar dentro de un repo git (si tiene un `.git` o es un repo *bare*, Asia se niega a abrir la sesión del delegado) |
 
 ## 3. Encender el interruptor para probar
 
@@ -108,8 +107,10 @@ Cierra Asia (si ocultaste ventanas, `/mostrar` antes) y pon `"asia_2_0": false` 
 ## Límites conocidos
 
 - En Windows, los comandos que Asia ejecuta no quedan aislados en archivos ni en red: lo que protege es la pregunta.
-- La delegación real, el agente M con el modelo real y la búsqueda web real aún no han pasado sus pruebas. El detalle
-  está en [2_0_FALTA.md](planes/2_0_FALTA.md).
+- La delegación real y el agente M con el modelo real aún no han pasado sus pruebas (`/m` es experimental: revisa el
+  diff antes de aplicar). El detalle está en [2_0_FALTA.md](planes/2_0_FALTA.md).
+- Búsqueda web real: la corrida del 8-dic con Wikipedia dio el dato con cita, pero 4 de sus 5 hechos respaldados no
+  respondían la pregunta. Que la cita exista no garantiza que sea pertinente; falta que la des por buena.
 - Modo silencioso (`/ocultar`): una regla tuya no puede nombrar una app (el motor de permisos solo ve cuántas ventanas
   son), y tras tu «sí» la vigilancia de ventanas nuevas no vuelve a preguntar: vale para toda la lista mientras dure el
   silencio.
