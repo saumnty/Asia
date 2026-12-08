@@ -88,3 +88,13 @@ def test_5o_es_quinto_solo_cuando_es_ordinal(texto, esperado):
 ])
 def test_una_cita_biblica_no_es_una_hora(texto, esperado):
     assert di(texto) == esperado
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("Cuesta MX$5", "Cuesta 5 pesos."),
+    ("Son MXN$ 1,200 hoy", "Son 1,200 pesos hoy."),
+    ("Paga MX$1", "Paga 1 peso."),
+    ("Paga MX$5 MXN", "Paga 5 pesos."),
+])
+def test_mx_pesos(texto, esperado):
+    assert di(texto) == esperado

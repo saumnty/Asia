@@ -25,7 +25,7 @@ UNIDAD = re.compile(rf"(?<![\w.,])({NUMERO})\s?({'|'.join(sorted(UNIDADES, key=l
 GRADOS = re.compile(rf"{INICIO}({NUMERO})\s?(?:°|º(?=\s?[CF]\b))(?:\s?([CF])\b)?")
 PORCIENTO = re.compile(rf"{INICIO}({NUMERO})\s?%")
 DOLARES = re.compile(rf"(?:US\$|USD\s?)\s?({NUMERO})|(?<![\w.,])({NUMERO})\s?USD\b")
-PESOS = re.compile(rf"(?:(?<!\w)\$\s?({NUMERO})(?:\s?MXN\b)?)|(?<![\w.,])({NUMERO})\s?MXN\b")
+PESOS = re.compile(rf"(?:(?<!\w)(?:MXN?)?\$\s?({NUMERO})(?:\s?MXN\b)?)|(?<![\w.,])({NUMERO})\s?MXN\b")
 HORA = re.compile(r"(?<![\w:.,])([01]?\d|2[0-3]):([0-5]\d)(?![\w:]|[.,]\d)")
 # "Juan 3:16" es capítulo y versículo. Un versículo no empieza por cero: "Juan 3:05" sigue siendo una hora.
 LIBROS = ("Génesis|Éxodo|Levítico|Números|Deuteronomio|Josué|Jueces|Rut|Samuel|Reyes|Crónicas|Esdras|Nehemías|Ester|"
