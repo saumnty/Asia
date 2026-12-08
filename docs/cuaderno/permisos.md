@@ -1,6 +1,6 @@
 # Cuaderno: el motor de permisos (F1)
 
-> **Borrador, se revisa tras v2.0.** Describe el código del 7-dic. Si no coincide, manda el código.
+> **Borrador, se revisa tras v2.0.** Describe el código del 8-dic. Si no coincide, manda el código.
 
 ## Qué hace
 
@@ -127,9 +127,74 @@ La acción corre en un hilo aparte. Cuando necesita permiso:
 - Si es válida, se despierta al hilo con tu respuesta y la acción continúa donde estaba.
 - `correr` sin sesión interactiva pasa un `ask` que no contesta: todo lo que preguntaría se niega.
 
+## El mapa en un dibujo
+
+```
+  Request(herramienta, accion, objetivo)
+          │
+          ▼
+  _policy ── prohibición fija ─────────────► PROHIBIDO (nada lo levanta)
+          │ ninguna
+          ▼
+  modo local y sale a la red ──────────────► PROHIBIDO
+          │
+          ▼
+  reglas (fábrica + archivo + sesión) ─────► LIBRE / PREGUNTAR / PROHIBIDO
+          │ ninguna habla
+          ▼
+  _default según el nivel ─────────────────► LIBRE / PREGUNTAR
+                                                      │
+                                    ¿ya hay un Grant? ┤ sí ──► LIBRE
+                                                      │ no
+                                                      ▼
+                                     ask() ──► answer() ──► sí / no
+```
+
+## `_decide`, línea por línea
+
+| Código | Qué hace y por qué |
+|---|---|
+| `level = request.level` | El nivel lo calcula la petición; el motor no lo baja |
+| `target, key, inside = self._targets(request)` | `target`: texto con el que se comparan reglas; `key`: ruta canónica para los permisos dados; `inside`: si está en tus carpetas de trabajo |
+| `fuera = inside and self._pide_enlazado_fuera(request)` | Está dentro, pero es otro nombre de un archivo de fuera: se trata como de fuera |
+| `def make(...)` | Atajo para construir la `Decision` con todo lo anterior |
+| `policy = self._policy(...)` | Primero lo que nada abre |
+| `self.mode == "local" and (level == RED or request.network)` | En modo local no hay excepción posible |
+| `rules = [r for r in ... if r.matches(...)]` | Todas las reglas que hablan de esto; las `LIBRE` se ignoran si está «fuera» |
+| `effect = strongest(...)` | prohibido > preguntar > libre |
+| `agent_runs_code` → `PREGUNTAR` | Código escrito por un agente: cada vez, aunque exista una regla libre |
+| `herramienta == "delegado" and level == RED` | Sacar trabajo a un externo: cada vez |
+| `level == DINERO or self._carries_local(...)` | Una regla libre no paga ni saca contenido tuyo |
+| `if effect in (PROHIBIDO, LIBRE)` | Respuesta directa, con el `id` de la regla que decidió |
+| `self._granted(..., exact_only=True)` | Una regla que pregunta solo se salta con un sí a **ese** objetivo, no a «toda la carpeta» |
+| `_wikipedia_libre` | La única excepción de red, y solo si tus reglas no dicen nada |
+| `self._default(...)` | Nadie habló: decide el nivel |
+
+## `_granted`
+
+1. `_once_only(request, level)`: hay cosas que nunca recuerdan el sí.
+2. Recorre los permisos de la sesión y los permanentes.
+3. Si casa, devuelve `LIBRE` con la regla `permiso:<alcance>`, para que la bitácora diga **por qué** fue libre.
+
+## `_scope`: hasta dónde llega tu «sí»
+
+| Pides | Se concede | Si no cumple |
+|---|---|---|
+| una vez | nada que guardar | |
+| en la sesión | `Grant` para esa herramienta, acción y objetivo | |
+| siempre | lo anterior, guardado en tu archivo | solo por texto y para leer o escribir; si no, queda en sesión |
+| a todo / a la carpeta | `Grant` amplio | solo leer o escribir archivos, dentro de tu carpeta; si no, una vez |
+
+La regla general: cuando algo no cuadra, el permiso se **encoge**, nunca crece.
+
+## Qué se anota (`_log` y `_log_target`)
+
+La bitácora guarda herramienta, acción, nivel, decisión y quién decidió. Del objetivo guarda la ruta relativa (o solo el nombre si está fuera), el dominio de una URL y **nada** de las acciones de memoria: ahí el objetivo sería el dato.
+
 ## Cómo se conecta con lo demás
 
 - `core/brain.py` crea la `SesionPermisos` y llama a `correr_con_permisos`.
 - `core/actions/*` de 1.0 pasan por `puente.py` (solo con `asia_2_0`).
 - Delegado ([delegado.md](delegado.md)) y `/m` ([m.md](m.md)) construyen sus propias `Request`.
 - Las piezas de 2.x entran por `core/x2/comun.puerta`, que además mira el flag y el modo local.
+- Quién llama a quién: [brain.md](brain.md). Las escrituras: [escritura_segura.md](escritura_segura.md).
