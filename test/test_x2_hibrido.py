@@ -69,3 +69,19 @@ def test_apagada_salvo_flag_y_ajuste(tmp_path):
         assert type(hibrido.base_para(settings, None, tmp_path / "b.db")) is BaseConocimiento
 
     assert isinstance(hibrido.base_para({"asia_2_x": True, **pide}, None, tmp_path / "b.db"), hibrido.BaseHibrida)
+
+
+def test_el_primero_de_bm25_no_baja(tmp_path):
+    notas = tmp_path / "notas"
+    notas.mkdir()
+    (notas / "taller.md").write_text("Aceite, aceite y aceite.\n", encoding="utf-8")
+    (notas / "masa.md").write_text("La harina se mezcla con agua, sal, levadura y un poco de aceite.\n", encoding="utf-8")
+    (notas / "molino.md").write_text("La harina sale del molino.\n", encoding="utf-8")
+    engine = PermissionEngine(folders=[tmp_path])
+    base = hibrido.BaseHibrida(engine, tmp_path / "base" / "base.sqlite3", embedder=Falso())
+    assert base.agregar(notas).nuevos == 3
+    # Los vectores prefieren la harina («pan»); por palabras manda el taller, y se queda primero.
+    assert BaseConocimiento(engine, base.ruta).buscar("aceite pan")[0].archivo.endswith("taller.md")
+    citas = base.buscar("aceite pan")
+    assert [c.archivo.rsplit("\\", 1)[-1].rsplit("/", 1)[-1] for c in citas] == ["taller.md", "masa.md", "molino.md"]
+    assert base.buscar("aceite pan", 1)[0].archivo.endswith("taller.md")

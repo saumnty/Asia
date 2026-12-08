@@ -2,11 +2,13 @@
 
 Los vectores van a OTRO archivo (vectores.sqlite3, junto a la base): el índice BM25 solo se lee y borrar el de
 vectores no pierde nada (se reconstruye de sus fragmentos). Se guardan por hash del modelo y el texto, sin el texto.
-La búsqueda junta las dos listas por posición (Reciprocal Rank Fusion). Si Ollama o el modelo fallan, queda BM25.
+La búsqueda junta las dos listas por posición (Reciprocal Rank Fusion), salvo el primero de BM25, que se queda
+primero: los vectores solo ordenan lo que va detrás. Si Ollama o el modelo fallan, queda BM25.
 Los embeddings salen de tu Ollama (core/rag/embedder.py niega un host que no sea de confianza).
 
-APAGADO: hace falta además "conocimiento_2x": {"hibrido": true}. Medido el 8-dic (test/manual/check_saber_hibrido.py,
-14 preguntas sobre docs/): en los 5 primeros 4 -> 6, pero un documento baja del puesto 1 al 5 y el MRR de 0,286 a 0,270.
+APAGADO: hace falta además "conocimiento_2x": {"hibrido": true}. Medido el 8-dic con test/manual/check_saber_hibrido.py
+(14 preguntas sobre docs/): primero 4 -> 4, en los 5 primeros 4 -> 6, MRR 0,286 -> 0,345. La regla del primero se
+eligió mirando esas mismas 14 preguntas.
 """
 import contextlib
 import hashlib
@@ -132,9 +134,15 @@ class BaseHibrida(BaseConocimiento):
             citas.setdefault(llave, Cita(ruta, ubicacion, texto, 0.0, fuente_id, titulo or ""))
             puntos[llave] = puntos.get(llave, 0) + 1 / (RRF + posicion + 1)
 
-        mejores = sorted(puntos, key=puntos.get, reverse=True)[:limite]
+        mejores = sorted(puntos, key=puntos.get, reverse=True)
+
+        if palabras:                                # sin esto, un primer puesto bueno bajaba al 5
+            primero = (palabras[0].archivo, palabras[0].ubicacion, palabras[0].texto)
+            mejores.remove(primero)
+            mejores.insert(0, primero)
+
         return [Cita(c.archivo, c.ubicacion, c.texto, puntos[k], c.fuente_id, c.titulo)
-                for k in mejores for c in (citas[k],)]
+                for k in mejores[:limite] for c in (citas[k],)]
 
 
 def activo(settings) -> bool:

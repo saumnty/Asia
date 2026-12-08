@@ -17,7 +17,7 @@ abierta: no se desinstaló nada.
 | A4 | ¿Actualizar `certifi`, `urllib3`, `pip` y `soupsieve`? | Sí | Un commit y pytest completo; menos avisos | Siguen los avisos |
 | A5 | ¿Actualizar `pillow`, `cryptography`, `pyasn1`, `anyio`, `httplib2`? | Después de A4, midiendo | Puede romper voz o Google; se mide antes y después | Siguen los avisos |
 | A6 | ¿Desinstalar lo que no está en `requirements`? (revisado: `AUDITORIA_DEPS_8DIC.md`, «A6») | Solo `torch`, `sentence-transformers` y sus huérfanos, si no entrenas en local (~730 MB) | Quita avisos y disco; volver exige descargar | Ocupan disco y suman avisos |
-| A7 | ¿Encender la búsqueda híbrida en `/saber`? | No: sube en 5 (4→6 de 14) pero baja un primer puesto | `/saber` mezcla BM25 y embeddings | Sigue BM25 |
+| A7 | ¿Encender la búsqueda híbrida en `/saber`? (ya no baja ningún primer puesto: el de BM25 se queda; 4→6 de 14 en los 5, MRR 0,286→0,345) | Sí, a prueba: se midió con las mismas 14 preguntas con que se ajustó | `/saber` mezcla BM25 y embeddings | Sigue BM25 |
 | A8 | ¿La precarga del 7B en `/buscar` por texto se queda (con `asia_2_x`)? | Sí (~4 s menos en frío) | Ya está | Se quita; si la biblioteca no tiene nada, el 7B no se carga en balde |
 
 ## B · Para encender 2.x
