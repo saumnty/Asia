@@ -12,8 +12,9 @@
 | Delegado (F4) | [delegado.md](delegado.md) | `core/delegar.py`, `core/delegar_hook.py` |
 | Voz (J1–J3, Z3) | [voz.md](voz.md) | `core/voice/`, `core/actions/voice.py` |
 | Memoria y biblioteca (RAG) | [memoria_rag.md](memoria_rag.md) | `memory/`, `core/rag/`, `tools/rag_tool.py` |
+| Ventanas (Z4) | [ventanas_z4.md](ventanas_z4.md) | `core/hide_windows.py`, `core/actions/hide.py` |
 
-Léelos en ese orden: Brain da el mapa; permisos, escritura y confidencial son las tres barreras; M y delegado se apoyan en ellas.
+Léelos en ese orden: Brain da el mapa; permisos, escritura y confidencial son las tres barreras; M y delegado se apoyan en ellas. Voz, memoria y ventanas se leen sueltos.
 
 ```
  tú ──► launcher ──► Brain ──► acciones ──► herramientas
