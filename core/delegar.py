@@ -616,6 +616,11 @@ def _dentro(ruta: Path, carpeta: Path) -> bool:
     return ruta == carpeta or ruta.is_relative_to(carpeta)
 
 
+def _es_bare(carpeta: Path) -> bool:
+    """Un repositorio sin árbol de trabajo: HEAD, objects/ y refs/ sueltos."""
+    return (carpeta / "HEAD").is_file() and (carpeta / "objects").is_dir() and (carpeta / "refs").is_dir()
+
+
 def carpeta_de_sesion(carpeta, proyecto=None) -> Path:
     """La carpeta de la sesión propia, comprobada. Nunca la tuya (R2): ni tu carpeta personal o una que la
     contenga, ni tu ~/.claude o el CLAUDE_CONFIG_DIR que tengas, ni nada dentro de Asia o del proyecto; y
@@ -641,7 +646,7 @@ def carpeta_de_sesion(carpeta, proyecto=None) -> Path:
             raise DelegacionError("la sesión del delegado tiene que estar fuera de Asia y del proyecto delegado")
 
     for tramo in real.parents:      # no la propia: un .git que deje el delegado dentro lo borra limpiar_sesion
-        if (tramo / ".git").exists():
+        if (tramo / ".git").exists() or _es_bare(tramo):
             raise DelegacionError(f"la carpeta de la sesión del delegado queda dentro de un repositorio git ({tramo}): "
                                   "Claude Code te pediría confiar en todo ese repositorio. Elimina ese .git o usa "
                                   "otra carpeta")
