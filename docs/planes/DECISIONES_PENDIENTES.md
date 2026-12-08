@@ -6,6 +6,9 @@ No se repiten las ya resueltas por escrito: las 11 del 6-dic (`2_0_FALTA.md`) y 
 
 ## A · De esta noche
 
+**Resueltas:** A1 (fusionado; 12/12), A2 (ya no aplica), A4 y A5 (actualizadas; `AUDITORIA_DEPS_8DIC.md`). A6 sigue
+abierta: no se desinstaló nada.
+
 | # | Decisión | Recomendación | Si dices sí | Si dices no |
 |---|---|---|---|---|
 | A1 | ¿Fusionar `experimento/palabras-clave`? | Sí (10/12 → 12/12, trampas igual); ver `EXPERIMENTO_PALABRAS_CLAVE.md` | Cambia cómo `/buscar` pregunta a Wikipedia | La rama queda guardada; `main` sigue en 10/12 |

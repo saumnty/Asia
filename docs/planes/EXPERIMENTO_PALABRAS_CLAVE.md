@@ -1,6 +1,6 @@
 # Experimento: palabras clave para Wikipedia (7-dic-2026)
 
-Rama local `experimento/palabras-clave`, commit `afb6cbe`. **No está fusionada**: lo decides tú.
+Rama local `experimento/palabras-clave`, commit `afb6cbe`. **Fusionada en `main`** con tu «sí» (`fcf28d2`), tras repetir 12/12.
 
 ## El problema
 «capital de Australia» y «montaña más alta del mundo» no encontraban su artículo: las búsquedas que sacaba qwen3 repetían la pregunta y nunca decían «Canberra» ni «Everest».

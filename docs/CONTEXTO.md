@@ -52,7 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
-- 8-dic (maratón largo), sin push: cableado a Brain detrás de `asia_2_x` (apagado) /skills, /mcp autorizar, /vigia, /buscar --web, /reversa y /modelos recomendar, y los proveedores al arrancar; instalados con mi sí ezdxf, fonttools y Obscura v0.2.8 (sin conectar; docs/planes/INSTALADO_8DIC.md); búsqueda híbrida medida y apagada; check_aprender --real con Wikipedia cumplido; pip-audit sin actualizar nada; «borra el archivo X», cambios vacíos, y primera /buscar en frío ~22→18 s con el flag. Experimento de palabras clave en la rama experimento/palabras-clave (Wikipedia 10/12→12/12), sin fusionar. Cuaderno del sistema (borrador) en docs/cuaderno/. Detalle en docs/planes/RESUMEN_NOCHE.md.
+- Después de la noche del 8-dic, con mi sí, sin push: fusionado experimento/palabras-clave (check_rag --wikipedia 0
+  12/12; base y batería en 12); dependencias actualizadas en 6 tandas (pip-audit: de 22 paquetes con avisos a 3:
+  chromadb, setuptools y torch; docs/planes/AUDITORIA_DEPS_8DIC.md); PRUEBAS_SEMANA Parte 4 con orden de prueba.
+  pytest completo con y sin flag: 6935 pasan. Ningún flag encendido.
+- 8-dic (maratón largo), sin push: cableado a Brain detrás de `asia_2_x` (apagado) /skills, /mcp autorizar, /vigia, /buscar --web, /reversa y /modelos recomendar, y los proveedores al arrancar; instalados con mi sí ezdxf, fonttools y Obscura v0.2.8 (sin conectar; docs/planes/INSTALADO_8DIC.md); búsqueda híbrida medida y apagada; check_aprender --real con Wikipedia cumplido; pip-audit sin actualizar nada; «borra el archivo X», cambios vacíos, y primera /buscar en frío ~22→18 s con el flag. Experimento de palabras clave (Wikipedia 10/12→12/12), fusionado después. Cuaderno del sistema (borrador) en docs/cuaderno/. Detalle en docs/planes/RESUMEN_NOCHE.md.
 - Con mi sí, clonado morluto/rea en C:\archivo_repos (554 MB) y auditado en solo lectura: sección 6 de
   docs/planes/S_PLUS_REPLICA.md. Nada instalado ni ejecutado; recomendación: no instalarlo todavía.
 - Acepté 10/12 en check_rag --wikipedia 0 como informativo (modelo local, no el código): base y batería en 10.
@@ -518,10 +522,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
 
 ## Pendientes míos
-- Contestar docs/planes/DECISIONES_PENDIENTES.md (empezar por A1, fusionar el experimento, y A4, dependencias).
+- Contestar docs/planes/DECISIONES_PENDIENTES.md (quedan A3, A6, A7, A8, B y C).
 - Probar la parte 4 de docs/planes/PRUEBAS_SEMANA.md con `asia_2_x`.
 - Seguir el «Orden único» de docs/planes/PRUEBAS_SEMANA.md y decidir la tabla de docs/planes/S_PLUS_REPLICA.md (sección 4).
-- Leer docs/planes/RESUMEN_NOCHE.md (8-dic): seguir el guion del final de PRUEBAS_SEMANA.md (10/12 en check_rag --wikipedia 0 ya aceptado).
+- Leer docs/planes/RESUMEN_NOCHE.md (8-dic): seguir el guion del final de PRUEBAS_SEMANA.md (check_rag --wikipedia 0 ya en 12/12).
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-07.md y decir sí/no a la tabla final de docs/planes/2x_DISENO.md; probar a mano lo de cada punto.
 - Los scripts de B8 (scripts/b8/) se corren cuando cada criterio esté cumplido o movido a 2.x por escrito.
 - Probar a mano el lote del 5-dic: la pregunta de la PS5, crear un test_*.py y un enlace duro a un hook de .git.
