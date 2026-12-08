@@ -36,7 +36,9 @@ abierta: no se desinstaló nada.
 |---|---|---|---|---|
 | C1 | Criterios de B8: cada uno «cumplido» o movido a 2.x, por escrito | Tras tus pruebas manuales (`B8_ORDEN.md`) | Se puede activar 2.0 | 2.0 sigue sin etiqueta |
 | C2 | `"asia_2_0": true` en `config/defaults.json` | Sí, solo después de C1 | 2.0 queda activa por defecto | Se usa solo con tu `settings.json` |
-| C3 | Z: las dos limitaciones de Z4 (una regla no puede nombrar una app; la vigilancia no vuelve a preguntar) | Ya aceptadas el 6-dic; falta la prueba a mano (puntos 5, 6 y 9 de `Z4_PLAN.md`) | — | — |
+
+**Resuelta C3:** las dos limitaciones de Z4 las aceptaste el 6-dic y ya están en «Límites conocidos» de
+`INSTALAR_2.0.md`. No queda decisión; falta la prueba a mano (puntos 5, 6 y 9 de `Z4_PLAN.md`).
 
 ## D · Las 8 piezas diseñadas (`2x_DISENO.md`, Parte 2)
 

@@ -110,3 +110,6 @@ Cierra Asia (si ocultaste ventanas, `/mostrar` antes) y pon `"asia_2_0": false` 
 - En Windows, los comandos que Asia ejecuta no quedan aislados en archivos ni en red: lo que protege es la pregunta.
 - La delegación real, el agente M con el modelo real y la búsqueda web real aún no han pasado sus pruebas. El detalle
   está en [2_0_FALTA.md](planes/2_0_FALTA.md).
+- Modo silencioso (`/ocultar`): una regla tuya no puede nombrar una app (el motor de permisos solo ve cuántas ventanas
+  son), y tras tu «sí» la vigilancia de ventanas nuevas no vuelve a preguntar: vale para toda la lista mientras dure el
+  silencio.
