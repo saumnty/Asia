@@ -5,6 +5,7 @@
   red=False) y preguntando cada vez. **En Asia no hay ninguno todavía: no se ejecuta nada.**
 Aquí no se genera, descarga ni instala ningún CLI (nunca `cli-hub install`).
 """
+import os
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 from core import paths
 from core.permissions import EJECUTAR, LEER, Request
 from core.provenance import HERRAMIENTA, como_dato
+from core.rag.exclusions import is_link
 from core.session import Session
 from core.x2 import auditoria_cli, skills
 from core.x2.comun import puerta
@@ -38,10 +40,18 @@ def _demasiado_grande(carpeta: Path) -> bool:
     """Antes de leerlo entero para el hash: una carpeta como C:\\ no se recorre."""
     archivos = total = 0
 
-    for ruta in carpeta.rglob("*"):
-        if ruta.is_file():
+    for raiz, carpetas, nombres in os.walk(carpeta):
+        # rglob y os.walk entran en las junctions (Python 3.11): se podan; tiene_enlaces las rechaza después.
+        carpetas[:] = [n for n in carpetas if not is_link(os.path.join(raiz, n))]
+
+        for nombre in nombres:
+            ruta = os.path.join(raiz, nombre)
+
+            if is_link(ruta):
+                continue
+
             archivos += 1
-            total += ruta.stat().st_size
+            total += os.path.getsize(ruta)
 
             if archivos > MAX_ARCHIVOS or total > MAX_BYTES:
                 return True
