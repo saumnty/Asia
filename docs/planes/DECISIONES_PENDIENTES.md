@@ -20,6 +20,15 @@ abierta: no se desinstaló nada.
 | A7 | ¿Encender la búsqueda híbrida en `/saber`? (ya no baja ningún primer puesto: el de BM25 se queda; 4→6 de 14 en los 5, MRR 0,286→0,345) | Sí, a prueba: se midió con las mismas 14 preguntas con que se ajustó | `/saber` mezcla BM25 y embeddings | Sigue BM25 |
 | A8 | ¿La precarga del 7B en `/buscar` por texto se queda (con `asia_2_x`)? | Sí (~4 s menos en frío) | Ya está | Se quita; si la biblioteca no tiene nada, el 7B no se carga en balde |
 
+**Recomendación para lo que sigue abierto de A y C** (revisado de nuevo; nada aplicado):
+
+- A3: no conectar Obscura hasta demostrar que DNS y UDP no se saltan el proxy.
+- A6: desinstalar solo `torch`, `sentence-transformers` y huérfanos si no entrenas en local; añadir `pypdf` y `pillow` a `requirements.txt`.
+- A7: encender la híbrida a prueba en tu `settings.json` y volver a BM25 si no te convence.
+- A8: dejar la precarga (~4 s menos en frío; cuando no hay nada que citar, el 7B se carga en balde).
+- C1: hacer el «Orden único» de `PRUEBAS_SEMANA.md` y marcar cada fila; sin eso no se puede cerrar.
+- C2: no tocar `config/defaults.json` hasta que C1 esté completo.
+
 ## B · Para encender 2.x
 
 | # | Decisión | Recomendación | Si dices sí | Si dices no |
