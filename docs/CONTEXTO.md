@@ -536,9 +536,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ L: servidor (Jetson para el robot).
 - ⬜ Automejora supervisada. 💡 Vigía de repos: resumen y auditoría de los cambios en C:\archivo_repos\ y otros
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
+- 🔄 Cuaderno del sistema en borrador (Brain, permisos, escritura, confidencial, M, delegado, voz, memoria/RAG y Z4);
+  se revisa tras v2.0.
 
 ## Pendientes míos
-- Leer docs/planes/RESUMEN_NOCHE.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.
+- Leer docs/planes/RESUMEN_NOCHE.md (8-dic, cuarto maratón): 4 decisiones.
+- Leer docs/planes/RESUMEN_NOCHE_2026-12-08_4.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic, segundo maratón): 4 decisiones; Parte 4 de PRUEBAS_SEMANA, filas 16 a 51.
 - Contestar docs/planes/DECISIONES_PENDIENTES.md (quedan A3, A6, A7, A8, B, C1 y C2).
 - Probar la parte 4 de docs/planes/PRUEBAS_SEMANA.md con `asia_2_x`.
