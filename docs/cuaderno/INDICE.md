@@ -10,6 +10,7 @@
 | Modo confidencial | [confidencial.md](confidencial.md) | `core/confidential.py`, `core/provenance.py`, `providers/provider_router.py` |
 | M, modo maratón (F3) | [m.md](m.md) | `core/maraton/` |
 | Delegado (F4) | [delegado.md](delegado.md) | `core/delegar.py`, `core/delegar_hook.py` |
+| Voz (J1–J3, Z3) | [voz.md](voz.md) | `core/voice/`, `core/actions/voice.py` |
 
 Léelos en ese orden: Brain da el mapa; permisos, escritura y confidencial son las tres barreras; M y delegado se apoyan en ellas.
 
