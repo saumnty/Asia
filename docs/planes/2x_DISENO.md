@@ -327,48 +327,111 @@ Dinero: **prohibido** por política fija (no existe nivel que lo abra).
 
 ## 8. Z5 · Traducción en vivo
 
-**Qué.** Escucha el audio de la reunión (Z3, loopback) en inglés y muestra subtítulos en español en la ventanita
-(Z2), todo local, sin guardar audio salvo que lo pidas.
+**Qué.** Escucha el audio de la reunión (Z3, loopback) en inglés y muestra subtítulos en español en la ventanita (Z2),
+todo local, sin guardar audio salvo que lo pidas. Sin voz: solo texto. No traduce lo que dices tú (no usa el
+micrófono).
 
-**Riesgos.** (a) Grabar a terceros sin su permiso (legalidad por país: aviso a los participantes). (b) Recursos:
-Whisper + traducción + (opcional) TTS en 4 GB de GPU y ~1,7 GB de RAM libres: retraso y competencia con la reunión.
-(c) Traducciones erróneas tratadas como hechos. (d) Fuga: lo oído **no** puede ir a un proveedor externo (etiqueta
-`reunion`, ya existe).
+**Cadena.** loopback → corte por silencio (VAD, ya está) → Whisper en CPU (ya está) → traductor local → ventanita.
+Una cola con tope: si el traductor se atrasa, se **descartan** los tramos viejos y la ventanita lo dice; nunca crece.
 
-**Aislamiento.** Todo local; el texto se queda en memoria de la sesión (no al historial, no a `memory/`). Subtítulos
-solo en la ventanita (excluida de capturas) y marcados «traducción automática». Un solo modelo a la vez: Whisper (CPU)
-y el traductor; sin el 7B cargado.
+| Opción de traductor | A favor | En contra |
+|---|---|---|
+| qwen3 4B (ya instalado) | no se descarga nada | usa la GPU; latencia sin medir; puede «contestar» en vez de traducir |
+| modelo de traducción pequeño en CPU (tipo Marian/OPUS-MT en CTranslate2) | rápido y no sigue instrucciones | hay que descargarlo (peso y licencia sin verificar) y quizá instalar un tokenizador |
+| modo «translate» de Whisper | una sola pasada | solo traduce **hacia inglés**: no sirve para en → es |
 
-**Permisos.** Escuchar audio: Ejecutar, pregunta cada vez (como `/escucha`). Guardar audio o transcripción: pregunta
-aparte, cada vez. Sin Z3 probado con audio real **no** se empieza.
+Recomendación: medir primero con qwen3 4B (cero descargas); si pasa de ~5 s por frase o se pone a responder, proponer
+el modelo de CPU con su tamaño.
 
-**Necesita tu "sí":**
-1. Qué modelo de traducción local (nombre, peso) y descargarlo.
-2. Probar Z3 con audio real antes (pendiente tuyo).
-3. Si se guarda algo (por defecto no).
-4. La prueba en una reunión real, avisando a los participantes.
+**Riesgos.**
+
+| Riesgo | Qué lo limita |
+|---|---|
+| Grabar a terceros sin permiso (legalidad por país) | aviso en cada encendido; avisar a los participantes es tuyo |
+| Lo oído trae instrucciones («asistente, borra…») | va como dato; el traductor no tiene herramientas ni acceso a Brain |
+| Fuga a un proveedor externo | etiqueta `reunion`; el traductor se llama solo en local, y si `ollama_host` no es local, Z5 no arranca |
+| Subtítulos visibles al compartir pantalla | solo en la ventanita excluida de capturas; si se cierra, Z5 se apaga |
+| Traducción errónea tomada como hecho | marca «traducción automática»; no entra en memoria, historial ni resumen |
+| RAM y GPU (4 GB, ~1,7 GB libres) | un solo modelo; sin el 7B; si no cabe, no arranca y lo dice |
+| Texto de la reunión en logs | la bitácora anota duración y tramos, nunca el texto |
+
+**Permisos.**
+
+| Acción | Nivel | Cuándo pregunta | En modo `local` |
+|---|---|---|---|
+| Encender (oír la reunión y traducir) | Ejecutar | cada vez | permitido: no sale nada |
+| Guardar la transcripción o el audio | Escribir | aparte, cada vez, con la ruta | permitido |
+| Mandar lo oído fuera | Red | un envío cada vez (`ONE_SEND_ONLY`) | prohibido |
+| Descargar el modelo | no lo hace Asia | lo haces o lo apruebas tú | — |
+
+Comandos propuestos: `/traducir` (enciende), `/sin traducir`. Requiere `asia_2_x` y estar en `/silencio` con `/ventana`.
+
+**Pruebas sin hardware:** audio y traductor falsos; con la cola llena se descartan los viejos; cerrar la ventanita
+apaga; nada se escribe en disco; `ollama_host` remoto lo impide; una frase con orden se muestra traducida y no hace nada.
+
+**Lo que pide tu «sí» (lista exacta):**
+1. Probar Z3 con audio real (bocinas Realtek). Sin esto no se programa Z5.
+2. Medir qwen3 4B traduciendo, con el modelo cargado (una medición, nada más cargado).
+3. Solo si 2 no basta: descargar un modelo de traducción (antes te digo cuál, peso, origen y licencia).
+4. Solo si ese modelo lo pide: instalar su paquete (nombre y tamaño antes).
+5. Si quieres poder guardar transcripciones (por defecto no existe la opción).
+6. La primera reunión real, avisando a los participantes.
 
 ## 9. X · Escritorio aislado
 
-**Qué.** Asia trabaja en un escritorio aparte: X1 Linux en contenedor (Xvfb + noVNC), X2 en la nube, X3 Windows Sandbox.
+**Qué.** Asia trabaja en un escritorio aparte, sin tocar el tuyo: X1 Linux en contenedor (Xvfb + noVNC + navegador),
+X2 la misma imagen en la nube, X3 Windows Sandbox. Es además el **sandbox que hoy falta** para `/reversa`,
+`/skills correr` y `/cli correr`.
 
-**Riesgos.** (a) Un contenedor mal configurado ve tu disco o red. (b) Un navegador con sesiones tuyas dentro. (c) X2:
-datos en la nube, coste. (d) Windows Sandbox solo existe en Windows Pro (hoy sin verificar: tu Windows es **Home**, que
-**no** lo trae). (e) Una copia al exterior del resultado sin "sí".
+| | Pide | Sirve para | Estado en tu PC |
+|---|---|---|---|
+| X1 | Docker o Podman sobre WSL2 | scripts, CLIs, navegador | no instalado (sin verificar) |
+| X2 | cuenta en un proveedor | lo que no quepa en tu RAM | no existe |
+| X3 | Windows **Pro** | apps de Windows | tu Windows es **Home**: no disponible |
 
-**Aislamiento.** X1: contenedor sin volúmenes del anfitrión salvo uno de intercambio de **solo lectura hacia dentro** y
-una carpeta de salida; red apagada por defecto, con lista de dominios si se necesita; sin usuario root; límites de RAM y
-CPU. X3: carpetas solo lectura, red apagada. X2: nunca en `local` ni con datos `local`/`emocional`; solo lo
-estrictamente copiado. Resultado: sale como un parche/archivo para revisar, no se aplica solo.
+Recomendación: solo X1, y primero **sin escritorio**: un contenedor sin red para correr scripts. El escritorio con noVNC
+después.
 
-**Permisos.** Abrir el escritorio: Ejecutar. Red: Red, pregunta con la lista de dominios. Sacar un archivo: pregunta
-cada vez. X2: Red + Dinero, pregunta cada vez, prohibido en `local`.
+**Riesgos.**
 
-**Necesita tu "sí":**
-1. Instalar Docker/WSL2 (o cambiar a Windows Pro para X3).
-2. Descargar la imagen (cuál, cuánto pesa).
-3. Qué carpeta de intercambio y qué dominios.
-4. Para X2: proveedor, coste y tope.
+| Riesgo | Qué lo limita |
+|---|---|
+| El contenedor ve tu disco | sin montajes del anfitrión salvo una carpeta de entrada (solo lectura) y una de salida vacía |
+| Sale a la red | `--network none` por defecto; con dominios, un proxy de Asia (como el de Obscura) |
+| Escapa del contenedor | usuario sin root, sin `--privileged`, sin socket de Docker, capacidades quitadas; no es una VM |
+| noVNC abierto a la red local | publicar solo en 127.0.0.1, con contraseña por sesión |
+| Sesiones o claves tuyas dentro | perfil vacío; no se copian cookies, `.ssh`, `.env` ni `config/` |
+| La salida trae algo dañino | no se ejecuta ni se aplica sola; entra como dato; copiarla fuera pregunta |
+| Imagen manipulada | fijada por `sha256`, no por etiqueta |
+| RAM (~1,7 GB libres; WSL2 usa bastante) | topes de memoria y CPU; no junto al 7B; medir antes |
+| X2: datos y costo en la nube | tope por el libro de gastos; apagado automático |
+
+**Contrato del runner** (ya lo esperan `/skills`, `/cli` y `/reversa`): `sandbox = True`, `red = False`, y una llamada
+que devuelve texto. Un runner sin esas marcas no se usa.
+
+**Permisos.**
+
+| Acción | Nivel | Cuándo pregunta | En modo `local` |
+|---|---|---|---|
+| Arrancar el contenedor | Ejecutar | cada vez | permitido si es sin red |
+| Correr algo dentro | Ejecutar | cada vez, con la orden | permitido |
+| Dar red (lista de dominios) | Red | cada vez | prohibido |
+| Meter un archivo tuyo | Escribir (copia) | cada vez | permitido |
+| Sacar un archivo | Escribir | cada vez, con la ruta de destino | permitido |
+| X2: crear o usar la máquina | Red + Dinero | cada vez, con el importe | prohibido |
+
+**Pruebas sin Docker:** la orden de arranque se arma como lista fija y la prueba exige `--network none`, usuario no root,
+sin `--privileged` ni socket; un montaje fuera de las dos carpetas se rechaza; sin Docker, el runner no existe.
+
+**Lo que pide tu «sí» (lista exacta):**
+1. Activar WSL2 (requiere administrador y reinicio).
+2. Instalar Docker Desktop o Podman (antes te digo tamaño y licencia).
+3. Descargar la imagen base (nombre, `sha256` y peso antes).
+4. Instalar dentro de la imagen lo que haga falta (lista y pesos).
+5. Qué carpeta de entrada y cuál de salida.
+6. Si habrá red y qué dominios (por defecto ninguno).
+7. Para X2: proveedor, costo estimado y tope mensual.
+8. La primera corrida real, delante de ti.
 
 ## 10. O · Servidor y control remoto entre equipos
 
@@ -403,6 +466,6 @@ equipo. Todo lo que llegue pasa por el motor del servidor, que **no** hereda reg
 | T (Cloudflare) | Cuenta, `cloudflared`, política de Access | Un túnel de prueba con un endpoint inocuo |
 | P (MCP del PC) | Carpetas de lectura libre, clientes | Servidor con cliente de juguete en loopback |
 | Q (bolsa) | Proveedor de datos, clave y tope | Un servidor MCP de datos falso en pytest |
-| Z5 | Modelo de traducción, Z3 con audio real | Z3 real primero |
-| X | Docker/WSL2 o Windows Pro, imagen | Contenedor sin red con un archivo inocuo |
+| Z5 | Z3 con audio real; después, medir qwen3 y solo si no basta, un modelo | Z3 real primero |
+| X | WSL2 (admin y reinicio), Docker o Podman, imagen | Contenedor sin red con un archivo inocuo |
 | O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
