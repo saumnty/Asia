@@ -177,3 +177,8 @@ def test_cli_json(monkeypatch, capsys, tmp_path):
     # y la salida de texto no falla
     assert me.main(["--ctx", "4096"]) == 0
     assert "No se descargó nada" in capsys.readouterr().out
+
+
+def test_en_codigo_no_salen_modelos_de_charla():
+    assert "code" not in MODELOS["qwen3:8b"]["uso"]
+    assert {n for n, m in MODELOS.items() if "code" in m["uso"]} == {n for n in MODELOS if "coder" in n}
