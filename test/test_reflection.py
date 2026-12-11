@@ -305,3 +305,17 @@ def test_valores_en_defaults():
 
     assert defaults["reflection"]["summary_timeout_s"] > 0
     assert defaults["answer_limits"]["session_summary"]["tokens"] > 0
+
+
+def test_una_respuesta_con_aviso_de_tope_no_llega_como_cortada():
+    from core import prompts
+    from core.reflection import SessionLog, session_description
+
+    log = SessionLog()
+    log.add("qué es un grafo", "Un conjunto de nodos y aristas. [Respuesta recortada en 150 tokens (answer_limits en config).]", "chat")
+    log.add("hola", None, "chat")
+    description = session_description(log)
+
+    assert "recortada" not in description and "cortada" not in description
+    assert "Asia: Un conjunto de nodos y aristas." in description and "Asia: (sin respuesta)" in description
+    assert "No digas que una respuesta quedó cortada" in prompts.session_summary(description)

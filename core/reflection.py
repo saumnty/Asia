@@ -114,9 +114,11 @@ class SessionLog:
         return len(self.turns)
 
     def add(self, text: str, answer: str, action: str):
+        # El aviso de tope no es parte de la respuesta: el resumen la contaba como "cortada".
+        answer = CUT_NOTICE.sub("", answer or "")
         self.turns.append({
             "texto": shorten(text),
-            "respuesta": shorten(answer) if answer else "(sin respuesta o cortada)",
+            "respuesta": shorten(answer) if answer else "(sin respuesta)",
             "accion": action,
         })
 
