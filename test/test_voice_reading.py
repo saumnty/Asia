@@ -367,3 +367,13 @@ def test_una_respuesta_normal_se_lee_entera_y_sin_aviso(capsys):
 
 def test_los_puntos_suspensivos_separados_siguen_cortando_la_frase():
     assert SentenceSplitter().feed("Bueno ... sigue") == ["Bueno ..."]
+
+
+def test_max_chars_invalido_usa_el_de_por_defecto():
+    from core.voice import reading as r
+
+    for malo in (None, "dos mil", [1]):
+        assert r.Reading(None, None, max_chars=malo).max_chars == r.MAX_SPOKEN_CHARS
+
+    assert r.Reading(None, None, max_chars="50").max_chars == 50
+    assert r.Reading(None, None, max_chars=-3).max_chars == 0

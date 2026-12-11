@@ -124,7 +124,10 @@ class Reading:
     """Una respuesta que se lee frase por frase. timings: la medición del mensaje (--timing)."""
 
     def __init__(self, tts, speaker, timings=None, notices=None, normalizar=False, max_chars=MAX_SPOKEN_CHARS):
-        self.max_chars = max_chars
+        try:
+            self.max_chars = max(int(max_chars), 0)
+        except (TypeError, ValueError):
+            self.max_chars = MAX_SPOKEN_CHARS
         self.said_chars = self.raw_chars = 0
         self.truncated = False
         self.tts = tts
@@ -173,6 +176,11 @@ class Reading:
         if len(chunk) > room:
             self.truncated = True
             chunk = chunk[:room]
+            corte = max(chunk.rfind(" "), chunk.rfind("\n"))
+
+            # Sin partir una palabra (o una clave larga) por la mitad.
+            if corte > 0:
+                chunk = chunk[:corte]
 
         for part in self.splitter.feed(chunk):
             self.say(to_speakable(part, note=False, normalizar=self.normalizar))
