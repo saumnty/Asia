@@ -18,7 +18,7 @@ def di(texto):
     ("Ocupa 512 MB", "Ocupa 512 megas."),
     ("Nos vemos 18:30", "Nos vemos 18 y 30."),
     ("A las 07:00", "A las 7 en punto."),
-    ("Cuesta $1,200.50", "Cuesta 1,200.50 pesos."),
+    ("Cuesta $1,200.50", "Cuesta 1200.50 pesos."),
     ("Tope de 5 USD", "Tope de 5 dólares."),
     ("El 1er intento y la 2.ª vez", "El primer intento y la segunda vez."),
     ("Abre el PDF", "Abre el pe de efe."),
@@ -92,9 +92,21 @@ def test_una_cita_biblica_no_es_una_hora(texto, esperado):
 
 @pytest.mark.parametrize("texto, esperado", [
     ("Cuesta MX$5", "Cuesta 5 pesos."),
-    ("Son MXN$ 1,200 hoy", "Son 1,200 pesos hoy."),
+    ("Son MXN$ 1,200 hoy", "Son 1200 pesos hoy."),
     ("Paga MX$1", "Paga 1 peso."),
     ("Paga MX$5 MXN", "Paga 5 pesos."),
 ])
 def test_mx_pesos(texto, esperado):
     assert di(texto) == esperado
+
+
+@pytest.mark.parametrize("escrito, dicho", [
+    ("Son 1,200 pasos.", "Son 1200 pasos."),
+    ("Hay 12,500,000 filas.", "Hay 12500000 filas."),
+    ("Vale 1,200.50 hoy.", "Vale 1200.50 hoy."),
+    ("Pesa 0,125 gramos y 3,5 más.", "Pesa 0,125 gramos y 3,5 más."),
+    ("Los puntos 1,2 y 3.", "Los puntos 1,2 y 3."),
+])
+@pytest.mark.parametrize("normalizar", [False, True])
+def test_la_coma_de_millares_no_se_lee_como_coma(escrito, dicho, normalizar):
+    assert to_speakable(escrito, note=False, normalizar=normalizar) == dicho

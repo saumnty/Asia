@@ -12,6 +12,8 @@ PATH = re.compile(
 )
 FRACTION = re.compile(r"(?<![\w/.,])(\d+)/(\d+)(?![\w/]|[.,]\d)")
 DATE = re.compile(r"(?<![\w/])(\d{1,2})/(\d{1,2})/(\d{2,4})(?![\w/])")
+# "1,200" (coma de millares, como en México): Piper decía "uno coma doscientos". "0,125" sí es un decimal.
+THOUSANDS = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?!\d|,\d)")
 PARTS_OF = {2: "medio", 3: "tercio", 4: "cuarto", 5: "quinto", 6: "sexto", 7: "séptimo", 8: "octavo", 9: "noveno", 10: "décimo"}
 NAMED = re.compile(r"\b(?:archivo|carpeta|fichero|directorio)\s+$", re.IGNORECASE)
 ARTICLE = re.compile(r"\b(?:el|la|un|una|del|al)\s+$", re.IGNORECASE)
@@ -27,7 +29,8 @@ def fraction(match) -> str:
 
 
 def speak_numbers(text: str) -> str:
-    """"3/4" es "3 cuartos" y "04/12/2026", "04 del 12 del 2026": no son rutas."""
+    """"3/4" es "3 cuartos", "04/12/2026" es "04 del 12 del 2026" (no son rutas) y "1,200" es "1200"."""
+    text = THOUSANDS.sub(lambda m: m.group().replace(",", ""), text)
     return FRACTION.sub(fraction, DATE.sub(r"\1 del \2 del \3", text))
 
 
