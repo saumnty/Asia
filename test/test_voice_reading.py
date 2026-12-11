@@ -363,3 +363,7 @@ def test_una_respuesta_normal_se_lee_entera_y_sin_aviso(capsys):
 
     assert reading.spoken == ["Un grafo bipartito tiene dos grupos.", "Las aristas van de uno al otro."]
     assert "Voz:" not in capsys.readouterr().err
+
+
+def test_los_puntos_suspensivos_separados_siguen_cortando_la_frase():
+    assert SentenceSplitter().feed("Bueno ... sigue") == ["Bueno ..."]

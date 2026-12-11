@@ -18,7 +18,7 @@ from core.voice.speakable import screen_note, to_speakable
 # Fin de frase: punto, "!", "?" o "…" seguido de espacio (no "3.5" ni "1. " de
 # una lista numerada, ni "archivo.py"), o un salto de línea.
 # Se empieza solo al principio de la racha: desde cada punto de "Te amo......" no acababa nunca.
-BOUNDARY = re.compile(r"(?:(?<=[^\d\s.!?…])[.!?…]|(?<=\d)[.!?…](?=[.!?…]))[.!?…]*[\"')\]»]*(?=\s)|\n")
+BOUNDARY = re.compile(r"(?:(?<=[^\d\s.!?…])[.!?…]|(?<=[\d\s])[.!?…](?=[.!?…]))[.!?…]*[\"')\]»]*(?=\s)|\n")
 # Topes de lo que va a la voz: lo dicho por respuesta, cada tramo que se le pasa a Piper, las letras seguidas y
 # el texto escrito que se mira (con "di te amo lo más alargado posible" se colgaba).
 MAX_SPOKEN_CHARS = 2000
