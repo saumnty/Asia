@@ -160,7 +160,14 @@ class Almacen:
 
         try:
             datos = json.loads(self.ruta.read_text(encoding="utf-8"))
-            lista = [Vigia.de_dict(d) for d in datos["vigias"]]
+            lista = []
+
+            for d in datos["vigias"]:
+                try:
+                    lista.append(Vigia.de_dict(d))
+                except (ValueError, TypeError):          # uno inválido no se lleva a los demás
+                    self.error = "había un vigía inválido: lo salté"
+
             self.pendientes = [limpio(p, 600) for p in datos.get("pendientes") or []][-MAX_PENDIENTES:]
             return lista
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -199,8 +206,8 @@ def proponer(frase: str, ciudad: str = CIUDAD, ahora: datetime | None = None, ho
             texto = (texto[:m.start()] + " " + texto[m.end():]).strip()
             break
 
-    if repetir is None:
-        return None, "No entendí cada cuánto: di «cada día», «cada semana» o «cada N horas»."
+    if repetir is None or programacion._paso(repetir) is None:
+        return None, "No entendí cada cuánto: di «cada día», «cada semana» o «cada N horas» (N mayor que 0)."
 
     if (m := re.search(r"\ba las (\d{1,2})\b", texto)) and 0 <= int(m[1]) <= 23:
         hora, texto = int(m[1]), (texto[:m.start()] + " " + texto[m.end():])
@@ -370,7 +377,9 @@ def notificar_windows(titulo: str, texto: str) -> bool:
     entorno = dict(os.environ, ASIA_AVISO_TITULO=limpio(titulo, 80), ASIA_AVISO_TEXTO=limpio(texto, 300))
 
     try:
-        hecho = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", guion], env=entorno,
+        raiz = os.environ.get("SystemRoot") or r"C:\Windows"
+        powershell = os.path.join(raiz, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+        hecho = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", guion], env=entorno,
                                capture_output=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return hecho.returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -404,13 +413,13 @@ class Duet:
     # -------- permisos y topes
 
     def _tope_vigia(self) -> int:
-        return max(0, int(self.config.get("max_consultas_dia", MAX_CONSULTAS_VIGIA_DIA)))
+        return max(0, _entero(self.config.get("max_consultas_dia"), MAX_CONSULTAS_VIGIA_DIA))
 
     def _tope_total(self) -> int:
-        return max(0, int(self.config.get("max_consultas_total_dia", MAX_CONSULTAS_TOTAL_DIA)))
+        return max(0, _entero(self.config.get("max_consultas_total_dia"), MAX_CONSULTAS_TOTAL_DIA))
 
     def _ventana(self, ahora: datetime) -> bool:
-        return int(self.config.get("desde", DESDE)) <= ahora.hour < int(self.config.get("hasta", HASTA))
+        return _entero(self.config.get("desde"), DESDE) <= ahora.hour < _entero(self.config.get("hasta"), HASTA)
 
     def _veto(self):
         """Por qué no puede salir a buscar ahora (flag, modo confidencial o local, reglas prohibidas), o ""."""
@@ -431,7 +440,7 @@ class Duet:
 
     def proponer(self, frase: str):
         vigia, motivo = proponer(frase, self.config.get("ciudad") or CIUDAD, self.reloj(),
-                                 int(self.config.get("hora_diaria", HORA_DIARIA)))
+                                 _entero(self.config.get("hora_diaria"), HORA_DIARIA))
         return vigia, motivo
 
     def guardar_nuevo(self, vigia: Vigia, aprobado: bool) -> Vigia:
@@ -500,15 +509,14 @@ class Duet:
         with _CANDADO:
             lista = self.almacen.cargar()
             vigia = next((v for v in lista if v.id == id_), None)
-
-            if vigia is None:
-                return None
-
             hoy = self.reloj().strftime("%Y-%m-%d")
             total = [sum(v.consultas_hoy for v in lista if v.dia == hoy)]
-            corrida = self.correr(vigia, self.reloj(), total)
-            self.almacen.guardar(lista)
 
+        if vigia is None:
+            return None
+
+        corrida = self.correr(vigia, self.reloj(), total)
+        self._fusionar([vigia], [])
         return corrida
 
     # -------- correr
@@ -525,7 +533,12 @@ class Duet:
 
         hilo = threading.Thread(target=trabajo, daemon=True, name="asia-avisos-busqueda")
         hilo.start()
-        hilo.join(float(self.config.get("tiempo_max_s", TIEMPO_MAX_S)))
+        try:
+            espera = float(self.config.get("tiempo_max_s", TIEMPO_MAX_S))
+        except (TypeError, ValueError):
+            espera = TIEMPO_MAX_S
+
+        hilo.join(espera)
 
         if hilo.is_alive():
             return [], "tiempo"
@@ -597,26 +610,40 @@ class Duet:
         if not flag_2x.activo(self.settings) or not self._ventana(ahora):
             return []
 
-        with _CANDADO:
+        with _CANDADO:                          # se elige con el candado, pero se busca SIN él (hasta 25 s cada una)
             lista = self.almacen.cargar()
             total = [sum(v.consultas_hoy for v in lista if v.dia == ahora.strftime("%Y-%m-%d"))]
-            avisos, cambio = [], False
+            tocan = [v for v in lista if v.estado == "activo" and v.aprobado_vigente
+                     and not (v.proxima and v.proxima > ahora)]
 
-            for vigia in lista:
-                if vigia.estado != "activo" or not vigia.aprobado_vigente or (vigia.proxima and vigia.proxima > ahora):
-                    continue
+        avisos = []
 
-                corrida = self.correr(vigia, ahora, total)
-                cambio = True
-                avisos += corrida.avisos
+        for vigia in tocan:
+            avisos += self.correr(vigia, ahora, total).avisos
 
-            if avisos:
-                self.almacen.pendientes += avisos
-
-            if cambio:
-                self.almacen.guardar(lista)
+        if tocan:
+            self._fusionar(tocan, avisos)
 
         return self._entregar(avisos, ahora)
+
+    def _fusionar(self, corridos: list, avisos: list):
+        """Guarda lo que cambió al correr, sobre lo que haya ahora en el archivo: un vigía borrado, pausado o
+        cambiado mientras se buscaba no se resucita ni se pisa."""
+        with _CANDADO:
+            lista = self.almacen.cargar()
+            por_id = {v.id: v for v in lista}
+
+            for hecho in corridos:
+                actual = por_id.get(hecho.id)
+
+                if actual is None or actual.huella() != hecho.huella() or actual.estado != "activo":
+                    continue
+
+                for campo in ("proxima", "ultima", "dia", "consultas_hoy", "vistos"):
+                    setattr(actual, campo, getattr(hecho, campo))
+
+            self.almacen.pendientes += avisos
+            self.almacen.guardar(lista)
 
     def _entregar(self, avisos: list, ahora: datetime) -> list:
         if not avisos:
@@ -656,6 +683,13 @@ class Duet:
 _CANDADO = threading.RLock()
 
 
+def _entero(valor, defecto: int) -> int:
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return defecto
+
+
 def _bloque(settings) -> dict:
     try:
         bloque = settings.get("avisos") if settings is not None else None
@@ -685,7 +719,12 @@ def buscador_searxng(settings, engine, transporte=None, libro=None):
 
     def buscar(consulta):
         # La consulta es la aprobada más la ciudad: nada de tu correo ni de tu memoria.
-        return buscador.buscar(consulta, n=MAX_RESULTADOS, ask=None, etiquetas=frozenset({"usuario"})).resultados
+        hecho = buscador.buscar(consulta, n=MAX_RESULTADOS, ask=None, etiquetas=frozenset({"usuario"}))
+
+        if not hecho.resultados and (hecho.negados or hecho.errores):
+            raise PermissionError("negado o con error")          # no es lo mismo que «sin resultados»
+
+        return hecho.resultados
 
     return buscar
 
@@ -708,7 +747,7 @@ def comando_avisos(brain, resto, engine, ask, duet: Duet | None = None) -> str:
     accion = palabras[0].lower() if palabras else "listar"
     argumento = palabras[1].strip() if len(palabras) > 1 else ""
 
-    if accion == "correo" or _norm(" ".join(palabras)) in ("que me perdi", "resumen"):
+    if accion == "correo" or re.sub(r"[¿?¡!]", "", _norm(" ".join(palabras))).strip() in ("que me perdi", "resumen"):
         from core.x2 import avisos_correo                 # el clasificador de Gmail (solo con correos simulados)
 
         return avisos_correo.comando_correo(brain, argumento if accion == "correo" else "resumen", engine, ask)
@@ -795,6 +834,20 @@ def comando_avisos(brain, resto, engine, ask, duet: Duet | None = None) -> str:
 
             if v is not None and duet.buscar is None:
                 return SIN_SEARXNG
+
+            if v is None:
+                return f"No hay un vigía #{ver_id}."
+
+            respuesta = None
+
+            if ask is not None:
+                try:
+                    respuesta = ask(f"¿Apruebo este vigía? s/N\n{propuesta_texto(v)}", "Lo apruebas una vez.")
+                except Exception:
+                    respuesta = None
+
+            if not _dijo_si(respuesta):
+                return f"No lo aprobé. {propuesta_texto(v)}"
 
             v = duet.aprobar(ver_id)
             return f"Aprobado: vigía #{v.id} activo." if v else f"No hay un vigía #{ver_id}."

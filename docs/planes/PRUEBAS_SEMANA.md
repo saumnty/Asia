@@ -374,3 +374,177 @@ Clave:
 | # | Pega esto | Debe salir | Resultado |
 |---|---|---|---|
 | 58 | PS: `cd C:\Asia; Set-Content -Encoding ascii C:\juguete\hook.json '{"tool_name":"Bash","tool_input":{"command":"curl \ud800"}}'; cmd /c ".venv\Scripts\python.exe -I core\delegar_hook.py C:\juguete\hook.jsonl < C:\juguete\hook.json"; $LASTEXITCODE` | «Asia lo niega: …» y `2` (antes salía `1`, que no bloquea) | ______ |
+
+## Pruebas del viernes 11-dic (a mano; ninguna está probada por mí)
+
+Lo que arreglé hoy en los 12 commits locales y que solo tú puedes comprobar (oído, ventanas reales, audio real). Todo desde
+PowerShell 5 en `C:\Asia`. Los bloques usan `@' … '@` (comillas simples, sin `$` entre comillas dobles); el cierre `'@`
+va en la columna 0. Anota ✅ o ❌ y lo que oíste. Un modelo a la vez (`ollama ps` entre una y otra).
+
+### V1 · «por ciento» y números: texto, y luego el oído
+
+Texto (sin voz, sin modelo):
+
+```powershell
+cd C:\Asia
+@'
+from core.voice.speakable import to_speakable as t
+s = 'Subio 50% y son 1,200 pesos, o 50 por ciento mas'
+print(t(s, normalizar=True))
+print(t(s, normalizar=False))
+'@ | Set-Content -Encoding utf8 $env:TEMP\viernes_num.py
+.venv\Scripts\python.exe -I $env:TEMP\viernes_num.py
+```
+
+**Debe salir** (es lo que salió en mi máquina el 11-dic):
+
+```
+Subio 50 porciento y son 1200 pesos, o 50 porciento mas.
+Subio 50% y son 1200 pesos, o 50 porciento mas.
+```
+
+El «%» solo pasa a «porciento» con `asia_2_x` (primera línea); «por ciento» escrito con palabras y la coma de millares
+(«1,200» → «1200») valen siempre.
+
+Oído (`asia --voz`; Piper lee «1200» como «mil doscientos» y «porciento» de corrido, pero **yo no lo he oído**):
+
+| # | Escribe | Debe oírse | Resultado |
+|---|---|---|---|
+| V1a | `repite tal cual: son 1,200 pesos` | «mil doscientos pesos», no «uno coma doscientos» | ______ |
+| V1b | `repite tal cual: subió el 50 por ciento` | «por ciento» de corrido, sin cortar la «por» | ______ |
+| V1c | `repite tal cual: subió 50%` (con `"asia_2_x": true`) | igual que V1b | ______ |
+
+### V2 · Tope de lo que se lee en voz alta (`voice.max_spoken_chars`, por defecto 2000)
+
+Con `asia --voz` (sin `asia_2_x` ni otra clave):
+
+| # | Escribe | Debe salir | Resultado |
+|---|---|---|---|
+| V2a | `di Te amo lo más alargado posible` | **no se cuelga**: lee el principio (unos 2 min como mucho) y dice «El resto está en pantalla.»; en pantalla, `[Voz: leí solo el principio; la respuesta completa está en pantalla.]` y la respuesta completa. Anota cuánto tarda en empezar a hablar y si el Enter o Ctrl+C la cortan | ______ |
+| V2b | `explícame a fondo cómo funciona un motor de combustión` | lectura larga normal; si pasa de 2000 caracteres, se corta con el mismo aviso (es el cambio de comportamiento: antes leía todo) | ______ |
+
+Para ver el corte sin esperar minutos, pon en tu `config\settings.json` (lo editas tú; luego quítalo):
+
+```json
+"voice": { "max_spoken_chars": 200 }
+```
+
+Si ya tienes un bloque `"voice"`, añade solo la línea `"max_spoken_chars": 200`. Quitarlo vuelve a 2000.
+
+### V3 · Z4: las ventanas vuelven al frente (con tus apps reales)
+
+Preparación: Bloc de notas, WhatsApp (o tu app de chat) y otra más, solapadas, con el Bloc de notas **arriba del todo**.
+Anota el orden con Alt+Tab. Es el mismo guion de la **Parte 5, Paso H (filas 52 a 54)**, con estos añadidos:
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| V3a | `/silencio` → `s` → `/sin silencio` (desde la terminal) | las ventanas vuelven; la que estaba arriba **sigue arriba**, no al fondo | ______ |
+| V3b | `/silencio` → `s` → `/ventana` → dentro de la ventanita `/mostrar` | igual que V3a, con la ventanita abierta (este era el caso que fallaba) | ______ |
+| V3c | Tras V3a y V3b, con el ratón comprueba que **ninguna** ventana restaurada se queda «siempre encima»: abre otra app y ponla delante | la app nueva tapa a las restauradas | ______ |
+| V3d | Lo mismo con el Administrador de tareas (como administrador) | o vuelve, o lo dice; nunca queda minimizado en silencio | ______ |
+
+Si alguna falla, anota la app y si estaba abierta la ventanita.
+
+### V4 · Resumen de escucha: «partido» y la opinión, atribuida
+
+Necesita audio real en la PC (altavoces o auriculares con el sonido saliendo por el equipo, no por el micrófono). Ponlo
+con una narración de fútbol de YouTube, en español, con el narrador dando una opinión («qué mal árbitro»).
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| V4a | `/silencio` → `s` → `/escucha` → Enter en línea vacía mientras suena la narración | `🎧 Escuchando la reunión…`, y luego un resumen en 1 o 2 frases con 🎧 | ______ |
+| V4b | Lee el resumen | dice «partido» (no «partida») y la opinión del narrador va como «según el narrador…», no como hecho. Probado por mí **solo con texto inventado en qwen3:4b-instruct: 6 de 6**; es una instrucción al modelo, no una garantía | ______ |
+| V4c | `/sin escucha` y `/sin silencio` | vuelve todo como estaba | ______ |
+
+### Antes de empezar cualquiera
+
+```powershell
+cd C:\Asia
+git status --short      # vacío (o solo lo que hayas editado tú, como settings.json)
+ollama ps               # sin modelos cargados
+```
+
+## Duet · `/avisos` (11-dic; escrito por mí, **nada probado por ti**)
+
+Detrás de `asia_2_x`. Tus decisiones: ciudad Ciudad de México, búsqueda con SearXNG local, aviso por notificación de
+Windows, horario de 6:00 a 24:00. Gmail **no está conectado**. Todo en PowerShell 5, en `C:\Asia`; los bloques usan
+`@' … '@` y el cierre `'@` va en la columna 0. Pon la clave y **quítala al acabar** (no la dejes en `false`):
+
+```json
+"asia_2_x": true
+```
+
+### D1 · Sin SearXNG (no necesita nada instalado)
+
+```powershell
+cd C:\Asia
+.venv\Scripts\python.exe test\manual\check_avisos.py
+```
+
+**Debe salir** 13 líneas `OK` y `TODO OK` (es búsqueda y correo simulados; no toca `data\`, `logs\` ni `config\`).
+
+Dentro de Asia (ábrela con la clave puesta):
+
+| # | Escribe | Debe salir | Resultado |
+|---|---|---|---|
+| D1a | `/avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva` | te enseña qué buscará («batallas de freestyle» en Ciudad de México, cada día a las 9:00, gasto 0), dice que no tiene SearXNG local y «No lo guardé». No pregunta nada | ______ |
+| D1b | `/avisos listar` | «No hay vigías» | ______ |
+| D1c | `/avisos correo resumen` | «Gmail no está conectado: falta tu sí y el acceso OAuth de solo lectura…» | ______ |
+| D1d | `/avisos correo mapa` | las reglas urgentes (beca, UAM, Spotify, Telcel, Bait, suscripción) y «ninguno» en remitentes y temas | ______ |
+| D1e | `/avisos crear busca batallas de freestyle` | «No entendí cada cuánto…» | ______ |
+
+### D2 · Con SearXNG local (**necesita tu sí antes de instalar nada; yo no he instalado nada**)
+
+No lo hay en tu equipo: no encontré `docker` y nada contesta en los puertos 8080 y 8888. Lo que pediría, en este orden, y
+cada paso espera tu «sí»:
+
+1. Docker Desktop (necesita WSL2, permisos de administrador y probablemente reiniciar; su peso **no lo he medido**).
+2. La imagen `searxng/searxng` de Docker Hub (unos cientos de MB, **sin medir**) y un `settings.yml` mío en una carpeta
+   tuya que permita `format=json` y deje solo motores sin Google (`wikipedia`, `duckduckgo`, `brave`, `mojeek`).
+3. Que escuche **solo en `127.0.0.1`** (nunca en la red) y arrancarlo con `docker run` (te doy la orden exacta).
+4. En tu `settings.json`, dentro de `"aprendizaje"`: `"searxng_url": "http://127.0.0.1:8888"`. Asia solo acepta una
+   dirección local.
+
+Cuando lo tengas y me lo digas, compruebas SearXNG (sin Asia):
+
+```powershell
+@'
+$r = Invoke-RestMethod -Uri 'http://127.0.0.1:8888/search?q=freestyle+mexico&format=json'
+$r.results | Select-Object -First 3 title, url | Format-List
+'@ | Set-Content -Encoding utf8 $env:TEMP\searx.ps1
+powershell -NoProfile -File $env:TEMP\searx.ps1
+```
+
+**Debe salir** tres resultados con título y enlace. Si dice 403, falta `json` en `formats` del `settings.yml`.
+
+| # | Escribe (dentro de Asia) | Debe salir | Resultado |
+|---|---|---|---|
+| D2a | `/avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva` y `s` | la propuesta con la pregunta «¿Apruebo este vigía?»; con `s`, «Listo: vigía #1 activo. Primera búsqueda …» (mañana a las 9:00, o hoy si aún no pasa) | ______ |
+| D2b | `/avisos ahora 1` | los resultados nuevos, cada uno con título, **fecha**, **lugar** y **enlace** (o «sin fecha clara» / «sin lugar claro»), y «una sola fuente» si solo salió de un sitio. Anota cuántos ves y si el lugar y la fecha son los que dice la página | ______ |
+| D2c | `/avisos ahora 1` otra vez | «Busqué y no hay nada nuevo.» (lo visto no se repite) | ______ |
+| D2d | `/avisos ahora 1` una tercera vez el mismo día | con el tope por defecto (2 al día por vigía): «Hoy ya gasté las consultas permitidas.» | ______ |
+| D2e | `/avisos ver 1` y `/avisos listar` | el vigía activo y cuántos resultados recuerda | ______ |
+| D2f | `/avisos pausar 1`, `/avisos reanudar 1`, `/avisos borrar 1` | cada uno lo dice; tras borrar, `listar` queda vacío | ______ |
+
+La **notificación de Windows** solo sale del tick automático (no de `/avisos ahora`). Para verla sin esperar a mañana:
+crea el vigía a una hora cercana, por ejemplo `/avisos crear busca cada día batallas de freestyle a las 14` (en una hora
+dentro de 6 a 23), déjala abierta y espera a esa hora. **Debe salir** una notificación «Asia · aviso nuevo» con título,
+fecha, lugar y enlace, **solo** si hay algo nuevo; sin resultados nuevos, nada. Anota si salió y a qué hora.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| D2g | Con un vigía activo, `/silencio` y espera su hora | **ninguna** notificación ni voz; después de `/sin silencio`, `/avisos ver` muestra lo que se acumuló | ______ |
+| D2h | Cambia a `"confidential_mode": "local"` en tu `settings.json` (o `/modo local`) y `/avisos ahora 1` | «No busco» por modo local; nada sale a la red | ______ |
+| D2i | Revisa `logs\avisos.jsonl` con `Get-Content C:\Asia\logs\avisos.jsonl` | líneas con `busqueda`, `aviso`, ids y números; **ni títulos, ni enlaces, ni la consulta** | ______ |
+
+### D3 · Correo (solo simulado; Gmail necesita tu sí aparte)
+
+El clasificador ya funciona con correos de mentira (los de `check_avisos.py`). **Conectar Gmail** pide, y yo no hago sin
+tu «sí»: crear un proyecto y credenciales OAuth en Google Cloud con el permiso `gmail.readonly` (solo lectura), un token
+guardado fuera del repo (nunca en logs ni prompts), y tu «sí» en cada acceso. Hasta entonces `/avisos correo resumen`
+dice que Gmail no está conectado.
+
+### Cierre
+
+Quita `asia_2_x` (y cualquier `searxng_url` que no quieras dejar) de tu `settings.json`; si instalaste SearXNG y no lo
+quieres, `docker stop searxng` lo para.

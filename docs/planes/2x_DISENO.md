@@ -545,6 +545,33 @@ preguntaría: la aprobación de cada vigía tiene que quedar como permiso acotad
 6. Tope de gasto (y de consultas).
 7. Nombre del comando, por el choque con `/vigia` de repos.
 
+### 13.8 Decisiones tomadas el 11-dic y estado (🔄 implementado con simulados; sin probar por ti)
+Decididas por Santiago: ciudad fija **Ciudad de México** (nunca GPS sin tu sí; `avisos.ciudad` la cambia); búsqueda
+**SearXNG local/gratis** (gasto 0; si no está instalado, `/avisos crear` dice qué pasos pide y no guarda nada hasta tu
+sí); aviso por **notificación de Windows** (nunca voz; en `/silencio` no sale ninguna y queda en `/avisos ver`); corre y
+avisa de **6:00 a 24:00** (fuera de eso acumula para `/avisos ver`); comando **`/avisos`** (`crear|listar|ver|ahora|
+aprobar|pausar|reanudar|borrar|correo`); urgentes en correo: becas, UAM, Spotify, Telcel, Bait y suscripciones, con un
+mapa de remitentes y temas que Asia propone y tú apruebas. Recomendadas por mí y aceptadas: tope de **2 consultas al
+día por vigía y 6 en total**, una búsqueda al día a las **9:00** si la frase no dice hora, correo **sin conectar** hasta
+tu sí.
+
+Cómo quedó: el vigía se aprueba una vez y la aprobación guarda un hash de (consulta, ciudad, frecuencia, hora); si cambia
+algo, no corre hasta aprobar otra vez. Reusa el lenguaje y el cálculo de repeticiones de `core/programacion.py` y el tick
+del launcher (cada 30 s), pero guarda en `data/avisos/avisos.json`: el tick de `/programar` no ejecuta tareas de acción
+(el motor desatendido niega lo que preguntaría), así que la aprobación vive en el propio vigía y el motor solo vetará
+(política fija, modo local, reglas «prohibido»). Lo visto se recuerda por enlace y por título+fecha+lugar. Fecha y lugar
+se sacan con patrones sencillos del título y el resumen; si no salen claros, el aviso lo dice. Lo que suena a orden para
+un asistente se descarta. Bitácora `logs/avisos.jsonl` sin contenido. Topes: 300 KB y 10 s del transporte, 25 s por
+búsqueda, 8 resultados, 5 avisos por corrida, 200 correos por lectura.
+
+Revisión de Opus (11-dic) tratada: «cada 0 horas» ya no se acepta y un vigía inválido no aparta el archivo entero; la
+búsqueda ya no retiene el candado; el remitente cuenta por la dirección real (`<…>`) y su dominio registrable, y también
+se revisa contra órdenes; `/avisos aprobar` vuelve a enseñar y preguntar; PowerShell va por ruta absoluta; un permiso
+negado no se confunde con «sin resultados».
+
+Límites conocidos: la extracción de lugar es una heurística y puede fallar; la corroboración con 2 fuentes solo marca «una sola
+fuente»; el modo confidencial `abierto` no corta (solo `local`); Gmail real y SearXNG sin conectar.
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -559,4 +586,4 @@ preguntaría: la aprobación de cada vigía tiene que quedar como permiso acotad
 | O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
 | /imagen | Declarar OpenCV; modelo de visión y su descarga | Fotos propias y `check_imagen` |
 | Texto en vivo (Z5) | Nada para medir; un modelo menor solo si no basta | Retraso con audio grabado |
-| Duet (3.0) | Las 7 decisiones de 13.7 y el acceso a Gmail | Vigía con búsqueda simulada y correos falsos |
+| Duet (3.0) | Instalar SearXNG local y el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |

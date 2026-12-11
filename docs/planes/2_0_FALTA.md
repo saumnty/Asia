@@ -122,3 +122,45 @@ Santiago aceptó la 1 y la 3 a la 11 con la opción recomendada. Ningún flag ca
 | 9 | B7 | **Aceptada:** `.bandit` tal cual; modos de pip-audit, `pipx run` y `uvx` **movidos a 2.x** |
 | 10 | B8: cada criterio «cumplido» o movido a 2.x, por escrito | **Aceptada la forma:** tras tus pruebas manuales; hoy ninguno se marca cumplido por esto |
 | 11 | Umbral de la cita (70 %) y `--sin-2-0` | **Aceptada:** se dejan como están |
+
+## Lo que falta para el tag v2.0 · lista corta (11-dic)
+
+Honesta: **nada de esto está marcado como hecho porque no lo has probado tú.** Lo que sigue es lo que sé por pytest y por
+mis propias medidas; las pruebas con tu equipo, tu oído y tu dinero son tuyas. Lo de «propuesto a 2.x» es una propuesta mía:
+solo cuenta cuando tú lo escribas aquí (decisión 10).
+
+### Qué bloquea el tag (hay que hacerlo o moverlo a 2.x por escrito)
+
+| # | Qué falta | Quién | Dónde |
+|---|---|---|---|
+| 1 | Pruebas manuales de la Parte A (A1 a A6) y las nuevas del viernes (V1 a V4) | tú | `PRUEBAS_SEMANA.md`, «Orden único» y «Pruebas del viernes 11-dic» |
+| 2 | Criterios sin cumplir: **Web real** (el 4-dic no citó nada), **delegación real a Claude Code** (nunca lanzada), **`/mcp` real** (solo un juguete), **`/laboratorio` con ≥ 5 herramientas** (sin corrida con el comando), `check_m_agente --modo local` sin medir con el 7B | tú, a mano | tabla de «Criterios de cierre» |
+| 3 | Batería `scripts\b8\bateria.ps1` («ningún check_* baja»): sin medir desde el 16/17-nov; no ejecutada | tú (`ollama ps` vacío entre checks) | `scripts\b8\README` |
+| 4 | Flag en `config\defaults.json` (`"asia_2_0": true`) y `test_flag_apagado_por_defecto`, con pytest completo con y sin `--asia-2-0`, en la rama `b8-flag` | **tu sí** (toca `config/`) | `B8_ORDEN.md`, Parte B1 |
+| 5 | Quitar `asia_2_0` de tu `settings.json`, ensayo de la vuelta atrás, borrar `PLAN.md`, actualizar docs, etiqueta local `v2.0` | tú / con tu sí | `B8_ORDEN.md`, Partes B2 a B4 |
+
+### Parte 4 de `PRUEBAS_SEMANA.md`: pasos que exigen red o dinero
+
+Son piezas de `asia_2_x`, **no** criterios del plan de 2.0. No están probadas.
+
+| Paso | Qué exige | Propuesta |
+|---|---|---|
+| C · búsqueda web (fila 34) | internet | a 2.x |
+| D · git real del vigía | internet (un repo remoto) | a 2.x |
+| F · proveedores (Gemini y otros) | **dinero** (tope de 5 USD/mes con tarifas estimadas, sin verificar) y la clave en tu entorno | a 2.x; no se prueba sin tu sí |
+
+### Propuestas a 2.x (por escrito, falta tu «sí» en cada una)
+
+| Qué | Motivo |
+|---|---|
+| Web real: Wikipedia con 1 cita | `aprendizaje.activo` queda apagado en 2.0 (decisión 2); la corrida de Hermite no ha salido |
+| Pasos C, D y F de la Parte 4 | requieren internet o dinero |
+| Texto en vivo mientras se escucha, `/imagen` y el asistente «Duet» | ideas nuevas del 11-dic (💡), no son de 2.0; ver `2x_DISENO.md`, secciones 11 a 13 |
+
+Ya movidos a 2.x antes: `check_m ≥ 6/10` (R9), modos de pip-audit, `pipx run` y `uvx` (decisión 9).
+
+### Estado de las pruebas automáticas (11-dic)
+
+PYTEST_11DIC
+
+Las revisiones de seguridad de los commits de hoy (`/skills`, Z4, voz) están en `RESUMEN_VIERNES_11DIC.md`.

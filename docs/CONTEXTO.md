@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 11-dic (tarde), sin push, nada instalado ni encendido: Duet 🔄 (core/x2/avisos.py y avisos_correo.py, `/avisos`, detrás de
+  asia_2_x) hecho con búsqueda y correos simulados; SearXNG no está instalado y Gmail no está conectado (esperan tu sí).
+  Opus revisó los commits de seguridad de la mañana (Z4: no toca ventanas con paleta «siempre encima»; voz: tope
+  validado y corte sin partir palabras). Pasos a mano en PRUEBAS_SEMANA.md («Duet» y «Pruebas del viernes 11-dic»).
 - 11-dic (lote del viernes), sin push, nada instalado ni encendido: 10 arreglos (guía de planos, /skills, tres de voz,
   «¿Quisiste decir…?», qwen3:8b, resumen de sesión, escucha y Z4). Ideas sin implementar: /imagen, texto en vivo y
   «Duet» 3.0 (2x_DISENO.md, secciones 11 a 13). Falta probar a oído y Z4 con tus apps.
@@ -549,7 +553,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Probar a oído «por ciento» y el tope de lectura (`--voz`, «di te amo lo más alargado posible»), y Z4 con mis apps y la ventanita.
-- Contestar las 7 decisiones de Duet (2x_DISENO.md, 13.7).
+- Duet: darme tu sí para instalar SearXNG local (pasos en PRUEBAS_SEMANA.md, «Duet», D2) y, aparte, para el OAuth de
+  solo lectura de Gmail; probar D1 a D3 a mano. Decisiones ya tomadas: 2x_DISENO.md, 13.8.
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic, quinto maratón): 3 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_5.md (8-dic, cuarto maratón): 4 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_4.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.

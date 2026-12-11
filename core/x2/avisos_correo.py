@@ -22,6 +22,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
+from email.utils import parseaddr
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -30,6 +31,7 @@ from core import flag_2x, paths
 from core.aprendizaje.verificacion import es_inyeccion
 from core.atomic_write import write_json_atomic
 from core.x2 import avisos
+from core.x2.busqueda_web import dominio_base
 
 MAX_CORREOS = 200
 MAX_ASUNTO, MAX_FRAGMENTO = 200, 500
@@ -56,7 +58,9 @@ def _norm(texto) -> str:
 
 
 def dominio(remitente: str) -> str:
-    m = ARROBA.search(str(remitente or ""))
+    """El dominio de la dirección de verdad (la de entre <>), no el de un nombre visible que parezca otra."""
+    _, direccion = parseaddr(str(remitente or ""))
+    m = ARROBA.fullmatch(direccion) if direccion else None
     return _norm(m[1]) if m else ""
 
 
@@ -135,9 +139,17 @@ class Mapa:
         texto = lambda v: [_norm(x)[:80] for x in v if isinstance(x, str) and x.strip()][:200] if isinstance(v, list) else []
         self.remitentes, self.temas = texto(d.get("remitentes")), texto(d.get("temas"))
         self.rechazados = [x for x in texto(d.get("rechazados"))][:500]
-        self.propuestas = [{"tipo": p["tipo"], "valor": _norm(p["valor"])[:80], "veces": int(p.get("veces", 0))}
-                           for p in d.get("propuestas") or []
-                           if isinstance(p, dict) and p.get("tipo") in ("remitente", "tema") and p.get("valor")][:MAX_PROPUESTAS]
+        self.propuestas = []
+
+        for p in d.get("propuestas") or []:
+            try:
+                if isinstance(p, dict) and p.get("tipo") in ("remitente", "tema") and p.get("valor"):
+                    self.propuestas.append({"tipo": p["tipo"], "valor": _norm(p["valor"])[:80],
+                                            "veces": int(p.get("veces") or 0)})
+            except (TypeError, ValueError):
+                continue
+
+        self.propuestas = self.propuestas[:MAX_PROPUESTAS]
 
         try:
             self.visto = datetime.strptime(d["visto"], "%Y-%m-%dT%H:%M:%S") if d.get("visto") else None
@@ -202,15 +214,18 @@ def clasificar(correo: Correo, mapa: Mapa, urgentes=URGENTES) -> Clasificacion:
     fragmento para las reglas de urgencia); nunca decide nada más."""
     resultado = Clasificacion(correo)
 
-    if es_inyeccion(f"{correo.asunto}\n{correo.fragmento}"):
+    if es_inyeccion(f"{correo.remitente}\n{correo.asunto}\n{correo.fragmento}"):
         resultado.sospechoso, resultado.razon = True, "parece una orden para un asistente: no la uso"
         return resultado
 
-    texto = _norm(f"{correo.remitente} {correo.asunto} {correo.fragmento}")
     dom = dominio(correo.remitente)
+    local = parseaddr(correo.remitente)[1].split("@")[0]          # el nombre visible no cuenta: se falsifica
+    texto = _norm(f"{local} {correo.asunto} {correo.fragmento}")
 
     for regla in urgentes:
-        if _coincide(_norm(regla), texto) or (dom and _norm(regla) in dom.split(".")):
+        # Del dominio solo cuenta el registrable (spotify.com, uam.mx): «spotify.malo.com» no es Spotify.
+        if _coincide(_norm(regla), texto) \
+                or (dom and _norm(regla) in dominio_base(dom).split(".")):
             resultado.nivel, resultado.razon = "urgente", f"tu regla «{regla}»"
             return resultado
 

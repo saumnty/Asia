@@ -424,3 +424,79 @@ def test_check_avisos_pasa():
     hecho = subprocess.run([sys.executable, str(script)], capture_output=True, timeout=120)
 
     assert hecho.returncode == 0, hecho.stdout.decode("utf-8", "replace")[-800:]
+
+
+def test_cada_cero_horas_no_se_acepta_y_un_vigia_invalido_no_se_lleva_a_los_demas(tmp_path):
+    d = duet(tmp_path)
+
+    assert d.proponer("busca cada 0 horas conciertos")[0] is None
+    activo(d, "busca cada día conciertos de rock")
+    datos = json.loads((tmp_path / "avisos.json").read_text(encoding="utf-8"))
+    datos["vigias"].append(dict(datos["vigias"][0], id="2", repetir="cada 0 horas"))
+    (tmp_path / "avisos.json").write_text(json.dumps(datos), encoding="utf-8")
+    otro = duet(tmp_path)
+
+    assert [v.id for v in otro.listar()] == ["1"] and not (tmp_path / "avisos.json.roto").exists()
+
+
+def test_buscar_no_retiene_el_candado_y_un_vigia_borrado_no_resucita(tmp_path):
+    d = duet(tmp_path, lambda consulta: [])
+    activo(d)
+    borrado = []
+
+    def lenta(consulta):
+        # Mientras busca, otro hilo del usuario puede listar y borrar.
+        import threading
+
+        hilo = threading.Thread(target=lambda: (d.listar(), borrado.append(d.borrar("1"))))
+        hilo.start()
+        hilo.join(2)
+        assert not hilo.is_alive()                          # no quedó esperando el candado
+        return [res("Batalla", "https://b.mx/y", "el 3 de enero en Foro Sol")]
+
+    d.buscar = lenta
+    d.tick(datetime(2026, 12, 13, 10))
+
+    assert borrado == [True] and d.listar() == []
+
+
+def test_aprobar_por_id_vuelve_a_enseñar_y_preguntar(tmp_path):
+    d = duet(tmp_path, Buscador([]))
+    vigia, _ = d.proponer(FRASE)
+    d.guardar_nuevo(vigia, aprobado=False)
+    brain = SimpleNamespace(settings=ON)
+
+    assert "No lo aprobé" in avisos.comando_avisos(brain, "aprobar 1", None, None, duet=d)
+    assert "No lo aprobé" in avisos.comando_avisos(brain, "aprobar 1", None, lambda p, x: ("no", "t"), duet=d)
+
+    preguntas = []
+    texto = avisos.comando_avisos(brain, "aprobar 1", None, lambda p, x: preguntas.append(p) or ("sí", "t"), duet=d)
+
+    assert "Aprobado" in texto and "batallas de freestyle" in preguntas[0]
+
+
+def test_un_motor_que_niega_no_cuenta_como_sin_resultados(tmp_path):
+    def negada(consulta):
+        raise PermissionError("negado")
+
+    d = duet(tmp_path, negada)
+    assert d.correr(activo(d), MANANA).estado == "error:PermissionError"
+
+
+def test_que_me_perdi_con_signos_llega_al_correo(monkeypatch):
+    visto = {}
+    from core.x2 import avisos_correo
+
+    monkeypatch.setattr(avisos_correo, "comando_correo", lambda brain, resto, engine, ask: visto.setdefault("r", resto) or "ok")
+    avisos.comando_avisos(SimpleNamespace(settings=ON), "¿qué me perdí?", None, None, duet=object())
+
+    assert visto["r"] == "resumen"
+
+
+def test_la_notificacion_usa_la_ruta_absoluta_de_powershell(monkeypatch):
+    visto = {}
+    monkeypatch.setattr("subprocess.run", lambda comando, **_: visto.setdefault("c", comando) and SimpleNamespace(returncode=0))
+    monkeypatch.setattr("sys.platform", "win32")
+    avisos.notificar_windows("t", "x")
+
+    assert visto["c"][0].lower().endswith("windowspowershell\\v1.0\\powershell.exe") and ":" in visto["c"][0]

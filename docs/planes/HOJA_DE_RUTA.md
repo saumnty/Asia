@@ -481,6 +481,12 @@ ASIA 3.0 · ideas
     📄 diseño: 2x_DISENO.md, sección 13
     pide tus decisiones: ciudad, búsqueda, urgencia de Gmail, canal, horarios,
     tope de gasto y nombre del comando (/vigia ya es el de repos)
+ 🔄 Duet 11-dic: código en core/x2/avisos.py (vigías, /avisos, detrás de
+    asia_2_x) y core/x2/avisos_correo.py (clasificador, solo con correos
+    simulados); pytest y check_avisos con simulados. SIN PROBAR por ti, sin
+    SearXNG (no está instalado) y con Gmail sin conectar. Decisiones tomadas
+    el 11-dic en 2x_DISENO.md, 13.8. Falta tu sí: SearXNG y el OAuth de solo
+    lectura de Gmail. Pasos a mano: PRUEBAS_SEMANA.md, «Duet»
 
 LOTE DEL VIERNES 11-dic
  ✅ la guía y la ayuda nombran planos y crear_plano.py
