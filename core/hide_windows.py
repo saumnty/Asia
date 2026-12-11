@@ -298,11 +298,28 @@ class Win32Api:
         if above != HWND_TOP:
             return bool(self.user32.SetWindowPos(hwnd, above, 0, 0, 0, 0, flags))
 
+        # "Siempre encima" y luego "ya no" también se lo quitaría a su dueña o a sus ventanas propias (una paleta,
+        # un minirreproductor): si alguna lo es, no se toca.
+        asociada = getattr(self, "asociada_fija", None)
+
+        if asociada is not None and asociada(hwnd):
+            return False
+
         if not self.user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags):
             return False
 
         # Si el segundo paso fallara, se queda "siempre encima": se insiste una vez.
         return any(bool(self.user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)) for _ in range(2))
+
+    def asociada_fija(self, hwnd):
+        """True si la dueña de hwnd o alguna de sus ventanas propias es "siempre encima"."""
+        dueña = self.user32.GetWindow(hwnd, 4)                            # GW_OWNER
+
+        if dueña and self.ex_style(dueña) & WS_EX_TOPMOST:
+            return True
+
+        return any(self.user32.GetWindow(otra, 4) == hwnd and self.ex_style(otra) & WS_EX_TOPMOST
+                   for otra in self.enum_windows())
 
     def sleep(self, seconds):
         time.sleep(seconds)

@@ -1290,3 +1290,32 @@ def test_con_la_ventanita_siempre_encima_las_restauradas_no_se_quedan_al_fondo()
     assert hw.restore(api).restored == 2
     assert api.order == antes
     assert not any(w.ex_style & hw.WS_EX_TOPMOST for h, w in api.windows.items() if h != 9)
+
+
+def test_no_toca_una_ventana_cuya_duena_o_cuya_paleta_es_siempre_encima():
+    # Revisión del 11-dic: "ya no siempre encima" también se lo quita a su dueña y a sus ventanas propias.
+    llamadas = []
+
+    class User32:
+        owners = {10: 0, 20: 10}                                  # 20 es una paleta de 10
+
+        def GetWindow(self, hwnd, kind):
+            return self.owners.get(hwnd, 0)
+
+        def SetWindowPos(self, hwnd, above, *_):
+            llamadas.append((hwnd, above))
+            return 1
+
+    estilos = {10: 0, 20: hw.WS_EX_TOPMOST}
+    yo = SimpleNamespace(user32=User32(), ex_style=lambda h: estilos.get(h, 0), enum_windows=lambda: [20, 10])
+    yo.asociada_fija = lambda h: hw.Win32Api.asociada_fija(yo, h)
+
+    assert hw.Win32Api.asociada_fija(yo, 10) is True
+    assert hw.Win32Api.place_below(yo, 10, hw.HWND_TOP) is False
+    assert llamadas == []
+
+    estilos[20] = 0
+
+    assert hw.Win32Api.asociada_fija(yo, 10) is False
+    assert hw.Win32Api.place_below(yo, 10, hw.HWND_TOP) is True
+    assert [a for _, a in llamadas] == [hw.HWND_TOPMOST, hw.HWND_NOTOPMOST]
