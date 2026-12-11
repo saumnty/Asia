@@ -1,6 +1,8 @@
 """2.x: /skills (listar, auditar, aprobar con tu sí; el hash invalida). Carpetas temporales; no ejecuta nada."""
 from types import SimpleNamespace
 
+import pytest
+
 from core.permissions import PermissionEngine
 from core.permissions.engine import escritura_protegida
 from core import paths
@@ -116,3 +118,34 @@ def test_si_cambia_mientras_se_pregunta_no_se_aprueba(tmp_path):
 
     assert "cambió mientras" in cableado.comando(cerebro(tmp_path, ask=cambia_y_dice_si), "/skills aprobar demo")
     assert not (tmp_path / "data" / "aprobadas.json").exists()
+
+
+@pytest.mark.parametrize("accion", ["auditar", "aprobar"])
+def test_la_lectura_de_la_skill_se_pregunta_una_sola_vez(tmp_path, accion):
+    # Las skills fuera de la carpeta desde donde llamas a Asia: leerlas pregunta.
+    crear(tmp_path)
+    (tmp_path / "aparte").mkdir()
+    preguntas = []
+
+    def contar(p, d):
+        preguntas.append(p)
+        return "sí", "texto"
+
+    brain = cerebro(tmp_path, ask=contar)
+    engine = PermissionEngine(folders=[tmp_path / "aparte"])
+    brain.sesion_permisos = lambda: SimpleNamespace(motor=lambda: engine)
+    cableado.comando(brain, f"/skills {accion} demo")
+
+    esperadas = 1 if accion == "auditar" else 2          # al aprobar, además, tu «sí» a la skill
+    assert len(preguntas) == esperadas, preguntas
+
+
+def test_con_la_lectura_ya_permitida_una_regla_prohibido_sigue_parando(tmp_path):
+    from core.x2 import auditoria_cli
+
+    carpeta = crear(tmp_path)
+    engine = PermissionEngine(folders=[tmp_path])
+    engine.veto = lambda request: SimpleNamespace(motivo="lo prohíbe tu regla «x»")
+    informe = auditoria_cli.auditar(carpeta, {"asia_2_x": True}, engine, si, ya_permitido=True)
+
+    assert informe.motivo == "lo prohíbe tu regla «x»" and informe.revisados == 0

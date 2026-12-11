@@ -62,7 +62,8 @@ def comando_skills(brain, resto, engine, ask) -> str:
         return f"La skill «{nombre}» no vale: {limpio(error)}."
 
     if accion == "auditar":
-        return limpio(auditoria_cli.texto_informe(skills.auditar_skill(skill, brain.settings, engine, ask)))
+        informe = skills.auditar_skill(skill, brain.settings, engine, ask, ya_permitido=True)
+        return limpio(auditoria_cli.texto_informe(informe))
 
     if accion == "ver":
         # En pantalla y como dato: no entra al historial ni a ningún modelo.
@@ -76,7 +77,7 @@ def comando_skills(brain, resto, engine, ask) -> str:
                                      runner=getattr(brain, "runner_skills", None))
         return limpio(hecho["salida"]) if hecho["ok"] else f"No lo corrí: {limpio(hecho['motivo'])}."
 
-    return limpio(skills.instalar(skill, aprobadas, brain.settings, engine, ask))
+    return limpio(skills.instalar(skill, aprobadas, brain.settings, engine, ask, ya_permitido=True))
 
 
 def _listar(brain, raiz, aprobadas, engine, ask) -> str:

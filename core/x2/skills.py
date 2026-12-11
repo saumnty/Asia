@@ -168,13 +168,16 @@ class Aprobadas:
         self.ruta.write_text(json.dumps(datos, indent=1), encoding="utf-8")
 
 
-def auditar_skill(skill: Skill, settings, engine, ask=None):
-    return auditoria_cli.auditar(skill.carpeta, settings, engine, ask, descripcion=skill.descripcion)
+def auditar_skill(skill: Skill, settings, engine, ask=None, ya_permitido=False):
+    return auditoria_cli.auditar(skill.carpeta, settings, engine, ask, descripcion=skill.descripcion,
+                                 ya_permitido=ya_permitido)
 
 
-def instalar(skill: Skill, aprobadas: Aprobadas, settings, engine, ask=None, auditor=auditar_skill) -> str:
+def instalar(skill: Skill, aprobadas: Aprobadas, settings, engine, ask=None, auditor=auditar_skill,
+             ya_permitido=False) -> str:
     """Audita y, con tu «sí» (después de ver el resultado), aprueba. Devuelve el mensaje para la pantalla."""
-    informe = auditor(skill, settings, engine, ask)
+    extra = {"ya_permitido": True} if ya_permitido else {}
+    informe = auditor(skill, settings, engine, ask, **extra)
 
     if informe.motivo:
         return f"No instalé «{skill.nombre}»: {informe.motivo}."

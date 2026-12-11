@@ -18,7 +18,7 @@ from pathlib import Path
 
 from core.permissions import LEER, Request
 from core.secrets_filter import redact
-from core.x2.comun import puerta
+from core.x2.comun import Puerta, puerta
 
 MAX_ARCHIVO = 1_000_000
 MAX_ARCHIVOS = 3000
@@ -203,11 +203,21 @@ def _recorrer(raiz: Path, informe: Informe):
                 yield ruta, relativa
 
 
-def auditar(ruta, settings=None, engine=None, ask=None, actividad=None, mcp_existentes=(), descripcion="") -> Informe:
-    """Lee la carpeta `ruta` (nunca la ejecuta) y devuelve el informe. Pide el motor de permisos (leer)."""
+def auditar(ruta, settings=None, engine=None, ask=None, actividad=None, mcp_existentes=(), descripcion="",
+            ya_permitido=False) -> Informe:
+    """Lee la carpeta `ruta` (nunca la ejecuta) y devuelve el informe. Pide el motor de permisos (leer).
+
+    ya_permitido: quien llama acaba de pasar la puerta de lectura de esta misma carpeta; no se pregunta otra vez,
+    pero una regla "prohibido" la sigue parando."""
     raiz = Path(ruta)
     informe = Informe(str(raiz), actividad=dict(actividad or {"estado": "desconocida"}))
-    paso = puerta(settings, engine, Request("auditoria", "leer", str(raiz), nivel=LEER, origen="auditoria"), ask)
+    lectura = Request("auditoria", "leer", str(raiz), nivel=LEER, origen="auditoria")
+
+    if ya_permitido:
+        veto = engine.veto(lectura)
+        paso = Puerta(not veto, veto.motivo if veto else "")
+    else:
+        paso = puerta(settings, engine, lectura, ask)
 
     if not paso:
         informe.motivo = paso.motivo or "sin permiso para leer"
