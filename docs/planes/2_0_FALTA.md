@@ -161,6 +161,11 @@ Ya movidos a 2.x antes: `check_m ≥ 6/10` (R9), modos de pip-audit, `pipx run` 
 
 ### Estado de las pruebas automáticas (11-dic)
 
-PYTEST_11DIC
+Pytest completo sobre el código final del 11-dic (rc=0 en ambas):
+
+| Corrida | Resultado | Tiempo |
+|---|---|---|
+| Sin flag | 7272 pasan, 2 saltadas | 34:58 |
+| Con `--asia-2-0` | 7272 pasan, 2 saltadas | 35:48 |
 
 Las revisiones de seguridad de los commits de hoy (`/skills`, Z4, voz) están en `RESUMEN_VIERNES_11DIC.md`.

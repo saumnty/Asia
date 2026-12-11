@@ -56,6 +56,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   asia_2_x) hecho con búsqueda y correos simulados; SearXNG no está instalado y Gmail no está conectado (esperan tu sí).
   Opus revisó los commits de seguridad de la mañana (Z4: no toca ventanas con paleta «siempre encima»; voz: tope
   validado y corte sin partir palabras). Pasos a mano en PRUEBAS_SEMANA.md («Duet» y «Pruebas del viernes 11-dic»).
+  pytest completo con y sin flag: 7272 pasan, 2 saltadas (rc=0). Revisiones en docs/planes/RESUMEN_VIERNES_11DIC.md.
 - 11-dic (lote del viernes), sin push, nada instalado ni encendido: 10 arreglos (guía de planos, /skills, tres de voz,
   «¿Quisiste decir…?», qwen3:8b, resumen de sesión, escucha y Z4). Ideas sin implementar: /imagen, texto en vivo y
   «Duet» 3.0 (2x_DISENO.md, secciones 11 a 13). Falta probar a oído y Z4 con tus apps.
