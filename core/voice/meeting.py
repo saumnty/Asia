@@ -57,6 +57,8 @@ def meeting_prompt(heard: str) -> str:
         "Estoy en una reunión. Esto es lo que acaban de decir:\n"
         + como_dato(heard, MEETING_LABEL, titulo="lo que se oyó en la reunión")
         + "\nDime en 1 o 2 frases qué responder o lo clave, sin repetir lo que dijeron."
+        + " Usa las mismas palabras con que nombraron las cosas, sin cambiarles el género (un «partido» no es una «partida»)."
+        + " Las opiniones y valoraciones de quien habla no son hechos: atribúyelas, por ejemplo «según el narrador»."
     )
 
 

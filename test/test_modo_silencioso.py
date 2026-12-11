@@ -293,3 +293,12 @@ def test_asia_voz_con_un_mensaje_no_lee_la_confirmacion(monkeypatch):
     launcher.main(["--voz", "modo silencioso"], stdin=TTY, brain_factory=lambda: brain)
 
     assert brain.processed == ["modo silencioso"]
+
+
+def test_lo_oido_pide_las_mismas_palabras_y_atribuir_las_opiniones():
+    from core.voice.meeting import meeting_prompt
+
+    prompt = meeting_prompt("Para mí fue el mejor partido.")
+
+    assert "Para mí fue el mejor partido." in prompt
+    assert "sin cambiarles el género" in prompt and "según el narrador" in prompt
