@@ -17,7 +17,7 @@ NOMBRE = re.compile(r"/?[\w .-]{1,40}")
 DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no lo activa)", "/reunion"),
          ("/auditar", "auditoría estática de un CLI o repo; solo lee", "/auditar C:\\ruta\\del\\repo"),
          ("/skills", "lista, audita y aprueba skills (SKILL.md); sus scripts solo corren en un sandbox",
-          "/skills auditar planos-dxf"),
+          "/skills auditar planos"),
          ("/cli", "aprueba y llama CLIs de apps sin MCP (CLI-Anything); sin sandbox no corre nada, nunca instala",
           "/cli aprobar C:\\ruta\\del\\cli"),
          ("/vigia", "revisa tus repos de archivo y resume lo nuevo; nunca aplica", "/vigia resumen"),

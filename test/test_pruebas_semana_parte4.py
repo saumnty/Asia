@@ -85,8 +85,17 @@ def test_las_claves_para_pegar_son_json_valido():
 
 def test_las_rutas_del_repo_que_pide_copiar_existen():
     barra = chr(92)
-    rutas = re.findall(r"C:.Asia.(docs[^ `]+)", PARTE_4)
+    rutas = re.findall(r"C:.Asia.((?:docs|skills)[^ `\"]+)", PARTE_4)
     assert rutas
 
     for ruta in rutas:
         assert (paths.PROJECT_ROOT / ruta.replace(barra, "/")).exists(), ruta
+
+
+def test_la_guia_y_la_ayuda_nombran_la_skill_que_trae_el_repo():
+    from core import ayuda_2x
+
+    assert (paths.PROJECT_ROOT / "skills" / "planos" / "scripts" / "crear_plano.py").is_file()
+    assert "/skills correr planos crear_plano.py" in PARTE_4
+    assert "planos-dxf" not in PARTE_4 and "placa.py" not in PARTE_4
+    assert "planos-dxf" not in ayuda_2x.ayuda("/ayuda skills")
