@@ -191,6 +191,13 @@ Van, resumidos, en el texto de ayuda de `/ocultar`:
   moviste, abriste o cerraste ventanas, el orden exacto no se reconstruye (nunca se activa ni se roba el foco, y un
   fallo al colocar no deshace la restauración). Con las apps abiertas por Asia que cambian de dueño de pila (UWP,
   elevadas) puede que Windows no obedezca; sin medir.
+- **Orden en la pila (11-dic): medido con ventanas propias.** Desde Asia (un proceso sin el foco), `SetWindowPos`
+  con `HWND_TOP` devuelve 1 y **no mueve nada**; «debajo de tal ventana» sí funciona. Por eso, con la ventanita
+  «siempre encima» (o si la ventana era la de más arriba), la primera se quedaba al fondo y las demás, colocadas
+  debajo de ella, también. Ahora «arriba de las normales» se hace con «siempre encima» y enseguida «ya no»
+  (medido: queda arriba de las normales y debajo de las «siempre encima»). Si había una ventana normal con el foco
+  y la restaurada estaba encima de ella, vuelve encima (no la activa). Medido también con Edge (normal y
+  maximizado) y la Calculadora: vuelven a su sitio.
 - Asia ve qué apps tienes abiertas (en memoria). A disco van solo tu
   lista y los datos técnicos de lo que minimizó.
 - Compartir una sola ventana sigue siendo más seguro que compartir toda
@@ -284,7 +291,7 @@ anota la app si algo sale mal; esta lista dice qué mirar en cada punto y por qu
 | Administrador de tareas (corre elevado) | 1 y 3 | aparece como «(protegida)» o falta de la lista; en `/silencio` o se minimiza o dice «No pude con 1 de…». Falla si dice que lo minimizó y sigue a la vista | abrir o tocar un programa elevado pide UAC; solo probado con la API falsa |
 | Maximizada vuelve maximizada | 5 y 6 | el Bloc de notas vuelve **maximizado**; si lo abriste tú a mano, no se toca | medido solo con ventanas propias; Windows deja `WPF_RESTORETOMAXIMIZED` en una ya normal |
 | El foco no se mueve | 3 y 5 | sigues escribiendo en la terminal sin hacer clic | idem |
-| **Orden de la pila (6-dic)** | 5 (con 3 ventanas solapadas) | al restaurar, cada ventana vuelve bajo la que tenía encima (Alt+Tab o apilándolas); no al fondo | `SetWindowPos` probado con ventanas falsas |
+| **Orden de la pila (6-dic)** | 5 (con 3 ventanas solapadas) | al restaurar, cada ventana vuelve bajo la que tenía encima (Alt+Tab o apilándolas); no al fondo; también con la ventanita abierta | medido el 11-dic con ventanas propias, Edge y la Calculadora; falta con tus apps |
 | Ventana «siempre encima» (6-dic) | 5 | una ventana con «siempre encima» (por ejemplo la propia ventanita de `/ventana`) no se recoloca ni sirve de ancla para las demás | probado con ventanas falsas |
 | `/salir` en silencio | 9 | avisa «No restauro»; al volver a abrir pregunta «¿Restauro?» | arreglado el 5-dic solo con ventanas falsas |
 | Caída (cerrar con la X) | 8 | al volver a abrir pregunta «¿Restauro?» y con «s» las devuelve | – |

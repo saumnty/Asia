@@ -35,6 +35,7 @@ SW_SHOWNOACTIVATE = 4
 SW_SHOWMINNOACTIVE = 7
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
 HWND_TOP = 0              # arriba de las normales; las "siempre encima" siguen por delante
+HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
 WPF_RESTORETOMAXIMIZED = 0x0002
 WPF_ASYNCWINDOWPLACEMENT = 0x0004
 # Lo que se espera a que Windows confirme: tramos de POLL_S, mínimo MIN_POLLS y máximo MAX_POLLS.
@@ -288,8 +289,20 @@ class Win32Api:
         return bool(self.user32.SetForegroundWindow(hwnd))
 
     def place_below(self, hwnd, above):
-        """Pone hwnd justo debajo de above en la pila de ventanas, sin moverla, cambiarla de tamaño ni activarla."""
-        return bool(self.user32.SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE))
+        """Pone hwnd justo debajo de above en la pila de ventanas, sin moverla, cambiarla de tamaño ni activarla.
+        Con above = HWND_TOP, arriba de las normales. Medido el 11-dic con ventanas propias: desde un proceso sin el
+        foco (Asia), SetWindowPos con HWND_TOP devuelve 1 y no mueve nada; "siempre encima" y luego "ya no" sí la
+        deja arriba de las normales (y debajo de las "siempre encima")."""
+        flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+
+        if above != HWND_TOP:
+            return bool(self.user32.SetWindowPos(hwnd, above, 0, 0, 0, 0, flags))
+
+        if not self.user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags):
+            return False
+
+        # Si el segundo paso fallara, se queda "siempre encima": se insiste una vez.
+        return any(bool(self.user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)) for _ in range(2))
 
     def sleep(self, seconds):
         time.sleep(seconds)

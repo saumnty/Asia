@@ -45,6 +45,7 @@ Devuelve las ventanas que cuentan, de arriba abajo. Una app se identifica por su
 - Las que ya abriste tú no se tocan; las que fallan siguen anotadas.
 - Una maximizada vuelve maximizada; si no, un segundo intento y se devuelve el foco.
 - Cada ventana vuelve debajo de la que tenía encima; las «siempre encima» no se mueven; hay una segunda pasada porque la restauración es asíncrona.
+- «Arriba de las normales» no usa `HWND_TOP`: desde Asia (sin el foco) Windows lo ignora y devuelve 1 (medido el 11-dic). Se hace con «siempre encima» y enseguida «ya no». Sin eso, con la ventanita abierta todas volvían al fondo.
 
 ### `hide_tick`
 
@@ -65,7 +66,7 @@ Minimiza las ventanas **nuevas** de la lista mientras dure el silencio. Una que 
 | Vigilancia sin volver a preguntar | El «sí» vale para toda la lista mientras dure el silencio |
 | Programas de administrador | Pueden no dejarse minimizar; se dice, sin comprobar en un caso real |
 | El orden de la pila es aproximado | Lo que cambió de sitio mientras tanto no se reconstruye |
-| Sin prueba en tu PC | Maximizada, foco y orden de la pila están medidos solo con ventanas propias o falsas |
+| Sin prueba en tu PC | Maximizada, foco y orden de la pila están medidos solo con ventanas propias o falsas (la pila, el 11-dic, también con Edge y la Calculadora lanzados para la prueba) |
 
 ## Cómo se prueba
 

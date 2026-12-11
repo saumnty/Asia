@@ -1238,3 +1238,55 @@ def test_el_foco_vuelve_adonde_estaba_antes_de_restaurar_y_una_reminimizada_no_s
     hw.restore(api)
 
     assert api.focus == 1
+
+
+# ---------------------------------------------------------------- la pila con el SetWindowPos de verdad
+
+class WindowsDeVerdad(FakeApi):
+    """Pasa por Win32Api.place_below con un SetWindowPos que se porta como el medido el 11-dic con ventanas propias
+    desde un proceso sin el foco: HWND_TOP devuelve 1 y no mueve nada; HWND_TOPMOST la sube arriba del todo y la
+    fija; HWND_NOTOPMOST la deja arriba de las normales (si no estaba fija, nada); debajo de otra, sí."""
+
+    def place_below(self, hwnd, above):
+        return hw.Win32Api.place_below(SimpleNamespace(user32=self), hwnd, above)
+
+    def SetWindowPos(self, hwnd, above, *_):
+        window = self.windows[hwnd]
+
+        if above == hw.HWND_TOP:
+            return 1
+
+        if above == hw.HWND_NOTOPMOST and not window.ex_style & hw.WS_EX_TOPMOST:
+            return 1
+
+        self.order.remove(hwnd)
+
+        if above == hw.HWND_TOPMOST:
+            window.ex_style |= hw.WS_EX_TOPMOST
+            self.order.insert(0, hwnd)
+        elif above == hw.HWND_NOTOPMOST:
+            window.ex_style &= ~hw.WS_EX_TOPMOST
+            fijas = [i for i, h in enumerate(self.order) if self.windows[h].ex_style & hw.WS_EX_TOPMOST]
+            self.order.insert(max(fijas) + 1 if fijas else 0, hwnd)
+        else:
+            self.order.insert(self.order.index(above) + 1, hwnd)
+
+        return 1
+
+
+def test_con_la_ventanita_siempre_encima_las_restauradas_no_se_quedan_al_fondo():
+    # Lo que se vio en tu PC: la de más arriba (debajo solo de la ventanita) pedía HWND_TOP, Windows lo ignoraba y
+    # se quedaba al fondo; la de debajo se colocaba bajo ella, así que también.
+    api = WindowsDeVerdad(
+        FakeWindow(9, 99, "terminal.exe", title="Asia", ex_style=hw.WS_EX_TOPMOST),
+        FakeWindow(1, 11, "WhatsApp.exe"),
+        FakeWindow(2, 22, "chrome.exe"),
+        FakeWindow(4, 33, "Spotify.exe"),
+    )
+    api.focus = 9
+    antes = list(api.order)
+    hw.minimize(api, listed(api, "whatsapp.exe", "chrome.exe"))
+
+    assert hw.restore(api).restored == 2
+    assert api.order == antes
+    assert not any(w.ex_style & hw.WS_EX_TOPMOST for h, w in api.windows.items() if h != 9)
