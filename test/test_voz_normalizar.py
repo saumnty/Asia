@@ -9,7 +9,7 @@ def di(texto):
 
 
 @pytest.mark.parametrize("texto, esperado", [
-    ("Subió 50% hoy", "Subió 50 por ciento hoy."),
+    ("Subió 50% hoy", "Subió 50 porciento hoy."),
     ("Están a 20 °C", "Están a 20 grados centígrados."),
     ("Gira 1° más", "Gira 1 grado más."),
     ("Faltan 5 km y 1 h", "Faltan 5 kilómetros y 1 hora."),
@@ -43,7 +43,7 @@ def test_sin_el_flag_nada_cambia():
     assert to_speakable("Subió 50% a las 18:30", note=False) == "Subió 50% a las 18:30."
 
 
-@pytest.mark.parametrize("encendido, esperado", [(True, "50 por ciento."), (False, "50%.")])
+@pytest.mark.parametrize("encendido, esperado", [(True, "50 porciento."), (False, "50%.")])
 def test_la_sesion_de_voz_lo_usa_solo_con_asia_2_x(encendido, esperado):
     from core.voice.reading import Reading
     from test_voice_input import FakeSpeaker, FakeTTS
@@ -110,3 +110,9 @@ def test_mx_pesos(texto, esperado):
 @pytest.mark.parametrize("normalizar", [False, True])
 def test_la_coma_de_millares_no_se_lee_como_coma(escrito, dicho, normalizar):
     assert to_speakable(escrito, note=False, normalizar=normalizar) == dicho
+
+
+@pytest.mark.parametrize("escrito", ["El cincuenta por ciento.", "El cincuenta Por Ciento."])
+def test_por_ciento_se_dice_de_corrido(escrito):
+    # Con tu voz, "por ciento" separado se cortaba ("cincuenta p... ciento").
+    assert to_speakable(escrito, note=False) == "El cincuenta porciento."

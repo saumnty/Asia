@@ -365,7 +365,7 @@ Clave:
 
 | # | Pega esto | Debe salir | Resultado |
 |---|---|---|---|
-| 55 | PS: `cd C:\Asia; .venv\Scripts\python.exe -c "from core.voice.speakable import to_speakable as t; print(t('Subio 50% a las 18:30, 20 °C, 5 km, `$1,200, el PDF', normalizar=True))"` | por ciento, 18 y 30, grados centígrados, kilómetros, pesos, pe de efe | ______ |
+| 55 | PS: `cd C:\Asia; .venv\Scripts\python.exe -c "from core.voice.speakable import to_speakable as t; print(t('Subio 50% a las 18:30, 20 °C, 5 km, `$1,200, el PDF', normalizar=True))"` | porciento (de corrido), 18 y 30, grados centígrados, kilómetros, pesos, pe de efe | ______ |
 | 56 | Con `asia --voz`: `repite tal cual: sube 50% a las 18:30 y pesa 2,5 kg` | se **oye** con palabras; en pantalla, las cifras de siempre. Anota lo que suene mal | ______ |
 | 57 | Quita la clave y repite `repite tal cual: sube 50% a las 18:30 y pesa 2,5 kg` | suena como antes | ______ |
 
