@@ -10,6 +10,7 @@ Un "/algo" que no está en la tabla no se manda al modelo: se responde con
 la lista. Un texto como "/home/x/a.py" (con más barras) no cuenta como
 comando.
 """
+import re
 from dataclasses import dataclass
 
 from core.actions.models import command_text
@@ -247,9 +248,13 @@ def head(command: Command) -> str:
     return command.slash.split(f" {ARG}")[0]
 
 
+INVISIBLE = re.compile("[\u200b-\u200f\u2060\ufeff]")
+
+
 def resolve(text: str):
     """Resolved si text es un comando "/", None si no lo es."""
-    stripped = (text or "").strip()
+    # Caracteres invisibles que llegan al pegar ("/silencio" + U+200B no se reconocía).
+    stripped = INVISIBLE.sub("", text or "").strip()
 
     if not stripped.startswith("/") or "\n" in stripped:
         return None
@@ -283,7 +288,16 @@ def resolve(text: str):
     return Resolved(unknown=first)
 
 
+def takes_no_argument(name: str) -> bool:
+    """True si name es un comando que existe y va solo: "/silencio ahora" no lo cumple."""
+    written = command_text(name)
+    return any(not c.syntax and ARG not in c.slash and command_text(c.slash) == written for c in COMMANDS)
+
+
 def unknown_message(name: str) -> str:
+    if takes_no_argument(name):
+        return f"{name.lower()} va solo, sin nada detrás: escríbelo así."
+
     return f"No conozco el comando {name}. Escribe /opciones para ver los comandos."
 
 

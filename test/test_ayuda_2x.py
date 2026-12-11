@@ -82,3 +82,14 @@ def test_ayuda_de_2_0_solo_con_su_flag():
 
 def test_ayuda_no_es_un_comando_de_la_tabla_de_1_0():
     assert "/ayuda" not in c.options_text() and "/ayuda" not in c.options_text(two=True)
+
+
+@pytest.mark.parametrize("escrito", ["/silencio ahora", "/salir ya", "/Voz on"])
+def test_un_comando_que_existe_no_se_sugiere_a_si_mismo(escrito):
+    nombre = c.resolve(escrito).unknown
+    for mensaje in (ay.desconocido(nombre), c.unknown_message(nombre)):
+        assert mensaje == f"{nombre.lower()} va solo, sin nada detrás: escríbelo así."
+
+
+def test_los_caracteres_invisibles_no_esconden_un_comando():
+    assert c.resolve("/silencio" + chr(0x200B)).command.slash == "/silencio"

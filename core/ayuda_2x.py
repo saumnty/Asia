@@ -58,7 +58,8 @@ def desconocido(nombre: str, dos: bool = False) -> str:
     base = c.unknown_message(nombre)
     parecidos = sugerencias(nombre, dos)
 
-    if not parecidos:
+    # Un comando que existe no se sugiere a sí mismo: lo que sobraba era lo de detrás.
+    if not parecidos or c.takes_no_argument(nombre):
         return base
 
     return f"No conozco el comando {nombre}. ¿Quisiste decir {' o '.join(parecidos)}? (/opciones los lista todos)"
