@@ -164,6 +164,12 @@ class Comandos2Actions:
 
         return ([f"Recordatorios: {broken}."] if broken else []) + notices
 
+    def avisos_tick(self) -> list:
+        """Duet (asia_2_x): lo que toque de los vigías de búsqueda; [] si no hay nada o el flag está apagado."""
+        from core.x2 import cableado
+
+        return cableado.avisos_tick(self)
+
     # ------------------------------------------------------------ aprendizaje de la web
 
     def extraction_model(self):

@@ -1136,7 +1136,9 @@ class ReminderWatcher:
 
     def once(self):
         try:
-            found = self.brain.reminder_tick()
+            found = list(self.brain.reminder_tick())
+            tick = getattr(self.brain, "avisos_tick", None)
+            found += list(tick()) if tick else []
         except Exception as error:
             # Solo el tipo: el mensaje de un error puede llevar el texto de un recordatorio o una ruta.
             kind = type(error).__name__
@@ -1176,7 +1178,10 @@ REMINDERS_FAILED = ("Los recordatorios fallaron ({}): puede que alguno no haya s
 
 
 def start_reminder_watcher(brain):
-    if not hasattr(brain, "reminder_tick") or not puente.activo(getattr(brain, "settings", None)):
+    from core import flag_2x
+
+    if not hasattr(brain, "reminder_tick") or not (puente.activo(getattr(brain, "settings", None))
+                                                   or flag_2x.activo(getattr(brain, "settings", None))):
         return None
 
     return ReminderWatcher(brain, REMINDER_INTERVAL).start()
