@@ -51,7 +51,8 @@ MAX_TEXTO = 400                           # por campo que se enseña
 ID_VALIDO = re.compile(r"[0-9]{1,4}")
 
 FLAG_APAGADO = comun.FLAG_APAGADO
-USO = ("Uso: /avisos crear <frase> · /avisos listar · /avisos ver [id] · /avisos aprobar <id> · /avisos pausar <id> · "
+USO = ("Uso: /avisos crear <frase> · /avisos listar · /avisos ver [id] · /avisos ahora <id> · /avisos aprobar <id> · "
+       "/avisos pausar <id> · "
        "/avisos reanudar <id> · /avisos borrar <id> · /avisos correo ... "
        "(ej. /avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva)")
 SIN_SEARXNG = ("No tengo un SearXNG local para buscar (aprendizaje.searxng_url está vacío o no es local). "
@@ -493,6 +494,23 @@ class Duet:
         registrar("borrar", "avisos", id_, ruta=self.bitacora)
         return True
 
+    def ahora(self, id_: str):
+        """Una búsqueda ya, a pedido (/avisos ahora <id>): las mismas reglas que el tick (aprobado, horario, topes,
+        vetos). Lo nuevo se devuelve para mostrarlo en la terminal; no sale ninguna notificación. None si no existe."""
+        with _CANDADO:
+            lista = self.almacen.cargar()
+            vigia = next((v for v in lista if v.id == id_), None)
+
+            if vigia is None:
+                return None
+
+            hoy = self.reloj().strftime("%Y-%m-%d")
+            total = [sum(v.consultas_hoy for v in lista if v.dia == hoy)]
+            corrida = self.correr(vigia, self.reloj(), total)
+            self.almacen.guardar(lista)
+
+        return corrida
+
     # -------- correr
 
     def _buscar_con_tope(self, consulta: str):
@@ -750,6 +768,23 @@ def comando_avisos(brain, resto, engine, ask, duet: Duet | None = None) -> str:
             return "Lo nuevo que no se mostró:\n" + "\n".join(f"- {p}" for p in pendientes)
 
         return "Nada nuevo pendiente." + ("" if duet.listar() else " No hay vigías: /avisos crear <frase>")
+
+    if accion == "ahora":
+        if not ID_VALIDO.fullmatch(ver_id):
+            return "Uso: /avisos ahora <id>"
+
+        corrida = duet.ahora(ver_id)
+
+        if corrida is None:
+            return f"No hay un vigía #{ver_id}."
+
+        if corrida.avisos:
+            return "\n".join(corrida.avisos)
+
+        return {"sin_nuevos": "Busqué y no hay nada nuevo.", "sin_aprobar": f"Falta tu aprobación: /avisos aprobar {ver_id}",
+                "no_activo": "Ese vigía no está activo.", "fuera_de_horario": f"Fuera de horario ({DESDE}:00 a {HASTA}:00).",
+                "tope_de_consultas": "Hoy ya gasté las consultas permitidas.",
+                "sin_buscador": SIN_SEARXNG}.get(corrida.estado, f"No busqué: {limpio(corrida.estado, 60)}")
 
     if accion in ("aprobar", "pausar", "reanudar", "borrar", "quitar"):
         if not ID_VALIDO.fullmatch(ver_id):

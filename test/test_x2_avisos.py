@@ -396,3 +396,31 @@ def test_el_vigilante_del_launcher_muestra_los_avisos_de_duet_ademas_de_los_reco
     vigilante.once()
 
     assert any("Recordatorio" in x for x in visto) and any("Batalla" in x for x in visto)
+
+
+def test_ahora_busca_ya_con_las_mismas_reglas_y_sin_notificar(tmp_path):
+    enviados = []
+    buscar = Buscador([res("Batalla", "https://b.mx/y", "el 3 de enero en Foro Sol")])
+    d = duet(tmp_path, buscar, avisos_enviados=enviados)
+    activo(d)
+    brain = SimpleNamespace(settings=ON)
+
+    assert "Batalla" in avisos.comando_avisos(brain, "ahora 1", None, None, duet=d) and enviados == []
+    assert avisos.comando_avisos(brain, "ahora 1", None, None, duet=d) == "Busqué y no hay nada nuevo."
+    assert avisos.comando_avisos(brain, "ahora 7", None, None, duet=d) == "No hay un vigía #7."
+    assert avisos.comando_avisos(brain, "ahora x", None, None, duet=d).startswith("Uso:")
+
+    de_noche = duet(tmp_path / "n", Buscador([]), reloj=Reloj(datetime(2026, 12, 11, 3, 0)))
+    activo(de_noche)
+    assert "Fuera de horario" in avisos.comando_avisos(brain, "ahora 1", None, None, duet=de_noche)
+
+
+def test_check_avisos_pasa():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(avisos.__file__).resolve().parents[2] / "test" / "manual" / "check_avisos.py"
+    hecho = subprocess.run([sys.executable, str(script)], capture_output=True, timeout=120)
+
+    assert hecho.returncode == 0, hecho.stdout.decode("utf-8", "replace")[-800:]
