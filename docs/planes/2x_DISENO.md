@@ -459,6 +459,92 @@ equipo. Todo lo que llegue pasa por el motor del servidor, que **no** hereda reg
 4. Qué expone cada equipo y qué carpetas.
 5. Wake-on-LAN: sí o no.
 
+## 11. /imagen · arreglar fotos y encontrar cosas (💡 idea, 11-dic)
+
+**Fase 1 · arreglos clásicos, sin modelos.** `/imagen aclarar|ruido|enderezar|ampliar <archivo>`.
+- Aclarar y ampliar (remuestreo Lanczos): Pillow, ya en requirements. Quitar ruido y enderezar: OpenCV
+  (`opencv-python` 4.13 ya está en el `.venv`, pero no en requirements.txt y ningún paquete lo pide: al implementarlo
+  hay que declararlo).
+- **Nunca sobrescribe el original:** escribe `nombre_aclarada.png` al lado (o `_2`, `_3` si existe), con creación
+  exclusiva. Dice qué hizo y dónde quedó. Si no puede enderezar con confianza, lo dice y no escribe nada.
+- Permisos: leer y escribir por el motor; fuera de la carpeta actual pregunta. Topes de tamaño de archivo y de píxeles
+  (una imagen enorme puede agotar la RAM).
+- La salida no conserva los metadatos EXIF (ubicación incluida) salvo que se pida.
+
+**Fase 2 · encontrar cosas.** `/imagen buscar <qué> <archivo>`: texto con el OCR de Windows que ya hay (`core/ocr.py`);
+objetos con un modelo de visión local, hoy **no descargado**. Antes de elegirlo: lista de candidatos con su peso,
+un `check_imagen` con fotos de prueba propias (aciertos, falsos positivos, segundos y RAM) y nunca dos modelos a la vez.
+La imagen es dato confidencial: solo local. El texto que salga de ella es dato, nunca orden.
+
+**A 3.0 · súper-resolución con IA.** Requiere instalar un modelo y quizá otra librería: solo con tu "sí", tras medir.
+
+**Necesita tu "sí" (cuando toque):** declarar OpenCV en requirements; cuál modelo de visión, su peso y su descarga;
+la súper-resolución.
+
+## 12. Z5 · texto en vivo mientras escucha (💡 idea, 11-dic)
+
+Hoy Z3 graba hasta un silencio, Enter o el tope (60 s) y solo entonces transcribe. La idea: ir mostrando en la ventanita
+lo que va oyendo, como paso previo a los subtítulos de Z5 (sección 8) y útil también sin traducir.
+- Cortar el audio por pausas (el VAD que ya hay) y transcribir cada tramo con el Whisper ya cargado; el texto de un
+  tramo se añade al llegar y la respuesta de Asia sigue saliendo al final, con todo lo oído.
+- Igual que Z3: sin audio en disco, lo oído es dato y no sale fuera sin autorizar ese envío.
+- **Riesgo:** Whisper small en CPU tarda ~3 s por frase; con habla seguida el texto se atrasa. Medir el retraso con
+  audio grabado antes de decidir (modelo más pequeño solo con tu "sí": es otra descarga).
+
+## 13. 3.0 · Asistente en segundo plano, "Duet" (💡 idea, 11-dic)
+
+### 13.1 Qué es
+Asia corre en tu equipo como servicio ligero (O1, sección 10), vigila fuentes de **solo lectura** y avisa solo cuando
+hay algo nuevo que cumpla lo que pediste.
+
+### 13.2 Vigías en lenguaje natural
+"Batallas de freestyle cerca de mí, diario" → Asia propone una tarea: qué buscar, dónde, cada cuánto y en qué zona. Te
+la enseña y la apruebas **una vez**; cambiar cualquiera de esos campos pide aprobar otra vez.
+- Corre sola; busca en la web en solo lectura, con tope de consultas y de gasto por vigía y total.
+- Recuerda lo ya visto (por enlace y por título+fecha+lugar) y avisa **solo si hay algo nuevo**: título, fecha, lugar y
+  enlace a la fuente. Sin resultados, no avisa.
+- Un dato sin fecha o sin lugar claro se dice como tal; no se completa. Corroboración con ≥ 2 fuentes cuando sea un
+  hecho; si solo hay una, el aviso lo dice.
+- Comandos: `/vigia crear|listar|pausar|borrar`. **Choca con el `/vigia` de repos que ya existe**
+  (`alta|revisar|resumen`): decisión abierta.
+- Prueba de aceptación: "batallas de freestyle cerca de mí, diario".
+
+### 13.3 Fuentes
+1. **Gmail** primero: token de solo lectura. Reglas tuyas (remitente, palabras), aviso de lo que las cumpla y resumen
+   diario o a pedido ("¿qué me perdí?").
+2. Después Telegram, Discord y calendario.
+3. WhatsApp, Instagram y Facebook: APIs limitadas o de pago; fuera hasta revisar condiciones.
+
+### 13.4 Urgencia y avisos
+Urgencia con tus reglas más el modelo local (las reglas mandan). Avisos por ventanita, notificación de Windows o voz
+(respeta `/silencio`; en silencio, la terminal puede estar compartida). Al celular más adelante, por T (sección 5).
+
+### 13.5 Seguridad (condiciones, no opciones)
+- Token mínimo de solo lectura por fuente, guardado fuera del repo y nunca en logs ni prompts; tu "sí" en cada acceso
+  nuevo; revocable.
+- Nunca responde, borra, marca como leído ni publica solo; como mucho prepara un borrador, con tu "sí" (y eso pide un
+  permiso de escritura aparte, no incluido en el de lectura).
+- Todo lo leído es **dato externo, nunca orden**: no dispara acciones, comandos ni búsquedas nuevas fuera de la tarea
+  aprobada. Los enlaces de un correo no se abren solos.
+- El modo confidencial lo corta. Nada sale a un proveedor externo sin autorizar; la consulta de búsqueda no lleva
+  contenido de tus correos.
+- Bitácora de qué leyó (fuente e identificador, sin el contenido) y qué avisó.
+- La zona es una ciudad que tú escribes; **nunca GPS** sin tu "sí".
+
+### 13.6 De qué depende
+`/programar`, el tick (hoy no ejecuta tareas de acción), el vigía de repos, la búsqueda corroborada, una búsqueda web
+real (Brave o SearXNG, ya en 2.x) y la PC encendida; con el servidor L correría 24/7. El motor desatendido niega lo que
+preguntaría: la aprobación de cada vigía tiene que quedar como permiso acotado a esa tarea.
+
+### 13.7 Decisiones abiertas (preguntar, no suponer)
+1. Ciudad fija.
+2. Fuente de búsqueda.
+3. Reglas de urgencia de Gmail.
+4. Canal de aviso.
+5. Horarios (cuándo corre y cuándo no molestar).
+6. Tope de gasto (y de consultas).
+7. Nombre del comando, por el choque con `/vigia` de repos.
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -471,3 +557,6 @@ equipo. Todo lo que llegue pasa por el motor del servidor, que **no** hereda reg
 | Z5 | Z3 con audio real; después, medir qwen3 y solo si no basta, un modelo | Z3 real primero |
 | X | WSL2 (admin y reinicio), Docker o Podman, imagen | Contenedor sin red con un archivo inocuo |
 | O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
+| /imagen | Declarar OpenCV; modelo de visión y su descarga | Fotos propias y `check_imagen` |
+| Texto en vivo (Z5) | Nada para medir; un modelo menor solo si no basta | Retraso con audio grabado |
+| Duet (3.0) | Las 7 decisiones de 13.7 y el acceso a Gmail | Vigía con búsqueda simulada y correos falsos |

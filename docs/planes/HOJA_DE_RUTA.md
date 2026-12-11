@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (8-dic-2026)
+# Asia · Hoja de ruta (11-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 8-dic-2026
+ASIA · 11-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -346,6 +346,10 @@ ASIA 2.x · después del núcleo
         ⬜ prueba manual (Z4_PLAN, sección 6): programa de administrador
            sin comprobar; maximizada, foco y orden de la pila medidos solo con
            ventanas propias o falsas
+ 💡 /imagen: aclarar, quitar ruido, enderezar y ampliar con Pillow/OpenCV; nunca
+    sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
+    modelo de visión local medido con check_*. 📄 diseño: 2x_DISENO.md, sección 11
+ 💡 Z5 / Z3: texto en vivo mientras escucha (2x_DISENO.md, sección 12)
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
         reunión) y muestra subtítulos en español en la ventanita; todo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
@@ -463,6 +467,33 @@ ASIA 2.x · después del núcleo
     los núcleos como Brain, permisos, delegado y /m, cómo se conecta con
     los demás módulos) y un índice con el mapa general. Se hace después de
     v2.0 y de las 2.x que se conserven, un módulo cada vez.
+
+ASIA 3.0 · ideas
+ 💡 Súper-resolución de imágenes con IA (instalar solo con tu sí)
+ 💡 "Duet": asistente en segundo plano. Asia en tu equipo (servicio ligero O1)
+    vigila fuentes de solo lectura (Gmail primero; luego Telegram/Discord y
+    calendario; WhatsApp/Instagram/Facebook tienen APIs limitadas o de pago).
+    Vigías pedidos en lenguaje natural: tarea con qué, dónde, cada cuánto y
+    zona, que apruebas una vez; avisa solo si hay algo nuevo, con título,
+    fecha, lugar y enlace. Urgencia con tus reglas y modelo local. Todo lo
+    leído es dato, nunca orden; nunca responde, borra ni publica solo; el modo
+    confidencial lo corta. Con el servidor L correría 24/7
+    📄 diseño: 2x_DISENO.md, sección 13
+    pide tus decisiones: ciudad, búsqueda, urgencia de Gmail, canal, horarios,
+    tope de gasto y nombre del comando (/vigia ya es el de repos)
+
+LOTE DEL VIERNES 11-dic
+ ✅ la guía y la ayuda nombran planos y crear_plano.py
+ ✅ /skills auditar y aprobar preguntan la lectura una vez
+ ✅ voz: "1,200" como cifra; "por ciento" de corrido (sin oírlo); tope de
+    2000 caracteres leídos, con aviso, y sin cuelgue con rachas de puntos
+ ✅ "¿Quisiste decir…?" no sugiere el mismo comando
+ ✅ qwen3:8b fuera de la lista de código de /modelos
+ ✅ el resumen de sesión no dice "respuesta cortada" si la hubo
+ ✅ escucha: mismas palabras y opiniones atribuidas (6 de 6 con qwen3)
+ ✅ Z4: las restauradas no se quedan al fondo (medido con ventanas propias)
+ ⬜ tu prueba: oído (por ciento, tope), "di te amo lo más alargado posible"
+    con --voz y Z4 con tus apps y la ventanita
 
 PENDIENTES DEL VIERNES 4-dic
  ✅ pipx install y uv tool install preguntan por el nombre del paquete

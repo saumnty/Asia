@@ -1,4 +1,4 @@
-# Contexto de Asia · 8-dic-2026
+# Contexto de Asia · 11-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 11-dic (lote del viernes), sin push, nada instalado ni encendido: 10 arreglos (guía de planos, /skills, tres de voz,
+  «¿Quisiste decir…?», qwen3:8b, resumen de sesión, escucha y Z4). Ideas sin implementar: /imagen, texto en vivo y
+  «Duet» 3.0 (2x_DISENO.md, secciones 11 a 13). Falta probar a oído y Z4 con tus apps.
 - 8-dic (quinto maratón), sin push, nada instalado ni encendido: Opus halló 7 fallos (el grave: el delegado podía
   apagar su hook), arreglados; «Oye Asia» avisa si falla el micrófono; tabla para decidir en DECISIONES_PENDIENTES.md.
   pytest completo con y sin flag: 7161 pasan, 2 saltadas. Sin probar con Claude Code ni micrófono reales.
@@ -451,6 +454,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   check_* bajó. Detalle en docs/PROGRESO_2.0.md.
 
 ## Hoja de ruta
+- 💡 11-dic: /imagen y texto en vivo (2.x); súper-resolución y asistente en segundo plano «Duet» (3.0).
 
 ### HECHO
 - ✅ Cimientos, modelos por dominio, G (confidencialidad), velocidad,
@@ -544,6 +548,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Probar a oído «por ciento» y el tope de lectura (`--voz`, «di te amo lo más alargado posible»), y Z4 con mis apps y la ventanita.
+- Contestar las 7 decisiones de Duet (2x_DISENO.md, 13.7).
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic, quinto maratón): 3 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_5.md (8-dic, cuarto maratón): 4 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_4.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.
