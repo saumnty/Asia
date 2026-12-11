@@ -179,7 +179,7 @@ class VoiceSession:
         """Una lectura frase por frase (core/voice/reading.py); corta la anterior si seguía."""
         self.stop_speaking()
         self.reading = Reading(self.tts, self.speaker, timing.current(), self.notices,
-                               normalizar=flag_2x.activo(self.settings))
+                               normalizar=flag_2x.activo(self.settings), max_chars=self.config["max_spoken_chars"])
         return self.reading
 
     @property

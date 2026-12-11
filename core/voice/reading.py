@@ -17,7 +17,16 @@ from core.voice.speakable import screen_note, to_speakable
 
 # Fin de frase: punto, "!", "?" o "…" seguido de espacio (no "3.5" ni "1. " de
 # una lista numerada, ni "archivo.py"), o un salto de línea.
-BOUNDARY = re.compile(r"(?<=[^\d\s])[.!?…]+[\"')\]»]*(?=\s)|\n")
+# Se empieza solo al principio de la racha: desde cada punto de "Te amo......" no acababa nunca.
+BOUNDARY = re.compile(r"(?:(?<=[^\d\s.!?…])[.!?…]|(?<=\d)[.!?…](?=[.!?…]))[.!?…]*[\"')\]»]*(?=\s)|\n")
+# Topes de lo que va a la voz: lo dicho por respuesta, cada tramo que se le pasa a Piper, las letras seguidas y
+# el texto escrito que se mira (con "di te amo lo más alargado posible" se colgaba).
+MAX_SPOKEN_CHARS = 2000
+PIECE_CHARS = 300
+MAX_RAW_CHARS = 8000
+REPEATED = re.compile(r"(\D)\1{7,}")
+REST_ON_SCREEN = "El resto está en pantalla."
+TOO_LONG = "[Voz: leí solo el principio; la respuesta completa está en pantalla.]"
 FENCE = "```"
 END = object()
 # En la cola del altavoz, en vez del texto: un aviso fijo, que no es la primera frase.
@@ -51,6 +60,19 @@ def first_finding(text: str):
 
 def table_or_code_line(line: str) -> bool:
     return line.lstrip().startswith("|") or line.startswith(("    ", "\t"))
+
+
+def pieces(text: str) -> list:
+    """text en tramos de PIECE_CHARS como mucho, cortando en un espacio si lo hay."""
+    parts = []
+
+    while len(text) > PIECE_CHARS:
+        cut = text.rfind(" ", 1, PIECE_CHARS + 1)
+        cut = cut if cut > 0 else PIECE_CHARS
+        parts.append(text[:cut])
+        text = text[cut:].lstrip()
+
+    return [*parts, text] if text else parts
 
 
 class SentenceSplitter:
@@ -101,7 +123,10 @@ class SentenceSplitter:
 class Reading:
     """Una respuesta que se lee frase por frase. timings: la medición del mensaje (--timing)."""
 
-    def __init__(self, tts, speaker, timings=None, notices=None, normalizar=False):
+    def __init__(self, tts, speaker, timings=None, notices=None, normalizar=False, max_chars=MAX_SPOKEN_CHARS):
+        self.max_chars = max_chars
+        self.said_chars = self.raw_chars = 0
+        self.truncated = False
         self.tts = tts
         self.normalizar = normalizar          # asia_2_x
         # Avisos ya sintetizados (core/voice/notices.py).
@@ -141,7 +166,15 @@ class Reading:
 
             chunk, self.waiting = self.waiting[start:], None
 
-        for part in self.splitter.feed(chunk or ""):
+        chunk = chunk or ""
+        room = max(MAX_RAW_CHARS - self.raw_chars, 0)
+        self.raw_chars += len(chunk)
+
+        if len(chunk) > room:
+            self.truncated = True
+            chunk = chunk[:room]
+
+        for part in self.splitter.feed(chunk):
             self.say(to_speakable(part, note=False, normalizar=self.normalizar))
 
     def finish(self, answer: str | None = None):
@@ -157,11 +190,26 @@ class Reading:
 
         self.say(to_speakable(self.splitter.flush(), note=False, normalizar=self.normalizar))
         self.say(screen_note(answer if answer is not None else self.splitter.buffer))
+
+        if self.truncated and not self.stopped.is_set():
+            self.texts.put(REST_ON_SCREEN)
+            print(TOO_LONG, file=sys.stderr)
+
         self.texts.put(END)
 
     def say(self, text: str):
-        if text and not self.stopped.is_set():
-            self.texts.put(text)
+        """A la cola de Piper, en tramos y hasta max_chars por respuesta."""
+        for piece in pieces(REPEATED.sub(lambda m: m.group(1) * 8, text or "")):
+            if self.stopped.is_set():
+                return
+
+            if self.said_chars + len(piece) > self.max_chars:
+                self.truncated = True
+                self.said_chars = self.max_chars
+                return
+
+            self.said_chars += len(piece)
+            self.texts.put(piece)
 
     def notice(self, key: str):
         """El aviso fijo, sin pasar por Piper: va directo a la cola del altavoz.

@@ -3,6 +3,7 @@ import io
 import signal
 import sys
 import threading
+import time
 
 import pytest
 
@@ -319,3 +320,46 @@ def test_asia_voz_con_mensaje_lee_todo_y_espera():
 
     assert voice.tts.texts == ["Hola.", "¿Qué tal?"]
     assert spoken.text == "Hola. ¿Qué tal?" and len(voice.speaker.played) == 2
+
+
+def read_all(answer, **options):
+    reading = Reading(FakeTTS(), FakeSpeaker(), **options)
+    reading.finish(answer)
+    assert reading.wait(5)
+    return reading
+
+
+def test_la_voz_lee_hasta_el_tope_y_lo_dice(capsys):
+    reading = read_all("Te amo mucho. " * 500, max_chars=200)
+
+    assert reading.spoken[-1] == "El resto está en pantalla."
+    assert sum(map(len, reading.spoken[:-1])) <= 200
+    assert "[Voz: leí solo el principio" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("answer", ["Te am" + "o" * 60000, "Te amo" + "." * 60000, "Te amo " * 9000], ids=["letras", "puntos", "palabras"])
+def test_un_texto_alargadisimo_no_cuelga_la_voz(answer):
+    start = time.perf_counter()
+    reading = read_all(answer)
+
+    assert time.perf_counter() - start < 5
+    assert all(len(piece) <= 300 for piece in reading.spoken)
+    assert sum(map(len, reading.spoken)) <= 2000 + len("El resto está en pantalla.")
+
+
+def test_llegando_a_trozos_tampoco(capsys):
+    reading = Reading(FakeTTS(), FakeSpeaker())
+    start = time.perf_counter()
+
+    for _ in range(5000):
+        reading.feed("....")
+
+    reading.finish()
+    assert reading.wait(5) and time.perf_counter() - start < 5
+
+
+def test_una_respuesta_normal_se_lee_entera_y_sin_aviso(capsys):
+    reading = read_all("Un grafo bipartito tiene dos grupos. Las aristas van de uno al otro.")
+
+    assert reading.spoken == ["Un grafo bipartito tiene dos grupos.", "Las aristas van de uno al otro."]
+    assert "Voz:" not in capsys.readouterr().err

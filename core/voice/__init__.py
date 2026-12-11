@@ -27,6 +27,8 @@ DEFAULT_VOICE_SETTINGS = {
     "tts_engine": "piper",
     "tts_voice": "es_MX-claude-high",
     "tts_speaker": None,
+    # Lo más que se lee en voz alta de una respuesta (~2 minutos y medio); lo demás queda en pantalla.
+    "max_spoken_chars": 2000,
     "models_dir": "data/models",
     "voices_dir": "data/voices",
     "vad_threshold": 0.5,
