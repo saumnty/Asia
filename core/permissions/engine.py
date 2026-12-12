@@ -1014,6 +1014,9 @@ class PermissionEngine:
         # El «sí» previo de un programado de tipo acción (2.x) es de ese programado y de ninguno más.
         if request.herramienta == "x2-programado-aprobar":
             return True
+        # Reemplazar un archivo con los escritores de 2.x: el sí es de ese contenido y de ninguno más.
+        if request.herramienta == "x2-sobrescribir":
+            return True
         if request.herramienta == "delegado" and level == RED:
             return True     # y un "sí en esta sesión" no deja permiso
         # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.

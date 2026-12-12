@@ -1,0 +1,130 @@
+"""Escritores de formatos (2.x): texto, JSON, CSV y DXF mínimo. Nunca sobrescriben sin sha256 y confirmación."""
+import csv
+import hashlib
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from core.permissions import PermissionEngine
+from core.permissions.rules import Rule
+from core.x2 import escritores as es
+
+ON = SimpleNamespace(get=lambda clave, defecto=None: True if clave == "asia_2_x" else defecto)
+OFF = SimpleNamespace(get=lambda clave, defecto=None: defecto)
+
+
+def si(pregunta, detalle):
+    return ("sí", "texto")
+
+
+def huella(ruta):
+    return hashlib.sha256(ruta.read_bytes()).hexdigest()
+
+
+@pytest.fixture
+def engine(tmp_path):
+    return PermissionEngine(folders=[tmp_path])
+
+
+def test_los_cuatro_formatos_se_crean_y_se_vuelven_a_leer(tmp_path, engine):
+    casos = {"a.txt": ("texto", "hola ñ\n"), "a.json": ("json", {"k": [1, "dos"]}),
+             "a.csv": ("csv", [["n", "nota"], [1, "a, b"]]),
+             "a.dxf": ("dxf", [("linea", 0, 0, 10, 5), ("circulo", 1, 1, 2), ("texto", 0, 0, 2.5, "Planta ñ")])}
+
+    for nombre, (formato, contenido) in casos.items():
+        r = es.escribir(ON, engine, tmp_path / nombre, formato, contenido)
+        assert r.ok and r.sha256 == huella(tmp_path / nombre), r.mensaje
+
+    assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "hola ñ\n"
+    assert json.loads((tmp_path / "a.json").read_text(encoding="utf-8")) == {"k": [1, "dos"]}
+    with open(tmp_path / "a.csv", encoding="utf-8-sig", newline="") as f:
+        assert list(csv.reader(f)) == [["n", "nota"], ["1", "a, b"]]
+
+
+def test_el_dxf_va_en_pares_y_con_el_texto_en_ascii():
+    lineas = es.a_dxf([("linea", 0, 0, 1, 1), ("texto", 0, 0, 1, "año\n0\nEOF")]).decode("ascii").splitlines()
+
+    assert len(lineas) % 2 == 0 and all(c.strip().isdigit() for c in lineas[::2])
+    assert lineas[:4] == ["0", "SECTION", "2", "ENTITIES"] and lineas[-2:] == ["0", "EOF"]
+    assert "a\\U+00F1o 0 EOF" in lineas                       # el salto de línea no crea entidades
+
+
+@pytest.mark.parametrize("malas", [[("linea", 0, 0, 1)], [("circulo", 0, 0, -1)], [("arco", 1)], [()],
+                                   [("linea", 0, 0, float("nan"), 1)], [("linea", 0, 0, "1", 1)], "x"])
+def test_dxf_rechaza_lo_que_no_es_valido(malas):
+    with pytest.raises(es.ErrorEscritor):
+        es.a_dxf(malas)
+
+
+def test_csv_no_deja_formulas():
+    texto = es.a_csv([["=1+1", "+x", "@y", "-z", -3, "normal"]]).decode("utf-8-sig")
+    assert texto == "'=1+1,'+x,'@y,'-z,-3,normal\r\n"
+
+
+def test_nunca_sobrescribe_sin_sha256(tmp_path, engine):
+    ruta = tmp_path / "a.txt"
+    ruta.write_text("viejo", encoding="utf-8")
+
+    for previo in (None, "0" * 64):
+        r = es.escribir(ON, engine, ruta, "texto", "nuevo", si, sha256_previo=previo)
+        assert not r.ok and r.sha256 == huella(ruta)
+
+    assert ruta.read_text(encoding="utf-8") == "viejo"
+
+
+def test_con_sha256_pide_confirmacion_cada_vez(tmp_path, engine):
+    ruta = tmp_path / "a.txt"
+    ruta.write_text("viejo", encoding="utf-8")
+    preguntas = []
+
+    def ask(pregunta, detalle):
+        preguntas.append(detalle)
+        return ("sí en esta sesión", "texto")
+
+    assert not es.escribir(ON, engine, ruta, "texto", "nuevo", None, huella(ruta)).ok
+    assert es.escribir(ON, engine, ruta, "texto", "nuevo", ask, huella(ruta)).ok
+    assert es.escribir(ON, engine, ruta, "texto", "otro", ask, huella(ruta)).ok
+    assert ruta.read_text(encoding="utf-8") == "otro" and len(preguntas) == 2
+
+
+def test_si_cambia_mientras_preguntaba_no_lo_toca(tmp_path, engine):
+    ruta = tmp_path / "a.txt"
+    ruta.write_text("viejo", encoding="utf-8")
+    previo = huella(ruta)
+
+    def ask(pregunta, detalle):
+        ruta.write_text("de otro", encoding="utf-8")
+        return ("sí", "texto")
+
+    assert not es.escribir(ON, engine, ruta, "texto", "nuevo", ask, previo).ok
+    assert ruta.read_text(encoding="utf-8") == "de otro"
+
+
+def test_una_regla_prohibido_de_archivo_gana(tmp_path, engine):
+    ruta = tmp_path / "a.txt"
+    ruta.write_text("viejo", encoding="utf-8")
+    engine.rules.append(Rule("no-a", "prohibido", herramienta="archivo", objetivo="a.txt"))
+
+    assert not es.escribir(ON, engine, ruta, "texto", "nuevo", si, huella(ruta)).ok
+    assert ruta.read_text(encoding="utf-8") == "viejo"
+
+
+def test_flag_extension_tope_y_enlace(tmp_path, engine):
+    assert not es.escribir(OFF, engine, tmp_path / "a.txt", "texto", "x").ok
+    assert not es.escribir(ON, engine, tmp_path / "a.py", "texto", "x", si).ok
+    assert not es.escribir(ON, engine, tmp_path / "a.json", "json", {"n": float("inf")}, si).ok
+    assert not es.escribir(ON, engine, tmp_path / "g.txt", "texto", "a" * (es.MAX_BYTES + 1), si).ok
+    assert list(tmp_path.iterdir()) == []
+
+    real = tmp_path / "real.txt"
+    real.write_text("viejo", encoding="utf-8")
+    enlace = tmp_path / "enlace.txt"
+
+    try:
+        enlace.symlink_to(real)
+    except OSError:
+        pytest.skip("sin permiso para crear enlaces en esta máquina")
+
+    assert not es.escribir(ON, engine, enlace, "texto", "nuevo", si, huella(real)).ok
+    assert real.read_text(encoding="utf-8") == "viejo"
