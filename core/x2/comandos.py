@@ -224,7 +224,8 @@ def _resumen_vigia(base: Path, repos: dict, id_: str) -> str:
 # ------------------------------------------------------------ /buscar --web
 
 USO_BUSCAR_WEB = "Uso: /buscar --web <pregunta>. Busca en la web y dice si lo respaldan al menos 2 sitios distintos."
-SIN_MOTORES = ("brave",)          # su clave y su coste no están verificados: sin conectar
+SIN_MOTORES = ("brave",)          # su clave y su coste no están verificados: fuera salvo en simulado
+CLAVE_SIMULADA = "clave-simulada-sin-valor"
 MAX_RESULTADOS = 8
 
 
@@ -244,8 +245,12 @@ def comando_buscar_web(brain, pregunta, engine, ask) -> str:
         return salida.mensaje
 
     config = dict(brain.settings.get("aprendizaje") or {})
-    motores = [m for m in config.get("motores", MOTORES_POR_DEFECTO) if str(m).strip().lower() not in SIN_MOTORES]
     transporte = getattr(brain, "transporte_web", None)
+    # Brave solo se ensaya: con transporte simulado y aprendizaje.brave_simulado=true. Entonces la clave es de mentira
+    # (la de tu entorno ni se lee). Con un transporte real no entra, hasta que verifiques precio y condiciones.
+    simulado = config.get("brave_simulado") is True and getattr(transporte, "real", True) is False
+    fuera = () if simulado else SIN_MOTORES
+    motores = [m for m in config.get("motores", MOTORES_POR_DEFECTO) if str(m).strip().lower() not in fuera]
 
     if transporte is None:
         from core.web.transporte import Transporte
@@ -253,7 +258,8 @@ def comando_buscar_web(brain, pregunta, engine, ask) -> str:
         transporte = Transporte()
 
     libro = getattr(brain, "libro_gastos", None) or LibroGastos.desde_config({"gastos": brain.settings.get("gastos")})
-    buscador = BuscadorWeb(motores, engine, libro, transporte, config)
+    buscador = BuscadorWeb(motores, engine, libro, transporte, config,
+                           entorno={"BRAVE_API_KEY": CLAVE_SIMULADA} if simulado else None)
     informe = busqueda_web.buscar(brain.settings, engine, buscador, salida.consulta, ask,
                                   etiquetas=salida.consulta.etiquetas, n=MAX_RESULTADOS)
     return _texto_busqueda(informe)
