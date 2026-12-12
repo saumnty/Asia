@@ -990,6 +990,11 @@ volver. Con los 4 GB de GPU de hoy **no se entrena**.
 Por decidir: carpeta (fuera de git), quién puede aprobar un par y cuánto tiempo se conservan. Antes de entrenar con
 salidas de otro proveedor, revisar sus condiciones de uso (sin verificar).
 
+### 19.4 Banco de errores · casos anotados (sin arreglar)
+| Fecha | Se preguntó | Error | Corrección |
+|---|---|---|---|
+| 12-dic | cómo funciona un motor de combustión | dijo que turbinas y cohetes son de «combustión externa» | las turbinas de gas y los motores cohete son de combustión **interna** (queman dentro del propio motor); externa es, por ejemplo, la máquina de vapor |
+
 ## 20. Servidor L: qué cabe según la memoria de video (💡, 12-dic; estimaciones **sin medir**)
 
 Manda la VRAM.
