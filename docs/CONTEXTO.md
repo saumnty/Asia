@@ -538,6 +538,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
 ### ASIA 2.x
+- Todo detrás de `asia_2_x` (apagado). 🔄 12-dic: `/imagen` (solo Pillow), texto en vivo (simulado, sin enganchar),
+  `/dispositivos` (capa 1 con datos grabados, sin red) y Duet `/avisos` (sin SearXNG ni Gmail).
 - ✅ 8-dic: revisión de seguridad de /cli, /skills, O1, voz y hook del delegado. 🔄 Falta probar el delegado real.
 - 🔄 8-dic: números y siglas para la voz (falta oírlos) y conversación seguida / pulsar-y-hablar como módulo simulado.
 - 🔄 8-dic: módulos simulados nuevos: /cli, /skills ver|correr y el servicio local de O1 (sin comando). Z5 y X, diseño

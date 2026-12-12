@@ -104,6 +104,14 @@ Las pruebas usan carpetas temporales: no tocan tu `settings.json` ni tu memoria.
 Cierra Asia (si ocultaste ventanas, `/mostrar` antes) y pon `"asia_2_0": false` en `config\settings.json`. Gana sobre
 `config/defaults.json`. La vuelta atrás completa, y lo que no deshace, en [B8_ACTIVACION.md](planes/B8_ACTIVACION.md).
 
+## Lo que no es 2.0 (`asia_2_x`)
+
+Hay código de 2.x detrás de un segundo interruptor, `asia_2_x`, **apagado** y sin clave en `config/defaults.json`: no hace
+falta para instalar ni probar 2.0. Trae, entre otros, `/imagen` (solo Pillow), `/avisos` (Duet, búsqueda y correo
+simulados mientras no haya SearXNG ni Gmail) y `/dispositivos` (solo datos grabados: no abre sockets ni escanea la red).
+Nada de eso está probado por ti ([PRUEBAS_SEMANA.md](planes/PRUEBAS_SEMANA.md), N1 a N4). Shannon no forma parte de
+Asia: es un mirror de solo lectura que no se instala ni se ejecuta ([SHANNON_NOTA.md](planes/SHANNON_NOTA.md)).
+
 ## Límites conocidos
 
 - En Windows, los comandos que Asia ejecuta no quedan aislados en archivos ni en red: lo que protege es la pregunta.

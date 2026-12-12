@@ -63,6 +63,13 @@ para poder revisar o revertir los cambios.
 - Capa de proveedores: la configuración vive en `settings["proveedores_2_0"]` (ejemplo en docs/PROVEEDORES_2_0.md); tope por defecto de 5 USD al mes con aviso al 80 %; las tarifas siguen en 0 hasta poner las reales.
 - Documentos: pypdf instalado en el `.venv`; límite de 10 MB solo para docx/xlsx/pptx/pdf (1 MB para el resto). Sin embeddings por ahora.
 
+### Estado de 2.x (12-dic-2026)
+
+Todo detrás de `asia_2_x` (apagado; `asia_2_0` también). Con datos simulados y sin probar a mano: `/imagen` (solo Pillow),
+texto en vivo, `/dispositivos` (capa 1, sin sockets) y Duet `/avisos`. Shannon (KeygraphHQ, AGPL-3.0) es un mirror de solo
+lectura que no se ejecuta ni forma parte de Asia (docs/planes/SHANNON_NOTA.md). El detalle vivo está en
+docs/planes/HOJA_DE_RUTA.md, que manda sobre este archivo.
+
 ### Velocidad
 
 Medido con `test/manual/check_speed.py` (una sesión, `qwen2.5-coder:7b`, `num_ctx` 16384), total por mensaje:
