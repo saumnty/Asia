@@ -798,6 +798,9 @@ modelo real: ni calidad ni tiempo (con el 7B, contar minutos).
 
 **Falta:** comando, conectarlo a Brain (ver 17) y probarlo con decisiones reales tuyas.
 
+💡 Anotado el 12-dic (no es punto a implementar): que el juez use **tus** criterios. Hoy son los cuatro fijos de arriba;
+si quieres otros o con otro orden, es una decisión abierta.
+
 ## 17. Proveedores: jerarquía de niveles (decidida por Santiago el 12-dic; **diseño, sin implementar**)
 
 ### 17.1 La decisión
@@ -855,6 +858,18 @@ del primer envío real hay que leer si Google puede usar el contenido enviado pa
    envía sin pedir un «sí» por mensaje. La jerarquía pide «sí» siempre: hay que decidir si cambia el router.
 8. Nivel 3: `core/delegar.py` existe para código en un repo (flag `asia_2_0`), falta la primera delegación real; para
    tareas muy difíciles que no sean de código no hay camino.
+
+### 17.5 Anotado el 12-dic (💡; no es punto a implementar)
+
+- Lo que dijiste de cada nivel: fácil = Ollama local; sencillo = Gemini gratis; muy difícil = Claude Code por delegación,
+  que usa **tu plan, no la API**.
+- El nivel gratis de Gemini **puede usar lo enviado para mejorar productos de Google**; los límites y las condiciones
+  cambian, así que se verifican antes de depender de ellos.
+- Claude como *provider* por API es otra cosa que la delegación: **no hay adaptador de la API de Anthropic** (en
+  `providers/` hay Gemini y OpenRouter). Para conectarlo a Brain faltaría, además de 17.4: el adaptador (con el filtro de
+  secretos), la clave en variable de entorno, sus tarifas en el libro de gastos, el tope y decidir en qué nivel entra.
+- Referencia de presupuesto (**estimación sin precios verificados**): unos 20 USD de saldo de API durarían semanas con esta
+  jerarquía. Empezar con 10 USD y el tope de 5 USD/mes, y revisar el consumo cada semana.
 
 ## 18. Afecto · de la v0 a algo útil y honesto (💡 idea, 12-dic; **no es «a implementar»**, nada instalado)
 
@@ -951,6 +966,71 @@ duda, la voz nunca sola, no anunciar la inferencia, corrección en una frase y a
 5. Qué responde ante señales de riesgo y a quién te sugiere.
 6. Los 10 casos y las metas de 18.5.
 7. Si la capa 4 se intenta en 3.0.
+
+## 19. Maestro y alumno (💡 idea, 12-dic; **no es punto a implementar**)
+
+### 19.1 La idea
+Un Claude orquesta a Ollama y a Gemini, revisa lo que producen y lo corrige: Sonnet de base, Opus solo en lo difícil y
+Haiku para revisar. Encima manda la sección 17: lo sensible, lo emocional y lo confidencial no sale, tampoco para que lo
+revisen.
+
+### 19.2 Las correcciones se guardan en tu PC
+Cada una es un par **error → corrección**, con la lección en una frase.
+- **Nunca** lo emocional ni lo confidencial.
+- Revisable y borrable por ti.
+- Nunca entra como instrucción nueva sin tu OK: lo que escriba el maestro es dato hasta que lo apruebes.
+
+Usos: ejemplos y reglas en el prompt del modelo local, banco de casos para los `check_*` y modo sin internet.
+
+### 19.3 Formato (JSONL local), listo para entrenar más adelante
+Una línea por par, con al menos `fuente`, `fecha`, `error`, `correccion`, `leccion` y `etiqueta` de sensibilidad. Queda
+listo para LoRA o QLoRA en el servidor L. Se mide antes y después con `check_*` y se conserva el modelo anterior para
+volver. Con los 4 GB de GPU de hoy **no se entrena**.
+
+Por decidir: carpeta (fuera de git), quién puede aprobar un par y cuánto tiempo se conservan. Antes de entrenar con
+salidas de otro proveedor, revisar sus condiciones de uso (sin verificar).
+
+## 20. Servidor L: qué cabe según la memoria de video (💡, 12-dic; estimaciones **sin medir**)
+
+Manda la VRAM.
+
+| VRAM | Ejecutar | Entrenar (QLoRA) |
+|---|---|---|
+| 16 GB | 14B cuantizado | 7–8B |
+| 24 GB o más | 30B | 14B |
+
+Un 70B no iguala a Claude y necesita unos 40–48 GB. El servidor **no sustituye a Claude en lo difícil**.
+
+## 21. Visión de imagen y movimiento por capas (💡 idea, 12-dic; **no es punto a implementar**, nada instalado)
+
+| Capa | Quién | Para qué | Qué puede ver |
+|---|---|---|---|
+| 1 | Local sin red (OpenCV, con tu «sí») | detectar, medir movimiento y elegir fotogramas clave y recortes | todo |
+| 2 | Modelo de visión chico en Ollama | solo filtros simples | todo |
+| 3 | Gemini gratis y Claude | entender los fotogramas elegidos | Gemini: nada sensible |
+
+- **De un video nunca se manda el video entero:** movimiento en local → pocos fotogramas → proveedor, con tu «sí».
+- Imágenes de casa, de cámaras o con caras: **solo locales**.
+- Riesgo: si el filtro local se salta un momento, el proveedor no lo ve. Se mide con tus videos.
+- El análisis continuo o de horas de video necesita el servidor L.
+
+OpenCV y el modelo de visión siguen **sin aprobar** (decisión del 11-dic, sección 11). Antes de cualquier descarga, el
+modelo y su peso.
+
+## 22. Proceso y estimaciones (anotado el 12-dic)
+
+**Dos carriles para el siguiente maratón (💡).** Claude Code trabaja en la rama `2x-trabajo` y tú pruebas en un
+`git worktree` en `C:\Asia-pruebas`, sobre `main` ya revisada. A tener en cuenta: el worktree no trae lo que git ignora
+(`config/settings.json`, `data/`, `.venv`).
+
+**Estimaciones (sin verificar):**
+
+| Meta | Plazo |
+|---|---|
+| 2.0 | 7–10 días, con carriles |
+| 2.x útil, sin hardware nuevo | unos 2–2,5 meses |
+| 2.x con las partes que necesitan tu «sí» | unos 3,5 meses |
+| Lo que espera al servidor L | depende de cuándo se compre |
 
 ## Resumen de pendientes del "sí" (por pieza)
 

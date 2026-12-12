@@ -541,6 +541,23 @@ ASIA 3.0 · ideas
     NO por ahora (D1–D3 esperan) y Gmail OAuth NO hasta que SearXNG y los avisos
     funcionen; siempre solo lectura y tu sí por acceso. Pasos a mano: PRUEBAS_SEMANA.md, «Duet»
 
+IDEAS DEL 12-dic (💡 solo anotadas; no son puntos a implementar)
+ 💡 Jerarquía de proveedores: ya en «Proveedores»; presupuesto de referencia
+    para la API de Claude (sin precios verificados) en 2x_DISENO.md, 17.5
+ 💡 Maestro y alumno: un Claude revisa a Ollama y Gemini; las correcciones se
+    guardan en tu PC, sin lo emocional ni confidencial (2x_DISENO.md, 19)
+ 💡 Pares de corrección en JSONL para LoRA/QLoRA en el servidor L (19.3)
+ 💡 Servidor L según la VRAM: 16 GB, 14B; 24 GB o más, 30B (2x_DISENO.md, 20)
+ 💡 Afecto por capas: 1 a 3 en 2.x y 4 en 3.0 (2x_DISENO.md, 18)
+ 💡 Debate con tus criterios de juez (2x_DISENO.md, 16)
+ 💡 Visión de imagen y movimiento por capas, local primero; nunca el video
+    entero a un proveedor (2x_DISENO.md, 21)
+ 💡 Dos carriles: rama 2x-trabajo para Code y worktree C:\Asia-pruebas para ti
+    (2x_DISENO.md, 22)
+ 💡 Estimaciones sin verificar: 2.0 en 7–10 días con carriles; 2.x útil en
+    ~2–2,5 meses sin hardware; con lo que pide tu «sí», ~3,5 meses; el resto,
+    según cuándo llegue el servidor L
+
 LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simulados)
  ✅ identidad: Asia se identifica como mujer (prompt de sistema; decisión tuya
     del 11-dic). Instrucción al modelo, no garantía: R4 es tuya
