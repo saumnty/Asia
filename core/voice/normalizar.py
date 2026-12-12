@@ -86,6 +86,12 @@ def _cita(match) -> str:
     return f"{libro} {capitulo}, {desde}" + (f" al {hasta}" if hasta else "")
 
 
+def porcentajes(text: str) -> str:
+    """Solo «50%» → «50 por ciento». Se aplica a lo que aún no se ha separado en frases: si «50» y «%»
+    caen en frases distintas, el «%» suelto se leía con una pausa tras el 50."""
+    return PORCIENTO.sub(r"\1 por ciento", text)
+
+
 def medidas(text: str) -> str:
     """Antes de mirar rutas y abreviaturas."""
     text = GRADOS.sub(_grados, text)

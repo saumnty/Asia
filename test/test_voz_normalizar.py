@@ -116,3 +116,51 @@ def test_la_coma_de_millares_no_se_lee_como_coma(escrito, dicho, normalizar):
 def test_por_ciento_se_dice_de_corrido(escrito):
     # Con tu voz, "por ciento" separado se cortaba ("cincuenta p... ciento").
     assert to_speakable(escrito, note=False) == "El cincuenta porciento."
+
+
+def test_el_porcentaje_se_expande_antes_de_separar_frases():
+    from core.voice.reading import SentenceSplitter
+    from core.voice.normalizar import porcentajes
+
+    # El «%» llega en otro trozo, o tras un espacio donde se corta: nunca queda suelto.
+    splitter = SentenceSplitter(porcentajes)
+    partes = splitter.feed("Subió 50") + splitter.feed("%") + splitter.feed(" hoy. Y el 20 %") + splitter.feed(" más. ")
+    assert "".join(partes) == "Subió 50 por ciento hoy. Y el 20 por ciento más."
+    assert "%" not in "".join(partes) + splitter.flush()
+
+
+def test_sin_normalizar_el_troceador_no_toca_el_porcentaje():
+    from core.voice.reading import SentenceSplitter
+
+    splitter = SentenceSplitter()
+    assert "".join(splitter.feed("Subió 50% hoy. ")) == "Subió 50% hoy."
+
+
+def test_reading_dice_porciento_de_corrido_con_el_flag():
+    import numpy as np
+    from core.voice.reading import Reading
+
+    dicho = []
+
+    class Voz:
+        def synthesize(self, text):
+            dicho.append(text)
+            return np.zeros(10, dtype="float32"), 22050
+
+    class Altavoz:
+        def play(self, audio, rate):
+            pass
+
+        def stop(self):
+            pass
+
+    for normalizar in (True, False):
+        dicho.clear()
+        reading = Reading(Voz(), Altavoz(), normalizar=normalizar)
+
+        for trozo in ("Subió 50", "%", " y ya."):
+            reading.feed(trozo)
+
+        reading.finish()
+        reading.wait(5)
+        assert " ".join(dicho) == ("Subió 50 porciento y ya." if normalizar else "Subió 50% y ya.")

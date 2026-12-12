@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from core.voice.normalizar import porcentajes
 from core.voice.pronunciation import ends_in_abbreviation
 from core.voice.speakable import screen_note, to_speakable
 
@@ -79,12 +80,18 @@ def pieces(text: str) -> list:
 class SentenceSplitter:
     """feed(chunk) devuelve los tramos de texto que ya terminaron; flush(), el resto."""
 
-    def __init__(self):
+    def __init__(self, prepare=None):
         self.buffer = ""
         self.pos = 0
+        # prepare(texto) -> texto: se aplica a lo que aún no se ha cortado, antes de buscar frases.
+        self.prepare = prepare
 
     def feed(self, chunk: str) -> list:
         self.buffer += chunk
+
+        if self.prepare:
+            self.buffer = self.buffer[:self.pos] + self.prepare(self.buffer[self.pos:])
+
         parts = []
 
         while (cut := self.next_cut()) is not None:
@@ -150,7 +157,8 @@ class Reading:
         self.waiting = None
         self.speaker = speaker
         self.timings = timings
-        self.splitter = SentenceSplitter()
+        # Con asia_2_x, «50%» se expande antes de separar frases (si no, el «%» suelto sonaba con una pausa).
+        self.splitter = SentenceSplitter(porcentajes if normalizar else None)
         self.texts = queue.Queue()
         self.audios = queue.Queue()
         self.stopped = threading.Event()
