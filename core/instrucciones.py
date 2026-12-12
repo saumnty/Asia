@@ -23,7 +23,7 @@ class Filtro:
         cores = sorted({c for c in map(core_of, instructions) if len(c) >= 12}, key=len, reverse=True)
         self.on_chunk = on_chunk
         self.pattern = re.compile("|".join(
-            r"\(?" + r"\s+".join(map(re.escape, c.rstrip(".").split())) + r"(?:\.(?!\.))?\)?" for c in cores
+            r"(?<!\w)\(?" + r"\s+".join(map(re.escape, c.rstrip(".").split())) + r"(?!\w)(?:\.(?!\.))?\)?" for c in cores
         ), re.IGNORECASE) if cores else None
         self.starts = [form.lower() for c in cores for form in (c, "(" + c)]
         self.longest = max(map(len, self.starts), default=0) + 20

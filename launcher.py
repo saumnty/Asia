@@ -113,6 +113,11 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
     measurement = timing.measure_request() if measuring else nullcontext()
 
     with measurement as timings, request_sources(*sources):
+        remember = getattr(brain, "remember_said", None)
+
+        if not use_actions and text_label == USUARIO and remember:
+            remember(text)
+
         if heard is not None:
             timing.record_voice("stt", heard.stt_seconds, heard.audio_seconds, heard.recorded_seconds)
 

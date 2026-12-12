@@ -30,7 +30,7 @@ from core.fixed_intents import fixed_intent, is_time_question, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
 from tools.app_tool import AppTool
-from core.provenance import USUARIO, Fragment, current_fragments, request_sources
+from core.provenance import USUARIO, Fragment, current_fragments, record, request_sources
 from core.rag.library import Library
 # wants_synthesis y wants_unverified se importan desde aquí en las pruebas.
 from core.actions.sandbox import RUN_CANCEL_PHRASES, RUN_CONFIRM_PHRASES, SandboxActions, normalized_command
@@ -246,6 +246,8 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         source = next((s for s in Library().all() if s.kind == ENCYCLOPEDIA and s.name.lower() == "wikipedia"), None)
         self.last_action = "chat"
         self.offered_search = text.strip().rstrip("?¿ ").lstrip("¿") if source else None
+        # La procedencia de la pregunta, no la del «sí»: con ella se decide si puede salir a la web.
+        self.offered_sources = tuple(current_fragments())
         return offer_text(source)
 
     def limit(self, name):
@@ -343,8 +345,20 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         return self.correr_con_permisos("deshacer", lambda ask: Comandos2(
             engine, journal=puente.diario(), settings=self.settings, ask=ask).handle("/deshacer 1"))
 
+    def remember_said(self, text):
+        """Guarda lo que acabas de decir, para «repite lo que dije»; devuelve lo anterior. Un bloque pegado sin
+        instrucción no lo dijiste tú: se olvida lo anterior y no queda nada que repetir."""
+        previous = getattr(self, "last_user_text", None)
+
+        if not asks_what_i_said(text):
+            pasted = any(f.label != USUARIO and f.text == text for f in current_fragments())
+            self.last_user_text = None if pasted else text
+
+        return previous
+
     def process_labeled(self, text):
         self.last_action = None
+        previous = self.remember_said(text)
         # "¿Lo busco en internet?" (core/pregunta_general.py): vale solo para este mensaje.
         pending_web, self.pending_web = getattr(self, "pending_web", None), None
         # La pregunta del motor de 2.0 fue lo último que se preguntó: vale solo para este mensaje.
@@ -416,13 +430,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         preloaded = early.take() if early else None
 
         # «repite lo que dije»: el mensaje anterior, sin modelo. El propio pedido no cuenta como lo dicho.
-        previous = getattr(self, "last_user_text", None)
-
         if asks_what_i_said(text):
             self.offered_search = None
             return previous or NOTHING_SAID
-
-        self.last_user_text = text
 
         if (greeting := greeting_reply(text)) is not None:
             self.offered_search = None
@@ -512,6 +522,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
             puente.resuelto("wikipedia", permitido=wanted, via=puente.ACTUAL if wanted else None)
 
         if offered and is_affirmative(text):
+            for fragment in getattr(self, "offered_sources", ()):
+                record(fragment)
+
             return self.handle_search_project_rag(text, {"question": f"{offered} en wikipedia"})
 
         if pending_web and is_affirmative(text):

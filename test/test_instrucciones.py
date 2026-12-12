@@ -141,3 +141,35 @@ def test_el_resumen_de_varias_voces_pide_cada_postura_y_no_inventar_relaciones()
     assert "si hay dos posturas o más, resume cada una" in prompt
     assert "uno dice que" in prompt and "otro responde que" in prompt
     assert "relaciones que no se dijeron" in prompt
+
+
+def test_no_corta_dentro_de_una_palabra():
+    text = "Corresponde en 2 a 5 frases. Fin"
+    out = []
+    filtro = Filtro(RULES, out.append)
+
+    for char in text:
+        filtro.feed(char)
+
+    filtro.flush()
+    assert limpia(text, RULES) == text == "".join(out)
+
+
+def test_lo_dicho_incluye_las_respuestas_que_no_llegan_al_final(brain):
+    brain.pending_forget = None
+    brain.pending_file = ("explain_file", {}, "explica x", ["a/x.py"])
+    assert brain.process("no") == "Vale, lo dejo."
+
+    assert brain.process("repite lo que dije") == "no"
+
+
+def test_un_bloque_pegado_no_es_algo_que_dijiste(brain):
+    from core.provenance import ADJUNTO, Fragment, request_sources
+
+    brain.process("di Te amo")
+    block = "CLAVE=abc123"
+
+    with request_sources(Fragment(ADJUNTO, block)):
+        brain.remember_said(block)
+
+    assert brain.process("repite lo que dije") == NOTHING_SAID
