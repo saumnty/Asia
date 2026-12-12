@@ -247,3 +247,36 @@ def test_el_modulo_no_habla_ni_abre_el_micro_ni_carga_whisper():
 
     assert "core.voice.tts" not in codigo and "sounddevice" not in codigo and "faster_whisper" not in codigo
     assert "Piper" not in codigo and "import core.voice.session" not in codigo
+
+
+# ---------------------------------------------------------------- revisión de Opus (12-dic)
+
+def test_un_tramo_gigante_no_salta_el_tope_ni_llena_la_memoria():
+    ev, _ = en_vivo(Falso("x"), max_escucha_s=5)
+
+    assert ev.feed(np.full(SAMPLE_RATE * 60, 0.2, dtype=np.float32)) is False
+    assert ev.motivo == "tramo demasiado grande" and ev.frames == []
+
+
+def test_el_tope_tambien_cuenta_el_reloj():
+    reloj = {"t": 0.0}
+    ev, _ = en_vivo(Falso("x"), reloj=lambda: reloj["t"], max_escucha_s=10)
+    assert ev.feed(voz(0.1)[0])
+    reloj["t"] = 11.0
+
+    assert ev.feed(voz(0.1)[0]) is False and ev.motivo == "tope de tiempo"
+
+
+def test_tras_parar_no_se_transcribe_lo_que_quedaba():
+    falso = Falso("no debe salir")
+    parar = {"ya": False}
+    ev, salida = en_vivo(falso, parar=lambda: parar["ya"])
+
+    for cuadro in voz(2):
+        ev.feed(cuadro)
+
+    parar["ya"] = True
+    ev.feed(voz(0.1)[0])
+    ev.cerrar()
+
+    assert falso.audios == [] and salida == []

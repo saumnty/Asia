@@ -97,6 +97,9 @@ def enmascara(mac: str) -> str:
     return mac[:8] + ":••:••:••"
 
 
+REDES_DE_CASA = tuple(ipaddress.ip_network(r) for r in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
 def ip_de_casa(texto) -> str | None:
     """La IP si es privada y unicast (una red local); None si no (pública, multicast, difusión, loopback)."""
     try:
@@ -104,10 +107,12 @@ def ip_de_casa(texto) -> str | None:
     except ValueError:
         return None
 
-    if ip.version != 4 or not ip.is_private or ip.is_multicast or ip.is_loopback or ip.is_unspecified:
+    # Lista blanca de las redes privadas de casa (no 169.254, 100.64, documentación ni reservadas), sin la dirección de red
+    # ni la de difusión.
+    if ip.version != 4 or not any(ip in red for red in REDES_DE_CASA) or str(ip).endswith((".255", ".0")):
         return None
 
-    return None if str(ip).endswith(".255") else str(ip)
+    return str(ip)
 
 
 # ---------------------------------------------------------------- parsers
@@ -153,7 +158,7 @@ def parsear_mdns(texto) -> tuple:
 
     try:
         registros = json.loads(str(texto or "")[:MAX_BYTES_ENTRADA * 2])
-    except ValueError:
+    except (ValueError, RecursionError):
         return [], 1
 
     if not isinstance(registros, list):
@@ -207,7 +212,8 @@ class Dispositivo:
     @property
     def instancia(self) -> str:
         """El nombre de instancia mDNS que anuncia (texto ajeno, ya limpio): el segundo dato de identidad."""
-        return next((s.instancia for s in self.servicios if s.instancia and s.instancia != OMITIDO), "")
+        nombres = {s.instancia for s in self.servicios if s.instancia and s.instancia != OMITIDO}
+        return next(iter(nombres)) if len(nombres) == 1 else ""      # varios nombres en una IP: ambiguo, no vale
 
 
 def unir(arp: list, servicios: list) -> list:
@@ -238,7 +244,7 @@ class Autorizados:
         try:
             lista = []
 
-            for d in json.loads(self.ruta.read_text(encoding="utf-8"))["dispositivos"]:
+            for d in json.loads(self.ruta.read_text(encoding="utf-8-sig"))["dispositivos"]:
                 mac = normaliza_mac(d.get("mac"))
                 alias = str(d.get("alias") or "")
 
@@ -247,7 +253,7 @@ class Autorizados:
                                   "desde": str(d.get("desde") or "")[:19]})
 
             return lista[:MAX_AUTORIZADOS]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
             destino, n = self.ruta.with_name(self.ruta.name + ".roto"), 1
 
             while destino.exists():
@@ -270,6 +276,7 @@ class Autorizados:
 def marcar(dispositivos: list, autorizados: list):
     """Pone alias y estado: autorizado solo si coinciden la MAC **y** el nombre de instancia."""
     por_mac = {a["mac"]: a for a in autorizados}
+    repetidas = {m for m in (d.mac for d in dispositivos) if sum(1 for d in dispositivos if d.mac == m) > 1}
 
     for d in dispositivos:
         a = por_mac.get(d.mac)
@@ -278,7 +285,8 @@ def marcar(dispositivos: list, autorizados: list):
             continue
 
         d.alias = a["alias"]
-        d.estado = "autorizado" if a["instancia"] and a["instancia"] == d.instancia else "cambió"
+        # La misma MAC en dos IP es sospechoso (copia): ninguna cuenta como autorizada.
+        d.estado = "autorizado" if a["instancia"] and a["instancia"] == d.instancia and d.mac not in repetidas else "cambió"
 
 
 # ---------------------------------------------------------------- bitácora sin datos de la red

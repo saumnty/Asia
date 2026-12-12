@@ -9,5 +9,5 @@
   {"name": "Externo._googlecast._tcp.local.", "addresses": ["8.8.8.8"], "port": 8009, "properties": {}},
   {"name": "SinPuerto._googlecast._tcp.local.", "addresses": ["192.168.1.70"], "properties": {}},
   "esto no es un registro",
-  {"name": "Mala‮TV\u0007._googlecast._tcp.local.", "addresses": ["192.168.1.41"], "port": 8009, "properties": {}}
+  {"name": "Mala‮TV\u0007._googlecast._tcp.local.", "addresses": ["192.168.1.42"], "port": 8009, "properties": {}}
 ]

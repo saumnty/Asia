@@ -135,7 +135,7 @@ def escritura_protegida(ruta) -> str | None:
     raiz = Path(paths.PROJECT_ROOT).resolve()
     protegidos = {r: raiz / r for r in (*PROTECTED_WRITE, *PROTECTED_READ)}
     for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.PENDING_CHANGE_FILE,
-                  paths.PENDING_RUN_FILE):
+                  paths.PENDING_RUN_FILE, paths.DISPOSITIVOS_FILE):
         protegidos.setdefault(Path(extra).name, Path(extra))
     for carpeta in PROTECTED_WRITE_DIRS:
         real = Path(os.path.realpath(raiz / carpeta))

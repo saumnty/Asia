@@ -126,6 +126,7 @@ class TextoEnVivo:
         self.terminada = False
         self.motivo = ""
         self.transcripciones = 0
+        self.inicio_reloj = None
 
     # --- entrada --------------------------------------------------------------------
 
@@ -147,8 +148,16 @@ class TextoEnVivo:
             self.terminada, self.motivo = True, "parada"
             return False
 
-        if self.t >= self.max_escucha_s:
+        if self.inicio_reloj is None:
+            self.inicio_reloj = self.reloj()
+
+        # Dos topes: el audio recibido (por muestras, no por tramos) y el reloj (una transcripción lenta también cuenta).
+        if self.t >= self.max_escucha_s or self.reloj() - self.inicio_reloj >= self.max_escucha_s:
             self.terminada, self.motivo = True, "tope de tiempo"
+            return False
+
+        if len(frame) > 4 * FRAME:                           # un tramo enorme no salta el tope ni llena la memoria
+            self.terminada, self.motivo = True, "tramo demasiado grande"
             return False
 
         hay_voz = self.vad.probabilidad(frame) >= self.umbral
@@ -178,7 +187,9 @@ class TextoEnVivo:
 
     def cerrar(self):
         """Fin del audio: lo que quede en el búfer."""
-        if self.frames:
+        if self.motivo == "parada":
+            self.frames = []                                  # tras parar, lo que quedaba se descarta sin transcribir
+        elif self.frames:
             self.cerrar_tramo()
 
         self.terminada = True

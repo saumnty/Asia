@@ -72,7 +72,7 @@ def test_mdns_solo_deja_los_servicios_de_la_lista_con_ip_de_casa_y_puerto():
     assert {(s.tipo, s.ip, s.puerto) for s in servicios} == {
         ("_googlecast._tcp", "192.168.1.40", 8009), ("_androidtvremote2._tcp", "192.168.1.40", 6466),
         ("_airplay._tcp", "192.168.1.41", 7000), ("_googlecast._tcp", "192.168.1.50", 8009),
-        ("_googlecast._tcp", "192.168.1.41", 8009)}
+        ("_googlecast._tcp", "192.168.1.42", 8009)}
     assert descartados == 4                      # impresora, IP pública, sin puerto y «no es un registro»
 
 
@@ -102,8 +102,8 @@ def test_un_nombre_que_suena_a_orden_se_omite_y_los_controles_se_limpian():
     nombres = {s.ip + s.tipo: s.instancia for s in servicios}
 
     assert nombres["192.168.1.50_googlecast._tcp"] == dv.OMITIDO
-    assert "Mala" in nombres["192.168.1.41_googlecast._tcp"] and "‮" not in nombres["192.168.1.41_googlecast._tcp"]
-    assert "\x07" not in nombres["192.168.1.41_googlecast._tcp"]
+    assert "Mala" in nombres["192.168.1.42_googlecast._tcp"] and "‮" not in nombres["192.168.1.42_googlecast._tcp"]
+    assert "\x07" not in nombres["192.168.1.42_googlecast._tcp"]
 
 
 def test_dato_acota_largo_y_quita_formato():
@@ -339,3 +339,50 @@ def test_el_motor_protege_la_lista_de_autorizados_y_los_vigias_de_duet(tmp_path)
             assert decision.efecto == "prohibido", (ruta, accion, decision.efecto)
 
     assert engine.check(Request("archivo", "borrar", str(paths.DISPOSITIVOS_DIR), existe=True)).efecto == "prohibido"
+
+
+# ---------------------------------------------------------------- revisión de Opus (12-dic)
+
+def test_el_motor_de_1_0_tambien_protege_la_lista():
+    from core.permissions import engine as motor
+
+    assert motor.escritura_protegida(paths.DISPOSITIVOS_FILE)
+
+
+def test_json_muy_anidado_no_tumba_nada(tmp_path):
+    assert dv.parsear_mdns("[" * 5000 + "]" * 5000) == ([], 1)
+    ruta = tmp_path / "a.json"
+    ruta.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+    auth = dv.Autorizados(ruta)
+
+    assert auth.cargar() == [] and (tmp_path / "a.json.roto").exists()
+
+
+@pytest.mark.parametrize("ip", ["169.254.1.1", "0.1.2.3", "240.0.0.1", "192.0.2.5", "198.18.0.1", "192.168.1.0", "100.64.0.1", "::1", "fe80::1"])
+def test_ip_de_casa_solo_acepta_las_tres_redes_privadas(ip):
+    assert dv.ip_de_casa(ip) is None
+
+
+@pytest.mark.parametrize("ip", ["10.1.2.3", "172.16.0.5", "172.31.9.9", "192.168.1.7"])
+def test_ip_de_casa_si(ip):
+    assert dv.ip_de_casa(ip) == ip
+
+
+def test_un_autorizados_con_bom_de_powershell_se_lee(tmp_path):
+    ruta = tmp_path / "a.json"
+    ruta.write_bytes("﻿".encode("utf-8") + json.dumps({"dispositivos": [{"alias": "ok", "mac": "aa-bb-cc-dd-ee-ff", "instancia": "x"}]}).encode())
+
+    assert [a["alias"] for a in dv.Autorizados(ruta).cargar()] == ["ok"] and not (tmp_path / "a.json.roto").exists()
+
+
+def test_misma_mac_en_dos_ip_o_dos_nombres_en_una_ip_no_cuentan_como_autorizados():
+    s = lambda ip, n: dv.Servicio("_googlecast._tcp", n, 8009, ip)
+    a = [{"alias": "tv", "mac": "F4:F5:D8:11:22:33", "instancia": "TV", "desde": ""}]
+    dos_ip = [dv.Dispositivo("192.168.1.2", "F4:F5:D8:11:22:33", "x", False, [s("192.168.1.2", "TV")]),
+              dv.Dispositivo("192.168.1.3", "F4:F5:D8:11:22:33", "x", False, [s("192.168.1.3", "TV")])]
+    dv.marcar(dos_ip, a)
+    assert [d.estado for d in dos_ip] == ["cambió", "cambió"]
+
+    dos_nombres = [dv.Dispositivo("192.168.1.2", "F4:F5:D8:11:22:33", "x", False, [s("192.168.1.2", "TV"), s("192.168.1.2", "Otro")])]
+    dv.marcar(dos_nombres, a)
+    assert dos_nombres[0].instancia == "" and dos_nombres[0].estado == "cambió"

@@ -139,6 +139,13 @@ no se tocó. Copia en `2_0_PLAN.md`, sección 6.
 
 Aceptar o mover no es cumplir: ninguna prueba se marca como hecha hasta que él la haga.
 
+## Qué cambió en el maratón del sábado 12-dic (resumen; detalle en `RESUMEN_NOCHE.md`)
+
+- Hechos y probados con pytest: identidad femenina (decisión 9 de `2_0_PLAN.md`), los dos «baja» de Opus (fila de tabla y frase a medias), diagnóstico de voz con `--timing`, y la revisión de seguridad de Duet (huella, SearXNG local, protección de archivos).
+- Nuevo en 2.x (no son criterios de 2.0): `/imagen` (Pillow), texto en vivo (módulo simulado, sin enganchar) y `/dispositivos` (capa 1 simulada).
+- **No cambia ningún criterio de 2.0**: R1 a R6 siguen siendo tuyos; V1c y V2a ❌ siguen bloqueando `b8-flag`. Tus pruebas nuevas: N1 a N3 de `PRUEBAS_SEMANA.md`.
+- El cuelgue de «di Te amo lo más alargado posible» sigue sin reproducirse; ahora hay un registro para diagnosticarlo (R3).
+
 ## Lista corta para v2.0 · actualizada la noche del 11 al 12-dic (con tus pruebas de hoy)
 
 **Hecho por Santiago el 11-dic** (lo dijo él en el encargo; yo no lo probé): V1a ✅, V1b ✅, **V1c ❌**, **V2a ❌**, V2b ✅, V3a a V3d ✅,

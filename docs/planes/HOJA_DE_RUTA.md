@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (11-dic-2026)
+# Asia · Hoja de ruta (12-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 11-dic-2026
+ASIA · 12-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -348,10 +348,11 @@ ASIA 2.x · después del núcleo
         ⬜ prueba manual (Z4_PLAN, sección 6): programa de administrador
            sin comprobar; maximizada, foco y orden de la pila medidos solo con
            ventanas propias o falsas
- 💡 /imagen: aclarar, quitar ruido, enderezar y ampliar con Pillow/OpenCV; nunca
-    sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
+ 🔄 /imagen: aclarar, contraste, recortar, enderezar y ampliar YA con Pillow (12-dic);
+    falta quitar ruido (OpenCV, sin aprobar); nunca sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
     modelo de visión local medido con check_*. 📄 diseño: 2x_DISENO.md, sección 11
- 💡 Z5 / Z3: texto en vivo mientras escucha (2x_DISENO.md, sección 12)
+ 🔄 Z5 / Z3: texto en vivo mientras escucha: módulo simulado hecho el 12-dic, sin
+    enganchar (2x_DISENO.md, secciones 12 y 12.A)
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
         reunión) y muestra subtítulos en español en la ventanita; todo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
@@ -418,7 +419,7 @@ ASIA 2.x · después del núcleo
         sueltas; análisis continuo cuando esté el servidor L. Instalarlo
         requiere mi sí; antes, copia en C:\archivo_repos\ sin ejecutar. Se
         conecta con Celular (C).
- 💡 Dispositivos (11-dic; idea, no a implementar): solo mis aparatos en mi red
+ 🔄 Dispositivos (capa 1 simulada hecha el 12-dic; lo demás, idea): solo mis aparatos en mi red
         local, sin ADB ni instalar nada en ellos. Capa 1: descubrimiento de solo
         lectura (mDNS con zeroconf + tabla ARP: IP, MAC, fabricante y servicios).
         Capa 2: transmitir imagen, video o música a mi TCL Google TV (Cast,
@@ -504,6 +505,29 @@ ASIA 3.0 · ideas
     el 11-dic en 2x_DISENO.md, 13.8. 11-dic (tu decisión): SearXNG con Docker/WSL2
     NO por ahora (D1–D3 esperan) y Gmail OAuth NO hasta que SearXNG y los avisos
     funcionen; siempre solo lectura y tu sí por acceso. Pasos a mano: PRUEBAS_SEMANA.md, «Duet»
+
+LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simulados)
+ ✅ identidad: Asia se identifica como mujer (prompt de sistema; decisión tuya
+    del 11-dic). Instrucción al modelo, no garantía: R4 es tuya
+ ✅ voz: la fila de tabla larga ya no se parte; una respuesta cortada por el
+    tope de tokens a media frase acaba en «…»; con --timing, diagnóstico por
+    etapa en logs/voz_diagnostico.jsonl (sin texto)
+ 🔄 el cuelgue de «di Te amo lo más alargado posible» sigue SIN reproducirse
+ ✅ Duet: la aprobación de un vigía cubre topes, horario, canal y motor; los
+    ajustes solo estrechan; SearXNG solo en bucle local y sin proxy
+ ✅ permisos: lista de dispositivos autorizados y archivos de Duet protegidos
+    contra escritura; una prueba exige que todo data/ y logs/ esté en .gitignore
+ ✅ /imagen (2.x, solo Pillow): aclarar, contraste, recortar, enderezar y
+    ampliar; copia PNG sin metadatos en data/imagenes, sin tocar el original;
+    revisada por Opus. Con imágenes generadas, SIN probar con tus fotos (N2)
+ 🔄 Z5 texto en vivo: módulo simulado hecho (core/voice/vivo.py); NO enganchado
+    al launcher (cargaría Whisper): falta tu sí
+ 🔄 Dispositivos capa 1 en simulado: parsers de arp -a y mDNS grabado,
+    /dispositivos listar|autorizar|olvidar; sin sockets. Descubrir de verdad,
+    Cast, TV y Wake-on-LAN siguen sin hacer
+ ⬜ tus pruebas: R1 a R6 y N1 a N3 (PRUEBAS_SEMANA.md)
+ ⬜ necesita tu sí: OpenCV (ruido), OCR y visión para /imagen; Whisper en vivo;
+    descubrimiento real de dispositivos; decisiones 13.C a 13.M (RESUMEN_NOCHE.md)
 
 LOTE DEL VIERNES 11-dic
  ✅ la guía y la ayuda nombran planos y crear_plano.py
