@@ -471,6 +471,31 @@ Lo de la noche está en `RESUMEN_NOCHE.md`. Orden: de arriba abajo, un modelo a 
 
 Si R1 o R4 fallan, pásame la frase exacta: R1 es una regla fija (`core/eco.py`) y R4 es una instrucción al modelo, no una garantía.
 
+**Novedades del 12-dic en R3 y R4.** R4 ahora espera el **femenino** (decisión tuya, registrada en `2_0_PLAN.md`; sigue siendo una instrucción al modelo).
+Si R3 tarda de más, ya hay un registro de tiempos por etapa (sin texto): corre la frase con `--timing` y mira el archivo.
+
+```powershell
+cd C:\Asia
+.\.venv\Scripts\python.exe launcher.py --voz --timing
+# escribe: di Te amo lo más alargado posible   (si tarda minutos, Ctrl+C y salir)
+Get-Content logs\voz_diagnostico.jsonl -Tail 3
+```
+
+Cada línea trae segundos de generación, troceo, síntesis y reproducción, y conteos de tramos; la etapa con el número enorme es la que se cuelga.
+Pásame esas líneas (no llevan el texto de la respuesta). Si no sale ninguna línea con `"momento": "lectura"`, la voz no terminó: dime también qué etapa tenía el número más alto en la línea `"turno"`.
+
+### Qué ejecutar si R2 vuelve a fallar (pausa tras el «50»)
+
+Sin cambiar nada de `config\`, de menor a mayor esfuerzo; anota el resultado de cada paso:
+
+| # | Ejecuta | Qué distingue |
+|---|---|---|
+| 1 | `.\.venv\Scripts\python.exe -m pytest test\test_voz_normalizar.py -q` | si pasa, la expansión del texto es correcta y el problema está en lo que llega a Piper o en cómo suena |
+| 2 | `asia --voz --timing`, luego `repite tal cual: subió 50%` y `Get-Content logs\voz_diagnostico.jsonl -Tail 2` | `tramos_a_voz` debe ser **1**; si es 2 o más, el texto se partió antes de la voz (dímelo con la línea) |
+| 3 | `repite tal cual: subió cincuenta por ciento` | si suena bien: el fallo es la expansión de `%`; si también pausa: es la voz (Piper o tu voz propia) y no el texto |
+| 4 | `repite tal cual: subió 50 % hoy` (con espacio y con más texto detrás) | si solo pausa al final de la frase, es la pausa normal del punto final |
+| 5 | Comprueba que `"asia_2_x": true` sigue en `config\settings.json` | sin el flag, `%` no se expande (a propósito) |
+
 ### Antes de empezar cualquiera
 
 ```powershell
