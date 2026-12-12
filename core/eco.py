@@ -65,6 +65,36 @@ QUESTION_WORD = re.compile(r"(?:que|como|cual(?:es)?|quien(?:es)?|cuando|donde|c
 UNWRAP = "«»\"'“”‘’ "
 
 
+# «repite lo que dije (tal cual)»: el mensaje anterior del usuario, sin modelo.
+SAID_BEFORE = re.compile(
+    rf"{START}(?:repite|repiteme|repetir|di|dime|dilo){POLITE}(?:\s+{MARK})?\s+"
+    r"(?:lo\s+que\s+(?:(?:yo\s+)?(?:te\s+)?(?:acabo\s+de\s+decir|dije|he\s+dicho))(?:\s+antes)?"
+    r"|mi\s+(?:ultimo\s+mensaje|mensaje\s+anterior|ultima\s+frase))"
+    rf"(?:\s+{MARK})?{POLITE}\s*[.!?]*"
+)
+NOTHING_SAID = "Todavía no me has dicho nada que repetir."
+
+# «mucho gusto» el modelo lo contestaba como una despedida.
+GREETING = re.compile(
+    rf"(?:(?:oye|hola)[,\s]+)?(?:asia[,\s]+)?(?:mucho\s+gusto|un\s+gusto|encantad[oa](?:\s+de\s+conocerte)?)"
+    r"(?:\s+en\s+conocerte)?(?:[,\s]+asia)?\s*[.!]*"
+)
+GREETING_REPLY = "El gusto es mío. ¿En qué te ayudo?"
+
+
+def normalized(text: str) -> str:
+    """En minúsculas, sin acentos, sin «¿¡» y con un solo espacio."""
+    return same_length_plain(" ".join((text or "").replace("¿", " ").replace("¡", " ").split()))
+
+
+def asks_what_i_said(text: str) -> bool:
+    return bool(SAID_BEFORE.fullmatch(normalized(text)))
+
+
+def greeting_reply(text: str):
+    return GREETING_REPLY if GREETING.fullmatch(normalized(text)) else None
+
+
 def stretched(x: str) -> str:
     """«Te amo» → cada vocal repetida; el total queda acotado para que se pueda leer en voz alta."""
     count = len(VOWELS.findall(x))

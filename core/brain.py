@@ -25,7 +25,7 @@ from core.chat_memory import asks_whole_memory, is_recall
 from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
 from core import file_lookup, pregunta_general
-from core.eco import literal_text
+from core.eco import NOTHING_SAID, asks_what_i_said, greeting_reply, literal_text
 from core.fixed_intents import fixed_intent, is_time_question, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
@@ -413,6 +413,19 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # intención de este mensaje va con él (core/early_load.py).
         early = getattr(self, "early_load", None)
         preloaded = early.take() if early else None
+
+        # «repite lo que dije»: el mensaje anterior, sin modelo. El propio pedido no cuenta como lo dicho.
+        previous = getattr(self, "last_user_text", None)
+
+        if asks_what_i_said(text):
+            self.offered_search = None
+            return previous or NOTHING_SAID
+
+        self.last_user_text = text
+
+        if (greeting := greeting_reply(text)) is not None:
+            self.offered_search = None
+            return greeting
 
         # «Repite tal cual: X»: X y nada más, sin modelo (core/eco.py). Fuera del historial.
         literal = literal_text(text)

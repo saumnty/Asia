@@ -53,16 +53,22 @@ def meeting_session(settings, source, stt=None, vad=None):
     return session
 
 
+# Lo que se pide sobre lo oído. Ninguna de estas frases sale en la respuesta (core/instrucciones.py).
+MEETING_RULES = (
+    "Dime en 1 o 2 frases qué responder o lo clave, sin repetir lo que dijeron.",
+    "Usa las mismas palabras con que nombraron las cosas, sin cambiarles el género (un «partido» no es una «partida»).",
+    "Di solo lo que está en ese texto: no añadas datos, valoraciones ni opiniones tuyas.",
+    "Las opiniones y valoraciones de quien habla no son hechos: atribúyelas siempre, por ejemplo «según el narrador».",
+    "Si una palabra no tiene sentido, es un error del reconocimiento de voz: no le inventes un significado.",
+)
+
+
 def meeting_prompt(heard: str) -> str:
     """El mensaje para el chat: lo oído como dato, y lo que se pide, de parte del usuario."""
     return (
         "Estoy en una reunión. Esto es lo que acaban de decir:\n"
         + como_dato(heard, MEETING_LABEL, titulo="lo que se oyó en la reunión")
-        + "\nDime en 1 o 2 frases qué responder o lo clave, sin repetir lo que dijeron."
-        + " Usa las mismas palabras con que nombraron las cosas, sin cambiarles el género (un «partido» no es una «partida»)."
-        + " Di solo lo que está en ese texto: no añadas datos, valoraciones ni opiniones tuyas."
-        + " Las opiniones y valoraciones de quien habla no son hechos: atribúyelas siempre, por ejemplo «según el narrador»."
-        + " Si una palabra no tiene sentido, es un error del reconocimiento de voz: no le inventes un significado."
+        + "\n" + " ".join(MEETING_RULES)
     )
 
 

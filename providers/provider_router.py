@@ -1,6 +1,8 @@
 import re
 
 from providers.ollama_provider import RESPONSE_RESERVE_TOKENS, OllamaProvider, estimate_tokens, model_options
+from core.instrucciones import EMPTIED, Filtro, limpia
+from core.voice.meeting import MEETING_RULES
 from core.actions.models import command_text
 from core.actions.voice import SILENT_SETTING, silent_tokens
 from memory.memory_manager import MemoryManager
@@ -306,13 +308,26 @@ Contexto del proyecto:
         request.max_tokens = max_tokens
         self.last_request = (request, options)
 
+        # Ninguna instrucción interna sale en la respuesta, ni a trozos (core/instrucciones.py).
+        internal = [VOICE_REMINDER, BRIEF_REMINDER, SILENT_REMINDER, tone or "", *MEETING_RULES]
+        stream = Filtro(internal, on_chunk) if on_chunk else None
+
         try:
-            answer = self._complete(request, on_chunk=on_chunk, **options)
+            answer = self._complete(request, on_chunk=stream.feed if stream else None, **options)
         except ProviderError as e:
-            if on_chunk:
+            if stream:
+                stream.flush()
                 on_chunk(str(e))
 
             return str(e)
+
+        answer = limpia(answer, internal)
+
+        if stream:
+            stream.flush()
+
+            if answer == EMPTIED:
+                on_chunk(EMPTIED)
 
         user_message = {"role": "user", "content": prompt if history_prompt is None else history_prompt}
 
