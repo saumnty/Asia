@@ -52,6 +52,13 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 12-dic (noche), sin push ni instalaciones, `config/` y `memory/` sin tocar: marcadas R1 a R6 y N1 a N4 en
+  PRUEBAS_SEMANA.md; «repite lo que dije» repite tu mensaje anterior sin modelo; las instrucciones internas ya no salen en la
+  respuesta; «mucho gusto» no se despide; «lo más alargado posible» se dice más despacio sin repetir letras; el resumen de
+  escucha separa posturas (probado con qwen3 y texto inventado, no con audio); la etapa «intención» sale desglosada en
+  `voz_diagnostico.jsonl`; **Wikipedia: primero la copia local, y la web es/en solo si la local no basta** (no en modo
+  local ni confidencial). **«quién es X» sigue sin consultar Wikipedia** (lo contesta el modelo); no depende de la carpeta.
+  Una tanda de pytest llegó a consultar Wikipedia real con preguntas de ejemplo antes de bloquearlo en `test/conftest.py`.
 - 12-dic (tarde), sin push ni instalaciones: un fallo al imprimir la línea de `--timing` (`OSError [WinError 1]`) ya no
   cierra Asia; «di X» y «repite X» con una frase corta que no pida nada contestan X sin modelo, y «di X lo más alargado
   posible» estira las vocales (core/eco.py). El cuelgue de 169 s en intención no se reprodujo y no se tocó: el diagnóstico
@@ -585,7 +592,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
-- Repetir R1, R3a y R3b de PRUEBAS_SEMANA.md (cambiaron el 12-dic).
+- Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
+  resumen de una reunión con dos posturas y «busca en wikipedia …» con y sin internet
+  (`test/manual/check_wikipedia_local_web.py --real` sale a la red).
+- Decidir si «quién es X» consulta la Wikipedia local.
 - Borrar de config/settings.json las líneas `"asia_2_0": false` y `"asia_2_x": false`: un false tapará el encendido de B8.
 - Antes de B8: B4 con una cita, repetir V1c y V2a, y probar a mano un programado. Sin marcar en PRUEBAS_SEMANA.md: prueba 5
   (pip-audit), tabla de decisiones, guion del 7-dic (partes 1 a 3), pasos C, D y F, fila 44, R1 a R6, N1 a N4 y D1 a D3.
