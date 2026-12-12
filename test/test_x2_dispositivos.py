@@ -40,13 +40,13 @@ SI = lambda pregunta, detalle: ("sí", "texto")
 def test_arp_en_espanol_solo_deja_los_aparatos_de_la_red_de_casa():
     pares = dv.parsear_arp((FIX / "arp_es.txt").read_text(encoding="utf-8"))
 
-    assert pares == [("192.168.1.1", "AA:BB:CC:00:00:01"), ("192.168.1.40", "F4:F5:D8:11:22:33"),
+    assert pares == [("192.168.1.1", "A0:BB:CC:00:00:01"), ("192.168.1.40", "F4:F5:D8:11:22:33"),
                      ("192.168.1.41", "3A:5B:6C:77:88:99"), ("192.168.1.50", "B8:27:EB:00:00:02")]
 
 
 def test_arp_en_ingles_da_lo_mismo():
     assert dv.parsear_arp((FIX / "arp_en.txt").read_text(encoding="utf-8")) == [
-        ("192.168.1.1", "AA:BB:CC:00:00:01"), ("192.168.1.40", "F4:F5:D8:11:22:33")]
+        ("192.168.1.1", "A0:BB:CC:00:00:01"), ("192.168.1.40", "F4:F5:D8:11:22:33")]
 
 
 @pytest.mark.parametrize("texto", ["", None, "basura", "192.168.1.1  zz-bb-cc-00-00-01  dinámico", "300.1.1.1 aa-bb-cc-00-00-01 dinámico",

@@ -504,6 +504,30 @@ git status --short      # vacío (o solo lo que hayas editado tú, como settings
 ollama ps               # sin modelos cargados
 ```
 
+## Pruebas nuevas del 12-dic (maratón del sábado; escritas por mí, **ninguna probada por ti**)
+
+Todo en PowerShell 5, en `C:\Asia`. Las N2 y N3 necesitan `"asia_2_x": true` en tu `config\settings.json` (ponla y **quítala al acabar**).
+Ninguna instala nada ni usa la red.
+
+| # | Haz esto | Debe salir |
+|---|---|---|
+| N1 | `cd C:\Asia` y luego `.\.venv\Scripts\python.exe test\manual\check_2x_sabado.py` | 14 líneas `OK` y `Todo bien.` Es el repaso con datos simulados de `/imagen`, texto en vivo y `/dispositivos`; no toca tus carpetas |
+| N2a | Copia una foto tuya a la raíz de Asia: `Copy-Item $env:USERPROFILE\Pictures\MIFOTO.jpg C:\Asia\data\imagenes\MIFOTO.jpg` (cambia el nombre; si la carpeta no existe, créala con `New-Item -ItemType Directory -Force C:\Asia\data\imagenes`) y guarda su huella: `Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | una huella SHA256 |
+| N2b | En Asia, una por una: `/imagen C:\Asia\data\imagenes\MIFOTO.jpg aclarar`, `... contraste`, `... recortar`, `... ampliar 2`, `... enderezar` | cada una dice qué hizo y dónde dejó la copia (`MIFOTO_aclarar.png`, etc., en la misma carpeta, con `_2` si repites). **recortar** y **enderezar** pueden decir «no veo…» y no escribir nada: es lo correcto si la foto no lo necesita |
+| N2c | Otra vez `Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | **la misma** huella que en N2a: el original no cambió |
+| N2d | Abre una copia `_aclarar.png` en el Explorador: clic derecho → Propiedades → Detalles | sin modelo de cámara, sin fecha de toma y **sin GPS**. Si tu foto estaba girada, la copia sale derecha |
+| N2e | `/imagen C:\Windows\notepad.exe aclarar` y `/imagen C:\Asia\data\imagenes\NOEXISTE.png aclarar` | las dos se niegan con un mensaje, sin cargar nada raro |
+| N2f | `/imagen C:\Users\TUUSUARIO\Pictures\MIFOTO.jpg aclarar` (una foto **fuera** de `C:\Asia`) | **te pregunta** si puede leerla; contesta `no` y no escribe nada; repite y contesta `sí` y la copia aparece en `data\imagenes` |
+| N3a | Prepara datos simulados: `$d = Join-Path $env:LOCALAPPDATA 'Asia\dispositivos\simulado'` luego `New-Item -ItemType Directory -Force $d | Out-Null` luego `Copy-Item C:\Asia\test\fixtures\dispositivos\arp_es.txt (Join-Path $d 'arp.txt')` y `Copy-Item C:\Asia\test\fixtures\dispositivos\mdns.json (Join-Path $d 'mdns.json')` | los dos archivos copiados |
+| N3b | En Asia: `/dispositivos listar` | 4 aparatos con «DATOS SIMULADOS», MAC sin las 3 últimas partes, dos «MAC aleatoria», y el de nombre hostil con «(omitido: parece una orden…)» |
+| N3c | `/dispositivos autorizar 2 tv-sala` y contesta `no`; luego repite y contesta `sí`; luego `/dispositivos listar` | con `no`, nada; con `sí`, «Autorizado como tv-sala» y en la lista «autorizado como tv-sala». El archivo queda en `%LOCALAPPDATA%\Asia\dispositivos\autorizados.json`, **fuera de `C:\Asia`** |
+| N3d | `/dispositivos autorizar 1 router` | se niega: sin nombre de instancia mDNS no basta la MAC |
+| N3e | Cambia un nombre: `(Get-Content (Join-Path $d 'mdns.json')) -replace 'Google-TV-Sala','Otro' | Set-Content (Join-Path $d 'mdns.json')` y `/dispositivos listar` | el aparato 2 sale «¡CAMBIÓ!» y no cuenta como autorizado |
+| N3f | `/dispositivos olvidar tv-sala` y contesta `sí`; para limpiar todo: `Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'Asia\dispositivos')` | «Olvidé tv-sala»; carpeta borrada |
+| N4 | `/escucha` en vivo (Z5) | **nada que probar todavía**: el módulo está hecho y probado con audio simulado, pero no está enganchado al launcher (cargaría Whisper). Necesita tu «sí» |
+
+Si algo falla, dime el número (N2c, N3e…) y lo que salió. `data\imagenes\` está en `.gitignore`, así que tus fotos no se pueden colar en un commit.
+
 ## Duet · `/avisos` (11-dic; escrito por mí, **nada probado por ti**)
 
 Detrás de `asia_2_x`. Tus decisiones: ciudad Ciudad de México, búsqueda con SearXNG local, aviso por notificación de

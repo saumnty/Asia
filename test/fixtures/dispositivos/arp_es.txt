@@ -1,7 +1,7 @@
 
 Interfaz: 192.168.1.10 --- 0x4
   Dirección de Internet          Dirección física      Tipo
-  192.168.1.1           aa-bb-cc-00-00-01     dinámico
+  192.168.1.1           a0-bb-cc-00-00-01     dinámico
   192.168.1.40          f4-f5-d8-11-22-33     dinámico
   192.168.1.41          3a-5b-6c-77-88-99     dinámico
   192.168.1.50          b8-27-eb-00-00-02     dinámico
