@@ -84,6 +84,8 @@ def cut_notice(response, max_tokens) -> str:
 # Fin de frase: como en core/voice/reading.py, y también al final del texto.
 # Lo más que se retiene sin ver un fin de frase cuando hay tope de tokens.
 HELD_MAX_CHARS = 160
+# Con lo que acaba una frase completa (para marcar con «…» una respuesta cortada a media frase).
+CUT_SENTENCE_END = (".", "!", "?", "…", ":", "»", "\"", ")", "]")
 SENTENCE_END = re.compile(r"(?<=[^\d\s])[.!?…]+[\"')\]»]*(?=\s|$)|\n")
 
 
@@ -193,6 +195,7 @@ class OllamaProvider:
         # respuesta, esa frase se descarta y lo que se vio ya acaba en una frase completa.
         held = ""
         last = None
+        forced = False
 
         def show(text):
             nonlocal full_response
@@ -202,7 +205,7 @@ class OllamaProvider:
                 full_response += text
 
         def release():
-            nonlocal held
+            nonlocal held, forced
 
             done, held = sentence_split(held)
             show(done)
@@ -213,6 +216,7 @@ class OllamaProvider:
                 cut = max(held.rfind(" "), held.rfind("\n")) + 1 or len(held)
                 show(held[:cut])
                 held = held[cut:]
+                forced = True
 
         for chunk in stream:
             last = chunk
@@ -238,6 +242,11 @@ class OllamaProvider:
         # Cortada por el tope y con una frase completa ya mostrada: lo que queda a medias sobra.
         if held and not (notice and full_response):
             show(held)
+
+        # Cortada por el tope con una frase a medias ya mostrada (el corte forzado de release): se marca con «…»
+        # para que no parezca una frase terminada. Se muestra y no se reescribe: ya salió por pantalla y por voz.
+        if notice and forced and full_response.rstrip() and not full_response.rstrip().endswith(CUT_SENTENCE_END):
+            show("…")
 
         show(notice)
         return full_response

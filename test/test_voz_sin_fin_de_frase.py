@@ -88,3 +88,82 @@ def test_el_streaming_con_tope_enseña_el_texto_sin_esperar_al_final():
     primero = vistos.index("pantalla")
     assert primero <= HELD_MAX_CHARS + 20
     assert vistos.count("pantalla") >= 3
+
+
+# --- Los dos «baja» de Opus (12-dic) ---------------------------------------------------------------
+
+def test_una_fila_de_tabla_larga_no_se_parte():
+    splitter = SentenceSplitter()
+    fila = "| " + " | ".join(f"columna{i} con bastante texto" for i in range(12)) + " |"
+    assert len(fila) > FORCE_CUT_CHARS
+    cortes = splitter.feed(fila)
+
+    assert cortes == []
+    cortes = splitter.feed("\nDespués de la tabla.\n")
+    assert cortes[0] == fila + "\n"
+    assert cortes[1].strip() == "Después de la tabla."
+
+
+def test_una_fila_de_codigo_indentado_larga_tampoco_se_parte():
+    splitter = SentenceSplitter()
+    linea = "    " + "x = 1; " * 60
+
+    assert splitter.feed(linea) == []
+    assert splitter.feed("\n")[0] == linea + "\n"
+
+
+def test_el_texto_normal_sigue_cortando_a_los_240_aun_con_una_tabla_antes():
+    splitter = SentenceSplitter()
+    splitter.feed("| a | b |\n")
+    cortes = splitter.feed("palabra " * 80)
+
+    assert cortes and all(len(c) <= FORCE_CUT_CHARS for c in cortes)
+
+
+def _provider_con(tokens, done_reason):
+    class Client:
+        def ps(self):
+            raise ConnectionError
+
+        def show(self, model):
+            raise ConnectionError
+
+        def chat(self, **kwargs):
+            def trozos():
+                for token in tokens:
+                    yield {"message": {"content": token}}
+
+                yield {"message": {"content": ""}, "done": True, "done_reason": done_reason, "eval_count": 150}
+
+            return trozos()
+
+    provider = OllamaProvider.__new__(OllamaProvider)
+    provider.settings = SettingsManager()
+    provider.client = Client()
+    return provider
+
+
+def test_cortada_por_el_tope_a_media_frase_se_marca_con_puntos_suspensivos():
+    provider = _provider_con(["palabra "] * 60, "length")
+    pantalla = []
+    respuesta = provider.complete([{"role": "user", "content": "x"}], on_chunk=pantalla.append, max_tokens=150)
+
+    assert "…" in respuesta and "[Respuesta recortada" in respuesta
+    antes_del_aviso = respuesta.split("[Respuesta recortada")[0].rstrip()
+    assert antes_del_aviso.endswith("…")
+    assert "".join(pantalla) == respuesta
+
+
+def test_cortada_por_el_tope_en_una_frase_completa_no_se_marca():
+    provider = _provider_con(["Primera frase. ", "Segunda frase. ", "Tercera a medi"], "length")
+    respuesta = provider.complete([{"role": "user", "content": "x"}], on_chunk=lambda c: None, max_tokens=150)
+
+    assert "…" not in respuesta
+    assert respuesta.split("[Respuesta recortada")[0].rstrip().endswith("Segunda frase.")
+
+
+def test_sin_corte_por_el_tope_no_se_añade_nada():
+    provider = _provider_con(["palabra "] * 60, "stop")
+    respuesta = provider.complete([{"role": "user", "content": "x"}], on_chunk=lambda c: None, max_tokens=150)
+
+    assert "…" not in respuesta and "[Respuesta recortada" not in respuesta

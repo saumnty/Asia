@@ -129,6 +129,12 @@ class SentenceSplitter:
             return None
 
         limit = self.pos + FORCE_CUT_CHARS
+        line_start = self.buffer.rfind("\n", 0, limit) + 1
+
+        # Una fila de tabla o de código larga no se parte: la voz no la lee y, partida, su segunda mitad
+        # (sin la «|» del principio) sí se leería. Se espera al salto de línea; MAX_RAW_CHARS acota la espera.
+        if table_or_code_line(self.buffer[line_start:limit]):
+            return None
         cut = self.buffer.rfind(" ", self.pos + 1, limit)
 
         return cut + 1 if cut > self.pos else limit
