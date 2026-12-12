@@ -195,3 +195,111 @@ def test_el_modo_humo_no_toca_lo_real():
     assert "entrada" not in smoke_branch.replace("el zip de entrada", "") and "humo" in smoke_branch
     # El entrenamiento real no corre en modo humo.
     assert "if SMOKE:" in text and "run_training(MAX_EPOCHS, SESSION_MAX_TIME" in text
+
+
+# --- Los 8 arreglos (12-dic) ------------------------------------------------------------
+
+def functions(**namespace):
+    """Las funciones del cuaderno, sin ejecutar ninguna celda (ni Colab, ni descargas)."""
+    nodes = [node for cell in code_cells() for node in ast.parse(python_of(cell)).body if isinstance(node, ast.FunctionDef)]
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "funciones", "exec"), namespace)
+    return namespace
+
+
+def test_checkpoint_de_base_a_medias_se_borra_y_se_baja_otra_vez(tmp_path):
+    import hashlib
+    import os
+
+    path = tmp_path / "base.ckpt"
+    base_ok = functions(os=os, hashlib=hashlib, info={"sha256": hashlib.sha256(b"PK entero").hexdigest()})["base_ok"]
+
+    assert not base_ok(str(path))
+    path.write_bytes(b"PK ent")
+    assert not base_ok(str(path))
+    path.write_bytes(b"<html>")
+    assert not base_ok(str(path))
+    path.write_bytes(b"PK entero")
+    assert base_ok(str(path))
+    assert "os.remove(leftover)" in all_code() and ".aria2" in all_code()
+
+
+def test_se_comprueba_espeakbridge_antes_de_entrenar():
+    assert "from piper import espeakbridge" in all_code() and "assert espeakbridge_ok()" in all_code()
+
+
+def test_max_time_cuenta_solo_esta_sesion_al_reanudar():
+    v = functions()
+
+    assert v["elapsed_in"]({"callbacks": {"Timer": {"time_elapsed": {"train": 12600.5}}}}) == 12600.5
+    assert v["elapsed_in"]({}) == 0 and v["elapsed_in"]({"callbacks": {"ModelCheckpoint": {}}}) == 0
+    assert v["format_max_time"](12600 + v["to_seconds"]("00:03:30:00")) == "00:07:00:00"
+    assert v["format_max_time"](90061) == "01:01:01:01"
+
+
+def test_se_copia_a_drive_mientras_se_entrena():
+    text = all_code()
+
+    assert "threading.Thread(target=keep_syncing" in text and 'PYTHONUNBUFFERED="1"' in text
+    assert "except OSError" in text
+
+
+def test_ejecutar_todas_no_borra_los_audios():
+    assert "DELETE_AUDIO = False" in "".join(code_cells()[-1]["source"])
+    assert "test -d /content/piper1-gpl ||" in all_code()
+
+
+def test_guarda_la_copia_con_mejor_val_mos(tmp_path):
+    import os
+    import re
+    import shutil
+
+    last = tmp_path / "last.ckpt"
+    v = functions(os=os, re=re, shutil=shutil)
+    v["newest_last"] = lambda: str(last)
+
+    assert v["val_mos_in"]("Epoch 3: val_mos=1.5, val_mos=2.191") == 2.191 and v["val_mos_in"]("loss=3") is None
+
+    for content, score in (("uno", 2.0), ("peor", 1.5), ("sin dato", None), ("mejor", 2.4)):
+        last.write_text(content, encoding="utf-8")
+        v["keep_best"](score, str(tmp_path))
+
+    assert (tmp_path / "mejor.ckpt").read_text(encoding="utf-8") == "mejor"
+    assert (tmp_path / "mejor_val_mos.txt").read_text(encoding="utf-8") == "2.400"
+
+
+class Peso:
+    def __init__(self, value, shape=(1,), decimal=True):
+        self.value, self.shape, self.decimal = value, shape, decimal
+
+    def is_floating_point(self):
+        return self.decimal
+
+    def __mul__(self, factor):
+        return Peso(self.value * factor, self.shape)
+
+    def __add__(self, other):
+        return Peso(self.value + other.value, self.shape)
+
+
+def test_la_mezcla_solo_toca_pesos_compatibles():
+    mix = functions()["mix_state"]
+    trained = {"a": Peso(10), "forma": Peso(10, (2,)), "entero": Peso(10, decimal=False), "nuevo": Peso(10)}
+    base = {"a": Peso(0), "forma": Peso(0), "entero": Peso(0)}
+    mixed = mix(base, trained, 0.7)
+
+    assert mixed["a"].value == 7
+    assert [mixed[k] for k in ("forma", "entero", "nuevo")] == [trained[k] for k in ("forma", "entero", "nuevo")]
+    assert "A · tu voz sola" in all_code() and "B · mezcla" in all_code()
+
+
+def test_la_voz_exportada_sale_con_la_inferencia_elegida(tmp_path):
+    values = config_values()["INFERENCE"]
+    assert values == {"noise_scale": 0.5, "length_scale": 1.35, "noise_w": 0.6}
+
+    config = tmp_path / "voz.onnx.json"
+    config.write_text(json.dumps({"inference": {"noise_scale": 0.667, "length_scale": 1}, "audio": {"sample_rate": 22050}}))
+    functions(json=json)["set_inference"](str(config), values)
+    data = json.loads(config.read_text(encoding="utf-8"))
+
+    assert data["inference"] == values and data["audio"] == {"sample_rate": 22050}
+    assert "set_inference(CONFIG, INFERENCE)" in all_code()
