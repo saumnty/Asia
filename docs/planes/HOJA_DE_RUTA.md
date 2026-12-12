@@ -210,11 +210,18 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ conectar la capa (hoy no la usa Brain, M ni el aprendizaje; la
            decisión 15 la pedía para M, aprendizaje y delegación)
         ⬜ cliente real de OpenRouter probado y tarifas reales
+        ✅ 12-dic, tu jerarquía: fácil = Ollama local; sencillo = Gemini gratis
+           (nunca datos sensibles ni emocionales, solo con tu sí, con tope y
+           bitácora); muy difícil = Claude Code por delegación con tu sí
+           📄 diseño (sin implementar): 2x_DISENO.md, sección 17
+        ⬜ elegir nivel por tipo de tarea y subir si el local falla; lo que
+           falta para conectarlo a Brain está en 17.4
  🔄 Recordatorios                                                  [2.0]
         ✅ /programar, /programados, /desprogramar; el launcher lanza el tick
            cada 30 s (solo con el flag); programados.json protegido
         ⬜ prueba a mano: uno a 2 minutos suena solo; en /silencio sale después
-        → 2.x: programados de tipo acción (el tick no los ejecuta)
+        ✅ 12-dic, 2.x: programados de tipo acción (!nota, !pendientes), con un
+           sí previo y solo por el motor; sin probar a mano
  🔄 Brain                                                          [2.0]
         ✅ comandos de 2.0, motor de sesión, vetos y golden con y sin flag
         ⬜ prueba manual con "asia_2_0": true en tu settings.json:
@@ -327,6 +334,8 @@ ASIA 2.x · después del núcleo
     ⬜ generar CLIs, sandbox real e informe de instalación
  ⬜ Brave (decidido el 1-dic: pasa de 2.0 a 2.x): verificar precio y
     condiciones, BRAVE_API_KEY y prueba real con ≥ 2 fuentes independientes
+    ✅ 12-dic: en /buscar --web solo en simulado (transporte grabado, clave de
+       mentira), con tope de gasto y dos fuentes independientes
  💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
     compatibles) desde una carpeta skills/. Instalar una skill requiere mi
     sí, después de que el laboratorio la audite (licencia, red, borrado o
@@ -337,7 +346,10 @@ ASIA 2.x · después del núcleo
     ✅ módulo simulado, cableado a Brain: /skills listar|auditar|aprobar|ver|
        correr (asia_2_x); sin sandbox real no corre scripts
     ⬜ sandbox real (X) y que un modelo use las instrucciones
- 🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)   ⬜ escritores
+ 🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)
+    ✅ 12-dic, 2.x: escritores de texto, JSON, CSV y DXF mínimo; no pisan nada
+       sin sha256 y confirmación; sin comando, DXF sin abrir en un CAD
+    ⬜ los demás escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
  🔄 Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
@@ -457,6 +469,14 @@ ASIA 2.x · después del núcleo
  ⬜ V   Visión
  ⬜ K   Avatar bóxer e identidad visual completa
  ⬜ Afecto completo
+    💡 idea 2.x (no es punto a implementar), capas 1 a 3: mapa de emociones
+       con intensidad, registro de ánimo local sin frases y ajuste de tono y
+       de cuándo callar, sin fingir ni manipular. Dato sensible: nunca sale
+       📄 diseño: 2x_DISENO.md, sección 18
+ 🔄 Debate de perspectivas: 3 o 4 «abogados» y un juez (seguridad primero)
+    ✅ 12-dic: módulo simulado core/x2/debate.py con topes; sin comando
+    ⬜ comando, conectarlo a Brain y probarlo con decisiones reales
+    📄 diseño: 2x_DISENO.md, sección 16
  ⬜ Confidencialidad avanzada: guardián con prueba de fugas, modo sin
     rastro, perfiles aislados
  ⬜ Automejora supervisada
@@ -490,6 +510,9 @@ ASIA 2.x · después del núcleo
     v2.0 y de las 2.x que se conserven, un módulo cada vez.
 
 ASIA 3.0 · ideas
+ 💡 Afecto, capa 4: red de emoción en voz y texto, solo como opción y con el
+    servidor L; antes se mide con tus audios en español mexicano (2x_DISENO.md,
+    18.4)
  💡 Súper-resolución de imágenes con IA (instalar solo con tu sí)
  💡 "Duet": asistente en segundo plano. Asia en tu equipo (servicio ligero O1)
     vigila fuentes de solo lectura (Gmail primero; luego Telegram/Discord y
@@ -529,6 +552,9 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
  🔄 Dispositivos capa 1 en simulado: parsers de arp -a y mDNS grabado,
     /dispositivos listar|autorizar|olvidar; sin sockets. Descubrir de verdad,
     Cast, TV y Wake-on-LAN siguen sin hacer
+ ✅ 2.º maratón: sandbox sin choque entre pruebas; PLAN.md borrado; documentos
+    y cuaderno del sistema al día; 8 arreglos del cuaderno de voz (sin
+    ejecutar); huecos de Vigía, Dispositivos y Avisos cerrados
  ⬜ tus pruebas: R1 a R6 y N1 a N4 (PRUEBAS_SEMANA.md)
  ⬜ necesita tu sí: OpenCV (ruido), OCR y visión para /imagen; Whisper en vivo;
     descubrimiento real de dispositivos; decisiones 13.C a 13.M (RESUMEN_NOCHE.md)

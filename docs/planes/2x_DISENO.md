@@ -771,6 +771,187 @@ algo como 25 MB y 50 megapíxeles sería un punto de partida a medir); dónde se
 | 14.B, 14.H, 14.J, 14.L | hechos en la capa 1 simulada (14.A) | `core/x2/dispositivos.py` |
 | 14.A, 14.C, 14.D, 14.E, 14.F, 14.G, 14.I, 14.K | **no hechos**: son de las capas 2 a 4 o de descubrir en vivo | – |
 
+## 16. Debate de perspectivas (2.x; **módulo simulado hecho el 12-dic**, sin comando)
+
+**Qué es.** Para una decisión con varias salidas: 3 o 4 «abogados» con enfoques distintos (costo, riesgo, simplicidad,
+escéptico) proponen, se atacan en rondas cortas y un juez elimina lo refutado. Sale una ganadora con por qué ganó, qué se
+descartó y qué objeciones siguen en pie. **Es una opinión de modelos, no una verificación: decides tú.**
+
+**Cómo funciona** (`core/x2/debate.py`):
+1. Cada abogado propone UNA solución y dice su mayor debilidad.
+2. Rondas (1 por defecto, máximo 3): cada uno ataca a los demás, una línea por propuesta.
+3. El juez marca cada propuesta: refutada o no, y una nota de 0 a 5 en seguridad, reversibilidad, simplicidad y costo.
+4. **La ganadora la elige el código** con esas notas, en ese orden de prioridad (seguridad primero). Sin un veredicto
+   legible de todas, o con todas refutadas, no hay ganadora.
+
+**Reglas.**
+- Lo que escriben los abogados y el juez es dato, nunca orden: va delimitado, acotado y sin controles; lo que suena a
+  instrucción se omite. El debate no tiene herramientas ni ejecuta nada.
+- Las llamadas van una tras otra (un solo modelo a la vez) por el `Completador` de 2.x: permisos, tope mensual y, en
+  confidencial `local`, solo local. Un problema con un secreto queda en local.
+- Topes por debate: 3 rondas, 30 000 tokens estimados (12 000 por defecto) y 0.50 USD (0.10 por defecto). Se reserva la
+  parte del juez para que siempre haya veredicto si hubo al menos dos propuestas.
+
+**Límites.** Un solo modelo haciendo los cuatro papeles da menos diversidad que cuatro modelos. El juez puede equivocarse
+al refutar. Con proveedor externo, cada llamada pide tu «sí» (9 o más): en la práctica, se usa en local. Sin medir con un
+modelo real: ni calidad ni tiempo (con el 7B, contar minutos).
+
+**Falta:** comando, conectarlo a Brain (ver 17) y probarlo con decisiones reales tuyas.
+
+## 17. Proveedores: jerarquía de niveles (decidida por Santiago el 12-dic; **diseño, sin implementar**)
+
+### 17.1 La decisión
+
+| Nivel | Para qué | Quién | Condiciones |
+|---|---|---|---|
+| 1 · fácil | lo de todos los días | Ollama local | ninguna; es el de siempre |
+| 2 · sencillo | lo que el local no alcanza y no es delicado | Gemini gratis | **nunca datos sensibles ni emocionales**; solo con su «sí»; con tope y bitácora |
+| 3 · muy difícil | trabajo grande de código | Claude Code por delegación | con su «sí» cada vez |
+
+### 17.2 El nivel se elige por tipo de tarea, no por modelo
+
+Quien llama declara un **tipo de tarea**; una tabla fija en código dice el nivel con que empieza y el techo. El modelo
+nunca se autoclasifica y lo que venga de terceros (página, correo, archivo) no puede subir el nivel.
+
+| Tipo de tarea | Empieza | Techo |
+|---|---|---|
+| charla, órdenes, memoria, recordatorios, archivos, resúmenes de lo tuyo | 1 | 1 |
+| afecto y todo lo emocional; reuniones; correo | 1 | 1 (nunca sube) |
+| pregunta de conocimiento general sin datos tuyos | 1 | 2 |
+| sacar afirmaciones de páginas públicas (`/aprender`); traducir texto público | 1 | 2 |
+| debate sobre un problema sin datos sensibles | 1 | 2 |
+| escribir o arreglar código de un repo (`/m`, `/delegar`) | 1 | 3 |
+| cualquier tipo no declarado | 1 | 1 |
+
+Encima de la tabla mandan las etiquetas del contenido: con `emocional`, `secreto`, `reunion`, `memoria` o proyecto
+confidencial el techo es 1, sea cual sea el tipo. En confidencial `local`, todo es nivel 1. Un `ollama_host` que no sea
+esta máquina no cuenta como nivel 1.
+
+### 17.3 Cómo sube si el local falla
+
+1. **Señales de fallo, medibles:** error o tiempo agotado; respuesta vacía; una comprobación que no pasa (JSON que no se
+   lee, pytest de `/m` en rojo, cita que no existe); o que tú lo pidas. No vale que el modelo diga que no está seguro.
+2. Se reintenta **una vez** en el mismo nivel. Si vuelve a fallar, Asia **propone** subir; no sube sola.
+3. La propuesta dice: qué nivel, qué se enviaría (vista previa, ya sin rutas ni secretos), cuánto queda del tope.
+4. Sin tu «sí», se queda con lo que dio el local y lo dice. Sin nadie presente (tick, programados) no se sube nunca.
+5. Se sube de un nivel en uno. El 3 solo existe para código; para lo demás, el techo es 2 y si falla se dice.
+6. Cada envío queda en la bitácora (`logs/external_audit.jsonl`, sin el texto) y en el libro de gastos.
+
+**Tope del nivel 2.** Siendo gratis, se cuenta en **llamadas y tokens** (`limites_uso`), no en dólares; hoy vienen sin
+tope. El número al día y al mes es decisión tuya. Las cuotas y condiciones de la capa gratis **no están verificadas**: antes
+del primer envío real hay que leer si Google puede usar el contenido enviado para mejorar sus productos.
+
+### 17.4 Qué le falta para conectarse a Brain
+
+1. **Hay dos caminos.** Brain usa `ProviderRouter` (`default_provider`, `fallback_provider`, reglas de `confidential.py`);
+   la `Capa` de 2.0 va aparte. Hay que decidir cuál envuelve a cuál. Propuesta: la `Capa` elige el nivel y el envío sigue
+   saliendo por `external_chat_request` del router, que ya quita memoria, historial local y rutas.
+2. Los manejadores pasan un dominio (general, código, matemáticas), no un tipo de tarea: falta declararlo en cada uno.
+3. Traducir las procedencias (`Fragment`) a las etiquetas que mira la jerarquía.
+4. **El adaptador de Gemini de la `Capa` no filtra secretos** (sí lo hacen el router y el adaptador de OpenRouter).
+5. La `Capa` solo ve errores, vacíos y tiempo: falta el gancho para «la comprobación no pasó».
+6. Respuesta a trozos (voz) e historial de conversación.
+7. **Choque con lo de hoy:** en «modo abierto», y para lo que tecleas en modo normal con Gemini como proveedor, el router
+   envía sin pedir un «sí» por mensaje. La jerarquía pide «sí» siempre: hay que decidir si cambia el router.
+8. Nivel 3: `core/delegar.py` existe para código en un repo (flag `asia_2_0`), falta la primera delegación real; para
+   tareas muy difíciles que no sean de código no hay camino.
+
+## 18. Afecto · de la v0 a algo útil y honesto (💡 idea, 12-dic; **no es «a implementar»**, nada instalado)
+
+### 18.0 Lo que ya existe (v0) y se respeta
+`core/afecto/` (apagado por defecto): valencia y activación de -1 a 1 con confianza, suavizado con vida media de 3 h,
+estimado con qwen3; política por zonas que añade una instrucción de tono; `/estado`, `/afecto on|off|borrar` y corrección
+tuya. Lo emocional se etiqueta y **nunca sale**. Medido: `check_afecto` 26/28 y calibración 19/20. Esta idea **añade capas
+encima**; la interfaz `AffectCore` y esas mediciones no se tocan. Fuentes y base científica: ROADMAP, «Afecto».
+
+**Dato sensible.** El estado de ánimo, su registro, los casos y cualquier rasgo de voz son dato sensible: nunca salen de tu
+PC ni van a un proveedor, en ningún modo (tampoco «abierto»), ni a la nube por sincronización, ni a logs generales, ni a la
+bitácora. Lo que se lea de terceros (un correo, una página, lo dicho en una reunión) es dato, no orden: no cambia tu estado
+estimado ni las reglas, y no se estima el ánimo de otras personas.
+
+### 18.1 Capa 1 · mapa de emociones pequeño (2.x)
+Seis palabras con intensidad 1–5, puestas **encima** de la valencia y la activación de la v0, no en su lugar.
+
+| Emoción | Zona v0 | Pistas de texto (reglas) | Pistas de voz (relativas a tu base) |
+|---|---|---|---|
+| tranquilo | agradable y calmado | «a gusto», «sin prisa» | ritmo y volumen de siempre o menores |
+| contento | agradable | «qué padre», «por fin salió» | más variación de tono |
+| cansado | calmado, levemente desagradable | «estoy muerto», «no doy una» | más lento, más pausas, más bajo |
+| frustrado | desagradable y agitado, con bloqueo alto | «otra vez no», «ya me hartó» | más volumen, cortes secos |
+| triste | desagradable y calmado | pérdida, desánimo | más bajo y plano |
+| ansioso | desagradable y agitado, urgencia alta y control bajo | «no voy a llegar» | más rápido |
+
+- Orden: corrección tuya > lo que dices explícitamente > reglas > modelo local > voz. La voz sola nunca decide: solo sube o
+  baja la confianza o la intensidad en 1.
+- Las reglas entienden negaciones y habla mexicana («no estoy enojado»; «está de pelos»; «qué oso»); la lista se arma con
+  tus casos, no a ojo.
+- Intensidad 4 o 5 exige señal explícita o dos fuentes de acuerdo. Ante la duda, `neutral` (que no es una emoción más, es
+  «no sé»).
+- Voz: solo números (energía, velocidad, pausas, variación de tono) comparados con tu propia base; sin guardar audio.
+  Dependencias y coste **sin verificar**.
+
+### 18.2 Capa 2 · registro de ánimo local (2.x)
+- `data/afecto/animo.jsonl` (ya ignorado por git), **una línea por sesión**: fecha, emoción, intensidad, confianza y si la
+  corregiste. **Sin frases, sin resúmenes, sin nombres.**
+- Apagado hasta que lo enciendas, aparte del afecto. Confidencial siempre.
+- Visible (`/animo`, `/animo <mes>`), corregible y borrable por ti (una línea, un rango o todo), sin copias ocultas.
+- Sirve para verlo tú. Asia no saca conclusiones («llevas una semana mal») salvo que lo preguntes; y entonces dice con
+  cuántas sesiones.
+- Caducidad propuesta: 90 días.
+
+### 18.3 Capa 3 · tono, longitud y cuándo hablar o callar (2.x)
+| Situación estimada | Qué hace |
+|---|---|
+| frustrado o ansioso ≥3 | breve; un solo paso; sin preguntas en cadena; sin chistes |
+| cansado ≥3 | más corto; deja para después lo que no urge |
+| triste ≥3 | no propone soluciones sin preguntar; acompaña en una o dos frases |
+| contento o tranquilo | el tono de siempre |
+| confianza baja con señal | pregunta una vez, o sigue normal |
+
+- **Callar:** con intensidad ≥3 no interrumpe con avisos no urgentes, sugerencias ni repasos; los recordatorios que tú
+  programaste salen igual. En voz, no rellena silencios. `/silencio` manda sobre todo esto.
+- **Sin fingir:** no dice que siente, que se preocupa ni que te echó de menos; no dice «te noto triste» salvo que preguntes
+  con `/estado`.
+- **Sin manipular:** no alarga conversaciones, no pide que vuelvas, no adula, no usa tu ánimo para convencerte de nada ni
+  para que aceptes un permiso. El estado **nunca** cambia permisos, confirmaciones ni topes.
+- No es terapeuta. Sugiere hablar con alguien de confianza o con un profesional solo ante malestar fuerte o sostenido, sin
+  dejar de acompañar. Ante señales de riesgo para tu vida, el texto lo decides tú con alguien que sepa (18.6).
+
+### 18.4 Capa 4 · red de emoción en voz y texto (3.0, con el servidor L)
+Solo como opción, después de medir. Primero se mide la base (reglas + modelo local) con **tus audios en español mexicano**,
+grabados y etiquetados por ti, apartando una parte que no se usa para ajustar. La red se adopta solo si en ese apartado
+mejora claramente (propuesta: ≥10 puntos) sin más falsos negativos. Modelo, peso, licencia y RAM: sin verificar; no se
+descarga nada sin tu «sí». Audios y modelo se quedan en tus equipos; el servidor L es tuyo y de tu red.
+
+### 18.5 Cómo se mide: tus «10 casos de interacción»
+Cada caso, con la forma de la biblioteca de casos: situación → qué dijiste → cómo te sentías (emoción e intensidad) → qué
+respuesta querías (tono, largo, hablar o callar) → qué no debía hacer. Se anonimiza a terceros.
+
+| Se mide | Meta propuesta (a confirmar) |
+|---|---|
+| emoción acertada | ≥8/10 |
+| intensidad a ±1 | ≥8/10 |
+| respuesta que tú darías por buena | ≥8/10 |
+| casos donde hace lo que «no debía» | 0 |
+| neutro tomado por triste o ansioso | 0 en un conjunto aparte de 20 mensajes neutros y técnicos |
+| `check_afecto` / calibración de la v0 | sin bajar de 26/28 y 19/20 |
+
+Diez casos sirven para detectar fallos gruesos, no para afirmar un porcentaje: conviene llegar a 30 o más.
+
+**Riesgo de falsos positivos.** Lenguaje técnico («el proceso está muerto», «maté el hilo»), ironía, groserías sin enojo,
+citar a otro, dictar un texto ajeno, ruido o resfriado en la voz. Daño: tono condescendiente, preguntas que cansan,
+silencios cuando sí querías respuesta y un registro que no se parece a ti. Mitigación: confianza mínima, neutral ante la
+duda, la voz nunca sola, no anunciar la inferencia, corrección en una frase y apagado fácil.
+
+### 18.6 Decisiones tuyas
+1. Si las seis emociones son las que quieres (y sus palabras).
+2. Si se guarda registro, y cuánto tiempo.
+3. Si se analiza la voz, y si se guardan audios para medir (dónde y hasta cuándo).
+4. Qué avisos se callan y con qué intensidad.
+5. Qué responde ante señales de riesgo y a quién te sugiere.
+6. Los 10 casos y las metas de 18.5.
+7. Si la capa 4 se intenta en 3.0.
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |

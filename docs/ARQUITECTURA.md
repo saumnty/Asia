@@ -107,6 +107,9 @@ con datos simulados y sin usar a mano.
 | Imágenes (`/imagen`) | `imagen.py` | solo Pillow; escribe copias en `data/imagenes/` |
 | Texto en vivo | `core/voice/vivo.py` | simulado, sin enganchar al launcher |
 | Dispositivos (`/dispositivos`) | `dispositivos.py` | solo datos grabados, sin sockets; autorizados en `%LOCALAPPDATA%\Asia\` |
+| Programados de acción | `programados_accion.py` | `!nota` y `!pendientes`; el tick, solo por el motor y con un sí previo |
+| Escritores | `escritores.py` | texto, JSON, CSV y DXF mínimo; sin comando; no pisan sin sha256 y confirmación |
+| Debate de perspectivas | `debate.py` | simulado, sin comando ([2x_DISENO.md](planes/2x_DISENO.md), 16) |
 | Servidor O1 y voz sin manos | `servidor.py`, `voz_manos.py` | módulos sin comando |
 
 Shannon (pentester de apps web, AGPL-3.0) **no forma parte de Asia**: mirror de solo lectura fuera del repo, sin
