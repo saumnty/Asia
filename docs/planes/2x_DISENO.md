@@ -579,6 +579,63 @@ fuente»; el modo confidencial `abierto` no corta (solo `local`); Gmail real y S
 y D1 a D3 esperan a que Santiago decida instalarlo. Gmail OAuth **no se conecta** hasta que SearXNG y las notificaciones
 funcionen; siempre de solo lectura y con su «sí» por cada acceso.
 
+## 14. Dispositivos · mis aparatos en mi red local (💡 idea, 11-dic; no es «a implementar»)
+
+Solo documentada el 11-dic. Sin código, sin instalar nada, sin dependencias. Nada de esto está aprobado: cada capa pide su
+«sí» cuando toque.
+
+### 14.1 Alcance
+- **Solo mis dispositivos, en mi red local, nunca ajenos.** Sin ADB y sin instalar nada en los aparatos.
+- Hay una **lista de dispositivos autorizados** (la escribe Santiago, por MAC y nombre). Lo que no está en la lista se puede
+  ver en el descubrimiento, pero no se le habla.
+- La **MAC identifica; la conexión es por IP** (la IP cambia con el DHCP, así que se resuelve de nuevo cada vez).
+
+### 14.2 Capas
+| Capa | Qué hace | Cómo (candidato) | Riesgo |
+|---|---|---|---|
+| 1 · Descubrimiento (solo lectura) | Lista aparatos con IP, MAC, fabricante (OUI) y servicios (`_googlecast._tcp`, `_androidtvremote2._tcp`, `_airplay._tcp`) | mDNS con `zeroconf` + tabla ARP del sistema | Bajo: no envía órdenes; lo leído es dato |
+| 2 · Transmitir | Imagen, video o música a mi TCL Google TV | Google Cast con `pychromecast` | Medio: lo que se envía sale de la PC hacia la TV |
+| 3 · Control remoto de la TV | Teclas, volumen, abrir app | `androidtvremote2`; PIN de 6 dígitos **una sola vez**, guardado con mi «sí» | Medio: el PIN/certificado es un secreto, fuera del repo y de logs |
+| 4 · Wake-on-LAN | Despertar mi PC secundaria | Paquete mágico a su MAC (la PC secundaria debe tenerlo activo en BIOS y tarjeta) | Bajo; sigue la decisión abierta de la sección 10 (Wake-on-LAN: sí o no) |
+
+Después, y **marcado frágil** (protocolos cerrados o que cambian): consolas (PS4/PS5, Xbox), HomeKit/Matter, SMB, DIAL.
+Ninguna se propone hasta tener sus pruebas con mi aparato real.
+
+### 14.3 Dependencias: verificar antes de proponer
+Antes de proponer cada librería hay que **comprobar que sigue mantenida (último lanzamiento y actividad) y su licencia**, y
+mirar si es compatible con el repo. **No se verificó hoy.** De memoria, sin confirmar: `pychromecast` y `androidtvremote2`
+parecen de licencia permisiva y `zeroconf` de LGPL; hay que leerlo del repositorio, no creerlo. La tabla de fabricantes
+(OUI) sería otra descarga (lista del IEEE) y la de ARP no necesita librería. **Ninguna dependencia ni descarga entra sin mi «sí»**,
+con peso y licencia dichos antes (regla del proyecto).
+
+### 14.4 Seguridad (condiciones, no opciones)
+- Lista de dispositivos autorizados; **mi «sí» en cada acción nueva** (otro aparato, otro tipo de acción o contenido nuevo).
+- **Bitácora** de qué aparato, qué acción y cuándo (sin el contenido enviado).
+- **Lo leído de la red es dato, nunca orden:** un nombre de aparato, un servicio mDNS o un texto de la TV no dispara
+  acciones, comandos ni búsquedas.
+- **El modo confidencial lo corta** (en `local`, ni descubrimiento ni transmisión). Lo que se transmite sale de mi PC hacia mi
+  propia red; nada va a un proveedor externo.
+- Al transmitir, lo que sale es solo lo que yo elegí; no se abre un puerto a la red sin mi «sí» (ver decisión abierta 2).
+- Las credenciales (PIN, certificados) viven fuera del repo y nunca en logs ni prompts; revocables.
+- Dependencias nuevas solo con mi «sí».
+
+### 14.5 Relación con otras ideas
+- **Celular (C):** C controla un Android por ADB; aquí no hay ADB ni nada instalado en el aparato. El descubrimiento de la capa
+  1 puede ver el celular, pero controlarlo sigue siendo C.
+- **Cámaras con go2rtc:** go2rtc también habla con Cast/RTSP; las imágenes de cámaras son confidenciales y solo locales, así
+  que transmitirlas a la TV exigiría mi «sí» aparte. No se mezclan los dos servicios.
+- **Duet:** un vigía podría, más adelante, avisar por la TV o encender la PC secundaria. Hoy no: Duet avisa por notificación
+  de Windows (13.8), y aquí hay otra capa de permisos.
+- **O / servidor L:** el Wake-on-LAN de la sección 10 es el mismo de la capa 4.
+
+### 14.6 Decisiones abiertas (preguntar, no suponer)
+1. **Qué dispositivos tengo** (además del TCL Google TV y la PC secundaria): marca, modelo y si están en la misma red.
+2. **Si sirve imágenes locales desde la PC y en qué puerto.** Cast no sube el archivo: la TV lo descarga de un servidor HTTP
+   de mi PC. Ese servidor sería un puerto abierto en la red local: puerto, solo mi red, solo el archivo elegido y cerrado al
+   terminar; o no se hace y solo se transmite desde URLs ya existentes.
+3. Si la capa 1 corre sola o solo cuando la pido.
+4. Dónde se guarda la lista de autorizados y el PIN (fuera del repo, como las claves).
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -593,4 +650,5 @@ funcionen; siempre de solo lectura y con su «sí» por cada acceso.
 | O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
 | /imagen | Declarar OpenCV; modelo de visión y su descarga (**no aprobados, 11-dic**) | Fotos propias y `check_imagen` |
 | Texto en vivo (Z5) | Nada para medir; un modelo menor solo si no basta | Retraso con audio grabado |
+| Dispositivos (💡) | Qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
 | Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |

@@ -418,6 +418,20 @@ ASIA 2.x · después del núcleo
         sueltas; análisis continuo cuando esté el servidor L. Instalarlo
         requiere mi sí; antes, copia en C:\archivo_repos\ sin ejecutar. Se
         conecta con Celular (C).
+ 💡 Dispositivos (11-dic; idea, no a implementar): solo mis aparatos en mi red
+        local, sin ADB ni instalar nada en ellos. Capa 1: descubrimiento de solo
+        lectura (mDNS con zeroconf + tabla ARP: IP, MAC, fabricante y servicios).
+        Capa 2: transmitir imagen, video o música a mi TCL Google TV (Cast,
+        pychromecast). Capa 3: control remoto de la TV (androidtvremote2; PIN
+        de 6 dígitos una sola vez, guardado con mi sí). Capa 4: Wake-on-LAN de
+        mi PC secundaria. Después y frágil: consolas, HomeKit/Matter, SMB, DIAL.
+        Antes de proponer cada librería: verificar mantenimiento y licencia.
+        Lista de autorizados, mi sí en cada acción nueva, bitácora, lo leído es
+        dato, el modo confidencial lo corta, dependencias solo con mi sí.
+        Se relaciona con Celular (C), cámaras go2rtc y Duet.
+        📄 diseño: 2x_DISENO.md, sección 14
+        pide tus decisiones: qué dispositivos tengo, si sirve imágenes locales
+        desde la PC y en qué puerto
  💡 Consolas: solo encender, apagar, abrir juego y multimedia (Home
         Assistant, chiaki-ng para PS); nunca jugar en línea por mí. El Steam
         Deck es un equipo Linux de O3.

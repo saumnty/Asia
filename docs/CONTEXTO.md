@@ -465,6 +465,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Hoja de ruta
 - 💡 11-dic: /imagen y texto en vivo (2.x); súper-resolución y asistente en segundo plano «Duet» (3.0).
+- 💡 11-dic: «Dispositivos» (2.x, solo idea): descubrimiento de solo lectura (mDNS + ARP), transmitir a mi TCL con Cast, control
+  de la TV, Wake-on-LAN; diseño en 2x_DISENO.md, sección 14. Sin código ni dependencias.
 
 ### HECHO
 - ✅ Cimientos, modelos por dominio, G (confidencialidad), velocidad,
