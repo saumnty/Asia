@@ -1,63 +1,28 @@
-# Resumen del maratón nocturno (11 al 12-dic-2026)
+# Resumen del maratón del sábado 12-dic-2026
 
-El anterior: `RESUMEN_NOCHE_2026-12-08_6.md`. Sin push, nada instalado, `config/settings.json`, `defaults.json` y `memory/` sin tocar.
-Modelos: Sonnet 5.5 hizo todo el código y los documentos; **Opus 5.5** (subagente) hizo solo la revisión de seguridad/voz del final.
+El anterior: `RESUMEN_NOCHE_2026-12-11.md`. Sin push, nada instalado, `config/settings.json`, `defaults.json` y `memory/` sin tocar.
+Modelos: Sonnet 5.5 hace todo el código y los documentos; Opus 5.5 solo en las revisiones de las fases C y F (ver cada fase).
+Todo lo 2.x va detrás de `asia_2_x` y con datos simulados.
 
-## Pytest (sobre el código final, después de los arreglos de Opus; solo cambiaron documentos después)
-
-| Corrida | Resultado |
-|---|---|
-| Completo sin flag | 7323 pasan, 2 saltadas, rc=0 (34:42) |
-| Completo con `--asia-2-0` | 7323 pasan, 2 saltadas, rc=0 (35:18) |
-
-## Parte 1 · Arreglos de tus pruebas (un commit cada uno, con pruebas)
+## Fase A · Arreglos pendientes (hecha)
 
 | # | Qué | Commit | Estado |
 |---|---|---|---|
-| 1 y 2 | «repite/di tal cual X» (y «di te amo», «di te quiero»…) devuelve **solo X**, sin modelo (`core/eco.py`); frases como «repite lo que dije tal cual» o «di tal cual qué piensas» siguen al modelo | `9ea0cb7`, arreglos de Opus en el último commit de código | pytest; sin probar por ti |
-| 3 | «di Te amo lo más alargado posible»: ver abajo | `3741498` | **causa de los 5 min NO reproducida** |
-| 4 | `%` se expande a «por ciento» antes de separar frases (`asia_2_x`) | `cb3c9fc` | pytest; sin oído |
-| 5 | Identidad sin género en el prompt de sistema | `78f720d` | instrucción al modelo, no garantía (R4) |
-| 6 | Resumen de escucha: solo lo que dice el texto, opinión atribuida, palabras sin sentido no se interpretan; «catarra» → «Catar» | `230b5da` | instrucción al modelo (R5) |
-| extra | `data/avisos/` no estaba en `.gitignore` (datos personales de Duet) | `0d8fefc` | arreglado, con prueba |
+| 1 | Identidad femenina: el prompt de sistema dice «una asistente», «eres mujer» y pide el femenino; registrado como decisión 9 en `2_0_PLAN.md`; `test_identidad_femenina.py` (prompt fijo y cadenas fijas de Asia sin masculino) | `38f829e` | pytest; **instrucción al modelo, no garantía** (R4). No existen respuestas fijas de identidad en el código |
+| 2a | Fila de tabla o de código larga (> 240) ya no se parte en el corte forzado de la voz: espera al salto de línea | `16c5d44` | pytest |
+| 2b | Respuesta cortada por el tope de tokens a media frase (tras un corte forzado de 160) termina en «…» antes del aviso. Lo ya mostrado no se reescribe | `16c5d44` | pytest |
+| 3 | `--timing` escribe `logs/voz_diagnostico.jsonl`: segundos de generación, troceo, síntesis y reproducción, hitos y conteos. **Sin texto** (ni el mensaje del error: solo la clase). Sin `--timing` no escribe nada | `b8e3f48` | pytest; el cuelgue de 5 min **sigue sin reproducirse** |
+| 4 | `PRUEBAS_SEMANA.md`: R1–R6 ya estaban; añadidos cómo leer el diagnóstico en R3 y los 5 pasos si R2 vuelve a fallar | ver `git log` | doc |
+| 5 | `launcher.py:961`: ya estaba resuelto el 8-dic (`getattr(brain, "settings")`, ver `RESUMEN_NOCHE_2026-12-08_4.md`). Hallazgos de `RESUMEN_VIERNES_11DIC.md`: ninguno es barato y seguro (ver abajo) | – | sin cambios |
 
-**Punto 3, sin adornos.** Probé por separado con el modelo real: generación con tope (qwen3:4b 5,7 s; 7B 21 s con carga), el troceador, `to_speakable`,
-las regex de la voz y Piper con texto alargado. **Todo salió en segundos; no vi ningún cuelgue de 5 minutos.** Lo que sí encontré y arreglé:
-con tope de tokens el texto se retenía hasta un fin de frase, y el troceador de la voz esperaba un fin de frase sin límite: una respuesta sin puntos
-no mostraba ni decía nada hasta el final. Ahora corta a los 160 y 240 caracteres. **No sé si era eso lo que viste.** Si R3 vuelve a tardar minutos,
-corre `asia --voz --timing` y pásame la línea.
-
-## Revisión de Opus 5.5 (commits de voz y seguridad)
-
-| Gravedad | Hallazgo | Estado |
-|---|---|---|
-| Media | «escribe … tal cual» y «repite la palabra casa» se tomaban por eco | arreglado |
-| Media | el eco no limpiaba `offered_search` («¿lo busco en Wikipedia?» → «sí» buscaba lo viejo) | arreglado |
-| Baja | regex con espacios, `İ` desplaza posiciones | arreglado (espacios colapsados, se niega si cambia la longitud) |
-| Baja | con tope de tokens, un trozo de frase a medias puede quedar al final | **no arreglado**: aceptado |
-| Baja | el corte forzado de la voz parte una fila de tabla o de código de más de 240 caracteres | **no arreglado** |
-| Baja | «catarra»→«Catar» también se ve en pantalla | aceptado |
-| Baja | un bloque pegado de una sola línea puede activar el eco (solo repite) | aceptado |
-
-Limpio según Opus: el eco no salta permisos, confirmaciones pendientes ni confidencialidad; el audio de reunión no llega a él; `%` solo toca el búfer de voz.
-
-## Parte 2 y 3 (solo documentos)
-
-- `2_0_FALTA.md`: lista corta de v2.0 con tus pruebas de hoy (V1c y V2a ❌; V1b, V2b, V3, V4 y Z4 5, 6 y 9 ✅). **V1c y V2a ❌ bloquean `b8-flag`** (tu decisión 5).
-- `PRUEBAS_SEMANA.md`: resultados de V1 a V4 y la tabla **R1 a R6** para repetir mañana. Estaba sin guardar con el formato de tablas de tu editor y un `</id>` sobrante; lo incluí en el commit.
-- `BORRADOR_VOLVER_ATRAS.md`: borrador sin ejecutar. Corregí en él que `data/config_buena/` **no** sirve para deshacer un valor malo.
-- `2x_DISENO.md`, sección 15: 4 revisiones (`/imagen`, texto en vivo, Duet, Dispositivos). Lo más grave: descubrimiento mDNS/ARP en redes ajenas (14.A), MAC como identidad débil (14.B), servir imágenes por HTTP (14.C), alcance de Gmail (13.H), la huella de aprobación no cubre los topes (13.B), candado de Duet solo de un proceso (13.L).
+**Punto 5, qué dejé sin arreglar y por qué.**
+- `/skills`, lectura de auditoría de `ya_permitido` sin bitácora: arreglarlo arriesga dejar una pregunta pendiente en `engine.check` (permisos). Se queda.
+- Z4: `place_below` ya reintenta el «no siempre encima»; si los dos intentos fallan, la ventana queda «siempre encima». No hay forma barata de restaurarla sin una API que no se ha medido. Se queda.
 
 ## Decisiones tomadas
-
-- Punto 5: **neutro** (sin género), registrado como decisión tuya (11-dic). Si prefieres que sea masculino o femenino, es una línea.
-- «di X» sin marca solo cuenta como eco con una lista cerrada de frases afectivas; con marca («tal cual», «textualmente»…) vale cualquier frase.
-- Subí a Opus solo la revisión final; la causa del punto 3 la busqué yo (Sonnet) sin llegar a una causa clara y lo digo arriba.
+- Identidad: no inventé respuestas fijas nuevas; solo prompt y prueba.
+- El diagnóstico de voz se escribe dos veces como mucho por respuesta (momento «turno» si la lectura sigue, y «lectura» al terminar).
 
 ## Necesita tu sí
-
-1. R1 a R6 mañana (`PRUEBAS_SEMANA.md`); sin ✅ en V1c y V2a no hay `b8-flag`.
-2. ¿Neutro está bien para el punto 5?
-3. ¿Arreglo también los dos «Baja» de Opus no resueltos (tabla y frase a medias)?
-4. Decisiones abiertas de la sección 15 de `2x_DISENO.md`, cuando toquen.
-5. Push: tuyo.
+1. R1 a R6 (`PRUEBAS_SEMANA.md`); V1c y V2a ❌ siguen bloqueando `b8-flag`.
+2. Push: tuyo.
