@@ -148,9 +148,12 @@ def comando_vigia(brain, resto, engine, ask) -> str:
                            resolver=getattr(brain, "resolver_dns", None))
 
     if accion == "lista" and not argumento:
-        repos = crear().repos()
-        return "\n".join(["Repos vigilados:", *(f"- {i}: {ajeno(d.get('url', ''), 200)}" for i, d in repos.items())]) \
-            if repos else "El vigía no tiene repos. /vigia alta <carpeta de la copia>"
+        vigilante = crear()
+        repos = vigilante.repos()
+        aviso = f"Aviso: {limpio(vigilante.error)}.\n" if vigilante.error else ""
+        return aviso + ("\n".join(["Repos vigilados:",
+                                    *(f"- {i}: {ajeno(d.get('url', ''), 200)}" for i, d in repos.items())])
+                        if repos else "El vigía no tiene repos. /vigia alta <carpeta de la copia>")
 
     if accion == "resumen":
         return _resumen_vigia(base, crear().repos(), argumento)
@@ -184,7 +187,7 @@ def comando_vigia(brain, resto, engine, ask) -> str:
     ids = [argumento] if argumento else list(vigilante.repos())
 
     if not ids:
-        return "El vigía no tiene repos."
+        return f"Aviso: {limpio(vigilante.error)}." if vigilante.error else "El vigía no tiene repos."
 
     salidas = []
 

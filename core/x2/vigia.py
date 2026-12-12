@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from core.aprendizaje.verificacion import es_inyeccion
+from core.atomic_write import write_json_atomic
 from core.permissions import RED, Request
 from core.web.transporte import servidor_privado
 from core.x2 import auditoria_cli as aud
@@ -34,6 +35,9 @@ GLOBALES = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "
             "-c", "core.fsmonitor=false", "-c", "http.followRedirects=false", "-c", "credential.helper=",
             "-c", "gc.auto=0", "-c", "fetch.fsckObjects=true", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30"]
 TOPE_PROPUESTAS = 20
+MAX_REPOS = 30
+MAX_ARCHIVOS = 2000                # de un resumen; más allá, el resumen sale «desconocido»
+MAX_HALLAZGOS = 500
 COMMIT_VALIDO = re.compile(r"^[0-9a-f]{7,40}$")
 RAMA_VALIDA = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
 
@@ -120,18 +124,52 @@ class Vigia:
         self.base, self.lista = Path(base), Path(lista)
         self.lector_url, self.lector_commit, self.resolver = lector_url, lector_commit, resolver
         self.ahora = ahora or datetime.now
+        self.error = ""
 
     # ---- la lista
     def repos(self) -> dict:
+        """Los repos dados de alta. Una lista rota se aparta a .roto (no se pisa en el siguiente alta) y queda en
+        self.error; una entrada sin id o sin URL válidos se salta."""
+        self.error = ""
+
         try:
-            datos = json.loads(self.lista.read_text(encoding="utf-8"))
-            return datos if isinstance(datos, dict) else {}
-        except (OSError, ValueError):
+            datos = json.loads(self.lista.read_text(encoding="utf-8-sig"))
+
+            if not isinstance(datos, dict):
+                raise ValueError("no es una lista de repos")
+        except FileNotFoundError:
             return {}
+        except (ValueError, RecursionError) as error:
+            self._apartar(type(error).__name__)
+            return {}
+        except OSError as error:
+            self.error = f"no pude leer {self.lista.name} ({type(error).__name__})"
+            return {}
+
+        validos = {i: d for i, d in datos.items()
+                   if ID_VALIDO.match(i) and isinstance(d, dict) and isinstance(d.get("url"), str) and d["url"]}
+
+        if len(validos) < len(datos):
+            self.error = f"salté {len(datos) - len(validos)} entradas no válidas de {self.lista.name}"
+
+        return validos
+
+    def _apartar(self, tipo: str):
+        destino, n = self.lista.with_name(self.lista.name + ".roto"), 1
+
+        while destino.exists():
+            n += 1
+            destino = self.lista.with_name(f"{self.lista.name}.roto{n}")
+
+        try:
+            self.lista.replace(destino)
+            self.error = f"{self.lista.name} estaba roto ({tipo}); copia en {destino.name}"
+        except OSError:
+            self.error = f"{self.lista.name} está roto ({tipo}) y no pude apartarlo"
 
     def _guardar_lista(self, datos: dict):
         self.lista.parent.mkdir(parents=True, exist_ok=True)
-        self.lista.write_text(json.dumps(datos, indent=1), encoding="utf-8")
+        write_json_atomic(self.lista, datos, indent=1)
 
     def _bare(self, id_: str) -> Path:
         return self.base / f"{id_}.git"
@@ -152,8 +190,14 @@ class Vigia:
         """Da de alta un repo de archivo: lee su URL y su commit (sin tocarlo) y crea el bare propio. Es una descarga: pregunta."""
         if not ID_VALIDO.match(id_ or ""):
             return {"ok": False, "motivo": "el id debe ser minúsculas, números, guion y guion bajo"}
-        if id_ in self.repos():
+        repos = self.repos()
+
+        if self.error and not repos:
+            return {"ok": False, "motivo": self.error}
+        if id_ in repos:
             return {"ok": False, "motivo": "ya está en la lista"}
+        if len(repos) >= MAX_REPOS:
+            return {"ok": False, "motivo": f"ya hay {MAX_REPOS} repos vigilados: quita alguno de la lista"}
 
         if (corte := self._sin_red()):
             return {"ok": False, "motivo": corte}
@@ -227,6 +271,9 @@ class Vigia:
             resumen.commits = int(self.git(["rev-list", "--count", rango], carpeta).strip() or 0)
             for fila in self.git(["diff", "--numstat", "--no-ext-diff", "--no-textconv", desde or destino, destino], carpeta).splitlines():
                 nombre = nombre_seguro(fila.split("\t")[-1])
+                if nombre and len(resumen.archivos) >= MAX_ARCHIVOS:
+                    resumen.incompleto = f"cambiaron más de {MAX_ARCHIVOS} archivos: no los miré todos"
+                    break
                 if nombre:
                     resumen.archivos.append(nombre)
                 else:
@@ -243,7 +290,7 @@ class Vigia:
                     archivo = nombre_seguro(linea[6:])
                 elif linea.startswith("+") and not linea.startswith("+++"):
                     for categoria, severidad, patron in aud.PATRONES:
-                        if patron.search(linea[:aud.MAX_LINEA]):
+                        if len(resumen.hallazgos) < MAX_HALLAZGOS and patron.search(linea[:aud.MAX_LINEA]):
                             resumen.hallazgos.append(aud.Hallazgo(categoria, severidad, archivo, 0))
         except (ErrorVigia, ValueError, OSError) as error:
             resumen.incompleto = f"no pude leer todo ({error}): no es «sin cambios», es «desconocido»"

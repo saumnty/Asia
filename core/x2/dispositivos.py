@@ -262,10 +262,10 @@ class Autorizados:
 
             try:
                 self.ruta.replace(destino)
+                self.error = f"{self.ruta.name} estaba roto ({type(error).__name__}); copia en {destino.name}"
             except OSError:
-                pass
+                self.error = f"{self.ruta.name} está roto ({type(error).__name__}) y no pude apartarlo: ciérralo y revísalo"
 
-            self.error = f"{self.ruta.name} estaba roto ({type(error).__name__}); copia en {destino.name}"
             return []
 
     def guardar(self, lista: list):
@@ -328,6 +328,31 @@ class FuenteSimulada:
         arp, mdns = leer("arp.txt"), leer("mdns.json")
         return (arp, mdns) if arp or mdns else None
 
+    def problemas(self) -> list:
+        """Por qué lo que pusiste puede salir incompleto: archivo pasado del tope o mdns.json que no es una lista."""
+        avisos = []
+        tope = MAX_BYTES_ENTRADA * 2
+
+        for nombre in ("arp.txt", "mdns.json"):
+            try:
+                if (self.carpeta / nombre).stat().st_size > tope:
+                    avisos.append(f"{nombre} pasa de {tope // 1000} KB: solo leí el principio")
+            except OSError:
+                pass
+
+        datos = self.leer()
+
+        if datos and datos[1].strip():
+            try:
+                valido = isinstance(json.loads(datos[1]), list)
+            except (ValueError, RecursionError):
+                valido = False
+
+            if not valido:
+                avisos.append("mdns.json no es una lista JSON válida: lo ignoré entero")
+
+        return avisos
+
 
 def descubrir(fuente) -> tuple:
     """([Dispositivo], descartados mDNS) desde la fuente, o ([], 0) sin datos."""
@@ -378,10 +403,21 @@ def comando_dispositivos(brain, resto, engine, ask, fuente=None, autorizados=Non
     if accion in ("listar", "lista") and len(palabras) <= 1:
         registrar("listar", n=len(dispositivos), ruta=bitacora)
 
+        avisos = getattr(fuente, "problemas", lambda: [])()
+        nota = "".join(f"\nAviso: {a}." for a in avisos)
+
         if not dispositivos:
-            return SIN_DATOS.format(carpeta=getattr(fuente, "carpeta", "la carpeta de datos simulados"))
+            carpeta = getattr(fuente, "carpeta", "la carpeta de datos simulados")
+
+            if fuente.leer() is None:
+                return SIN_DATOS.format(carpeta=carpeta)
+
+            return (f"Hay datos en {carpeta} pero ningún aparato válido: arp.txt necesita líneas como las de «arp -a» "
+                    "con IP de tu red de casa (10.x, 172.16-31.x o 192.168.x)." + nota)
 
         extra = f"\n({descartados} registros mDNS descartados: tipo o dirección no válidos)" if descartados else ""
+        extra = "" if any("mdns.json no es" in a for a in avisos) else extra
+        extra += nota
         return ("Dispositivos (DATOS SIMULADOS; los nombres los anuncia cada aparato y son solo datos):\n"
                 + "\n".join(_fila(i, d) for i, d in enumerate(dispositivos, 1)) + extra)
 

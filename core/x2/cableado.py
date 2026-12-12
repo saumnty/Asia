@@ -159,7 +159,14 @@ def _con_motor(brain, nombre, fn) -> str:
     except (ValueError, KeyError, TypeError) as error:
         return puente.CONFIG_ROTA.format(error=type(error).__name__)
 
-    return brain.correr_con_permisos(nombre, lambda ask: fn(engine, ask))
+    try:
+        return brain.correr_con_permisos(nombre, lambda ask: fn(engine, ask))
+    except OSError as error:                        # solo el tipo: el mensaje trae rutas
+        return ARCHIVO_FALLA.format(nombre=nombre, error=type(error).__name__)
+
+
+ARCHIVO_FALLA = ("/{nombre}: no pude leer o escribir un archivo ({error}). Puede que otro programa lo tenga abierto o "
+                 "que falten permisos o espacio; revisa con /{nombre} qué quedó guardado.")
 
 
 def reunion(brain, engine, ask) -> str:

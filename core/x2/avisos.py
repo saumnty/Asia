@@ -167,6 +167,8 @@ class Almacen:
         self.pendientes: list = []          # avisos que no se mostraron (fuera de horario o en /silencio)
 
     def cargar(self) -> list:
+        self.error = ""                     # el aviso es de ESTA lectura, no de una anterior
+
         if not self.ruta.exists():
             return []
 
@@ -182,15 +184,19 @@ class Almacen:
 
             self.pendientes = [limpio(p, 600) for p in datos.get("pendientes") or []][-MAX_PENDIENTES:]
             return lista
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
             destino, n = self.ruta.with_name(self.ruta.name + ".roto"), 1
 
             while destino.exists():
                 n += 1
                 destino = self.ruta.with_name(f"{self.ruta.name}.roto{n}")
 
-            self.ruta.replace(destino)
-            self.error = f"{self.ruta.name} estaba roto ({type(error).__name__}); copia en {destino.name}"
+            try:
+                self.ruta.replace(destino)
+                self.error = f"{self.ruta.name} estaba roto ({type(error).__name__}); copia en {destino.name}"
+            except OSError:
+                self.error = f"{self.ruta.name} está roto ({type(error).__name__}) y no pude apartarlo: ciérralo y revísalo"
+
             return []
 
     def guardar(self, lista: list):
@@ -795,10 +801,8 @@ def comando_avisos(brain, resto, engine, ask, duet: Duet | None = None) -> str:
     if accion in ("listar", "lista"):
         lista = duet.listar()
 
-        if duet.almacen.error:
-            return f"Aviso: {duet.almacen.error}."
-
-        return "\n".join(_fila(v) for v in lista) if lista else "No hay vigías. /avisos crear <frase>"
+        aviso = f"Aviso: {duet.almacen.error}.\n" if duet.almacen.error else ""
+        return aviso + ("\n".join(_fila(v) for v in lista) if lista else "No hay vigías. /avisos crear <frase>")
 
     if accion == "crear":
         vigia, motivo = duet.proponer(argumento)
