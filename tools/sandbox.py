@@ -107,10 +107,13 @@ def kill_tree(process: subprocess.Popen):
 
 
 class SandboxRunner:
-    def __init__(self, timeout: float = 20, max_output: int = 4000, base_python: str = sys.executable):
+    def __init__(self, timeout: float = 20, max_output: int = 4000, base_python: str = sys.executable,
+                 temp_root: Path | None = None):
         self.timeout = timeout
         self.max_output = max_output
         self.base_python = base_python
+        # Dónde se crean las carpetas desechables; None = el temporal del sistema.
+        self.temp_root = temp_root
 
     def create_venv(self, venv_dir: Path):
         subprocess.run(
@@ -119,7 +122,7 @@ class SandboxRunner:
         )
 
     def run(self, code: str, script_name: str = "script.py") -> RunResult:
-        root = Path(tempfile.mkdtemp(prefix="asia_sandbox_"))
+        root = Path(tempfile.mkdtemp(prefix="asia_sandbox_", dir=self.temp_root))
 
         try:
             venv_dir = root / "venv"

@@ -12,16 +12,15 @@ from tools.sandbox import PendingRun, RunResult, SandboxRunner, format_result, s
 ASIA_PREFIX = Path(sys.prefix).resolve()
 
 
-def sandbox_dirs():
-    return {p.name for p in Path(tempfile.gettempdir()).glob("asia_sandbox_*")}
-
-
 @pytest.fixture
-def runner():
-    before = sandbox_dirs()
-    yield SandboxRunner(timeout=5, max_output=500)
+def runner(tmp_path):
+    # Raíz propia: comparar todo el temporal del sistema fallaba si otro proceso (otro pytest, Asia abierta)
+    # creaba o borraba su asia_sandbox_* mientras tanto.
+    root = tmp_path / "temporal"
+    root.mkdir()
+    yield SandboxRunner(timeout=5, max_output=500, temp_root=root)
     # Cada ejecución borra su venv y su carpeta de trabajo.
-    assert sandbox_dirs() == before
+    assert list(root.iterdir()) == []
 
 
 # --- Runner real: crea un venv desechable de verdad --------------------------
@@ -103,6 +102,32 @@ def test_salida_recortada(runner):
     assert "[Salida recortada: 1 de 1 líneas. Completa en " in result.stdout
     [saved] = paths.TOOL_OUTPUT_DIR.glob("*-sandbox.txt")
     assert saved.read_text(encoding="utf-8") == "x" * 2000 + "\n"
+
+
+def test_la_carpeta_de_otro_proceso_no_cuenta(runner, monkeypatch, tmp_path):
+    # Simula otro proceso que crea su sandbox en el temporal del sistema a media ejecución.
+    system_temp = tmp_path / "sistema"
+    system_temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(system_temp))
+    execute = runner.execute
+
+    def con_vecino(python, script, work_dir):
+        (system_temp / "asia_sandbox_de_otro").mkdir()
+        return execute(python, script, work_dir)
+
+    monkeypatch.setattr(runner, "execute", con_vecino)
+
+    assert runner.run("print(1)\n").stdout == "1\n"
+    assert [p.name for p in system_temp.iterdir()] == ["asia_sandbox_de_otro"]
+
+
+def test_sin_raiz_propia_usa_el_temporal_del_sistema(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    result = SandboxRunner(timeout=5).run("import os\nprint(os.getcwd())\n")
+
+    assert Path(result.stdout.strip()).parent.parent.resolve() == tmp_path.resolve()
+    assert list(tmp_path.iterdir()) == []
 
 
 # --- Imports que no existen en el sandbox ------------------------------------
