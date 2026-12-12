@@ -981,6 +981,7 @@ Cada una es un par **error → corrección**, con la lección en una frase.
 - Nunca entra como instrucción nueva sin tu OK: lo que escriba el maestro es dato hasta que lo apruebes.
 
 Usos: ejemplos y reglas en el prompt del modelo local, banco de casos para los `check_*` y modo sin internet.
+Comparte base con el debate de perspectivas (16): varios papeles, un juez y las mismas reglas de dato y etiquetas.
 
 ### 19.3 Formato (JSONL local), listo para entrenar más adelante
 Una línea por par, con al menos `fuente`, `fecha`, `error`, `correccion`, `leccion` y `etiqueta` de sensibilidad. Queda
@@ -1004,16 +1005,20 @@ Manda la VRAM.
 | 16 GB | 14B cuantizado | 7–8B |
 | 24 GB o más | 30B | 14B |
 
-Un 70B no iguala a Claude y necesita unos 40–48 GB. El servidor **no sustituye a Claude en lo difícil**.
+Un 70B no iguala a Claude y necesita unos 40–48 GB. El servidor **no sustituye a Claude en lo difícil**: se busca
+cubrir en local lo fácil y lo medio, y dejar lo difícil a Claude.
 
 ## 21. Visión de imagen y movimiento por capas (💡 idea, 12-dic; **no es punto a implementar**, nada instalado)
 
 | Capa | Quién | Para qué | Qué puede ver |
 |---|---|---|---|
-| 1 | Local sin red (OpenCV, con tu «sí») | detectar, medir movimiento y elegir fotogramas clave y recortes | todo |
+| 1 | Local sin red (OpenCV, con tu «sí») | medir movimiento (diferencia de fotogramas o flujo óptico) y elegir fotogramas clave y recortes | todo |
 | 2 | Modelo de visión chico en Ollama | solo filtros simples | todo |
 | 3 | Gemini gratis y Claude | entender los fotogramas elegidos | Gemini: nada sensible |
 
+- Es la parte «encontrar cosas» de `/imagen` (sección 11, fase 2).
+- Lo que se mande a Gemini gratis o a Claude se cuenta en la bitácora (llamadas y tokens); si se acerca al tope, se
+  propone subir de nivel (17.3), nunca solo.
 - **De un video nunca se manda el video entero:** movimiento en local → pocos fotogramas → proveedor, con tu «sí».
 - Imágenes de casa, de cámaras o con caras: **solo locales**.
 - Riesgo: si el filtro local se salta un momento, el proveedor no lo ve. Se mide con tus videos.
