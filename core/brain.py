@@ -25,6 +25,7 @@ from core.chat_memory import asks_whole_memory, is_recall
 from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
 from core import file_lookup, pregunta_general
+from core.eco import literal_text
 from core.fixed_intents import fixed_intent, is_time_question, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
@@ -412,6 +413,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # intención de este mensaje va con él (core/early_load.py).
         early = getattr(self, "early_load", None)
         preloaded = early.take() if early else None
+
+        # «Repite tal cual: X»: X y nada más, sin modelo (core/eco.py). Fuera del historial.
+        literal = literal_text(text)
+
+        if literal is not None:
+            return literal
 
         # Los "/" de 2.0 (core/actions/comandos_2_0.py): solo con el flag asia_2_0.
         if self.command_2_0(text):
