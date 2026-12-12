@@ -425,13 +425,14 @@ class Duet:
     # -------- permisos y topes
 
     def _tope_vigia(self) -> int:
-        return max(0, _entero(self.config.get("max_consultas_dia"), MAX_CONSULTAS_VIGIA_DIA))
+        return min(max(0, _entero(self.config.get("max_consultas_dia"), MAX_CONSULTAS_VIGIA_DIA)), MAX_CONSULTAS_VIGIA_DIA)
 
     def _tope_total(self) -> int:
-        return max(0, _entero(self.config.get("max_consultas_total_dia"), MAX_CONSULTAS_TOTAL_DIA))
+        return min(max(0, _entero(self.config.get("max_consultas_total_dia"), MAX_CONSULTAS_TOTAL_DIA)), MAX_CONSULTAS_TOTAL_DIA)
 
     def _ventana(self, ahora: datetime) -> bool:
-        return _entero(self.config.get("desde"), DESDE) <= ahora.hour < _entero(self.config.get("hasta"), HASTA)
+        # Los ajustes solo pueden ESTRECHAR el horario y los topes: el máximo es el de las constantes, que cubre la huella.
+        return max(_entero(self.config.get("desde"), DESDE), DESDE) <= ahora.hour < min(_entero(self.config.get("hasta"), HASTA), HASTA)
 
     def _veto(self):
         """Por qué no puede salir a buscar ahora (flag, modo confidencial o local, reglas prohibidas), o ""."""
@@ -546,7 +547,7 @@ class Duet:
         hilo = threading.Thread(target=trabajo, daemon=True, name="asia-avisos-busqueda")
         hilo.start()
         try:
-            espera = float(self.config.get("tiempo_max_s", TIEMPO_MAX_S))
+            espera = min(float(self.config.get("tiempo_max_s", TIEMPO_MAX_S)), TIEMPO_MAX_S)
         except (TypeError, ValueError):
             espera = TIEMPO_MAX_S
 

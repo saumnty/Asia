@@ -57,6 +57,9 @@ SI_ESCRITO = "Para pagar necesito el sí por escrito."
 # En el hilo de una corrida (sesion.py): lanza si se canceló, antes de decidir nada.
 GUARD: ContextVar = ContextVar("asia_corrida_cancelada", default=None)
 MAX_READ_BYTES = 1_000_000
+# Una foto pesa más de 1 MB: /imagen (core/x2/imagen.py) lee PNG, JPEG, WebP y BMP hasta este tope, y pone el suyo.
+MAX_READ_BYTES_IMAGEN = 25 * 1024 * 1024
+IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
 # Excepción acotada: docx, xlsx, pptx y pdf (por extensión) suelen pesar más. El motor no abre el
 # contenido; un archivo disfrazado lo mide core/formatos.py por su tipo real.
 MAX_READ_BYTES_DOCUMENTO = MAX_BYTES_DOCUMENTO
@@ -837,8 +840,10 @@ class PermissionEngine:
 
         if level == LEER and path.is_file():
             documento = path.suffix.lower() in DOCUMENT_SUFFIXES
-            if path.stat().st_size > (MAX_READ_BYTES_DOCUMENTO if documento else MAX_READ_BYTES):
-                return "tamano", f"{path.name} pasa de {10 if documento else 1} MB"
+            imagen = path.suffix.lower() in IMAGE_SUFFIXES
+            tope = MAX_READ_BYTES_DOCUMENTO if documento else MAX_READ_BYTES_IMAGEN if imagen else MAX_READ_BYTES
+            if path.stat().st_size > tope:
+                return "tamano", f"{path.name} pasa de {tope // 1_000_000 if not imagen else 25} MB"
 
         return None
 

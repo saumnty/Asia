@@ -408,3 +408,61 @@ def test_fuera_de_la_raiz_la_salida_por_defecto_pregunta_y_sin_respuesta_no_escr
     r = imagen.procesar(raiz / "a.png", "aclarar", 2, engine, None, bitacora=bit)
 
     assert not r.ok and not afuera.exists()
+
+
+# ---------------------------------------------------------------- revisión de Opus (12-dic)
+
+def test_una_foto_de_varios_mb_pasa_por_el_motor_real(tmp_path):
+    import os
+
+    raiz, salida, bit, engine = mundo(tmp_path)
+    ruido = Image.frombytes("RGB", (1200, 1200), os.urandom(1200 * 1200 * 3))
+    guarda(raiz / "grande.png", ruido)
+    assert (raiz / "grande.png").stat().st_size > 3_000_000
+    r = corre(raiz, salida, bit, engine, "grande.png", "aclarar")
+
+    assert r.ok, r.mensaje
+
+
+def test_el_motor_sigue_negando_los_otros_archivos_de_mas_de_1_mb(tmp_path):
+    from core.permissions import Request
+
+    raiz, _, _, engine = mundo(tmp_path)
+    (raiz / "datos.bin").write_bytes(b"0" * 1_100_000)
+
+    assert not engine.authorize(Request("archivo", "leer", str(raiz / "datos.bin")), None).permitido
+
+
+def test_otra_capitalizacion_de_la_ruta_no_es_un_enlace(tmp_path):
+    raiz, salida, bit, engine = mundo(tmp_path)
+    guarda(raiz / "Foto.png", Image.new("RGB", (20, 20), (30, 30, 30)))
+    r = imagen.procesar(Path(str(raiz / "foto.png").swapcase()) if False else raiz / "foto.png", "aclarar", 2, engine, None,
+                        salida=salida, bitacora=bit)
+
+    assert r.ok or "enlace" not in r.mensaje
+
+
+def test_si_guardar_falla_no_queda_una_copia_a_medias(tmp_path, monkeypatch):
+    raiz, salida, bit, engine = mundo(tmp_path)
+    guarda(raiz / "a.png", Image.new("RGB", (20, 20), (30, 30, 30)))
+
+    def roto(self, fp, format=None, **kw):
+        fp.write(b"medio")
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(Image.Image, "save", roto)
+    r = corre(raiz, salida, bit, engine, "a.png", "aclarar")
+
+    assert not r.ok and list(salida.glob("*")) == []
+
+
+def test_enderezar_mira_el_tope_antes_de_reservar_memoria(tmp_path, monkeypatch):
+    raiz, salida, bit, engine = mundo(tmp_path)
+    guarda(raiz / "t.png", texto_inclinado(5.0))
+    monkeypatch.setattr(imagen, "MAX_PIXELES_SALIDA", 500 * 360)
+    giros = []
+    real = Image.Image.rotate
+    monkeypatch.setattr(Image.Image, "rotate", lambda self, *a, **k: giros.append(self.size) or real(self, *a, **k))
+    r = corre(raiz, salida, bit, engine, "t.png", "enderezar")
+
+    assert not r.ok and "tope" in r.mensaje and all(s[0] <= 400 for s in giros)

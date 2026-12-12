@@ -155,6 +155,18 @@ class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _es_bucle_local(servidor) -> bool:
+    texto = str(servidor or "").strip("[]").lower()
+
+    if texto == "localhost":
+        return True
+
+    try:
+        return ipaddress.ip_address(texto.split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
 class Transporte:
     """El transporte real (urllib). Nunca se usa en las pruebas."""
 
@@ -171,8 +183,13 @@ class Transporte:
             raise ErrorTransporte("solo http y https")
 
         cabeceras = {"User-Agent": self.agente, **(headers or {})}
-        abridor = urllib.request.build_opener(_SinRedirecciones(),
-                                              urllib.request.HTTPSHandler(context=contexto_tls()))
+        manejadores = [_SinRedirecciones(), urllib.request.HTTPSHandler(context=contexto_tls())]
+
+        # Un servidor de esta misma máquina (SearXNG de Duet) nunca pasa por el proxy del sistema ni de HTTP_PROXY.
+        if _es_bucle_local(servidor):
+            manejadores.append(urllib.request.ProxyHandler({}))
+
+        abridor = urllib.request.build_opener(*manejadores)
 
         try:
             with abridor.open(urllib.request.Request(completa, headers=cabeceras), timeout=timeout) as r:

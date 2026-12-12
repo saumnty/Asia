@@ -109,3 +109,48 @@ def test_todo_lo_que_paths_guarda_en_data_o_logs_esta_en_gitignore():
 
 def test_la_prueba_de_gitignore_detecta_una_carpeta_nueva_sin_ignorar():
     assert not ignorada(Path("data/carpeta_inventada_sin_ignorar/datos.json"))
+
+
+# --- Revisión de Opus (12-dic): los ajustes solo estrechan; el servidor local no usa proxy ---------------------
+
+def test_los_ajustes_no_pueden_subir_los_topes_ni_ensanchar_el_horario():
+    from datetime import datetime
+    from test_x2_avisos import duet
+    import tempfile
+
+    d = duet(Path(tempfile.mkdtemp()), max_consultas_dia=999, max_consultas_total_dia=999, desde=0, hasta=99, tiempo_max_s=9999)
+
+    assert d._tope_vigia() == avisos.MAX_CONSULTAS_VIGIA_DIA and d._tope_total() == avisos.MAX_CONSULTAS_TOTAL_DIA
+    assert not d._ventana(datetime(2026, 12, 12, 3, 0)) and d._ventana(datetime(2026, 12, 12, 10, 0))
+
+
+def test_los_ajustes_si_pueden_estrechar():
+    from test_x2_avisos import duet
+    import tempfile
+
+    d = duet(Path(tempfile.mkdtemp()), max_consultas_dia=1)
+
+    assert d._tope_vigia() == 1
+
+
+def test_un_servidor_local_no_pasa_por_el_proxy_del_sistema(monkeypatch):
+    import urllib.request
+
+    from core.web import transporte
+
+    manejadores = []
+    real = urllib.request.build_opener
+
+    def espia(*args):
+        manejadores.append(args)
+        raise RuntimeError("parado")
+
+    monkeypatch.setenv("HTTP_PROXY", "http://10.9.9.9:3128")
+    monkeypatch.setattr(urllib.request, "build_opener", espia)
+
+    for url, con_proxy_vacio in (("http://127.0.0.1:8888/x", True), ("http://localhost:8888/x", True), ("http://example.org/x", False)):
+        manejadores.clear()
+        with pytest.raises(Exception):
+            transporte.Transporte().get(url)
+        vacios = [m for m in manejadores[0] if isinstance(m, urllib.request.ProxyHandler)]
+        assert bool(vacios) is con_proxy_vacio, url

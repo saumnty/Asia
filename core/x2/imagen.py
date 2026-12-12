@@ -18,6 +18,7 @@ Reglas (2x_DISENO.md, secciones 11 y 15.1):
 """
 import io
 import json
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -68,7 +69,7 @@ def formato_por_cabecera(datos: bytes) -> str | None:
 
 def leer_bytes(ruta: Path) -> bytes:
     """Los bytes del archivo, con tope: no se lee más de MAX_BYTES + 1."""
-    if ruta.is_symlink() or os.path.realpath(ruta) != os.path.abspath(ruta):
+    if ruta.is_symlink() or os.path.normcase(os.path.realpath(ruta)) != os.path.normcase(os.path.abspath(ruta)):
         raise ImagenError("Ese archivo es un enlace o pasa por uno: no lo sigo.")
     if not ruta.is_file():
         raise ImagenError("No encuentro ese archivo (o no es un archivo).")
@@ -228,6 +229,13 @@ def enderezar(imagen):
         raise ImagenError("No veo una inclinación clara con solo Pillow; no la giré ni escribí nada.")
 
     fondo = _color_de_fondo(rgb)
+    rad = math.radians(abs(mejor_angulo))
+    ancho_g = rgb.width * math.cos(rad) + rgb.height * math.sin(rad)
+    alto_g = rgb.width * math.sin(rad) + rgb.height * math.cos(rad)
+
+    if ancho_g * alto_g > MAX_PIXELES_SALIDA:                # antes de reservar la memoria del giro
+        raise ImagenError("Girada pasaría el tope de píxeles de salida; no la giré.")
+
     girada = rgb.rotate(mejor_angulo, resample=Image.BICUBIC, expand=True, fillcolor=fondo)
 
     if girada.width * girada.height > MAX_PIXELES_SALIDA:
@@ -284,7 +292,12 @@ def escribir_exclusivo(carpeta: Path, base: str, imagen) -> Path:
     for destino in candidatos(carpeta, base):
         try:
             with open(destino, "xb") as archivo:
-                imagen.save(archivo, format="PNG", optimize=False)
+                try:
+                    imagen.save(archivo, format="PNG", optimize=False)
+                except BaseException:
+                    archivo.close()
+                    destino.unlink(missing_ok=True)          # nada de una copia a medias
+                    raise
             return destino
         except FileExistsError:
             continue
@@ -351,9 +364,6 @@ def procesar(ruta, operacion, factor, engine, ask=None, salida=None, bitacora=No
         carpeta = Path(salida or paths.IMAGENES_DIR)
         base = f"{nombre_seguro(ruta)}_{operacion}"
         previsto = siguiente_libre(carpeta, base)
-
-        if os.path.lexists(previsto) and os.path.samefile(ruta, previsto):
-            raise ImagenError("La copia caería sobre el original: no la escribo.")
 
         escritura = engine.authorize(Request("archivo", "crear", str(previsto), origen="imagen", existe=False), ask)
 
