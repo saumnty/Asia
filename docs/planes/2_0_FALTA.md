@@ -139,7 +139,31 @@ no se tocó. Copia en `2_0_PLAN.md`, sección 6.
 
 Aceptar o mover no es cumplir: ninguna prueba se marca como hecha hasta que él la haga.
 
-## Lo que falta para el tag v2.0 · lista corta (11-dic, con sus decisiones del mismo día)
+## Lista corta para v2.0 · actualizada la noche del 11 al 12-dic (con tus pruebas de hoy)
+
+**Hecho por Santiago el 11-dic** (lo dijo él en el encargo; yo no lo probé): V1a ✅, V1b ✅, **V1c ❌**, **V2a ❌**, V2b ✅, V3a a V3d ✅,
+V4a a V4c ✅ y Z4, puntos 5, 6 y 9 ✅ (es A6 de `B8_ORDEN.md`). Los ✅ no cierran ningún criterio del plan por sí solos (decisión 10).
+V1c y V2a pasan a ✅ solo cuando él repita R2 y R3 de `PRUEBAS_SEMANA.md` («Para repetir el sábado 12-dic») tras los arreglos de la noche.
+
+| # | Qué falta | Quién | Estado |
+|---|---|---|---|
+| 1 | **Repetir R1 a R6** (`repite tal cual`, V1c, V2a, identidad, resumen de escucha, silencio). V1c y V2a ❌ **bloquean** la rama `b8-flag` (decisión 5 del 11-dic: «solo si V1 a V4 salen bien») | tú | arreglos hechos y probados solo con pytest; sin oído ni audio real |
+| 2 | Pruebas del «Orden único» que siguen sin hacer: pasos 2 a 11 (Wikipedia real, `check_mcp`, pip-audit, `check_m_agente`, seguridad 14 a 18, Brain y confirmaciones con flag, `/mcp`, `/m`, `/laboratorio`, delegación) y A1 a A5 de `B8_ORDEN.md` | tú | pendiente |
+| 3 | Criterios sin cumplir: Web real (Hermite), delegación real, `/mcp` real, `/laboratorio` ≥ 5 herramientas, `check_m_agente` con el 7B | tú | pendiente |
+| 4 | Batería `scripts\b8\bateria.ps1` («ningún check_* baja») | tú | pendiente |
+| 5 | Marcar la tabla de decisiones de `PRUEBAS_SEMANA.md` (fila 10 de Z4: puntos 5, 6 y 9 ✅; el resto del paso 1, lo que tú anotes) | tú | pendiente |
+| 6 | `"asia_2_0": true` en `config\defaults.json` + `test_flag_apagado_por_defecto` en `b8-flag`, pytest completo con y sin `--asia-2-0` | **tu sí** (toca `config/`), solo con 1 hecho | no empezado |
+| 7 | Quitar `asia_2_0` de tu `settings.json`, ensayo de la vuelta atrás (borrador nuevo en `BORRADOR_VOLVER_ATRAS.md`), borrar `PLAN.md`, docs, etiqueta local `v2.0` | tú / con tu sí | no empezado |
+
+Movido a 2.x por ti (sin cambios): pasos C, D y F de la Parte 4, Duet en real (D1 a D3), `/imagen`, `check_m ≥ 6/10`, modos de pip-audit, `pipx run` y `uvx`.
+
+**Decisión nueva de Santiago (11-dic, noche):** Asia **no se presenta como mujer**; el prompt de identidad es neutro y no usa «encantada»,
+«lista», etc. (`providers/provider_router.py`, `SYSTEM_PROMPT`; no hay respuestas fijas femeninas en el código). Es una instrucción
+al modelo, no una garantía: se comprueba con R4.
+
+### Versión de la tarde del 11-dic (sustituida por la de arriba)
+
+#### Lo que falta para el tag v2.0 · lista corta (11-dic, con sus decisiones del mismo día)
 
 Honesta: **nada de esto está marcado como hecho porque no lo has probado tú.** Lo que sigue es lo que sé por pytest y por
 mis propias medidas; las pruebas con tu equipo, tu oído y tu dinero son tuyas. Lo «movido a 2.x» el 11-dic ya es decisión
