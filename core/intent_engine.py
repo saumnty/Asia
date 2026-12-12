@@ -1,4 +1,5 @@
 import json
+import time
 import re
 import sys
 
@@ -345,18 +346,31 @@ class IntentEngine:
         try:
             model = model or self.settings.get("intent_model")
 
+            # Los segundos se anotan fuera: ask_model puede correr en otro hilo, sin la medición.
+            spent = {}
+
             def ask_model(emit):
+                start = time.perf_counter()
                 unload_others(self.client, model, self.settings)
+                spent["intent_unload"] = time.perf_counter() - start
+
                 # Sin razonamiento: con think el modelo tarda más y escribe antes
                 # del JSON (qwen3).
-                return self.client.chat(
-                    model=model,
-                    messages=messages,
-                    options=ollama_options(self.settings, messages, model, temperature=0),
-                    **think_kwargs(self.client, model, False)
-                )
+                try:
+                    return self.client.chat(
+                        model=model,
+                        messages=messages,
+                        options=ollama_options(self.settings, messages, model, temperature=0),
+                        **think_kwargs(self.client, model, False)
+                    )
+                finally:
+                    spent["intent_request"] = time.perf_counter() - start - spent["intent_unload"]
 
-            response = interruptible_call(ask_model, cancel=self.cancel)
+            try:
+                response = interruptible_call(ask_model, cancel=self.cancel)
+            finally:
+                for name, seconds in spent.items():
+                    timing.add(name, seconds)
         except Exception:
             return {"action": "chat", "params": {}}
 

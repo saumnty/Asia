@@ -283,7 +283,8 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         (core/provenance.py); si el launcher ya abrió el registro, se suma.
         """
         # Si el 7B de "a fondo" aún se está cambiando por qwen3, se espera lo que falte.
-        self.wait_for_restore()
+        with timing.stage("restore_wait"):
+            self.wait_for_restore()
 
         with request_sources(Fragment(USUARIO, text)):
             answer = self.process_labeled(text)

@@ -142,3 +142,43 @@ def test_sin_timing_el_launcher_no_escribe_diagnostico(monkeypatch, tmp_path):
     time.sleep(0.3)
 
     assert not ruta.exists()
+
+
+def test_la_etapa_intencion_se_desglosa():
+    timings = Timings()
+    timings.intent, timings.intent_request, timings.intent_unload, timings.restore_wait = 10.0, 9.0, 0.5, 2.0
+    timings.intent_call = ModelCall("ollama", "m", load=4.0, prompt_eval=3.0, eval=1.0)
+
+    etapas = diagnostico.intencion(timings)
+
+    assert etapas == {"intencion_s": 10.0, "intencion_ollama_s": 9.0, "intencion_descarga_otros_s": 0.5,
+                      "intencion_carga_s": 4.0, "intencion_clasificacion_s": 4.0, "intencion_espera_s": 2.0,
+                      "espera_restauracion_s": 2.0}
+
+
+def test_sin_llamada_al_modelo_el_desglose_queda_vacio():
+    assert set(diagnostico.intencion(Timings()).values()) == {None}
+    assert set(diagnostico.intencion(None).values()) == {None}
+
+
+def test_el_intent_engine_anota_la_llamada_y_la_descarga(monkeypatch):
+    from core import intent_engine, timing
+
+    class Cliente:
+        def chat(self, **kwargs):
+            time.sleep(0.02)
+            return {"message": {"content": '{"action": "chat", "params": {}}'}, "load_duration": 1_000_000,
+                    "prompt_eval_duration": 2_000_000, "eval_duration": 3_000_000, "model": "m"}
+
+    monkeypatch.setattr(intent_engine, "unload_others", lambda *args, **kwargs: time.sleep(0.02))
+    monkeypatch.setattr(intent_engine, "think_kwargs", lambda *args: {})
+    engine = intent_engine.IntentEngine()
+    engine.client = Cliente()
+
+    with timing.measure_request() as timings:
+        with timing.intent_stage():
+            engine.detect("hola")
+
+    etapas = diagnostico.intencion(timings)
+    assert etapas["intencion_ollama_s"] >= 0.015 and etapas["intencion_descarga_otros_s"] >= 0.015
+    assert etapas["intencion_carga_s"] == 0.001 and etapas["intencion_clasificacion_s"] == 0.005

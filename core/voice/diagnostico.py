@@ -22,6 +22,28 @@ def desde(inicio, momento):
     return None if momento is None or inicio is None else redondea(momento - inicio)
 
 
+def intencion(timings) -> dict:
+    """En qué se fue la etapa «intención». clasificacion: el modelo leyendo el prompt y escribiendo; carga: cargar
+    el modelo; espera: el resto de la etapa (descargar otros, cola de Ollama, conexión)."""
+    total = getattr(timings, "intent", None)
+    call = getattr(timings, "intent_call", None)
+    load = getattr(call, "load", None)
+    parts = [v for v in (getattr(call, "prompt_eval", None), getattr(call, "eval", None)) if v is not None]
+    classify = sum(parts) if parts else None
+    waited = None if total is None or call is None else max(total - (load or 0) - (classify or 0), 0)
+
+    return {
+        "intencion_s": redondea(total),
+        "intencion_ollama_s": redondea(getattr(timings, "intent_request", None)),
+        "intencion_descarga_otros_s": redondea(getattr(timings, "intent_unload", None)),
+        "intencion_carga_s": redondea(load),
+        "intencion_clasificacion_s": redondea(classify),
+        "intencion_espera_s": redondea(waited),
+        # Antes de la intención: esperar a que qwen3 vuelva tras haber usado el 7B.
+        "espera_restauracion_s": redondea(getattr(timings, "restore_wait", None)),
+    }
+
+
 def registro(timings, reading, momento, ahora=None) -> dict:
     """Los números de una respuesta. momento: «turno» (la respuesta ya está en pantalla) o «lectura» (la voz terminó)."""
     ahora = time.perf_counter() if ahora is None else ahora
@@ -33,6 +55,7 @@ def registro(timings, reading, momento, ahora=None) -> dict:
         "fecha": datetime.now().isoformat(timespec="seconds"),
         "momento": momento,
         "etapas": {
+            **intencion(timings),
             "generacion_s": redondea(sum(c.seconds for c in llamadas)) if llamadas else None,
             "respuesta_en_pantalla_s": desde(inicio, getattr(timings, "answered", None)),
             "troceo_s": redondea(reading.split_seconds),

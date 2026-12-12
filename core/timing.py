@@ -41,6 +41,11 @@ class Timings:
     # Métricas de Ollama de la llamada del IntentEngine (ModelCall).
     intent_call: ModelCall | None = None
     calls: list = field(default_factory=list)
+    # Desglose de la intención, para logs/voz_diagnostico.jsonl (segundos): descargar otros modelos, la
+    # llamada a Ollama entera, y aparte lo que se esperó a que qwen3 volviera antes de empezar.
+    intent_unload: float | None = None
+    intent_request: float | None = None
+    restore_wait: float | None = None
     # Métricas de Ollama de la llamada en curso (las recoge timed).
     pending: dict | None = None
     # Modo voz: (segundos de proceso, segundos de audio) de voz a texto y de
@@ -75,6 +80,24 @@ def measure_request():
         yield timings
     finally:
         _current.reset(token)
+
+
+def add(name, seconds):
+    """Suma segundos a un campo de la medición abierta (sin medición, nada)."""
+    timings = current()
+
+    if timings is not None:
+        setattr(timings, name, (getattr(timings, name) or 0) + seconds)
+
+
+@contextmanager
+def stage(name):
+    start = time.perf_counter()
+
+    try:
+        yield
+    finally:
+        add(name, time.perf_counter() - start)
 
 
 @contextmanager
