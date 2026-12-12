@@ -102,6 +102,22 @@ def stretched(x: str) -> str:
     return VOWELS.sub(lambda m: m[0] + m[0].lower() * (times - 1), x)
 
 
+# Cuánto más despacio habla la voz una frase «lo más alargado posible» (1 = lo normal de la voz).
+STRETCH_SPEECH = 2.5
+
+
+class Alargado(str):
+    """En pantalla, la versión con las vocales repetidas; la voz dice .voz (la frase sin repetir letras, que
+    Piper deformaba: «amoodoro») más despacio (.lentitud)."""
+
+    lentitud = STRETCH_SPEECH
+
+    def __new__(cls, screen: str, voz: str):
+        made = super().__new__(cls, screen)
+        made.voz = voz
+        return made
+
+
 def is_quoted(x: str) -> bool:
     return x[:1] in "«\"“'‘" and x[-1:] in "»\"”'’"
 
@@ -183,4 +199,4 @@ def literal_text(text: str):
     if not any(c.isalnum() for c in x) or len(x) > MAX_CHARS:
         return None
 
-    return stretched(x) if stretch else x
+    return Alargado(stretched(x), x) if stretch else x

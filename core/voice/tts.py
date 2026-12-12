@@ -45,10 +45,17 @@ class PiperTTS:
 
         return PiperVoice.load(path)
 
-    def synthesize(self, text: str):
+    def synthesize(self, text: str, lentitud: float | None = None):
+        """lentitud: 2 = el doble de despacio que la voz tal como viene (su length_scale)."""
         from piper import SynthesisConfig
 
-        chunks = list(self.load().synthesize(text, syn_config=SynthesisConfig(speaker_id=self.config["tts_speaker"])))
+        voice = self.load()
+        options = {"speaker_id": self.config["tts_speaker"]}
+
+        if lentitud:
+            options["length_scale"] = voice.config.length_scale * lentitud
+
+        chunks = list(voice.synthesize(text, syn_config=SynthesisConfig(**options)))
 
         if not chunks:
             return np.zeros(0, dtype=np.float32), 22050

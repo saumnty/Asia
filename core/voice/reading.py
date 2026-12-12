@@ -166,6 +166,8 @@ class Reading:
         self.notices = notices
         # Texto guardado hasta el primer hallazgo completo (review), o None.
         self.waiting = None
+        # Más despacio solo en esta respuesta (core/eco.py, «lo más alargado posible»); None, lo normal.
+        self.lentitud = None
         self.speaker = speaker
         self.timings = timings
         # Con asia_2_x, «50%» se expande antes de separar frases (si no, el «%» suelto sonaba con una pausa).
@@ -221,7 +223,12 @@ class Reading:
             self.say(to_speakable(part, note=False, normalizar=self.normalizar))
 
     def finish(self, answer: str | None = None):
-        """Fin de la respuesta: lo que quedaba y "te dejo el código en pantalla" si hacía falta."""
+        """Fin de la respuesta: lo que quedaba y "te dejo el código en pantalla" si hacía falta.
+
+        Una respuesta con .voz (core/eco.py) se oye así, no como está escrita."""
+        if spoken := getattr(answer, "voz", None):
+            self.lentitud, answer = answer.lentitud, spoken
+
         # Sin un hallazgo completo (una revisión sin puntos), se lee todo, como antes.
         if self.waiting is not None:
             waited, self.waiting = self.waiting, None
@@ -320,7 +327,8 @@ class Reading:
 
             try:
                 start = time.perf_counter()
-                audio, rate = self.tts.synthesize(text)
+                audio, rate = (self.tts.synthesize(text) if self.lentitud is None
+                               else self.tts.synthesize(text, lentitud=self.lentitud))
                 spent = time.perf_counter() - start
                 self.tts_seconds += spent
                 self.tts_max_seconds = max(self.tts_max_seconds, spent)
