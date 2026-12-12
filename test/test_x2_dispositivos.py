@@ -326,3 +326,16 @@ def test_la_ayuda_de_2x_lo_menciona():
 
     nombres = [fila[0] for fila in ayuda_2x.DE_2X]
     assert "/imagen" in nombres and "/dispositivos" in nombres
+
+
+def test_el_motor_protege_la_lista_de_autorizados_y_los_vigias_de_duet(tmp_path):
+    from core.permissions import Request
+
+    engine = PermissionEngine(folders=[tmp_path, paths.PROJECT_ROOT])
+
+    for ruta in (paths.DISPOSITIVOS_FILE, paths.AVISOS_FILE, paths.AVISOS_MAPA_FILE):
+        for accion in ("escribir", "borrar"):
+            decision = engine.check(Request("archivo", accion, str(ruta), existe=True))
+            assert decision.efecto == "prohibido", (ruta, accion, decision.efecto)
+
+    assert engine.check(Request("archivo", "borrar", str(paths.DISPOSITIVOS_DIR), existe=True)).efecto == "prohibido"

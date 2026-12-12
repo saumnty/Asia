@@ -77,7 +77,7 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    "data/programacion/programados.json",
                    # 2.x: lo que aprobaste (skills), autorizaste (servidores MCP) y diste de alta (vigía).
                    "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/vigia/lista.json",
-                   "data/cli/aprobados.json",
+                   "data/cli/aprobados.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
                    # Los pendientes de "confirmar cambio" y "confirmar ejecución": solo los escriben ApplyChangesTool y
                    # PendingRun (sin pasar por aquí). Uno escrito por una herramienta haría que la confirmación
                    # escribiera o corriera algo distinto de lo que se mostró.
@@ -458,7 +458,7 @@ class PermissionEngine:
         sueltos = [self.project_root / r for r in PROTECTED_READ]
         if level == ESCRIBIR:
             sueltos += [self.project_root / r for r in PROTECTED_WRITE]
-            sueltos += [self.config_path, Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE)]
+            sueltos += [self.config_path, Path(paths.SPEND_FILE), Path(paths.SCHEDULE_FILE), Path(paths.DISPOSITIVOS_FILE)]
         if any(self._same(path, p.resolve()) for p in sueltos):
             return True
         if level == ESCRIBIR and self._en_carpeta_protegida(path):
@@ -801,7 +801,7 @@ class PermissionEngine:
             return "protegido", f"{path.name} es de la copia buena de la configuración, un archivo protegido"
         # También donde de verdad estén (core/paths.py), aunque no cuelguen de la raíz del proyecto del motor.
         if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
-                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE)):
+                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DISPOSITIVOS_FILE)):
             return "protegido", f"{path.name} solo lo escribe su módulo"
         if level == ESCRIBIR and self._same(path, self.config_path.resolve()):
             return "protegido", f"{path.name} son tus reglas de permisos"
@@ -814,7 +814,7 @@ class PermissionEngine:
             # Y lo mismo config/ (settings.json, apps.json, permisos.json): moverla o borrarla se los lleva, y
             # con ellos tus ajustes y tus reglas "prohibido".
             # Igual memory/: moverla o borrarla se lleva memory/*.json, que solo cambian sus acciones.
-            suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DELEGATE_SESSION_DIR, self.config_path,
+            suyos = (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DISPOSITIVOS_FILE, paths.DELEGATE_SESSION_DIR, self.config_path,
                      self.project_root / "memory" / "memory.json",
                      *(self.project_root / r for r in (*PROTECTED_WRITE, *PROTECTED_READ, *PROTECTED_WRITE_DIRS)))
             if any(self._contiene(path, Path(p).resolve()) for p in suyos):
