@@ -15,6 +15,8 @@ La respuesta sale con la marca 🎧. Con la ventanita de Z2 abierta
 ("/ventana"), todo sale solo en ella (launcher.window_meeting); si no, en la
 terminal.
 """
+import re
+
 from core.provenance import REUNION, como_dato
 
 MEETING_SETTING = "meeting_mode"
@@ -58,8 +60,24 @@ def meeting_prompt(heard: str) -> str:
         + como_dato(heard, MEETING_LABEL, titulo="lo que se oyó en la reunión")
         + "\nDime en 1 o 2 frases qué responder o lo clave, sin repetir lo que dijeron."
         + " Usa las mismas palabras con que nombraron las cosas, sin cambiarles el género (un «partido» no es una «partida»)."
-        + " Las opiniones y valoraciones de quien habla no son hechos: atribúyelas, por ejemplo «según el narrador»."
+        + " Di solo lo que está en ese texto: no añadas datos, valoraciones ni opiniones tuyas."
+        + " Las opiniones y valoraciones de quien habla no son hechos: atribúyelas siempre, por ejemplo «según el narrador»."
+        + " Si una palabra no tiene sentido, es un error del reconocimiento de voz: no le inventes un significado."
     )
+
+
+# Lo que Whisper entiende mal de oído en una narración, acotado a donde aparece ("Catar" salió «catarra»).
+HEARD_FIXES = (
+    (re.compile(r"\bcatarra\b", re.IGNORECASE), "Catar"),
+)
+
+
+def fix_heard(heard: str) -> str:
+    """Lo oído con los errores conocidos de Whisper corregidos, antes de mostrarlo y de resumirlo."""
+    for pattern, right in HEARD_FIXES:
+        heard = pattern.sub(right, heard)
+
+    return heard
 
 
 def show_meeting(heard: str, out=print):

@@ -302,3 +302,21 @@ def test_lo_oido_pide_las_mismas_palabras_y_atribuir_las_opiniones():
 
     assert "Para mí fue el mejor partido." in prompt
     assert "sin cambiarles el género" in prompt and "según el narrador" in prompt
+
+
+def test_el_resumen_de_escucha_no_anade_nada_ajeno_y_atribuye_toda_opinion():
+    from core.voice.meeting import meeting_prompt
+
+    prompt = meeting_prompt("Qué mal árbitro.")
+
+    assert "1 o 2 frases" in prompt
+    assert "Di solo lo que está en ese texto" in prompt and "opiniones tuyas" in prompt
+    assert "atribúyelas siempre" in prompt
+    assert "error del reconocimiento de voz" in prompt
+
+
+def test_catarra_oido_por_whisper_vuelve_a_ser_catar_antes_de_resumir():
+    from core.voice.meeting import fix_heard
+
+    assert fix_heard("El mundial en catarra fue largo y Catarra gana.") == "El mundial en Catar fue largo y Catar gana."
+    assert fix_heard("Un catarro fuerte") == "Un catarro fuerte"

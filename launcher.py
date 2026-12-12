@@ -685,11 +685,12 @@ def listen_meeting(meeting, stop_requested=None, on_level=None):
 
 def answer_meeting(brain, heard):
     """Lo oído va como dato al chat, sin acciones ni comandos, y la respuesta sale en texto (sin voz)."""
-    z3.show_meeting(heard.text)
+    text = z3.fix_heard(heard.text)
+    z3.show_meeting(text)
 
     with not_my_words(brain):
         return respond(
-            brain, z3.meeting_prompt(heard.text), prefix=f"\n{z3.MEETING_MARK} Asia: ", use_actions=False,
+            brain, z3.meeting_prompt(text), prefix=f"\n{z3.MEETING_MARK} Asia: ", use_actions=False,
             text_label=z3.MEETING_LABEL, cuttable=True, via=puente.REUNION,
         )
 
