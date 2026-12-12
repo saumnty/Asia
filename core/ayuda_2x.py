@@ -23,6 +23,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
          ("/vigia", "revisa tus repos de archivo y resume lo nuevo; nunca aplica", "/vigia resumen"),
          ("/avisos", "vigías que buscan solos y avisan solo si hay algo nuevo; también clasifica tu correo (simulado)",
           "/avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva"),
+         ("/imagen", "aclara, da contraste, recorta, endereza o amplía una foto (solo Pillow); nunca toca el original",
+          "/imagen C:\\fotos\\a.jpg aclarar"),
          ("/buscar --web", "busca en la web y dice si lo respaldan 2 sitios distintos", "/buscar --web quién fue Hermite"),
          ("/reversa", "ingeniería inversa de algo tuyo o con permiso escrito (sin sandbox, solo dice qué correría)",
           "/reversa C:\\ruta\\mi.exe"),

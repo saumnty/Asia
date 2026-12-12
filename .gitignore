@@ -72,3 +72,6 @@ data/servidor/
 
 # Duet (/avisos): vigías con su consulta, ciudad y lo ya visto; luego, el mapa de remitentes del correo. Datos personales.
 data/avisos/
+
+# /imagen: las copias de las fotos (data/imagenes/): pueden ser personales.
+data/imagenes/

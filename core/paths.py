@@ -57,6 +57,8 @@ VIGIA_LIST_FILE = DATA_DIR / "vigia" / "lista.json"
 SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)
 AVISOS_FILE = DATA_DIR / "avisos" / "avisos.json"                   # Duet: vigías de búsqueda (core/x2/avisos.py)
 AVISOS_MAPA_FILE = DATA_DIR / "avisos" / "mapa_correo.json"        # Duet: remitentes y temas que aprobaste
+# /imagen (core/x2/imagen.py): las copias van aquí (ignorado por git) y su bitácora, sin nombres ni contenido.
+IMAGENES_DIR = DATA_DIR / "imagenes"
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).
@@ -85,6 +87,7 @@ MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
 SPEND_FILE = LOGS_DIR / "gastos.jsonl"
 SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
 AVISOS_LOG_FILE = LOGS_DIR / "avisos.jsonl"                          # Duet: qué leyó y qué avisó, sin contenido
+IMAGEN_LOG_FILE = LOGS_DIR / "imagen.jsonl"                            # /imagen: operación y tamaños, sin nombres
 # Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
 DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
