@@ -484,6 +484,18 @@ la súper-resolución.
 **Decisión del 11-dic: OpenCV, el modelo de visión y la súper-resolución NO están aprobados.** `/imagen` sigue como idea 💡:
 no se declara, no se descarga ni se instala nada.
 
+### 11.A Hecho el 12-dic (maratón, solo Pillow; ya con asia_2_x y datos simulados)
+
+`core/x2/imagen.py` + `test/test_x2_imagen.py` (48 pruebas con imágenes generadas por código): `/imagen <archivo> aclarar | contraste | recortar | enderezar | ampliar [2|3|4]`.
+- Nunca sobrescribe: la copia va a `data/imagenes/` (ignorada por git) como `<nombre>_<operación>.png`, con creación exclusiva y `_2`, `_3`… hasta 100 (11.5).
+- Lee y escribe por el motor de permisos: fuera de la raíz de trabajo **pregunta**; sin respuesta, se niega. No sigue enlaces (11.4 en parte: el resto lo trata el motor).
+- Tope de 25 MB (se leen como mucho 25 MB + 1 byte) y de 40 megapíxeles de entrada y de salida, **mirados antes de decodificar** (11.1). Formatos solo PNG, JPEG, WebP y BMP, **por los primeros bytes** (11.2). Varios cuadros: solo el primero, y lo dice (11.3).
+- Aplica la orientación EXIF y luego borra todo: sin EXIF (ni GPS), texto ni perfil de color; avisa si había perfil (11.6).
+- «enderezar» (±8°, solo Pillow) y «recortar» **escriben solo si ven algo claro**; si no, lo dicen y no escriben.
+- Bitácora `logs/imagen.jsonl`: operación, formato, tamaños y resultado; nunca el nombre ni la ruta.
+- **No hecho (necesita tu «sí»):** quitar ruido, OpenCV, OCR (`/imagen buscar`), detección con un modelo de visión y súper-resolución. Los topes numéricos son puntos de partida **sin medir** (RAM libre ~1,7 GB: 40 MP en RGB son ~120 MB por copia en memoria).
+- Pendiente: 11.7 (texto de OCR como dato) y 11.8 (OCR por argumento) solo aplican cuando exista OCR/`buscar`.
+
 ## 12. Z5 · texto en vivo mientras escucha (💡 idea, 11-dic)
 
 Hoy Z3 graba hasta un silencio, Enter o el tope (60 s) y solo entonces transcribe. La idea: ir mostrando en la ventanita
@@ -493,6 +505,15 @@ lo que va oyendo, como paso previo a los subtítulos de Z5 (sección 8) y útil 
 - Igual que Z3: sin audio en disco, lo oído es dato y no sale fuera sin autorizar ese envío.
 - **Riesgo:** Whisper small en CPU tarda ~3 s por frase; con habla seguida el texto se atrasa. Medir el retraso con
   audio grabado antes de decidir (modelo más pequeño solo con tu "sí": es otra descarga).
+
+### 12.A Hecho el 12-dic (diseño + módulo simulado; **sin enganchar al launcher**)
+
+`core/voice/vivo.py` + `test/test_voz_vivo.py` (21 pruebas con audio generado y WAV de prueba): la lógica del texto en vivo, sin micrófono ni Whisper.
+- Se corta por pausas (600 ms), con un parcial cada ~4 s si no hay pausa y un tope de 10 s por tramo; cada parcial sale como `🎧 texto [sin revisar · +N s]`, con el retraso de la transcripción dicho (12.4, 12.5).
+- **Sin audio en disco** (el búfer se vacía antes de transcribir; hay una prueba que vigila `open`), **sin texto inventado en silencio** (un tramo sin voz o de menos de 160 ms no se transcribe; `stt_hallucinations` se descarta) y **solo en `/silencio`**, nunca por voz.
+- Topes: 600 s por escucha, 6000 caracteres conservados (lo más viejo se descarta y se dice, 12.3) y una tecla que corta (`parar`).
+- Lo oído es dato: «salir» o «/borra…» dichos en el audio solo se enseñan; los controles de terminal y los caracteres de formato se quitan (12.7).
+- **No hecho (necesita tu «sí»):** engancharlo al launcher (cargaría Whisper small, ~0,5 GB de RAM junto al 7B) y medir el retraso con audio real; decidir 12.1 (ventanita al compartir pantalla), 12.5 (¿se pierden tramos o se atrasa? hoy se atrasa) y si cabe en la ventanita actual.
 
 ## 13. 3.0 · Asistente en segundo plano, "Duet" (💡 idea, 11-dic)
 
@@ -636,6 +657,17 @@ con peso y licencia dichos antes (regla del proyecto).
 3. Si la capa 1 corre sola o solo cuando la pido.
 4. Dónde se guarda la lista de autorizados y el PIN (fuera del repo, como las claves).
 
+### 14.A Hecho el 12-dic (capa 1, **solo con datos simulados**; sin sockets ni escaneo)
+
+`core/x2/dispositivos.py` + `test/test_x2_dispositivos.py` (50 pruebas) + `test/fixtures/dispositivos/` (salidas de `arp -a` en español e inglés y registros mDNS grabados, con nombres hostiles).
+- Parser de `arp -a` (solo IP de la red local; fuera multicast, difusión y públicas) y de mDNS grabado (solo `_googlecast._tcp`, `_androidtvremote2._tcp` y `_airplay._tcp`, con IP local y puerto válido); topes de bytes, líneas y registros.
+- Tabla OUI **de ejemplo** embebida (8 prefijos, sin verificar contra el IEEE) y detección de MAC aleatoria.
+- **Lo leído de la red es dato (14.H):** los nombres se limpian (controles, formato invisible), se acotan a 80 y se omiten si suenan a orden; un aparato se elige por su alias, no por el nombre que anuncia; nada va al modelo.
+- **Identidad = MAC + nombre de instancia (14.B):** sin los dos datos no se autoriza; si cambia uno, sale «¡CAMBIÓ!» y deja de contar. La MAC sale enmascarada en pantalla y **nunca** en la bitácora (14.J).
+- Lista de autorizados **fuera del repo** (`%LOCALAPPDATA%\Asia\dispositivos\autorizados.json`, como el sandbox de `/m`), atómica; cada autorización o baja pide tu «sí». En modo `local`, ni lista (14.L).
+- `/dispositivos listar|autorizar <n o IP> <alias>|olvidar <alias>`. Los datos simulados los pones tú en `%LOCALAPPDATA%\Asia\dispositivos\simulado\` (`arp.txt` y `mdns.json`).
+- **No hecho:** descubrir de verdad (14.A: solo en redes marcadas como de casa), Cast, control de la TV, Wake-on-LAN, `zeroconf`/`pychromecast`/`androidtvremote2` (14.K: licencias y mantenimiento sin verificar), servir imágenes (14.C), el almacén seguro de certificados (14.F).
+
 ## 15. Revisión de las secciones 11 a 14: huecos de seguridad y decisiones abiertas (💡, solo diseño, 11-dic noche)
 
 Hecha leyendo el texto de 11 a 14 y, para Duet, el código ya escrito (`core/x2/avisos.py`). **No se implementó ni instaló nada** y
@@ -724,6 +756,21 @@ algo como 25 MB y 50 megapíxeles sería un punto de partida a medir); dónde se
 - Si la MAC del TCL rota por red.
 - Los topes numéricos (MB, píxeles, 90 días, 100 intentos) son **puntos de partida a medir**, no valores sacados de una fuente.
 
+### 15.6 Estado tras el maratón del 12-dic (qué se hizo de esta revisión)
+
+| # | Estado | Dónde |
+|---|---|---|
+| 13.A | hecho (ya el 11-dic) y ahora **vigilado**: una prueba exige que todo `data/` y `logs/` de `core/paths.py` esté en `.gitignore` | `test_seguridad_2x_fase_b.py` |
+| 13.B | **hecho**: la huella cubre topes de consultas, resultados y avisos, el horario, el canal y el motor (subir un tope pide otro «sí»). **No cubre** la URL de SearXNG ni la lista de motores (viven en `settings.json`): ver «Necesita tu sí» | `core/x2/avisos.py` |
+| 13.D | verificado y con prueba: Duet no abre enlaces ni archivos (el enlace es texto) | prueba estática |
+| 13.G | **hecho**: Duet solo habla con `localhost` o una IP de bucle local, sin resolver nombres | `url_de_bucle_local` |
+| 13.M | el tope de lo visto (500) ya existía; **la caducidad de 90 días sigue sin decidir** | – |
+| 13.C, 13.E, 13.H, 13.I, 13.J, 13.K, 13.L | **decisiones tuyas**, no tocadas | ver `RESUMEN_NOCHE.md` |
+| 11.1–11.6 | hechos en `/imagen` (11.A) | `core/x2/imagen.py` |
+| 12.2–12.4, 12.7 | hechos en el módulo simulado (12.A); 12.1, 12.5, 12.6 siguen siendo tuyos | `core/voice/vivo.py` |
+| 14.B, 14.H, 14.J, 14.L | hechos en la capa 1 simulada (14.A) | `core/x2/dispositivos.py` |
+| 14.A, 14.C, 14.D, 14.E, 14.F, 14.G, 14.I, 14.K | **no hechos**: son de las capas 2 a 4 o de descubrir en vivo | – |
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -736,7 +783,7 @@ algo como 25 MB y 50 megapíxeles sería un punto de partida a medir); dónde se
 | Z5 | Z3 con audio real; después, medir qwen3 y solo si no basta, un modelo | Z3 real primero |
 | X | WSL2 (admin y reinicio), Docker o Podman, imagen | Contenedor sin red con un archivo inocuo |
 | O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
-| /imagen | Declarar OpenCV; modelo de visión y su descarga (**no aprobados, 11-dic**) | Fotos propias y `check_imagen` |
-| Texto en vivo (Z5) | Nada para medir; un modelo menor solo si no basta | Retraso con audio grabado |
-| Dispositivos (💡) | Qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
+| /imagen | **Primera capa con Pillow hecha el 12-dic (11.A).** Falta: declarar OpenCV (ruido); modelo de visión y su descarga (**no aprobados, 11-dic**) | Fotos propias y `check_imagen` |
+| Texto en vivo (Z5) | **Módulo simulado hecho el 12-dic (12.A).** Falta engancharlo al launcher (carga Whisper) | Retraso con audio grabado |
+| Dispositivos (💡) | **Capa 1 en simulado hecha el 12-dic (14.A).** Falta: qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
 | Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |
