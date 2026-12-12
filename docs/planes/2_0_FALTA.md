@@ -157,8 +157,8 @@ V1c y V2a pasan a ✅ solo cuando él repita R2 y R3 de `PRUEBAS_SEMANA.md` («P
 
 Movido a 2.x por ti (sin cambios): pasos C, D y F de la Parte 4, Duet en real (D1 a D3), `/imagen`, `check_m ≥ 6/10`, modos de pip-audit, `pipx run` y `uvx`.
 
-**Decisión nueva de Santiago (11-dic, noche):** Asia **no se presenta como mujer**; el prompt de identidad es neutro y no usa «encantada»,
-«lista», etc. (`providers/provider_router.py`, `SYSTEM_PROMPT`; no hay respuestas fijas femeninas en el código). Es una instrucción
+**Decisión de Santiago (11-dic; cambiada en el maratón del 12-dic):** Asia **se identifica como mujer**: el prompt de sistema pide el femenino
+(«encantada», «lista»…) (`providers/provider_router.py`, `SYSTEM_PROMPT`; no hay respuestas fijas de identidad en el código). Es una instrucción
 al modelo, no una garantía: se comprueba con R4.
 
 ### Versión de la tarde del 11-dic (sustituida por la de arriba)

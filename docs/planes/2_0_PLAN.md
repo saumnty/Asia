@@ -636,7 +636,8 @@ está «Terminado».
 4. OpenCV, modelo de visión y súper-resolución para `/imagen`: **no aprobados**; `/imagen` sigue como idea 💡.
 5. Pasos C, D y F de la Parte 4 de `PRUEBAS_SEMANA.md`: **movidos a 2.x**. `defaults.json` y `b8-flag`: solo se aprueban si sus pruebas V1 a V4 salen bien.
 6. Orden de sus pruebas a mano: V1 a V4 y la Parte A de `B8_ORDEN.md`; D1 a D3 después, cuando exista SearXNG.
-7. (Noche del 11 al 12-dic) Identidad: Asia **no se presenta como mujer**; prompt de sistema neutro. Decisión suya, escrita en el encargo del maratón.
+7. (Noche del 11 al 12-dic) ~~Identidad neutra~~ **sustituida por la 9.**
+9. (12-dic, decisión de Santiago de ayer 11-dic, escrita en el encargo del maratón) Identidad: Asia **se identifica como mujer**; femenino explícito en el prompt de sistema (`providers/provider_router.py`). Es una instrucción al modelo, no una garantía; no hay respuestas fijas de identidad en el código y una prueba vigila que las cadenas fijas no hablen de Asia en masculino (`test/test_identidad_femenina.py`).
 8. (Noche del 11 al 12-dic) Sus pruebas del día: V1a, V1b, V2b, V3 y V4 ✅; Z4 puntos 5, 6 y 9 ✅; **V1c y V2a ❌** hasta repetirlas tras los arreglos.
 Efecto en los criterios de arriba: ninguno cambia de estado; siguen sin marcar hasta que él pruebe.
 
