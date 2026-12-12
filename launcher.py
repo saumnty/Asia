@@ -151,9 +151,17 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
             speak_answer(speak, answer)
 
     if measuring and timing.enabled(brain.settings):
-        print(timing.summary(timings), file=sys.stderr)
+        print_timing(timings)
 
     return answer
+
+
+def print_timing(timings):
+    """La línea de tiempos es un extra: si la consola no la admite (WinError 1), la sesión sigue."""
+    try:
+        print(timing.summary(timings), file=sys.stderr, flush=True)
+    except (OSError, ValueError):     # ValueError: el flujo ya cerrado
+        pass
 
 
 # Lo más que se espera a la primera frase para la línea de --timing.

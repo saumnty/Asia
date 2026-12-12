@@ -1,4 +1,6 @@
 """--timing y "/tiempos": una línea con los tiempos de cada respuesta."""
+import sys
+
 import pytest
 
 import launcher
@@ -252,3 +254,32 @@ def test_intent_engine_registra_sus_metricas_aparte():
     assert (timings.intent_call.prompt_tokens, timings.intent_call.tokens) == (1900, 14)
     assert timings.calls == []
     assert "prompt 1900 tokens en 0,5 s, 14 generados, carga 2,0 s" in summary(timings)
+
+
+class ConsolaRota:
+    """stderr que falla al escribir la línea de tiempos, como en «asia --voz --timing» (WinError 1)."""
+
+    def __init__(self):
+        self.intentos = 0
+
+    def write(self, text):
+        if "[tiempos]" in text:
+            self.intentos += 1
+            raise OSError(1, "Función incorrecta")
+
+        return len(text)
+
+    def flush(self):
+        pass
+
+
+def test_si_imprimir_los_tiempos_falla_la_sesion_sigue(capsys, monkeypatch):
+    brain = brain_with_ollama()
+    rota = ConsolaRota()
+    lines = iter(["/tiempos", "hola", "hola", "salir"])
+    monkeypatch.setattr(sys, "stderr", rota)
+
+    launcher.interactive_mode(brain, read=lambda prompt: next(lines))
+
+    assert rota.intentos == 2
+    assert capsys.readouterr().out.count("Asia: respuesta de ollama") == 2
