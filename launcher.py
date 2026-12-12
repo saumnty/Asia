@@ -31,6 +31,7 @@ from core.attachments import (
 from config.settings_manager import SettingsManager
 from core.path_completion import make_completer
 from core import timing
+from core.voice import diagnostico
 from core.actions.models import command_text, set_session
 from core.actions.voice import SILENT_BLOCKS, SILENT_SETTING, VOICE_SETTING, WAKE_SETTING, voice_command
 from core.voice import meeting as z3
@@ -118,6 +119,10 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
         reading = start_reading(voice)
         notice = CutNotice()
 
+        # Con --timing, los tiempos por etapa de la voz van a logs/voz_diagnostico.jsonl (sin texto).
+        if measuring and reading is not None:
+            reading.on_done = lambda: diagnostico.anota(timings, reading, "lectura")
+
         with ctrl_c_stops(reading, notice):
             try:
                 answer = respond_in_context(brain, text, attachments, use_actions, reading, notice)
@@ -138,6 +143,10 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
                 # La línea de tiempos lleva cuándo empezó a sonar la primera frase.
                 if measuring:
                     reading.wait_first_audio(timeout=FIRST_AUDIO_WAIT)
+
+                    # La lectura sigue: queda esta línea (momento «turno»); al terminar se anota la «lectura».
+                    if reading.active:
+                        diagnostico.anota(timings, reading, "turno")
 
             speak_answer(speak, answer)
 

@@ -154,6 +154,11 @@ class Reading:
         except (TypeError, ValueError):
             self.max_chars = MAX_SPOKEN_CHARS
         self.said_chars = self.raw_chars = 0
+        # Diagnóstico (core/voice/diagnostico.py, solo con --timing): segundos y conteos, nunca texto.
+        self.split_seconds = self.tts_max_seconds = self.play_seconds = self.play_max_seconds = 0.0
+        self.pieces_said = self.synth_count = 0
+        self.first_piece_at = self.finished_at = None
+        self.on_done = None
         self.truncated = False
         self.tts = tts
         self.normalizar = normalizar          # asia_2_x
@@ -208,7 +213,11 @@ class Reading:
             if corte > 0:
                 chunk = chunk[:corte]
 
-        for part in self.splitter.feed(chunk):
+        split_start = time.perf_counter()
+        parts = self.splitter.feed(chunk)
+        self.split_seconds += time.perf_counter() - split_start
+
+        for part in parts:
             self.say(to_speakable(part, note=False, normalizar=self.normalizar))
 
     def finish(self, answer: str | None = None):
@@ -243,6 +252,8 @@ class Reading:
                 return
 
             self.said_chars += len(piece)
+            self.pieces_said += 1
+            self.first_piece_at = self.first_piece_at or time.perf_counter()
             self.texts.put(piece)
 
     def notice(self, key: str):
@@ -310,7 +321,10 @@ class Reading:
             try:
                 start = time.perf_counter()
                 audio, rate = self.tts.synthesize(text)
-                self.tts_seconds += time.perf_counter() - start
+                spent = time.perf_counter() - start
+                self.tts_seconds += spent
+                self.tts_max_seconds = max(self.tts_max_seconds, spent)
+                self.synth_count += 1
             except Exception as e:
                 self.fail(e)
                 break
@@ -348,13 +362,26 @@ class Reading:
                 self.spoken.append(text)
                 self.audio_seconds += len(audio) / rate if rate else 0.0
 
+                play_start = time.perf_counter()
+
                 try:
                     self.speaker.play(audio, rate)
                 except Exception as e:
                     self.fail(e)
                     break
+                finally:
+                    spent = time.perf_counter() - play_start
+                    self.play_seconds += spent
+                    self.play_max_seconds = max(self.play_max_seconds, spent)
         finally:
+            self.finished_at = time.perf_counter()
             self.done.set()
+
+            if self.on_done is not None:
+                try:
+                    self.on_done()
+                except Exception:
+                    pass
 
     def fail(self, error):
         """Un fallo de la voz no pierde la respuesta: ya está en pantalla."""
