@@ -58,6 +58,7 @@ class Programado:
     creado: datetime | None = None
     ultima_vez: datetime | None = None
     activo: bool = True
+    aprobado: str | None = None     # huella del «sí» previo (2.x, core/x2/programados_accion.py)
 
     def a_dict(self) -> dict:
         d = asdict(self)
@@ -84,7 +85,8 @@ class Programado:
         if cuando is None or (repetir is not None and (not isinstance(repetir, str) or _paso(repetir) is None)):
             raise EntradaApartada("hora o repetición inválida")
         return cls(str(d["id"]), d["tipo"], str(d["texto"]), cuando, repetir, accion,
-                   creado, ultima, bool(d.get("activo", True)))
+                   creado, ultima, bool(d.get("activo", True)),
+                   d["aprobado"] if isinstance(d.get("aprobado"), str) else None)
 
 
 # ---------------------------------------------------------------- frases en español
@@ -222,8 +224,9 @@ class Almacen:
 class Programador:
     """ejecutor(herramienta, accion, objetivo) -> str se inyecta (el real lo conecta quien lo use)."""
 
-    def __init__(self, engine, ejecutor=None, ruta=None, registro=None, reloj=None):
+    def __init__(self, engine, ejecutor=None, ruta=None, registro=None, reloj=None, aprobadas=None):
         self.engine = engine
+        self.aprobadas = aprobadas          # 2.x: acciones de lista cerrada con un «sí» previo; None = como antes
         self.ejecutor = ejecutor
         self.almacen = Almacen(ruta)
         self.registro = Path(registro or paths.SCHEDULE_LOG_FILE)
@@ -251,7 +254,11 @@ class Programador:
         if not self.engine.authorize(Request("programacion", "crear", objetivo, nivel="escribir",
                                              detalle=texto[:60]), ask).permitido:
             return None, "No tengo permiso para programar eso."
-        if accion is not None and not self.engine.authorize(Request(*accion), ask).permitido:
+        propia = self.aprobadas is not None and self.aprobadas.es_suya(accion)
+        if propia:
+            if not self.aprobadas.pedir_si(self.engine, ask, accion, texto, *cuando):
+                return None, "Sin tu sí no la programo."
+        elif accion is not None and not self.engine.authorize(Request(*accion), ask).permitido:
             return None, "No tengo permiso para esa acción: no la programo."
         if not self.almacen.ruta.exists() and not self.engine.authorize(
                 Request("programacion", "crear_almacen", "almacen", nivel="escribir"), ask).permitido:
@@ -262,6 +269,8 @@ class Programador:
             nuevo_id = str(1 + max([int(p.id) for p in lista if p.id.isdigit()] or [0]))
             p = Programado(nuevo_id, "accion" if accion else "recordatorio", texto, cuando[0], cuando[1],
                            tuple(accion) if accion else None, ahora)
+            if propia:
+                p.aprobado = self.aprobadas.huella(p)
             lista.append(p)
             self.almacen.guardar(lista)
         return p, f"Programado #{p.id} para {p.cuando:%d/%m %H:%M}" + (f" ({p.repetir})." if p.repetir else ".")
@@ -325,6 +334,8 @@ class Programador:
     def _correr(self, p: Programado, engine):
         if p.tipo == "recordatorio":
             return "aviso", f"Recordatorio: {p.texto}"
+        if self.aprobadas is not None and self.aprobadas.es_suya(p.accion):
+            return self.aprobadas.correr(p, engine)
         # Corrida programada: lo que preguntaría se niega. Se decide con una copia del motor (sin pregunta
         # pendiente) para no tocar `attended` del motor compartido ni cancelar lo que el usuario tenía pendiente.
         desatendido = copy.copy(engine)
@@ -365,7 +376,15 @@ def manejar(texto: str, programador: Programador, settings=None, ask=None) -> st
         frase, cuerpo = (resto[:corte.start()], resto[corte.end():]) if corte else (resto, "")
         if not cuerpo.strip():
             return "Uso: /programar <frase>: <texto>   (ej. /programar en 10 minutos: sacar la ropa)"
-        return programador.crear(frase, cuerpo, ask=ask)[1]
+        accion = None
+        if programador.aprobadas is not None:
+            try:
+                pedida = programador.aprobadas.interpretar(cuerpo.strip())
+            except ValueError as error:
+                return str(error)
+            if pedida:
+                accion, cuerpo = pedida
+        return programador.crear(frase, cuerpo, accion=accion, ask=ask)[1]
 
     if nombre == "/programados":
         activos = programador.listar()

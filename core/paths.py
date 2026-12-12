@@ -89,6 +89,7 @@ MCP_AUDIT_FILE = LOGS_DIR / "mcp.jsonl"
 # Una línea por respuesta de proveedor (2.0): fecha, proveedor, tokens, USD y hash; sin texto.
 SPEND_FILE = LOGS_DIR / "gastos.jsonl"
 SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
+PROGRAMADOS_NOTAS_FILE = DATA_DIR / "programacion" / "notas.txt"   # lo que anota un programado !nota (2.x)
 AVISOS_LOG_FILE = LOGS_DIR / "avisos.jsonl"                          # Duet: qué leyó y qué avisó, sin contenido
 IMAGEN_LOG_FILE = LOGS_DIR / "imagen.jsonl"                            # /imagen: operación y tamaños, sin nombres
 DISPOSITIVOS_LOG_FILE = LOGS_DIR / "dispositivos.jsonl"            # evento y alias; nunca MAC, IP ni nombres

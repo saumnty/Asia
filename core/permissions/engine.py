@@ -183,7 +183,7 @@ PATH_TOOLS = {"archivo"}
 # El objetivo de estas es un nombre, aunque parezca ruta ("mi.proyecto"): sin las políticas de rutas. Cambiar el
 # proyecto activo escribe config/settings.json por su propio camino; no es pedir escribir ese archivo.
 NON_PATH_ASIA_ACTIONS = {"set_active_project"}
-NON_PATH_TOOLS = {"comando", "proveedor", "web", "red", "app", "servicio"}
+NON_PATH_TOOLS = {"comando", "proveedor", "web", "red", "app", "servicio", "x2-programado", "x2-programado-aprobar"}
 # Con "\" o "/". Tras uno de estos solo se admite una unidad ("\\?\C:\…"): con Volume{…}, GLOBALROOT o UNC, el
 # motor juzgaría una ruta relativa inventada mientras la herramienta abre la de verdad. "\??\" (la forma de NT)
 # no se admite con nada.
@@ -1010,6 +1010,9 @@ class PermissionEngine:
             return True
         # Autorizar u olvidar un aparato de tu red pide tu sí cada vez (14.4): ni «en esta sesión» ni «siempre».
         if request.herramienta == "dispositivos":
+            return True
+        # El «sí» previo de un programado de tipo acción (2.x) es de ese programado y de ninguno más.
+        if request.herramienta == "x2-programado-aprobar":
             return True
         if request.herramienta == "delegado" and level == RED:
             return True     # y un "sí en esta sesión" no deja permiso

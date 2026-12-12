@@ -131,12 +131,24 @@ class Comandos2Actions:
     def run_programar(self, text, engine, ask) -> str:
         from core import programacion
 
-        scheduler = programacion.Programador(engine)
+        scheduler = programacion.Programador(engine, aprobadas=self._acciones_programadas())
         return programacion.manejar(text, scheduler, self.settings, ask) or "Uso: /programar <cuándo>: <texto>"
+
+    def _acciones_programadas(self):
+        """2.x: las acciones que el tick puede correr con un «sí» previo; None sin asia_2_x (como antes)."""
+        from core import flag_2x
+
+        if not flag_2x.activo(self.settings):
+            return None
+
+        from core.x2 import programados_accion
+
+        return programados_accion.Aprobadas(self.settings)
 
     def reminder_tick(self, now=None) -> list:
         """Los avisos de los recordatorios que toquen; [] sin el flag. Desde el hilo del launcher: motor sin
-        nadie presente (no toca la pregunta pendiente) y sin ejecutor, así que no corre ninguna acción. En modo
+        nadie presente (no toca la pregunta pendiente). Acciones: solo las de lista cerrada de 2.x con su «sí»
+        previo (core/x2/programados_accion.py). En modo
         silencioso no mira nada: lo que venza se avisa al salir de él."""
         if not puente.activo(self.settings) or self.silent():
             return []
@@ -149,7 +161,7 @@ class Comandos2Actions:
         # Un motor propio: este hilo no crea ni toca la sesión (ni su pregunta pendiente).
         engine = puente.motor(self.settings)
         engine.attended = False
-        scheduler = programacion.Programador(engine)
+        scheduler = programacion.Programador(engine, aprobadas=self._acciones_programadas())
 
         if not scheduler.almacen.ruta.exists():
             return []
