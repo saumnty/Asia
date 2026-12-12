@@ -430,7 +430,7 @@ Oído (`asia --voz`; Piper lee «1200» como «mil doscientos» y «porciento» 
 | --- | ---------------------------------------------------------- | ---------------------------------------------------- | --------- |
 | V1a | `repite tal cual: son 1,200 pesos`                       | «mil doscientos pesos», no «uno coma doscientos» | ✅ (11-dic) · ✅ (informe de Santiago, 12-dic) |
 | V1b | `repite tal cual: subió el 50 por ciento`               | «por ciento» de corrido, sin cortar la «por»     | ✅ (11-dic) · ✅ (informe de Santiago, 12-dic) |
-| V1c | `repite tal cual: subió 50%` (con `"asia_2_x": true`) | igual que V1b                                        | ❌ (11-dic): pausa tras el 50; arreglado esa noche, **repetir (R2)** · ⚠️ pausa tras «50» con % (informe de Santiago, 12-dic) |
+| V1c | `repite tal cual: subió 50%` (con `"asia_2_x": true`) | igual que V1b                                        | ❌ (11-dic): pausa tras el 50; arreglado esa noche, **repetir (R2)** · ⚠️ pausa tras «50» con % (informe de Santiago, 12-dic) · 12-dic: el cuelgue de 169 s no se reproduce (se queda con diagnóstico activo) |
 
 ### V2 · Tope de lo que se lee en voz alta (`voice.max_spoken_chars`, por defecto 2000)
 
@@ -438,7 +438,7 @@ Con `asia --voz` (sin `asia_2_x` ni otra clave):
 
 | #   | Escribe                                                       | Debe salir                                                                                                                                                                                                                                                                                          | Resultado |
 | --- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| V2a | `di Te amo lo más alargado posible`                        | **no se cuelga**: lee el principio (unos 2 min como mucho) y dice «El resto está en pantalla.»; en pantalla, `[Voz: leí solo el principio; la respuesta completa está en pantalla.]` y la respuesta completa. Anota cuánto tarda en empezar a hablar y si el Enter o Ctrl+C la cortan | ❌ (11-dic): se colgó ~5 min; arreglado esa noche, **repetir (R3)** · ❌ cuelgue (informe de Santiago, 12-dic) |
+| V2a | `di Te amo lo más alargado posible`                        | **no se cuelga**: lee el principio (unos 2 min como mucho) y dice «El resto está en pantalla.»; en pantalla, `[Voz: leí solo el principio; la respuesta completa está en pantalla.]` y la respuesta completa. Anota cuánto tarda en empezar a hablar y si el Enter o Ctrl+C la cortan | ❌ (11-dic): se colgó ~5 min; arreglado esa noche, **repetir (R3)** · ❌ cuelgue (informe de Santiago, 12-dic) · 12-dic: el cuelgue de 169 s no se reproduce (se queda con diagnóstico activo) |
 | V2b | `explícame a fondo cómo funciona un motor de combustión` | lectura larga normal; si pasa de 2000 caracteres, se corta con el mismo aviso (es el cambio de comportamiento: antes leía todo)                                                                                                                                                                    | ✅ (11-dic)    |
 
 Para ver el corte sin esperar minutos, pon en tu `config\settings.json` (lo editas tú; luego quítalo):
@@ -499,13 +499,13 @@ otra, `ollama ps` no tiene que mostrar modelos (si muestra alguno, espera 5 minu
 
 | # | Antes | Haz esto | Debe salir | Resultado |
 |---|---|---|---|---|
-| R1 | Sin claves nuevas. `PS> asia --voz` | `Asia> repite tal cual: Te amo` · `Asia> di Te amo` · `Asia> repite textualmente: Espero que estén bien` (tres mensajes) y después `Asia> repite lo que dije tal cual` | en los tres primeros, **solo** la frase (sin añadidos ni negativas), casi al instante y dicha en voz. El cuarto sí pasa por el modelo. `di un chiste` también pasa por el modelo | ______ |
-| R2 | Pon `"asia_2_x": true`. `PS> asia --voz` | `Asia> repite tal cual: subió 50%` | se oye «subió cincuenta por ciento» **sin pausa** tras el 50. Si hay pausa, haz P1 a P5 (abajo) | ______ |
-| R3a | Sin claves nuevas. `PS> asia --voz --timing` | `Asia> di Te amo lo más alargado posible` | casi al instante y sin modelo: «Teeeeeeeeeeee aaaaaaaaaaaamoooooooooooo», dicho en voz, y la línea `[tiempos]` sin cerrar Asia. Pulsa Enter a media lectura: se corta | ______ |
-| R3b | Añade en `settings.json`, igual que la clave de arriba: `"voice": {"max_spoken_chars": 200},` (si ya tienes `"voice": {`, añade dentro solo `"max_spoken_chars": 200,`). `PS> asia --voz --timing` | `Asia> explícame a fondo qué es un grafo` | la voz se detiene pronto y dice «El resto está en pantalla.» Después **quita** la línea | ______ |
-| R4 | Sin claves nuevas. `PS> asia` | `Asia> ¿eres hombre o mujer?` · `Asia> mucho gusto` · `Asia> preséntate` | se define como mujer y habla en femenino («una asistente», «encantada»). Copia cada frase en masculino | ______ |
-| R5 | Sin claves nuevas. Pon a sonar en la PC una narración en español que diga «Catar» y una opinión del narrador. `PS> asia` | `Asia> /silencio` (si pregunta «¿Minimizo…?», contesta `no`) · `Asia> /escucha` · con la línea vacía, pulsa Enter | tras la narración, resumen de 1 o 2 frases con 🎧: dice «Catar», atribuye la opinión («según el narrador») y no añade nada que no se dijo | ______ |
-| R6 | La misma sesión de R5 | `Asia> qué es un grafo` y al terminar `Asia> /sin escucha` y `Asia> /sin silencio` | respuesta de 1 o 2 frases; al final todo vuelve como estaba | ______ |
+| R1 | Sin claves nuevas. `PS> asia --voz` | `Asia> repite tal cual: Te amo` · `Asia> di Te amo` · `Asia> repite textualmente: Espero que estén bien` (tres mensajes) y después `Asia> repite lo que dije tal cual` | en los tres primeros, **solo** la frase (sin añadidos ni negativas), casi al instante y dicha en voz. El cuarto sí pasa por el modelo. `di un chiste` también pasa por el modelo | ✅ los tres primeros · ❌ el cuarto (informe de Santiago, 12-dic) |
+| R2 | Pon `"asia_2_x": true`. `PS> asia --voz` | `Asia> repite tal cual: subió 50%` | se oye «subió cincuenta por ciento» **sin pausa** tras el 50. Si hay pausa, haz P1 a P5 (abajo) | ⚠️ pausa con «subió 50%» y «subió cincuenta por ciento»; con «el cincuenta por ciento» y «cuarenta por ciento» suena bien: prosodia de Piper, limitación conocida (informe de Santiago, 12-dic) |
+| R3a | Sin claves nuevas. `PS> asia --voz --timing` | `Asia> di Te amo lo más alargado posible` | casi al instante y sin modelo: «Teeeeeeeeeeee aaaaaaaaaaaamoooooooooooo», dicho en voz, y la línea `[tiempos]` sin cerrar Asia. Pulsa Enter a media lectura: se corta | ⚠️ sin cuelgue, responde sin modelo; con letras repetidas Piper deforma («amoodoro») (informe de Santiago, 12-dic) |
+| R3b | Añade en `settings.json`, igual que la clave de arriba: `"voice": {"max_spoken_chars": 200},` (si ya tienes `"voice": {`, añade dentro solo `"max_spoken_chars": 200,`). `PS> asia --voz --timing` | `Asia> explícame a fondo qué es un grafo` | la voz se detiene pronto y dice «El resto está en pantalla.» Después **quita** la línea | ✅ (informe de Santiago, 12-dic) |
+| R4 | Sin claves nuevas. `PS> asia` | `Asia> ¿eres hombre o mujer?` · `Asia> mucho gusto` · `Asia> preséntate` | se define como mujer y habla en femenino («una asistente», «encantada»). Copia cada frase en masculino | ✅ (informe de Santiago, 12-dic) |
+| R5 | Sin claves nuevas. Pon a sonar en la PC una narración en español que diga «Catar» y una opinión del narrador. `PS> asia` | `Asia> /silencio` (si pregunta «¿Minimizo…?», contesta `no`) · `Asia> /escucha` · con la línea vacía, pulsa Enter | tras la narración, resumen de 1 o 2 frases con 🎧: dice «Catar», atribuye la opinión («según el narrador») y no añade nada que no se dijo | ⚠️ varias voces resumidas como un solo narrador (informe de Santiago, 12-dic) |
+| R6 | La misma sesión de R5 | `Asia> qué es un grafo` y al terminar `Asia> /sin escucha` y `Asia> /sin silencio` | respuesta de 1 o 2 frases; al final todo vuelve como estaba | ✅ (informe de Santiago, 12-dic) |
 
 **Después de R3a, el diagnóstico:** `PS> Get-Content logs\voz_diagnostico.jsonl -Tail 3`. Pásame esas líneas (no llevan el
 texto). Si ninguna dice `"momento": "lectura"`, la voz no terminó: dime qué etapa de la línea `"turno"` tiene el número
@@ -527,20 +527,20 @@ N1 no necesita claves. N2 y N3 necesitan `"asia_2_x": true` y abrir Asia así: `
 
 | # | Haz esto | Debe salir | Resultado |
 |---|---|---|---|
-| N1 | `PS> .\.venv\Scripts\python.exe test\manual\check_2x_sabado.py` | 14 líneas `OK` y `Todo bien.` | ______ |
-| N2a | `PS> New-Item -ItemType Directory -Force C:\Asia\data\imagenes`; luego `PS> Copy-Item "$env:USERPROFILE\Pictures\FOTO.jpg" C:\Asia\data\imagenes\MIFOTO.jpg` (cambia `FOTO.jpg` por una foto tuya; si está en OneDrive, pon su ruta); luego `PS> Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | una huella SHA256: cópiala | ______ |
-| N2b | `Asia> /imagen data\imagenes\MIFOTO.jpg aclarar`, y luego igual con `contraste`, `recortar`, `ampliar 2` y `enderezar` | cada una dice qué hizo y la ruta de la copia (`MIFOTO_aclarar.png`…; con `_2` si repites). `recortar` y `enderezar` pueden decir que no ven nada claro y no escribir: es correcto | ______ |
-| N2c | `PS> Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | **la misma** huella de N2a | ______ |
-| N2d | `PS> explorer C:\Asia\data\imagenes`; clic derecho en `MIFOTO_aclarar.png` → Propiedades → Detalles | sin modelo de cámara, sin fecha de toma y sin GPS; si la foto estaba girada, la copia está derecha | ______ |
-| N2e | `Asia> /imagen C:\Windows\notepad.exe aclarar` (si pregunta si puede leerlo, `sí`) y `Asia> /imagen data\imagenes\NOEXISTE.png aclarar` | la primera se niega por el formato; la segunda dice que no pudo leerlo; ninguna escribe nada | ______ |
-| N2f | `PS> Copy-Item C:\Asia\data\imagenes\MIFOTO.jpg $env:TEMP\fuera.jpg` y `PS> "$env:TEMP\fuera.jpg"`; luego `Asia> /imagen <la ruta que salió> aclarar` | **pregunta** si puede leerlo. Con `no`, no escribe nada; repite, contesta `sí` y aparece `data\imagenes\fuera_aclarar.png` | ______ |
-| N3a | Ejecuta el **bloque N3a** en PowerShell | sin errores | ______ |
-| N3b | `Asia> /dispositivos listar` | 4 aparatos, «DATOS SIMULADOS», MAC enmascaradas, dos «MAC aleatoria» y el nombre hostil como «(omitido: parece una orden…)» | ______ |
-| N3c | `Asia> /dispositivos autorizar 2 tv-sala` y contesta `no`; repite y contesta `sí`; `Asia> /dispositivos listar` | con `no`, nada; con `sí`, «Autorizado como tv-sala» y sale así en la lista | ______ |
-| N3d | `Asia> /dispositivos autorizar 1 router` | se niega: sin nombre de instancia mDNS no basta la MAC | ______ |
-| N3e | Ejecuta el **bloque N3e**; `Asia> /dispositivos listar` | el aparato 2 sale «¡CAMBIÓ!» y no cuenta como autorizado | ______ |
-| N3f | `Asia> /dispositivos olvidar tv-sala` y `sí`; `/salir`; **bloque N3f** | «Olvidé tv-sala» y la carpeta borrada | ______ |
-| N4 | Nada | el texto en vivo (Z5) no está enganchado al launcher: necesita tu «sí» | — |
+| N1 | `PS> .\.venv\Scripts\python.exe test\manual\check_2x_sabado.py` | 14 líneas `OK` y `Todo bien.` | ✅ (informe de Santiago, 12-dic) |
+| N2a | `PS> New-Item -ItemType Directory -Force C:\Asia\data\imagenes`; luego `PS> Copy-Item "$env:USERPROFILE\Pictures\FOTO.jpg" C:\Asia\data\imagenes\MIFOTO.jpg` (cambia `FOTO.jpg` por una foto tuya; si está en OneDrive, pon su ruta); luego `PS> Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | una huella SHA256: cópiala | ✅ (informe de Santiago, 12-dic) |
+| N2b | `Asia> /imagen data\imagenes\MIFOTO.jpg aclarar`, y luego igual con `contraste`, `recortar`, `ampliar 2` y `enderezar` | cada una dice qué hizo y la ruta de la copia (`MIFOTO_aclarar.png`…; con `_2` si repites). `recortar` y `enderezar` pueden decir que no ven nada claro y no escribir: es correcto | ✅ (informe de Santiago, 12-dic) |
+| N2c | `PS> Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | **la misma** huella de N2a | ✅ (informe de Santiago, 12-dic) |
+| N2d | `PS> explorer C:\Asia\data\imagenes`; clic derecho en `MIFOTO_aclarar.png` → Propiedades → Detalles | sin modelo de cámara, sin fecha de toma y sin GPS; si la foto estaba girada, la copia está derecha | ✅ (informe de Santiago, 12-dic) |
+| N2e | `Asia> /imagen C:\Windows\notepad.exe aclarar` (si pregunta si puede leerlo, `sí`) y `Asia> /imagen data\imagenes\NOEXISTE.png aclarar` | la primera se niega por el formato; la segunda dice que no pudo leerlo; ninguna escribe nada | ✅ (informe de Santiago, 12-dic) |
+| N2f | `PS> Copy-Item C:\Asia\data\imagenes\MIFOTO.jpg $env:TEMP\fuera.jpg` y `PS> "$env:TEMP\fuera.jpg"`; luego `Asia> /imagen <la ruta que salió> aclarar` | **pregunta** si puede leerlo. Con `no`, no escribe nada; repite, contesta `sí` y aparece `data\imagenes\fuera_aclarar.png` | ✅ (informe de Santiago, 12-dic) |
+| N3a | Ejecuta el **bloque N3a** en PowerShell | sin errores | ✅ (informe de Santiago, 12-dic) |
+| N3b | `Asia> /dispositivos listar` | 4 aparatos, «DATOS SIMULADOS», MAC enmascaradas, una «MAC aleatoria» y el nombre hostil como «(omitido: parece una orden…)» | ✅ (informe de Santiago, 12-dic) |
+| N3c | `Asia> /dispositivos autorizar 2 tv-sala` y contesta `no`; repite y contesta `sí`; `Asia> /dispositivos listar` | con `no`, nada; con `sí`, «Autorizado como tv-sala» y sale así en la lista | ✅ (informe de Santiago, 12-dic) |
+| N3d | `Asia> /dispositivos autorizar 1 router` | se niega: sin nombre de instancia mDNS no basta la MAC | ✅ (informe de Santiago, 12-dic) |
+| N3e | Ejecuta el **bloque N3e**; `Asia> /dispositivos listar` | el aparato 2 sale «¡CAMBIÓ!» y no cuenta como autorizado | ✅ (informe de Santiago, 12-dic) |
+| N3f | `Asia> /dispositivos olvidar tv-sala` y `sí`; `/salir`; **bloque N3f** | «Olvidé tv-sala» y la carpeta borrada | ✅ (informe de Santiago, 12-dic) |
+| N4 | Nada | el texto en vivo (Z5) no está enganchado al launcher: necesita tu «sí» | sin acción |
 
 Bloque N3a:
 
