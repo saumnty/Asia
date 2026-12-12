@@ -1008,6 +1008,9 @@ class PermissionEngine:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
         if level in (DINERO, EJECUTAR):
             return True
+        # Autorizar u olvidar un aparato de tu red pide tu sí cada vez (14.4): ni «en esta sesión» ni «siempre».
+        if request.herramienta == "dispositivos":
+            return True
         if request.herramienta == "delegado" and level == RED:
             return True     # y un "sí en esta sesión" no deja permiso
         # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.

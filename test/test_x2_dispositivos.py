@@ -386,3 +386,15 @@ def test_misma_mac_en_dos_ip_o_dos_nombres_en_una_ip_no_cuentan_como_autorizados
     dos_nombres = [dv.Dispositivo("192.168.1.2", "F4:F5:D8:11:22:33", "x", False, [s("192.168.1.2", "TV"), s("192.168.1.2", "Otro")])]
     dv.marcar(dos_nombres, a)
     assert dos_nombres[0].instancia == "" and dos_nombres[0].estado == "cambió"
+
+
+@pytest.mark.parametrize("respuesta", ["sí siempre", "sí en esta sesión", "sí a todo"])
+def test_un_si_para_siempre_solo_vale_una_vez(tmp_path, respuesta):
+    from core.permissions import Request
+
+    engine = PermissionEngine(folders=[tmp_path], config_path=tmp_path / "permisos.json")
+    pedido = lambda: Request("dispositivos", "escribir", "tv", nivel="escribir", origen="dispositivos")
+
+    assert engine.authorize(pedido(), lambda p, d: (respuesta, "texto")).permitido
+    assert engine.check(pedido()).efecto == "preguntar"
+    assert not (tmp_path / "permisos.json").exists()

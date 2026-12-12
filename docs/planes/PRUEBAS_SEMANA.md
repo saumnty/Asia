@@ -488,13 +488,13 @@ Pásame esas líneas (no llevan el texto de la respuesta). Si no sale ninguna l�
 
 Sin cambiar nada de `config\`, de menor a mayor esfuerzo; anota el resultado de cada paso:
 
-| # | Ejecuta | Qué distingue |
-|---|---|---|
-| 1 | `.\.venv\Scripts\python.exe -m pytest test\test_voz_normalizar.py -q` | si pasa, la expansión del texto es correcta y el problema está en lo que llega a Piper o en cómo suena |
-| 2 | `asia --voz --timing`, luego `repite tal cual: subió 50%` y `Get-Content logs\voz_diagnostico.jsonl -Tail 2` | `tramos_a_voz` debe ser **1**; si es 2 o más, el texto se partió antes de la voz (dímelo con la línea) |
-| 3 | `repite tal cual: subió cincuenta por ciento` | si suena bien: el fallo es la expansión de `%`; si también pausa: es la voz (Piper o tu voz propia) y no el texto |
-| 4 | `repite tal cual: subió 50 % hoy` (con espacio y con más texto detrás) | si solo pausa al final de la frase, es la pausa normal del punto final |
-| 5 | Comprueba que `"asia_2_x": true` sigue en `config\settings.json` | sin el flag, `%` no se expande (a propósito) |
+| #  | Ejecuta | Qué distingue | Resultado |
+|----|---|---|---|
+| P1 | `.\.venv\Scripts\python.exe -m pytest test\test_voz_normalizar.py -q` | si pasa, la expansión del texto es correcta y el problema está en lo que llega a Piper o en cómo suena | ______ |
+| P2 | `asia --voz --timing`, luego `repite tal cual: subió 50%` y `Get-Content logs\voz_diagnostico.jsonl -Tail 2` | `tramos_a_voz` debe ser **1**; si es 2 o más, el texto se partió antes de la voz (dímelo con la línea) | ______ |
+| P3 | `repite tal cual: subió cincuenta por ciento` | si suena bien: el fallo es la expansión de `%`; si también pausa: es la voz (Piper o tu voz propia) y no el texto | ______ |
+| P4 | `repite tal cual: subió 50 % hoy` (con espacio y con más texto detrás) | si solo pausa al final de la frase, es la pausa normal del punto final | ______ |
+| P5 | Comprueba que `"asia_2_x": true` sigue en `config\settings.json` | sin el flag, `%` no se expande (a propósito) | ______ |
 
 ### Antes de empezar cualquiera
 
