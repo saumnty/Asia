@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 12-dic (tarde), sin push ni instalaciones: un fallo al imprimir la línea de `--timing` (`OSError [WinError 1]`) ya no
+  cierra Asia; «di X» y «repite X» con una frase corta que no pida nada contestan X sin modelo, y «di X lo más alargado
+  posible» estira las vocales (core/eco.py). El cuelgue de 169 s en intención no se reprodujo y no se tocó: el diagnóstico
+  sigue activo con `--timing` (no guarda subetapas de la intención).
 - 12-dic, solo documentación: marqué en PRUEBAS_SEMANA.md tus pruebas del 5 al 12-dic. Con ellas quedan ✅ B2, B3, B5, B6,
   B7, F3, F4, F5, F7, Brain y A8. Siguen abiertos B4 (corrida con cita; `aprendizaje.activo` apagado), B8, flag, tag v2.0 y
   los programados a mano; V1c ⚠️ y V2a ❌. Ojo: `config/settings.json` aún tiene `asia_2_0` y `asia_2_x` en `false`.
@@ -581,6 +585,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Repetir R1, R3a y R3b de PRUEBAS_SEMANA.md (cambiaron el 12-dic).
 - Borrar de config/settings.json las líneas `"asia_2_0": false` y `"asia_2_x": false`: un false tapará el encendido de B8.
 - Antes de B8: B4 con una cita, repetir V1c y V2a, y probar a mano un programado. Sin marcar en PRUEBAS_SEMANA.md: prueba 5
   (pip-audit), tabla de decisiones, guion del 7-dic (partes 1 a 3), pasos C, D y F, fila 44, R1 a R6, N1 a N4 y D1 a D3.

@@ -18,6 +18,15 @@ from core.eco import literal_text
     ("di Te amo", "Te amo"),
     ("di te quiero mucho", "te quiero mucho"),
     ("repite hola", "hola"),
+    ("di Te amo.", "Te amo."),
+    ('di "Te amo"', "Te amo"),
+    ("di: Te amo", "Te amo"),
+    ("Di, te amo", "te amo"),
+    ("di te amo por favor", "te amo"),
+    ("di Espero que estén bien", "Espero que estén bien"),
+    ("di Santiago es genial", "Santiago es genial"),
+    ('di "la verdad os hará libres"', "la verdad os hará libres"),
+    ("repite textualmente: la casa es azul", "la casa es azul"),
 ])
 def test_devuelve_solo_el_texto(text, esperado):
     assert literal_text(text) == esperado
@@ -29,7 +38,21 @@ def test_devuelve_solo_el_texto(text, esperado):
     "di tal cual qué piensas",
     "dime tal cual qué opinas",
     "di qué hora es",
-    "di Te amo lo más alargado posible",
+    "di algo bonito",
+    "di algo lo más alargado posible",
+    "di un chiste",
+    "di la hora",
+    "di mi nombre",
+    "di cuánto es 2 más 2",
+    "di 5 frutas",
+    "di nombres de perro",
+    "di hola en inglés",
+    "di hola tres veces",
+    "di que me quieres",
+    "di por favor",
+    "repite más despacio",
+    "repite otra vez",
+    "di una frase muy larga y con muchas palabras sobre el mar en calma",
     "repite la pregunta",
     "explícame tal cual cómo funciona",
     "hola",
@@ -42,6 +65,30 @@ def test_devuelve_solo_el_texto(text, esperado):
 ])
 def test_lo_demas_sigue_al_modelo(text):
     assert literal_text(text) is None
+
+
+@pytest.mark.parametrize("text", [
+    "di Te amo lo más alargado posible",
+    "di Te amo, lo más alargado posible.",
+    "di Te amo muy alargado",
+    "di Te amo alargando las vocales",
+    'di "Te amo" lo más largo posible por favor',
+])
+def test_alargado_estira_las_vocales(text):
+    assert literal_text(text) == "T" + "e" * 12 + " " + "a" * 12 + "m" + "o" * 12
+
+
+def test_alargar_una_frase_con_muchas_vocales_queda_acotado():
+    assert len(literal_text("di " + "a" * 70 + " lo más alargado posible")) <= 70 * 3
+
+
+def test_alargado_no_llama_al_modelo():
+    from config.settings_manager import SettingsManager
+
+    brain = Brain.__new__(Brain)
+    brain.settings = SettingsManager()
+    assert brain.process("di Te amo lo más alargado posible").startswith("Teeeee")
+    assert brain.last_action is None
 
 
 def test_varias_lineas_no_es_un_eco():
@@ -88,5 +135,5 @@ def test_muchos_espacios_no_cuestan_tiempo():
     import time
 
     inicio = time.perf_counter()
-    assert literal_text("di" + " " * 570 + "x") is None
+    assert literal_text("di" + " " * 570 + "x") == "x"
     assert time.perf_counter() - inicio < 0.2
