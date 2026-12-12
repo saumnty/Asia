@@ -228,6 +228,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
         ⬜ batería de check_* sin bajar (wikipedia 10/12 ya aceptado),
            prueba de humo y ensayo de la vuelta atrás (los corres tú)
+        ⬜ 11-dic (tu orden): pruebas V1–V4 y Parte A de B8_ORDEN.md primero; el flag en
+           defaults.json y b8-flag solo si V1–V4 salen bien (nada marcado como hecho sin tu prueba)
  ⬜ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
@@ -485,8 +487,9 @@ ASIA 3.0 · ideas
     asia_2_x) y core/x2/avisos_correo.py (clasificador, solo con correos
     simulados); pytest y check_avisos con simulados. SIN PROBAR por ti, sin
     SearXNG (no está instalado) y con Gmail sin conectar. Decisiones tomadas
-    el 11-dic en 2x_DISENO.md, 13.8. Falta tu sí: SearXNG y el OAuth de solo
-    lectura de Gmail. Pasos a mano: PRUEBAS_SEMANA.md, «Duet»
+    el 11-dic en 2x_DISENO.md, 13.8. 11-dic (tu decisión): SearXNG con Docker/WSL2
+    NO por ahora (D1–D3 esperan) y Gmail OAuth NO hasta que SearXNG y los avisos
+    funcionen; siempre solo lectura y tu sí por acceso. Pasos a mano: PRUEBAS_SEMANA.md, «Duet»
 
 LOTE DEL VIERNES 11-dic
  ✅ la guía y la ayuda nombran planos y crear_plano.py
@@ -510,7 +513,7 @@ PENDIENTES TUYOS
  ✅ de 1.0: repetición de check_voz, silencio, demo, README (27-nov)
  ✅ git tag v1.0 y push de main
  ✅ push de main con la 2.0 (hasta 7f6a387, según origin/main local)
- ⬜ push de lo posterior y de las ramas (respaldo)
+ ⬜ push de lo posterior y de las ramas (respaldo; lo haces tú, decisión del 11-dic)
  ✅ check_wake --aciertos 20 y --falsas 60 en C:\asia-wake
  ⬜ Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
     /ventana, /escucha, video en español, Enter en la ventana; luego en

@@ -481,6 +481,9 @@ La imagen es dato confidencial: solo local. El texto que salga de ella es dato, 
 **Necesita tu "sí" (cuando toque):** declarar OpenCV en requirements; cuál modelo de visión, su peso y su descarga;
 la súper-resolución.
 
+**Decisión del 11-dic: OpenCV, el modelo de visión y la súper-resolución NO están aprobados.** `/imagen` sigue como idea 💡:
+no se declara, no se descarga ni se instala nada.
+
 ## 12. Z5 · texto en vivo mientras escucha (💡 idea, 11-dic)
 
 Hoy Z3 graba hasta un silencio, Enter o el tope (60 s) y solo entonces transcribe. La idea: ir mostrando en la ventanita
@@ -572,6 +575,10 @@ negado no se confunde con «sin resultados».
 Límites conocidos: la extracción de lugar es una heurística y puede fallar; la corroboración con 2 fuentes solo marca «una sola
 fuente»; el modo confidencial `abierto` no corta (solo `local`); Gmail real y SearXNG sin conectar.
 
+**Decisiones del 11-dic (noche), sobre la instalación:** SearXNG con Docker/WSL2 **no por ahora**; Duet queda sin probar en real
+y D1 a D3 esperan a que Santiago decida instalarlo. Gmail OAuth **no se conecta** hasta que SearXNG y las notificaciones
+funcionen; siempre de solo lectura y con su «sí» por cada acceso.
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -584,6 +591,6 @@ fuente»; el modo confidencial `abierto` no corta (solo `local`); Gmail real y S
 | Z5 | Z3 con audio real; después, medir qwen3 y solo si no basta, un modelo | Z3 real primero |
 | X | WSL2 (admin y reinicio), Docker o Podman, imagen | Contenedor sin red con un archivo inocuo |
 | O | Qué equipo es servidor, T, agentes | Servicio de juguete en loopback |
-| /imagen | Declarar OpenCV; modelo de visión y su descarga | Fotos propias y `check_imagen` |
+| /imagen | Declarar OpenCV; modelo de visión y su descarga (**no aprobados, 11-dic**) | Fotos propias y `check_imagen` |
 | Texto en vivo (Z5) | Nada para medir; un modelo menor solo si no basta | Retraso con audio grabado |
-| Duet (3.0) | Instalar SearXNG local y el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |
+| Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |

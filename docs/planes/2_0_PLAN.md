@@ -629,6 +629,15 @@ está «Terminado».
 - Decisión 11: umbral de la cita en 70 % y sin `--sin-2-0`.
 - Decisión 10: cada criterio pasa a «cumplido» o «movido a 2.x» **solo después de tus pruebas manuales**; esta fecha no marca ninguno como cumplido.
 
+**Decisiones de Santiago del 11-dic-2026 (por escrito; detalle en `2_0_FALTA.md`).** Solo documentadas; sin código, sin instalar, sin push, sin tocar `defaults.json`.
+1. Push: lo hace él (se confirma al final con `git status`).
+2. SearXNG con Docker/WSL2: **no por ahora**. Duet queda sin probar en real; las pruebas D1 a D3 esperan a que él decida instalarlo.
+3. Gmail OAuth: **no conectar** hasta que SearXNG y las notificaciones funcionen; siempre solo lectura y su «sí» por acceso.
+4. OpenCV, modelo de visión y súper-resolución para `/imagen`: **no aprobados**; `/imagen` sigue como idea 💡.
+5. Pasos C, D y F de la Parte 4 de `PRUEBAS_SEMANA.md`: **movidos a 2.x**. `defaults.json` y `b8-flag`: solo se aprueban si sus pruebas V1 a V4 salen bien.
+6. Orden de sus pruebas a mano: V1 a V4 y la Parte A de `B8_ORDEN.md`; D1 a D3 después, cuando exista SearXNG.
+Efecto en los criterios de arriba: ninguno cambia de estado; siguen sin marcar hasta que él pruebe.
+
 - [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
 - [ ] M y el delegado nunca corren pytest sin preguntar, tampoco con la guardia en verde ni con una regla libre
       (prueba en pytest por cada ruta de B1.2).

@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 11-dic (noche), solo documentación, sin push, nada instalado ni encendido: tus decisiones sobre el reporte. Push lo haces tú;
+  SearXNG con Docker/WSL2 no por ahora (D1 a D3 esperan); Gmail OAuth no hasta que SearXNG y los avisos funcionen (solo lectura,
+  tu sí por acceso); OpenCV, visión y súper-resolución de /imagen no aprobados; pasos C, D y F de la Parte 4 a 2.x;
+  `defaults.json` y `b8-flag` solo si V1 a V4 salen bien. Orden de pruebas: V1 a V4 y Parte A de B8_ORDEN.md, luego D1 a D3.
+  Detalle en docs/planes/2_0_FALTA.md.
 - 11-dic (tarde), sin push, nada instalado ni encendido: Duet 🔄 (core/x2/avisos.py y avisos_correo.py, `/avisos`, detrás de
   asia_2_x) hecho con búsqueda y correos simulados; SearXNG no está instalado y Gmail no está conectado (esperan tu sí).
   Opus revisó los commits de seguridad de la mañana (Z4: no toca ventanas con paleta «siempre encima»; voz: tope
@@ -554,8 +559,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Probar a oído «por ciento» y el tope de lectura (`--voz`, «di te amo lo más alargado posible»), y Z4 con mis apps y la ventanita.
-- Duet: darme tu sí para instalar SearXNG local (pasos en PRUEBAS_SEMANA.md, «Duet», D2) y, aparte, para el OAuth de
-  solo lectura de Gmail; probar D1 a D3 a mano. Decisiones ya tomadas: 2x_DISENO.md, 13.8.
+- Orden de tus pruebas (decisión 11-dic): V1 a V4 y la Parte A de docs/planes/B8_ORDEN.md; después, el flag en defaults.json solo si salen bien.
+- Duet: SearXNG local no por ahora (pasos en PRUEBAS_SEMANA.md, «Duet», D2) y Gmail OAuth no hasta que SearXNG y los avisos
+  funcionen; D1 a D3 a mano cuando exista SearXNG. Decisiones ya tomadas: 2x_DISENO.md, 13.8.
 - Leer docs/planes/RESUMEN_NOCHE.md (8-dic, quinto maratón): 3 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_5.md (8-dic, cuarto maratón): 4 decisiones.
 - Leer docs/planes/RESUMEN_NOCHE_2026-12-08_4.md (8-dic, tercer maratón) y probar PRUEBAS_SEMANA, filas 52 a 58.

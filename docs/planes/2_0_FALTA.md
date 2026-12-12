@@ -123,39 +123,57 @@ Santiago aceptó la 1 y la 3 a la 11 con la opción recomendada. Ningún flag ca
 | 10 | B8: cada criterio «cumplido» o movido a 2.x, por escrito | **Aceptada la forma:** tras tus pruebas manuales; hoy ninguno se marca cumplido por esto |
 | 11 | Umbral de la cita (70 %) y `--sin-2-0` | **Aceptada:** se dejan como están |
 
-## Lo que falta para el tag v2.0 · lista corta (11-dic)
+## Tus decisiones del 11-dic (sobre el reporte del día)
+
+Escritas por Santiago el 11-dic-2026. Solo documentadas: no se implementó ni instaló nada, no hubo push y `config/defaults.json`
+no se tocó. Copia en `2_0_PLAN.md`, sección 6.
+
+| # | Tema | Decisión |
+|---|---|---|
+| 1 | Push | Lo hace él. Se confirma al final con `git status` |
+| 2 | SearXNG con Docker/WSL2 | **NO por ahora.** Duet queda sin probar en real; las pruebas D1 a D3 esperan a que él decida instalarlo |
+| 3 | Gmail OAuth | **NO conectar** hasta que SearXNG y las notificaciones funcionen; siempre solo lectura y su «sí» por cada acceso |
+| 4 | `/imagen`: OpenCV, modelo de visión y súper-resolución | **NO aprobados.** `/imagen` sigue como idea 💡 |
+| 5 | Pasos C, D y F de la Parte 4 | **Pasan a 2.x.** `defaults.json` y `b8-flag`: solo se aprueban si sus pruebas V1 a V4 salen bien |
+| 6 | Orden de sus pruebas a mano | V1 a V4 y la Parte A de `B8_ORDEN.md`; D1 a D3 después, cuando exista SearXNG |
+
+Aceptar o mover no es cumplir: ninguna prueba se marca como hecha hasta que él la haga.
+
+## Lo que falta para el tag v2.0 · lista corta (11-dic, con sus decisiones del mismo día)
 
 Honesta: **nada de esto está marcado como hecho porque no lo has probado tú.** Lo que sigue es lo que sé por pytest y por
-mis propias medidas; las pruebas con tu equipo, tu oído y tu dinero son tuyas. Lo de «propuesto a 2.x» es una propuesta mía:
-solo cuenta cuando tú lo escribas aquí (decisión 10).
+mis propias medidas; las pruebas con tu equipo, tu oído y tu dinero son tuyas. Lo «movido a 2.x» el 11-dic ya es decisión
+tuya por escrito (tabla de arriba); lo que sigue como «propuesto» solo cuenta cuando tú lo escribas aquí (decisión 10).
 
 ### Qué bloquea el tag (hay que hacerlo o moverlo a 2.x por escrito)
 
 | # | Qué falta | Quién | Dónde |
 |---|---|---|---|
-| 1 | Pruebas manuales de la Parte A (A1 a A6) y las nuevas del viernes (V1 a V4) | tú | `PRUEBAS_SEMANA.md`, «Orden único» y «Pruebas del viernes 11-dic» |
+| 1 | Pruebas manuales **en este orden (decisión 6, 11-dic):** V1 a V4 y la Parte A de `B8_ORDEN.md` (A1 a A6); D1 a D3 de Duet después, cuando exista SearXNG | tú | `PRUEBAS_SEMANA.md`, «Orden único» y «Pruebas del viernes 11-dic»; `B8_ORDEN.md` |
 | 2 | Criterios sin cumplir: **Web real** (el 4-dic no citó nada), **delegación real a Claude Code** (nunca lanzada), **`/mcp` real** (solo un juguete), **`/laboratorio` con ≥ 5 herramientas** (sin corrida con el comando), `check_m_agente --modo local` sin medir con el 7B | tú, a mano | tabla de «Criterios de cierre» |
 | 3 | Batería `scripts\b8\bateria.ps1` («ningún check_* baja»): sin medir desde el 16/17-nov; no ejecutada | tú (`ollama ps` vacío entre checks) | `scripts\b8\README` |
-| 4 | Flag en `config\defaults.json` (`"asia_2_0": true`) y `test_flag_apagado_por_defecto`, con pytest completo con y sin `--asia-2-0`, en la rama `b8-flag` | **tu sí** (toca `config/`) | `B8_ORDEN.md`, Parte B1 |
+| 4 | Flag en `config\defaults.json` (`"asia_2_0": true`) y `test_flag_apagado_por_defecto`, con pytest completo con y sin `--asia-2-0`, en la rama `b8-flag` | **tu sí, y solo si V1 a V4 salen bien** (decisión 5, 11-dic; toca `config/`) | `B8_ORDEN.md`, Parte B1 |
 | 5 | Quitar `asia_2_0` de tu `settings.json`, ensayo de la vuelta atrás, borrar `PLAN.md`, actualizar docs, etiqueta local `v2.0` | tú / con tu sí | `B8_ORDEN.md`, Partes B2 a B4 |
 
 ### Parte 4 de `PRUEBAS_SEMANA.md`: pasos que exigen red o dinero
 
 Son piezas de `asia_2_x`, **no** criterios del plan de 2.0. No están probadas.
 
-| Paso | Qué exige | Propuesta |
+| Paso | Qué exige | Estado |
 |---|---|---|
-| C · búsqueda web (fila 34) | internet | a 2.x |
-| D · git real del vigía | internet (un repo remoto) | a 2.x |
-| F · proveedores (Gemini y otros) | **dinero** (tope de 5 USD/mes con tarifas estimadas, sin verificar) y la clave en tu entorno | a 2.x; no se prueba sin tu sí |
+| C · búsqueda web (fila 34) | internet | **movido a 2.x (decisión 5, 11-dic)** |
+| D · git real del vigía | internet (un repo remoto) | **movido a 2.x (decisión 5, 11-dic)** |
+| F · proveedores (Gemini y otros) | **dinero** (tope de 5 USD/mes con tarifas estimadas, sin verificar) y la clave en tu entorno | **movido a 2.x (decisión 5, 11-dic)**; no se prueba sin tu sí |
 
-### Propuestas a 2.x (por escrito, falta tu «sí» en cada una)
+### Movido a 2.x por ti y propuestas pendientes
 
-| Qué | Motivo |
+| Qué | Estado |
 |---|---|
-| Web real: Wikipedia con 1 cita | `aprendizaje.activo` queda apagado en 2.0 (decisión 2); la corrida de Hermite no ha salido |
-| Pasos C, D y F de la Parte 4 | requieren internet o dinero |
-| Texto en vivo mientras se escucha, `/imagen` y el asistente «Duet» | ideas nuevas del 11-dic (💡), no son de 2.0; ver `2x_DISENO.md`, secciones 11 a 13 |
+| Pasos C, D y F de la Parte 4 | **decidido el 11-dic: a 2.x** |
+| Duet en real (SearXNG, notificaciones, Gmail) | **decidido el 11-dic:** sin SearXNG por ahora; D1 a D3 esperan; Gmail OAuth no se conecta hasta que SearXNG y los avisos funcionen |
+| `/imagen` (OpenCV, modelo de visión, súper-resolución) | **no aprobados (11-dic):** sigue como idea 💡 |
+| Web real: Wikipedia con 1 cita | propuesta: falta tu «sí». `aprendizaje.activo` queda apagado en 2.0 (decisión 2); la corrida de Hermite no ha salido |
+| Texto en vivo mientras se escucha y asistente «Duet» | ideas nuevas del 11-dic (💡), no son de 2.0; ver `2x_DISENO.md`, secciones 11 a 13 |
 
 Ya movidos a 2.x antes: `check_m ≥ 6/10` (R9), modos de pip-audit, `pipx run` y `uvx` (decisión 9).
 
