@@ -1,4 +1,4 @@
-# Contexto de Asia · 11-dic-2026
+# Contexto de Asia · 12-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 12-dic (maratón nocturno), sin push, nada instalado ni encendido, `config/` y `memory/` sin tocar: «repite/di tal cual X» devuelve solo X sin
+  modelo (core/eco.py); texto y voz salen a trozos aunque no haya fin de frase; `%` → «por ciento» antes de separar frases; identidad sin
+  género (decisión tuya); resumen de escucha sin añadidos y «catarra» → «Catar»; `data/avisos/` al .gitignore. **El cuelgue de 5 min de
+  «di Te amo lo más alargado posible» no se reprodujo.** Opus revisó: 2 medios arreglados. V1c y V2a ❌ (tuyos) bloquean `b8-flag`.
+  pytest completo con y sin flag: 7323 pasan, 2 saltadas (rc=0). Detalle: docs/planes/RESUMEN_NOCHE.md; revisión de 2x_DISENO 11 a 14: sección 15.
 - 11-dic (noche), solo documentación, sin push, nada instalado ni encendido: tus decisiones sobre el reporte. Push lo haces tú;
   SearXNG con Docker/WSL2 no por ahora (D1 a D3 esperan); Gmail OAuth no hasta que SearXNG y los avisos funcionen (solo lectura,
   tu sí por acceso); OpenCV, visión y súper-resolución de /imagen no aprobados; pasos C, D y F de la Parte 4 a 2.x;
@@ -560,6 +565,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Repetir R1 a R6 de PRUEBAS_SEMANA.md («Para repetir el sábado 12-dic»); sin V1c y V2a ✅ no hay b8-flag. Leer docs/planes/RESUMEN_NOCHE.md (4 preguntas) y la sección 15 de 2x_DISENO.md.
 - Probar a oído «por ciento» y el tope de lectura (`--voz`, «di te amo lo más alargado posible»), y Z4 con mis apps y la ventanita.
 - Orden de tus pruebas (decisión 11-dic): V1 a V4 y la Parte A de docs/planes/B8_ORDEN.md; después, el flag en defaults.json solo si salen bien.
 - Duet: SearXNG local no por ahora (pasos en PRUEBAS_SEMANA.md, «Duet», D2) y Gmail OAuth no hasta que SearXNG y los avisos
