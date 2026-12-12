@@ -52,6 +52,12 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 12-dic (maratón del sábado, fases A a F), sin push, nada instalado, `config/` y `memory/` sin tocar, todo lo 2.x tras `asia_2_x` y con
+  datos simulados: Asia se identifica como **mujer** (sustituye lo de «sin género»); fila de tabla larga sin partir y «…» al cortar por
+  tope; diagnóstico de voz sin texto con `--timing`; topes y horario de Duet dentro de la aprobación; `/imagen` solo con Pillow; texto en
+  vivo y dispositivos en simulado (sin micrófono ni red). Dos revisiones de Opus, arregladas. **El cuelgue de 5 min sigue sin
+  reproducirse.** pytest: con `--asia-2-0` 7529 pasan, 2 saltadas (rc=0); sin flag 7529 pasan, 2 saltadas y 2 errores intermitentes de
+  `test_sandbox.py` (rc=1). Detalle: docs/planes/RESUMEN_NOCHE.md.
 - 12-dic: Shannon archivado como mirror en `C:\archivo_repos\KeygraphHQ__shannon.git` (commit `ccd96a2`), sin ejecutar ni instalar
   nada; nota en docs/planes/SHANNON_NOTA.md.
 - 12-dic (maratón nocturno), sin push, nada instalado ni encendido, `config/` y `memory/` sin tocar: «repite/di tal cual X» devuelve solo X sin
@@ -569,6 +575,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Probar N1 a N4 de docs/planes/PRUEBAS_SEMANA.md y contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (12-dic).
 - Repetir R1 a R6 de PRUEBAS_SEMANA.md («Para repetir el sábado 12-dic»); sin V1c y V2a ✅ no hay b8-flag. Leer docs/planes/RESUMEN_NOCHE.md (4 preguntas) y la sección 15 de 2x_DISENO.md.
 - Probar a oído «por ciento» y el tope de lectura (`--voz`, «di te amo lo más alargado posible»), y Z4 con mis apps y la ventanita.
 - Orden de tus pruebas (decisión 11-dic): V1 a V4 y la Parte A de docs/planes/B8_ORDEN.md; después, el flag en defaults.json solo si salen bien.

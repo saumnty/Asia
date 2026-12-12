@@ -529,7 +529,7 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
  🔄 Dispositivos capa 1 en simulado: parsers de arp -a y mDNS grabado,
     /dispositivos listar|autorizar|olvidar; sin sockets. Descubrir de verdad,
     Cast, TV y Wake-on-LAN siguen sin hacer
- ⬜ tus pruebas: R1 a R6 y N1 a N3 (PRUEBAS_SEMANA.md)
+ ⬜ tus pruebas: R1 a R6 y N1 a N4 (PRUEBAS_SEMANA.md)
  ⬜ necesita tu sí: OpenCV (ruido), OCR y visión para /imagen; Whisper en vivo;
     descubrimiento real de dispositivos; decisiones 13.C a 13.M (RESUMEN_NOCHE.md)
 

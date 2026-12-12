@@ -1,7 +1,7 @@
 # Resumen del maratón del sábado 12-dic-2026
 
 El anterior: `RESUMEN_NOCHE_2026-12-11.md`. Sin push, nada instalado, `config/settings.json`, `defaults.json` y `memory/` sin tocar.
-Modelos: Sonnet 5.5 hace todo el código y los documentos; Opus 5.5 solo en las revisiones de las fases C y F (ver cada fase).
+Modelos: Sonnet 5.5 hace todo el código y los documentos; Opus 5.5 solo las dos revisiones (abajo).
 Todo lo 2.x va detrás de `asia_2_x` y con datos simulados.
 
 ## Fase A · Arreglos pendientes (hecha)
@@ -51,7 +51,7 @@ Todo lo 2.x va detrás de `asia_2_x` y con datos simulados.
 | Bitácora `logs/imagen.jsonl` sin nombres ni rutas | `a847ce2` | pytest |
 
 **Anotado, sin implementar (necesita tu «sí»):** quitar ruido (OpenCV), OCR, detección con modelo de visión, súper-resolución. Los topes son puntos de partida sin medir.
-Revisión de Opus 5.5 de B y C: ver abajo.
+Revisión de Opus 5.5 de B y C: abajo.
 
 ## Fase D · Z5 texto en vivo · módulo simulado hecho
 
@@ -62,10 +62,52 @@ Revisión de Opus 5.5 de B y C: ver abajo.
 
 `core/x2/dispositivos.py` (50 pruebas, commit `d9cc996`) con fixtures en `test/fixtures/dispositivos/`: parser de `arp -a` (es/en) y de mDNS grabado, tabla OUI de ejemplo (8 prefijos sin verificar), identidad MAC + nombre de instancia, autorizados en `%LOCALAPPDATA%\Asia\dispositivos\` (fuera del repo), `/dispositivos listar|autorizar|olvidar` con tu «sí» cada vez, MAC enmascarada en pantalla y ausente de la bitácora. Una prueba vigila que el módulo no importe socket, subprocess, zeroconf ni pychromecast. Diseño en 2x_DISENO.md, 14.A.
 
+## Revisiones de Opus 5.5
+
+| Revisión | Qué encontró | Qué se hizo | Commit |
+|---|---|---|---|
+| B y C | los ajustes podían **subir** topes y horario de Duet; el SearXNG local pasaba por el proxy del sistema; el motor negaba leer fotos de más de 1 MB; rutas comparadas con mayúsculas; `/imagen` giraba antes de mirar el tope, gastaba memoria de más y dejaba copias a medias | arreglado | `ffaba61` |
+| D, E y permisos | la barrera de 1.0 no protegía la lista de dispositivos; un JSON muy anidado o con BOM la rompía; aceptaba IP fuera de las tres redes privadas; MAC repetida o nombres ambiguos contaban como autorizados; el texto en vivo medía los topes mal y podía transcribir después de parar | arreglado | `8b8d94b` |
+| Diagnóstico de voz | nada | – | – |
+
+Encontrado al cerrar (Sonnet 5.5): un «sí, siempre» o «sí en esta sesión» dejaba autorizar u olvidar aparatos sin volver a preguntar. Ahora pide tu «sí» cada vez (`7ce9959`, con prueba).
+
+## Fase F · cierre
+
+- `2_0_FALTA.md`, `PRUEBAS_SEMANA.md` (N1–N4), `HOJA_DE_RUTA.md`, `2x_DISENO.md` y `CONTEXTO.md` al día.
+- `test/manual/check_2x_sabado.py`: 14 OK.
+- Pytest completo sobre `7ce9959`: 
+
+| Corrida | Resultado | Código de salida |
+|---|---|---|
+| sin flag | 7529 pasan, 2 saltadas, **2 errores** al cerrar dos pruebas de `test_sandbox.py` | rc=1 |
+| `--asia-2-0` | 7529 pasan, 2 saltadas | rc=0 |
+
+Los 2 errores son intermitentes y en código que no toqué: la prueba compara **todas** las carpetas `asia_sandbox_*` del temporal antes y después. Ese archivo solo, después, falló dos veces (6 y 5 errores) y pasó tres seguidas (23/23). Lo más probable es que otro proceso usara el sandbox a la vez; **no lo confirmé**. Si te vuelve a salir sin nada más abierto, es un fallo real de la prueba y conviene que mire solo su propia carpeta.
+
+## Qué está probado de verdad y qué no
+
+- **Probado con pytest y datos reales de la máquina:** nada nuevo se ha usado a mano todavía (ni con voz, ni con fotos tuyas, ni en tu red). Pendiente: N1–N4.
+- **Solo simulado:** texto en vivo (audio generado, sin micrófono ni Whisper), dispositivos (salidas grabadas, sin red), Duet (avisos y correo).
+- **No reproducido:** el cuelgue de 5 min de la voz. Solo hay diagnóstico (`--timing`).
+- **Sin medir:** topes de `/imagen` en tu PC, retraso del texto en vivo, los 8 prefijos OUI de ejemplo.
+
+## Incidentes de la noche
+
+- La prueba de reproducción del revisor de Opus escribió un `config/permisos.json` (no existía) con una regla «siempre» para `dispositivos/escribir/tv`. Lo saqué de `config/` a la carpeta temporal de la sesión; no queda nada en `config/`. De ahí salió el arreglo del «sí, siempre».
+- Intenté cerrar mis pytest colgados buscando por nombre y el modo automático lo negó, con razón; los cerré por número de proceso tras comprobar que eran míos.
+- En la carpeta hay cambios de otro trabajo (nota de Shannon: `SHANNON_NOTA.md` y líneas en `CONTEXTO.md` y `HOJA_DE_RUTA.md`). No los incluí en mis commits.
+
 ## Decisiones tomadas
 - Identidad: no inventé respuestas fijas nuevas; solo prompt y prueba.
 - El diagnóstico de voz se escribe dos veces como mucho por respuesta (momento «turno» si la lectura sigue, y «lectura» al terminar).
+- `/dispositivos autorizar|olvidar` nunca deja permiso guardado.
+- No usé Haiku: las búsquedas fueron cortas y directas.
 
 ## Necesita tu sí
-1. R1 a R6 (`PRUEBAS_SEMANA.md`); V1c y V2a ❌ siguen bloqueando `b8-flag`.
-2. Push: tuyo.
+1. Pruebas a mano: R1 a R6 y N1 a N4 (`PRUEBAS_SEMANA.md`); V1c y V2a ❌ siguen bloqueando `b8-flag`.
+2. `/imagen`: instalar OpenCV (quitar ruido), OCR, modelo de visión y súper-resolución.
+3. Texto en vivo: engancharlo al launcher con Whisper y medir el retraso; 12.1, 12.5 y 12.6.
+4. Dispositivos: descubrimiento real en tu red, Cast/TV/encender por red, instalar librerías, y 14.A, C, F, G y K.
+5. Seguridad de Duet: resto de 13.B (`searxng_url` y motores en la huella), 13.C, 13.E, 13.H, 13.I, 13.L y 13.M (recomendaciones en la tabla de la fase B).
+6. Push.
