@@ -418,6 +418,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         literal = literal_text(text)
 
         if literal is not None:
+            self.offered_search = None      # «¿Lo busco en Wikipedia?» valía solo para el mensaje siguiente
             return literal
 
         # Los "/" de 2.0 (core/actions/comandos_2_0.py): solo con el flag asia_2_0.

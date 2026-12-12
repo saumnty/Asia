@@ -34,6 +34,10 @@ def test_devuelve_solo_el_texto(text, esperado):
     "explícame tal cual cómo funciona",
     "hola",
     "repite tal cual:",
+    "escribe un correo a Juan tal cual",
+    "escribe textualmente: hola en notas.txt",
+    "repite literalmente la palabra casa",
+    "repite el informe tal cual",
     "",
 ])
 def test_lo_demas_sigue_al_modelo(text):
@@ -68,3 +72,21 @@ def test_process_no_llama_ni_al_modelo_ni_al_intent_engine(monkeypatch):
                            ("repite textualmente: Espero que estén bien", "Espero que estén bien")]:
         assert brain.process(text) == esperado
         assert brain.last_action is None
+
+
+def test_el_eco_limpia_la_oferta_de_wikipedia_pendiente():
+    from config.settings_manager import SettingsManager
+
+    brain = Brain.__new__(Brain)
+    brain.settings = SettingsManager()
+    brain.offered_search = "Hermite"
+    assert brain.process("di Te amo") == "Te amo"
+    assert brain.offered_search is None
+
+
+def test_muchos_espacios_no_cuestan_tiempo():
+    import time
+
+    inicio = time.perf_counter()
+    assert literal_text("di" + " " * 570 + "x") is None
+    assert time.perf_counter() - inicio < 0.2

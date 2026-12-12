@@ -15,7 +15,7 @@ MARK = (
     r"|exactamente\s+(?:como\s+(?:esta|lo\s+escribo)|igual))"
 )
 START = r"(?:(?:oye\s+)?asia[,\s]+)?(?:(?:por\s+favor|puedes|podrias)\s+)*"
-VERB = r"(?P<verb>repite|repiteme|repetir|di|dilo|escribe|escribeme)"
+VERB = r"(?P<verb>repite|repiteme|repetir|di|dilo)"
 POLITE = r"(?:\s+por\s+favor)?"
 
 BEFORE = re.compile(rf"{START}{VERB}{POLITE}\s+{MARK}\s*[:,\-]?\s*(?P<x>.+)")
@@ -32,7 +32,7 @@ BARE = re.compile(rf"{START}(?P<verb>di|dilo|repite|repiteme){POLITE}\s+(?P<x>.+
 # «repite lo que dije tal cual» pide otra cosa: repetir algo que ya salió, no este texto.
 REFERENCE = re.compile(
     r"(?:lo|eso|esto|aquello|todo|ello)\b|(?:la|el)\s+(?:ultim[ao]|anterior|respuesta|pregunta|mensaje|texto|frase\s+(?:que|de))\b"
-    r"|(?:tu|mi|su)\s+(?:respuesta|pregunta|mensaje|ultim[ao])\b|lo\s+que\b|otra\s+vez\b"
+    r"|(?:la|el)\s+(?:palabra|letra|nombre)\b|(?:tu|mi|su)\s+(?:respuesta|pregunta|mensaje|ultim[ao])\b|lo\s+que\b|otra\s+vez\b"
 )
 # Sin dos puntos, «di tal cual qué piensas» pide franqueza, no un eco.
 QUESTION_WORD = re.compile(r"(?:que|como|cual(?:es)?|quien(?:es)?|cuando|donde|cuanto|por\s+que|si|lo\s+que|sobre)\b")
@@ -45,13 +45,25 @@ def literal_text(text: str):
         return None
 
     # same_length_plain mantiene las posiciones: el texto devuelto sale del original.
-    original = text.strip().replace("¿", " ").replace("¡", " ")
+    # Espacios colapsados (acota el coste de las regex) y sin «¿¡».
+    original = " ".join(text.replace("¿", " ").replace("¡", " ").split())
     plain = same_length_plain(original)
+
+    if len(plain) != len(original):
+        return None
+
     marked = False
 
     if match := BEFORE.fullmatch(plain):
         marked = True
     elif match := AFTER.fullmatch(plain):
+        # Con la marca al final solo vale una frase entre comillas o una afectiva: «repite el informe tal cual» no.
+        dicho = original[match.start("x"):match.end("x")].strip()
+        entre_comillas = dicho[:1] in "«\"“'‘" and dicho[-1:] in "»\"”'’"
+
+        if not (entre_comillas or AFFECTIVE.fullmatch(same_length_plain(dicho).strip(" .!,"))):
+            return None
+
         marked = True
     elif (match := BARE.fullmatch(plain)) and AFFECTIVE.fullmatch(match.group("x").strip(" .!,")):
         pass
