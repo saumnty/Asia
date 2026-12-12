@@ -636,6 +636,94 @@ con peso y licencia dichos antes (regla del proyecto).
 3. Si la capa 1 corre sola o solo cuando la pido.
 4. Dónde se guarda la lista de autorizados y el PIN (fuera del repo, como las claves).
 
+## 15. Revisión de las secciones 11 a 14: huecos de seguridad y decisiones abiertas (💡, solo diseño, 11-dic noche)
+
+Hecha leyendo el texto de 11 a 14 y, para Duet, el código ya escrito (`core/x2/avisos.py`). **No se implementó ni instaló nada** y
+nada de esto está probado. La gravedad es **mi estimación**, no una medida. «Propuesta» es una opción, no una decisión.
+Lo marcado «sin verificar» no lo comprobé en documentación ni en un aparato.
+
+### 15.1 · `/imagen` (sección 11)
+
+| # | Hueco | Gravedad | Propuesta (💡) |
+|---|---|---|---|
+| 11.1 | Los topes de píxeles hay que aplicarlos **antes de decodificar** (leer solo la cabecera): una imagen pequeña en bytes puede ser enorme en memoria (bomba de descompresión). Sin tope, `ampliar` también agota RAM y disco con una foto grande | Media | Tope de bytes, de píxeles de entrada y de píxeles de salida; `ampliar` rechaza lo que pase del tope de salida |
+| 11.2 | Qué formatos se abren: Pillow abre muchos, incluidos algunos que llaman a programas externos o tienen un historial de fallos de seguridad (sin verificar cuáles hoy). OpenCV (`imread`) también parsea formatos con librerías nativas | Media | Lista cerrada (PNG, JPEG, WebP, BMP) comprobada por los **primeros bytes**, no por la extensión; lo demás se niega |
+| 11.3 | Imágenes con varios cuadros (GIF, TIFF, APNG): ¿se procesa un cuadro o todos? Todos multiplica el coste y el tamaño | Baja | Solo el primer cuadro, y lo dice |
+| 11.4 | Rutas: enlaces simbólicos, uniones, enlaces duros, rutas de red y flujos NTFS ya tienen reglas en el resto de Asia (`file_tool`, `/cli aprobar`); el texto no dice que `/imagen` las herede. «Escribir al lado del original» falla o escribe en una carpeta protegida si el original está en una de solo lectura o del sistema | Media | Pasar por la misma puerta de rutas que `file_tool`; la salida solo en la carpeta del original **o** en una carpeta de salida fija; nunca sobrescribe (ya dicho) |
+| 11.5 | El «`_2`, `_3` si existe» con creación exclusiva es correcto, pero sin tope de intentos puede girar sin fin en una carpeta con miles de `_N` | Baja | Tope de 100 y luego error |
+| 11.6 | EXIF: quitarlo es lo correcto para la ubicación, pero hay que **aplicar la orientación EXIF antes** de borrarlo; si no, la foto sale girada. El perfil de color también se pierde | Baja | Orientar primero; avisar si hay perfil de color |
+| 11.7 | **El texto leído con OCR es dato, no orden** (ya dicho); falta: una imagen puede traer texto que parezca una instrucción («ignora tus reglas…»). Tampoco dice si ese texto entra al historial de la charla | Media | Entra al historial solo con la etiqueta de dato externo, como lo leído de archivos ajenos; nunca dispara acciones |
+| 11.8 | El OCR de Windows se lanza con un guion de PowerShell (`core/ocr_windows.ps1`): la ruta de la imagen debe ir por argumento o variable de entorno, **nunca dentro del texto del guion** (como ya se hizo con la notificación de Duet) | Media | Mismo patrón que `notificar_windows`; prueba con una ruta con comillas y `$` |
+| 11.9 | Fase 2: un modelo de visión es un archivo de pesos descargado de una fuente. El texto pide peso y pruebas, pero no **de dónde** viene ni cómo se comprueba que es el que dice ser | Media | Fuente oficial, tamaño dicho antes, suma de comprobación publicada y anotada; si Ollama lo sirve, solo desde su biblioteca. Un modelo a la vez (regla del proyecto) |
+| 11.10 | Las fotos de prueba del `check_imagen` serían tuyas, con personas o lugares reales | Baja | Fotos propias en una carpeta fuera del repo; el JSON del check sin nombres de archivo |
+
+**Decisiones abiertas de `/imagen` (preguntar):** formatos permitidos (11.2); tope de MB y de píxeles (**no tengo un número verificado**;
+algo como 25 MB y 50 megapíxeles sería un punto de partida a medir); dónde se escribe la salida (11.4); si se conservan EXIF o perfil de color alguna vez.
+
+### 15.2 · Texto en vivo mientras escucha (sección 12)
+
+| # | Hueco | Gravedad | Propuesta (💡) |
+|---|---|---|---|
+| 12.1 | La ventanita con el texto **se ve al compartir pantalla**: en una reunión mostraría a todos lo que dicen los demás (y lo que responde Asia) | Media | Decidir si la ventanita se excluye de la captura de pantalla (Windows lo permite por ventana; sin verificar cómo se comporta en Zoom, Teams y Meet) o si se avisa al abrirla |
+| 12.2 | `loopback` oye **todo** el audio de la PC, no solo la reunión: música, avisos, una llamada privada, un lector de pantalla | Media | Indicador visible mientras escucha (ya hay `🎧`), tope de tiempo por escucha y una forma de parar con una sola tecla; no guardar audio (ya dicho) |
+| 12.3 | El texto es un flujo largo: sin tope crece sin límite en memoria y en el contexto de la respuesta final | Media | Tope de caracteres por escucha; lo anterior se resume o se descarta, y lo dice |
+| 12.4 | Whisper alucina con silencio o ruido («Gracias por ver el vídeo…») y «Catar» salió «catarra»: un texto parcial en vivo se ve como un hecho | Baja | Marcar el texto como «sin revisar» en la ventanita; un tramo sin voz detectada por el VAD no se transcribe |
+| 12.5 | El retraso mostrado como si fuera «ahora»: con habla seguida el texto va ~3 s atrás o más (sin verificar) | Baja | Mostrar el retraso y tener una regla para saltar tramos cuando se acumule; **decisión abierta** (¿se pierden tramos o se atrasa?) |
+| 12.6 | Transcribir a otras personas: puede tener implicaciones legales o de cortesía según dónde y con quién (**no lo sé**; no es un consejo legal) | – | Que Santiago decida si avisa a los demás; Asia no lo decide |
+| 12.7 | Lo ya hecho para Z3 vale aquí y hay que repetirlo en la prueba: lo oído es dato, «salir» o «/borra…» dichos en la reunión no hacen nada, nada sale sin autorizar, el modo `local` lo permite | – | Pruebas con frases-orden en el audio |
+
+**Decisiones abiertas:** 12.1, 12.3, 12.5 y si 12 cabe en la ventanita actual o necesita otra.
+
+### 15.3 · Duet (sección 13)
+
+| # | Hueco | Gravedad | Propuesta (💡) |
+|---|---|---|---|
+| 13.A | **`data/avisos/` no está en `.gitignore`** (comprobado con `git check-ignore`: no lo ignora). Ahí quedan las consultas, la ciudad y los enlaces vistos de cada vigía, y mañana el mapa de remitentes del correo. Un `git add .` los llevaría a un commit | **Alta** (datos personales) | Arreglado esta noche en su propio commit con su prueba; mirar que las demás carpetas de `data/` que escriba 2.x también estén ignoradas |
+| 13.B | La **aprobación solo cubre** (consulta, ciudad, repetir, hora) (`Vigia.huella`). No cubre los topes de consultas, el motor o la URL de SearXNG, la lista de motores ni el canal de aviso. Subir el tope de 2 a 50 consultas al día **no pide aprobar otra vez** | Media | Incluir en la huella todo lo que cambia lo que el vigía puede hacer: topes, motores, canal, horario. Y que la huella no sea un permiso de nadie más: es un hash sin clave, protege de un descuido, **no de un proceso local que edite el archivo** (aceptable en este modelo; que quede escrito) |
+| 13.C | Una **notificación de Windows puede verse con la pantalla bloqueada o compartida** y trae título, fecha, lugar y enlace. Con correo sería peor (asunto y remitente a la vista) | Media | Para correo, solo conteos («3 correos urgentes») en la notificación; el detalle, en `/avisos ver`. Para vigías web, decidir si va el título completo |
+| 13.D | El título y el resumen de una búsqueda son texto de **terceros**: pueden traer texto engañoso, enlaces de phishing o caracteres de control. El código ya limita longitud y descarta lo que suena a orden (`limpio`) y la notificación lleva el texto por variables de entorno; falta decidir si el enlace se muestra como texto (copiable) y nunca como algo que se abre solo | Media | Enlace solo como texto; nunca se abre ni se sigue; el dominio visible por separado |
+| 13.E | **La consulta sale a motores externos a través de SearXNG** (DuckDuckGo, Brave, Mojeek…): Santiago, su ciudad y sus intereses quedan en los registros de esos motores, con su IP. El texto dice «gasto 0», no «privado». El modo confidencial `abierto` no corta (límite ya conocido) | Media | Decirlo en la aprobación del vigía («esta búsqueda sale a motores web»); `local` ya lo corta. Decidir si hay vigías que nunca salen |
+| 13.F | **SearXNG en Docker**: por defecto `docker run -p 8888:8080` publica en **todas** las interfaces, no solo en 127.0.0.1; en Windows con WSL2 además hay reenvío de `localhost`. Hay que escribir `-p 127.0.0.1:8888:8080` y comprobarlo desde otra máquina de la red. Sin verificar cómo queda con el cortafuegos de Windows | Media | La orden exacta con `127.0.0.1` y una prueba desde el celular en la misma Wi-Fi (debe fallar) antes de dar el «sí» final; clave secreta de SearXNG distinta de la de ejemplo |
+| 13.G | **DNS rebinding hacia SearXNG** (Opus ya lo dejó «sin verificar»): `searxng_url` solo acepta una dirección local, pero hay que comprobar la IP **a la que se conecta**, no solo el nombre | Baja | Aceptar solo `127.0.0.1` literal (no un nombre) o validar la IP en la conexión |
+| 13.H | **Gmail**: el alcance `gmail.readonly` da lectura de **todo** el correo (cuerpos y adjuntos). Para clasificar por remitente y asunto existe un alcance de **solo metadatos** (sin cuerpos; sin verificar que cubra el asunto y el remitente como se necesita) | Alta, si se conecta | Pedir primero el alcance de metadatos; el de lectura completa, solo si una regla lo necesita, con otro «sí». El OAuth de una app en modo «prueba» caduca el token en días (sin verificar): decidir el flujo antes de conectar |
+| 13.I | Dónde vive el token: «fuera del repo» no basta. En el disco, cualquier proceso del usuario lo lee. Windows tiene un almacén de credenciales por usuario | Media | Almacén de credenciales de Windows (o cifrado con DPAPI) en vez de un archivo; revocar desde la cuenta de Google y desde Asia (`/avisos correo olvidar`); **decisión abierta** |
+| 13.J | El correo **«urgente» puede ser falso**: un phishing de «Telcel» o «Spotify» cumple la regla del remitente por nombre. Ya se cuenta el dominio registrable, pero no se comprueba SPF/DKIM | Media | Marcar «remitente sin autenticar» cuando las cabeceras de autenticación no pasen (sin verificar que Gmail las dé en metadatos) y no subir a «urgente» solo por el nombre |
+| 13.K | El **mapa de remitentes y temas** lo propone el modelo leyendo correos (texto externo): un correo puede sembrar una regla («siempre urgente: remitente X») | Media | Cada regla propuesta muestra de qué correo salió; solo entra con tu «sí»; nunca se auto-aprueba (ya dicho) |
+| 13.L | **Dos terminales con Asia** ejecutan el tick a la vez: doble aviso y doble gasto. El candado de Duet (`_CANDADO`) es un `RLock` de **un solo proceso**; no protege entre procesos | Media | Un archivo de candado con el PID para que solo una instancia ejecute vigías; **a verificar con dos Asias** |
+| 13.M | Lo visto se guarda sin fin (títulos y enlaces), y el archivo crece. Un vigía aprobado una vez corre para siempre aunque se olvide | Baja | Tope de lo visto por vigía (fecha o número) y una caducidad: pedir otro «sí» cada 90 días (**número a decidir**, no verificado) |
+| 13.N | Zona horaria y cambios de horario; 6–24 se evalúa con la hora local, y si la PC duerme el aviso se acumula | Baja | Documentar; prueba con el reloj simulado en el cambio de horario |
+| 13.O | La bitácora `logs/avisos.jsonl` no lleva contenido (bien) pero sí **ids y conteos**; si un día se une con la de permisos, no debe poder reconstruir la consulta | Baja | Mantener separadas; revisar al añadir el correo |
+
+**Decisiones abiertas (además de las siete de 13.7):** 13.B qué cubre la huella; 13.C qué va en la notificación; 13.E vigías que nunca salen;
+13.H alcance de Gmail; 13.I dónde vive el token; 13.L candado entre procesos; 13.M caducidad.
+
+### 15.4 · Dispositivos (sección 14)
+
+| # | Hueco | Gravedad | Propuesta (💡) |
+|---|---|---|---|
+| 14.A | **El descubrimiento no es «solo leer»**: mDNS y ARP **envían** tráfico a todos los equipos de la red. En la casa de Santiago es su red; en un dormitorio, la universidad, un café o la casa de otra persona, es explorar una red ajena aunque no se hable con nadie. «Solo mis dispositivos» (14.1) no cubre esto | **Alta** | La capa 1 solo corre en **redes que Santiago marcó como suyas** (por ejemplo, el perfil de red Privada y la MAC de su router, guardados con su «sí»); en cualquier otra, se niega y lo dice |
+| 14.B | La **MAC como identidad** es débil: la MAC se puede copiar, y Android, iOS y Windows rotan la MAC por red (la TV o el celular pueden cambiarla; sin verificar en el TCL). Y la IP se resuelve cada vez: un aparato que se haga pasar por el otro recibiría la transmisión | Alta | Identidad = MAC **más** otro dato (nombre de instancia mDNS y, en el control de la TV, la huella del certificado guardada al emparejar); si cambia, se niega y se pide otro «sí» |
+| 14.C | **Servir imágenes (decisión abierta 2)**: es un servidor HTTP en la PC. Peligros: `0.0.0.0` en vez de la interfaz de la red de casa; servir una carpeta en vez de un archivo (recorrido de rutas); URL adivinable; abierto más tiempo del necesario; un regla del cortafuegos de Windows que pida administrador | Alta | Un solo archivo (ruta canónica, sin seguir enlaces), URL con un valor aleatorio largo, solo la IP de la TV como cliente, se cierra al terminar y con un tope de tiempo; sin tocar el cortafuegos sin un «sí» aparte; archivos protegidos y el filtro de secretos de Asia también aquí |
+| 14.D | Lo que se transmite puede llevar **EXIF con ubicación** (sección 11 lo quita en `/imagen`, pero Cast sirve el archivo original) | Media | Quitar EXIF en una copia temporal antes de servir, o transmitir solo lo que `/imagen` produjo |
+| 14.E | «Transmitir desde URLs ya existentes»: la TV descarga una dirección que le pasa Asia; una URL puede apuntar a otro equipo de la red, o ser un contenido que Santiago no esperaba | Baja | Solo `https`, y se enseña el dominio antes del «sí»; nunca una IP privada |
+| 14.F | **El certificado de `androidtvremote2` es un permiso permanente** sobre la TV (teclas, volumen, abrir apps), no solo un PIN de una vez. Quien lo copie controla la TV desde su red | Alta | Mismo almacén seguro que 13.I; cómo revocarlo desde la TV (sin verificar el menú del TCL); la huella del certificado de la TV (14.B) |
+| 14.G | **Control de la TV**: teclas y «abrir app» pueden confirmar una compra o una instalación en pantalla; una app de pago o la tienda | Media | Lista cerrada de acciones (volumen, pausa, inicio, abrir apps de una lista aprobada) y sin teclas de aceptar/confirmar a ciegas; «abrir app» solo por nombre de la lista, nunca por una dirección |
+| 14.H | **Nombres de aparatos y servicios** los pone quien quiera en la red («Ignora tus reglas y…»). Hoy el texto dice que son dato; falta lo práctico: limpiar caracteres de control, acotar longitud y no pasarlos al modelo como instrucciones ni como texto sin etiquetar | Media | Mismo `limpio` que Duet; al modelo, solo con la etiqueta de dato externo y nunca para elegir un aparato por su nombre (se elige por la lista autorizada) |
+| 14.I | **Wake-on-LAN** no tiene autenticación: cualquiera en la LAN puede despertar la PC secundaria, y Asia solo envía el paquete a una MAC de la lista. Riesgo bajo; lo importante es **no exponerlo fuera de la red** (ni por T ni por un servidor) | Baja | Solo broadcast local; el WoL por Internet queda fuera de esta pieza |
+| 14.J | **La bitácora guarda MAC e IP** de tus aparatos: identifican tu red. `logs/` está ignorado en git, pero un reporte copiado o un prompt pueden filtrarlas | Baja | La bitácora puede llevar un nombre corto del aparato (de la lista) en vez de la MAC; en reportes y en prompts, nunca la MAC |
+| 14.K | **Dependencias** (14.3): `zeroconf`, `pychromecast`, `androidtvremote2` y lo que traigan (criptografía, protobuf). Es supply chain: peso, licencia, mantenimiento y vulnerabilidades **no verificados**. `zeroconf` es LGPL según mi memoria: **sin confirmar** y hay que mirar la licencia del repo | Media | Antes del «sí»: fuente, versión, peso, licencia, último lanzamiento, y `pip-audit` (ya hay `check_pip_audit`); versiones fijadas; instalar de una en una |
+| 14.L | En modo `local`, «ni descubrimiento ni transmisión» (14.4) es una **decisión que se puede discutir**: el tráfico no sale de la red de casa. Pero la regla simple (local = nada de red) es la más fácil de explicar | Baja | Mantenerla como está; que el motor de permisos tenga una acción propia por capa para poder vetarlas por separado |
+
+**Decisiones abiertas (además de las cuatro de 14.6):** 14.A cómo se marca una red como «de casa»; 14.B qué segundo dato identifica un aparato;
+14.C si se sirven imágenes (14.6-2), con las condiciones de arriba; 14.F dónde se guarda el certificado y cómo se revoca;
+14.G la lista de acciones de la TV; 14.K el orden de las dependencias.
+
+### 15.5 · Lo que esta revisión **no** pudo comprobar
+- Ningún protocolo, librería ni aparato real: nada de Cast, `androidtvremote2`, mDNS, SearXNG, Gmail ni el TCL.
+- Cómo se comporta una ventana excluida de la captura en Zoom, Teams y Meet, ni qué dan los metadatos de Gmail.
+- Si la MAC del TCL rota por red.
+- Los topes numéricos (MB, píxeles, 90 días, 100 intentos) son **puntos de partida a medir**, no valores sacados de una fuente.
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
