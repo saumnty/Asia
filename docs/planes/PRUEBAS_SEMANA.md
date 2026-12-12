@@ -455,76 +455,73 @@ con una narración de fútbol de YouTube, en español, con el narrador dando una
 | V4b | Lee el resumen                                                                                | dice «partido» (no «partida») y la opinión del narrador va como «según el narrador…», no como hecho. Probado por mí **solo con texto inventado en qwen3:4b-instruct: 6 de 6**; es una instrucción al modelo, no una garantía | ✅ «partido»; «catarra» y la opinión propia: arreglado esa noche, **repetir (R5)**    |
 | V4c | `/sin escucha` y `/sin silencio`                                                          | vuelve todo como estaba                                                                                                                                                                                                                        | ✅ (11-dic)    |
 
-### Para repetir el sábado 12-dic (arreglos de la noche del 11-dic; **ninguno probado por ti**)
+### Para repetir el sábado 12-dic (R1 a R6) y pruebas nuevas (N1 a N4); **ninguna probada por ti**
 
-Lo de la noche está en `RESUMEN_NOCHE.md`. Orden: de arriba abajo, un modelo a la vez (`ollama ps`). Los códigos V ya hechos
-(✅ arriba) **no se repiten**; solo estos. Abre Asia con `asia --voz` salvo donde diga otra cosa.
+**Cómo leer estas tablas.** `PS>` = se escribe en PowerShell 5, en `C:\Asia`. `Asia>` = se escribe dentro de Asia, después de
+abrirla. Cada prueba dice con qué se abre Asia. Para cerrar Asia: `/salir`. Haz R1 a R6 en este orden; entre una sesión y
+otra, `ollama ps` no tiene que mostrar modelos (si muestra alguno, espera 5 minutos o usa `ollama stop <nombre>`).
 
-| #  | Escribe                                                                    | Debe salir                                                                                                                                                                       | Resultado |
-| -- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| R1 | `repite tal cual: Te amo` · `di Te amo` · `repite textualmente: Espero que estén bien` | **solo** la frase que escribiste (sin «Espero que…», sin negarse, sin añadir nada) y casi al instante, sin cargar modelo. Con voz, la dice. Prueba también `repite lo que dije tal cual` (eso sí va al modelo) | ______    |
-| R2 | V1c otra vez: con `"asia_2_x": true`, `repite tal cual: subió 50%`         | «por ciento» de corrido, igual que V1b. Si aún suena la pausa tras el 50, anota si pasa también con `repite tal cual: subió 50 %` (con espacio)                                         | ______    |
-| R3 | V2a otra vez: `di Te amo lo más alargado posible` (con y sin `"voice": {"max_spoken_chars": 200}`) | el texto **empieza a salir a trozos** en pocos segundos (antes no salía nada) y la voz empieza sin esperar al final; con el tope, «El resto está en pantalla.» Anota los segundos hasta el primer texto y hasta la primera voz, y si Enter o Ctrl+C la cortan. **Si vuelve a tardar minutos, para con Ctrl+C y corre `asia --voz --timing` con la misma frase: pásame la línea de tiempos** | ______    |
-| R4 | `¿eres hombre o mujer?` · `mucho gusto` · `preséntate`                      | se define como mujer (una asistente) y habla en femenino («encantada», «lista»). Anota cada frase que salga en masculino                         | ______    |
-| R5 | V4 con una narración que diga «Catar» y una opinión del narrador: `/silencio` → `s` → `/escucha` → Enter | el resumen dice «Catar» (no «catarra»), atribuye toda opinión («según el narrador») y **no añade nada que no dijeran**; en 1 o 2 frases                                   | ______    |
-| R6 | En ese modo silencio, una pregunta cualquiera (`qué es un grafo`)           | 1 o 2 frases cortas                                                                                                                                                               | ______    |
+#### Preparación (una vez)
 
-Si R1 o R4 fallan, pásame la frase exacta: R1 es una regla fija (`core/eco.py`) y R4 es una instrucción al modelo, no una garantía.
+1. `PS> cd C:\Asia`
+2. `PS> git status --short` debe salir vacío (o solo archivos tuyos).
+3. `PS> Copy-Item config\settings.json $env:TEMP\settings.copia.json` (copia para dejarlo como estaba al final).
 
-**Novedades del 12-dic en R3 y R4.** R4 ahora espera el **femenino** (decisión tuya, registrada en `2_0_PLAN.md`; sigue siendo una instrucción al modelo).
-Si R3 tarda de más, ya hay un registro de tiempos por etapa (sin texto): corre la frase con `--timing` y mira el archivo.
+#### Cómo poner y quitar una clave en `config\settings.json` (lo editas tú)
 
-```powershell
-cd C:\Asia
-.\.venv\Scripts\python.exe launcher.py --voz --timing
-# escribe: di Te amo lo más alargado posible   (si tarda minutos, Ctrl+C y salir)
-Get-Content logs\voz_diagnostico.jsonl -Tail 3
-```
+1. `PS> notepad C:\Asia\config\settings.json`
+2. Justo después de la primera llave `{`, escribe una línea nueva, con la coma al final: `"asia_2_x": true,`
+3. Guarda y cierra el Bloc de notas.
+4. `PS> .\.venv\Scripts\python.exe -c "from config.settings_manager import SettingsManager as S; print(S().get('asia_2_x', False))"`
+   debe decir `True`. Si da error, el archivo quedó mal escrito: `PS> Copy-Item $env:TEMP\settings.copia.json config\settings.json -Force`
+5. Para quitarla, borra esa línea (la orden anterior vuelve a decir `False`).
 
-Cada línea trae segundos de generación, troceo, síntesis y reproducción, y conteos de tramos; la etapa con el número enorme es la que se cuelga.
-Pásame esas líneas (no llevan el texto de la respuesta). Si no sale ninguna línea con `"momento": "lectura"`, la voz no terminó: dime también qué etapa tenía el número más alto en la línea `"turno"`.
+#### R1 a R6
 
-### Qué ejecutar si R2 vuelve a fallar (pausa tras el «50»)
+| # | Antes | Haz esto | Debe salir | Resultado |
+|---|---|---|---|---|
+| R1 | Sin claves nuevas. `PS> asia --voz` | `Asia> repite tal cual: Te amo` · `Asia> di Te amo` · `Asia> repite textualmente: Espero que estén bien` (tres mensajes) y después `Asia> repite lo que dije tal cual` | en los tres primeros, **solo** la frase (sin añadidos ni negativas), casi al instante y dicha en voz. El cuarto sí pasa por el modelo | ______ |
+| R2 | Pon `"asia_2_x": true`. `PS> asia --voz` | `Asia> repite tal cual: subió 50%` | se oye «subió cincuenta por ciento» **sin pausa** tras el 50. Si hay pausa, haz P1 a P5 (abajo) | ______ |
+| R3a | Sin claves nuevas. `PS> asia --voz --timing` | `Asia> di Te amo lo más alargado posible` | el texto empieza a salir a trozos en pocos segundos y la voz no espera al final. Anota segundos hasta el primer texto y hasta la primera voz. Pulsa Enter a media lectura: se corta. Si tarda más de 2 minutos sin escribir nada: Ctrl+C | ______ |
+| R3b | Añade en `settings.json`, igual que la clave de arriba: `"voice": {"max_spoken_chars": 200},` (si ya tienes `"voice": {`, añade dentro solo `"max_spoken_chars": 200,`). `PS> asia --voz --timing` | la misma frase | la voz se detiene pronto y dice «El resto está en pantalla.» Después **quita** la línea | ______ |
+| R4 | Sin claves nuevas. `PS> asia` | `Asia> ¿eres hombre o mujer?` · `Asia> mucho gusto` · `Asia> preséntate` | se define como mujer y habla en femenino («una asistente», «encantada»). Copia cada frase en masculino | ______ |
+| R5 | Sin claves nuevas. Pon a sonar en la PC una narración en español que diga «Catar» y una opinión del narrador. `PS> asia` | `Asia> /silencio` (si pregunta «¿Minimizo…?», contesta `no`) · `Asia> /escucha` · con la línea vacía, pulsa Enter | tras la narración, resumen de 1 o 2 frases con 🎧: dice «Catar», atribuye la opinión («según el narrador») y no añade nada que no se dijo | ______ |
+| R6 | La misma sesión de R5 | `Asia> qué es un grafo` y al terminar `Asia> /sin escucha` y `Asia> /sin silencio` | respuesta de 1 o 2 frases; al final todo vuelve como estaba | ______ |
 
-Sin cambiar nada de `config\`, de menor a mayor esfuerzo; anota el resultado de cada paso:
+**Después de R3a, el diagnóstico:** `PS> Get-Content logs\voz_diagnostico.jsonl -Tail 3`. Pásame esas líneas (no llevan el
+texto). Si ninguna dice `"momento": "lectura"`, la voz no terminó: dime qué etapa de la línea `"turno"` tiene el número
+más alto.
 
-| #  | Ejecuta | Qué distingue | Resultado |
-|----|---|---|---|
-| P1 | `.\.venv\Scripts\python.exe -m pytest test\test_voz_normalizar.py -q` | si pasa, la expansión del texto es correcta y el problema está en lo que llega a Piper o en cómo suena | ______ |
-| P2 | `asia --voz --timing`, luego `repite tal cual: subió 50%` y `Get-Content logs\voz_diagnostico.jsonl -Tail 2` | `tramos_a_voz` debe ser **1**; si es 2 o más, el texto se partió antes de la voz (dímelo con la línea) | ______ |
-| P3 | `repite tal cual: subió cincuenta por ciento` | si suena bien: el fallo es la expansión de `%`; si también pausa: es la voz (Piper o tu voz propia) y no el texto | ______ |
-| P4 | `repite tal cual: subió 50 % hoy` (con espacio y con más texto detrás) | si solo pausa al final de la frase, es la pausa normal del punto final | ______ |
-| P5 | Comprueba que `"asia_2_x": true` sigue en `config\settings.json` | sin el flag, `%` no se expande (a propósito) | ______ |
+**Si R2 falla,** de menor a mayor esfuerzo, sin cambiar más claves:
 
-### Antes de empezar cualquiera
+| # | Haz esto | Qué distingue | Resultado |
+|---|---|---|---|
+| P1 | `PS> .\.venv\Scripts\python.exe -m pytest test\test_voz_normalizar.py -q` | si pasa, el texto se expande bien y el problema está en la voz | ______ |
+| P2 | `PS> asia --voz --timing`; `Asia> repite tal cual: subió 50%`; `/salir`; `PS> Get-Content logs\voz_diagnostico.jsonl -Tail 2` | `tramos_a_voz` debe ser 1; con 2 o más, el texto se partió antes de la voz | ______ |
+| P3 | `PS> asia --voz`; `Asia> repite tal cual: subió cincuenta por ciento` | si suena bien, falla la expansión de `%`; si también pausa, es la voz | ______ |
+| P4 | `Asia> repite tal cual: subió 50 % hoy` | si solo pausa al final de la frase, es la pausa del punto | ______ |
+| P5 | `PS>` la orden del paso 4 de «Cómo poner y quitar una clave» | debe decir `True`; sin el flag, `%` no se expande (a propósito) | ______ |
 
-```powershell
-cd C:\Asia
-git status --short      # vacío (o solo lo que hayas editado tú, como settings.json)
-ollama ps               # sin modelos cargados
-```
+#### N1 a N4 (datos simulados; no instalan nada ni usan la red)
 
-## Pruebas nuevas del 12-dic (maratón del sábado; escritas por mí, **ninguna probada por ti**)
+N1 no necesita claves. N2 y N3 necesitan `"asia_2_x": true` y abrir Asia así: `PS> cd C:\Asia` y `PS> asia`.
 
-Todo en PowerShell 5, en `C:\Asia`. Las N2 y N3 necesitan `"asia_2_x": true` en tu `config\settings.json` (ponla y **quítala al acabar**).
-Ninguna instala nada ni usa la red.
-
-| # | Haz esto | Debe salir |
-|---|---|---|
-| N1 | `cd C:\Asia` y luego `.\.venv\Scripts\python.exe test\manual\check_2x_sabado.py` | 14 líneas `OK` y `Todo bien.` Es el repaso con datos simulados de `/imagen`, texto en vivo y `/dispositivos`; no toca tus carpetas |
-| N2a | Copia una foto tuya a la raíz de Asia: `Copy-Item $env:USERPROFILE\Pictures\MIFOTO.jpg C:\Asia\data\imagenes\MIFOTO.jpg` (cambia el nombre; si la carpeta no existe, créala con `New-Item -ItemType Directory -Force C:\Asia\data\imagenes`) y guarda su huella: `Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | una huella SHA256 |
-| N2b | En Asia, una por una: `/imagen C:\Asia\data\imagenes\MIFOTO.jpg aclarar`, `... contraste`, `... recortar`, `... ampliar 2`, `... enderezar` | cada una dice qué hizo y dónde dejó la copia (`MIFOTO_aclarar.png`, etc., en la misma carpeta, con `_2` si repites). **recortar** y **enderezar** pueden decir «no veo…» y no escribir nada: es lo correcto si la foto no lo necesita |
-| N2c | Otra vez `Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | **la misma** huella que en N2a: el original no cambió |
-| N2d | Abre una copia `_aclarar.png` en el Explorador: clic derecho → Propiedades → Detalles | sin modelo de cámara, sin fecha de toma y **sin GPS**. Si tu foto estaba girada, la copia sale derecha |
-| N2e | `/imagen C:\Windows\notepad.exe aclarar` y `/imagen C:\Asia\data\imagenes\NOEXISTE.png aclarar` | las dos se niegan con un mensaje, sin cargar nada raro |
-| N2f | `/imagen C:\Users\TUUSUARIO\Pictures\MIFOTO.jpg aclarar` (una foto **fuera** de `C:\Asia`) | **te pregunta** si puede leerla; contesta `no` y no escribe nada; repite y contesta `sí` y la copia aparece en `data\imagenes` |
-| N3a | Prepara los datos simulados con el bloque de abajo (**bloque N3a**) | los dos archivos copiados |
-| N3b | En Asia: `/dispositivos listar` | 4 aparatos con «DATOS SIMULADOS», MAC sin las 3 últimas partes, dos «MAC aleatoria», y el de nombre hostil con «(omitido: parece una orden…)» |
-| N3c | `/dispositivos autorizar 2 tv-sala` y contesta `no`; luego repite y contesta `sí`; luego `/dispositivos listar` | con `no`, nada; con `sí`, «Autorizado como tv-sala» y en la lista «autorizado como tv-sala». El archivo queda en `%LOCALAPPDATA%\Asia\dispositivos\autorizados.json`, **fuera de `C:\Asia`** |
-| N3d | `/dispositivos autorizar 1 router` | se niega: sin nombre de instancia mDNS no basta la MAC |
-| N3e | Cambia un nombre con el **bloque N3e** de abajo y repite `/dispositivos listar` | el aparato 2 sale «¡CAMBIÓ!» y no cuenta como autorizado |
-| N3f | `/dispositivos olvidar tv-sala` y contesta `sí`; para limpiar todo, el **bloque N3f** | «Olvidé tv-sala»; carpeta borrada |
-| N4 | `/escucha` en vivo (Z5) | **nada que probar todavía**: el módulo está hecho y probado con audio simulado, pero no está enganchado al launcher (cargaría Whisper). Necesita tu «sí» |
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| N1 | `PS> .\.venv\Scripts\python.exe test\manual\check_2x_sabado.py` | 14 líneas `OK` y `Todo bien.` | ______ |
+| N2a | `PS> New-Item -ItemType Directory -Force C:\Asia\data\imagenes`; luego `PS> Copy-Item "$env:USERPROFILE\Pictures\FOTO.jpg" C:\Asia\data\imagenes\MIFOTO.jpg` (cambia `FOTO.jpg` por una foto tuya; si está en OneDrive, pon su ruta); luego `PS> Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | una huella SHA256: cópiala | ______ |
+| N2b | `Asia> /imagen data\imagenes\MIFOTO.jpg aclarar`, y luego igual con `contraste`, `recortar`, `ampliar 2` y `enderezar` | cada una dice qué hizo y la ruta de la copia (`MIFOTO_aclarar.png`…; con `_2` si repites). `recortar` y `enderezar` pueden decir que no ven nada claro y no escribir: es correcto | ______ |
+| N2c | `PS> Get-FileHash C:\Asia\data\imagenes\MIFOTO.jpg` | **la misma** huella de N2a | ______ |
+| N2d | `PS> explorer C:\Asia\data\imagenes`; clic derecho en `MIFOTO_aclarar.png` → Propiedades → Detalles | sin modelo de cámara, sin fecha de toma y sin GPS; si la foto estaba girada, la copia está derecha | ______ |
+| N2e | `Asia> /imagen C:\Windows\notepad.exe aclarar` (si pregunta si puede leerlo, `sí`) y `Asia> /imagen data\imagenes\NOEXISTE.png aclarar` | la primera se niega por el formato; la segunda dice que no pudo leerlo; ninguna escribe nada | ______ |
+| N2f | `PS> Copy-Item C:\Asia\data\imagenes\MIFOTO.jpg $env:TEMP\fuera.jpg` y `PS> "$env:TEMP\fuera.jpg"`; luego `Asia> /imagen <la ruta que salió> aclarar` | **pregunta** si puede leerlo. Con `no`, no escribe nada; repite, contesta `sí` y aparece `data\imagenes\fuera_aclarar.png` | ______ |
+| N3a | Ejecuta el **bloque N3a** en PowerShell | sin errores | ______ |
+| N3b | `Asia> /dispositivos listar` | 4 aparatos, «DATOS SIMULADOS», MAC enmascaradas, dos «MAC aleatoria» y el nombre hostil como «(omitido: parece una orden…)» | ______ |
+| N3c | `Asia> /dispositivos autorizar 2 tv-sala` y contesta `no`; repite y contesta `sí`; `Asia> /dispositivos listar` | con `no`, nada; con `sí`, «Autorizado como tv-sala» y sale así en la lista | ______ |
+| N3d | `Asia> /dispositivos autorizar 1 router` | se niega: sin nombre de instancia mDNS no basta la MAC | ______ |
+| N3e | Ejecuta el **bloque N3e**; `Asia> /dispositivos listar` | el aparato 2 sale «¡CAMBIÓ!» y no cuenta como autorizado | ______ |
+| N3f | `Asia> /dispositivos olvidar tv-sala` y `sí`; `/salir`; **bloque N3f** | «Olvidé tv-sala» y la carpeta borrada | ______ |
+| N4 | Nada | el texto en vivo (Z5) no está enganchado al launcher: necesita tu «sí» | — |
 
 Bloque N3a:
 
@@ -535,20 +532,24 @@ Copy-Item C:\Asia\test\fixtures\dispositivos\arp_es.txt (Join-Path $d 'arp.txt')
 Copy-Item C:\Asia\test\fixtures\dispositivos\mdns.json (Join-Path $d 'mdns.json')
 ```
 
-Bloque N3e:
+Bloque N3e (lee y escribe en UTF-8; `Set-Content` de PowerShell 5 cambiaría los acentos):
 
 ```powershell
 $m = Join-Path $env:LOCALAPPDATA 'Asia\dispositivos\simulado\mdns.json'
-(Get-Content $m) -replace 'Google-TV-Sala','Otro' | Set-Content $m
+$texto = [IO.File]::ReadAllText($m).Replace('Google-TV-Sala', 'Otro')
+[IO.File]::WriteAllText($m, $texto)
 ```
 
-Bloque N3f (limpiar todo):
+Bloque N3f:
 
 ```powershell
 Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'Asia\dispositivos')
 ```
 
-Si algo falla, dime el número (N2c, N3e…) y lo que salió. `data\imagenes\` está en `.gitignore`, así que tus fotos no se pueden colar en un commit.
+#### Al terminar
+
+`PS> Copy-Item $env:TEMP\settings.copia.json C:\Asia\config\settings.json -Force` (deja tus ajustes como estaban). Si algo
+falla, dime el número (N2c, P3…) y lo que salió.
 
 ## Duet · `/avisos` (11-dic; escrito por mí, **nada probado por ti**)
 
