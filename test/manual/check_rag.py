@@ -73,6 +73,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from core import wikipedia_dual
 from core import programas, prompts
 from core.actions import explore
 from core.rag import vector_store
@@ -639,6 +640,8 @@ ANSWERS = []
 
 def answer_row(brain, question, expected=None):
     """(estado, cita el archivo, segundos, lo que se muestra) de una pregunta con el modelo real."""
+    # Mide la biblioteca: sin la salida a la Wikipedia web (core/wikipedia_dual.py).
+    wikipedia_dual.transport = lambda brain: None
     start = time.perf_counter()
     shown = brain.process(f"/buscar {question}")
     seconds = time.perf_counter() - start

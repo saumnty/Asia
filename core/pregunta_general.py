@@ -8,6 +8,7 @@ solo la consulta que se enseñó. Sin resultados que traten de lo preguntado, "N
 """
 import re
 
+from core import wikipedia_dual
 from core.permissions import puente
 from core.provenance import WEB, Fragment, current_fragments, record
 from core.rag.library import named_in_question, questions_group
@@ -115,10 +116,25 @@ def relevant_results(question: str, results: list) -> list:
             if 2 * len(wanted & set(con_contenido(f"{result.titulo} {result.resumen}"))) >= len(wanted)]
 
 
+def covers(question: str, result) -> bool:
+    """El resultado dice todas las palabras que dan el tema: la copia local basta y no se sale a la web."""
+    wanted = {word for word in con_contenido(question) if word not in FILLER}
+    return bool(wanted) and wanted <= set(con_contenido(f"{result.titulo} {result.resumen}"))
+
+
 def search(brain, query) -> str:
-    """Tras el "sí": busca la consulta que se enseñó. Sin nada que trate de ella, "No lo sé"."""
+    """Tras el "sí": la copia local de Wikipedia y, si no basta, la consulta que se enseñó, en la web. Sin nada
+    que trate de ella, "No lo sé"; sin internet, lo dice."""
     # Lo que viene de la web no entra en el historial de la charla.
     brain.last_action = None
+
+    local = wikipedia_dual.local_results(brain, query.texto)
+    enough = [result for result in local if covers(query.texto, result)]
+
+    if enough:
+        answer = f"{wikipedia_dual.FROM_LOCAL}\n\n{wikipedia_dual.blocks(enough, with_url=False)}"
+        record(Fragment(WEB, answer))
+        return answer
 
     try:
         # El "sí" del usuario es la respuesta a lo que pregunte el motor de permisos por esta consulta.
@@ -128,9 +144,20 @@ def search(brain, query) -> str:
         return DONT_KNOW
 
     if not results:
-        return DONT_KNOW
+        if not wikipedia_dual.offline(found):
+            return DONT_KNOW
 
-    blocks = [f"{result.titulo}\n{result.resumen}\n{result.url}" for result in results]
-    answer = "\n\n".join([UNVERIFIED] + blocks)
+        # Sin internet, lo que la copia local tenga del tema, aunque sea a medias.
+        partial = relevant_results(query.texto, local)[:RESULTS]
+
+        if not partial:
+            return f"{DONT_KNOW} {wikipedia_dual.OFFLINE}"
+
+        answer = f"{wikipedia_dual.OFFLINE}\n\n{wikipedia_dual.FROM_LOCAL}\n\n" \
+                 + wikipedia_dual.blocks(partial, with_url=False)
+        record(Fragment(WEB, answer))
+        return answer
+
+    answer = f"{UNVERIFIED}\n\n{wikipedia_dual.blocks(results)}"
     record(Fragment(WEB, answer))
     return answer

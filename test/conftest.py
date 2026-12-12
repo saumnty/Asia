@@ -228,3 +228,17 @@ def no_unload_wait(monkeypatch):
     from providers import ollama_models
 
     monkeypatch.setattr(ollama_models, "UNLOAD_WAIT", 0)
+
+
+@pytest.fixture(autouse=True)
+def wikipedia_sin_red_ni_copia_real(monkeypatch):
+    """Ninguna prueba sale a Wikipedia ni lee el .zim real (core/wikipedia_dual.py): solo lo que ella ponga."""
+    from core import wikipedia_dual
+
+    class SinCopia:
+        def buscar(self, query, n):
+            return []
+
+    monkeypatch.setattr(wikipedia_dual, "transport", lambda brain: getattr(brain, "web_transport", None))
+    monkeypatch.setattr(wikipedia_dual, "local_factory",
+                        lambda brain: getattr(brain, "local_wiki_factory", None) or SinCopia)

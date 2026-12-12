@@ -5,6 +5,7 @@ from pathlib import Path
 
 from core import flag_2x
 from core import prompts
+from core import wikipedia_dual
 from core.permissions import puente
 from core.provenance import current_fragments
 from core.rag.entities import about_entities, missing_names
@@ -159,6 +160,8 @@ class ExploreActions:
         # La procedencia antes de buscar: lo que la búsqueda lea no es parte de la duda.
         sources = current_fragments()
         answer = self.search_project_rag_answer(text, params)
+        # «… en wikipedia» y la copia local no contestó: la web, diciendo de dónde salió (core/wikipedia_dual.py).
+        answer = wikipedia_dual.with_web_fallback(self, params.get("question", text), answer, sources)
 
         # Con el flag asia_2_0: lo aprendido de la web, aparte, o la oferta de investigar (comandos_2_0.py).
         learn = getattr(self, "with_learning", None)

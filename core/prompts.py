@@ -23,7 +23,7 @@ NOTHING_TO_ANSWER = (
     NOT_FOUND, NOT_FOUND_IN_DOCS, NOT_FOUND_IN_WIKIPEDIA, NOT_FOUND_IN_QA, NOT_FOUND_IN_SOURCES,
     WIKIPEDIA_MISSING, QA_MISSING,
 )
-FROM_WIKIPEDIA = "De Wikipedia, no de tus proyectos:"
+FROM_WIKIPEDIA = "De la copia local de Wikipedia, no de tus proyectos:"
 FROM_QA = "De preguntas y respuestas de Stack Exchange, no de tus proyectos:"
 # Lo que encabeza los fragmentos si había material, pero ninguna línea lo responde.
 NO_DIRECT_ANSWER = "No encontré una respuesta directa. Esto es lo más relevante:"
