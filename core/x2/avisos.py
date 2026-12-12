@@ -44,6 +44,8 @@ MAX_CONSULTAS_TOTAL_DIA = 6
 MAX_RESULTADOS = 8
 MAX_AVISOS_POR_CORRIDA = 5
 MAX_VISTOS = 500
+CANAL_AVISO = "notificacion_windows"
+MOTOR_BUSQUEDA = "searxng_local"
 MAX_PENDIENTES = 50
 MAX_VIGIAS = 20
 TIEMPO_MAX_S = 25                         # tope de una búsqueda; el transporte ya corta a los 10 s y 300 KB
@@ -96,6 +98,12 @@ def _fecha(valor):
 
 # ---------------------------------------------------------------- el vigía
 
+def alcance() -> list:
+    """Lo que un vigía puede hacer, aparte de su frase: entra en la huella de la aprobación (13.B)."""
+    return [MAX_CONSULTAS_VIGIA_DIA, MAX_CONSULTAS_TOTAL_DIA, MAX_RESULTADOS, MAX_AVISOS_POR_CORRIDA,
+            DESDE, HASTA, CANAL_AVISO, MOTOR_BUSQUEDA]
+
+
 @dataclass
 class Vigia:
     id: str
@@ -113,7 +121,11 @@ class Vigia:
     creado: datetime | None = None
 
     def huella(self) -> str:
-        datos = json.dumps([self.consulta, self.ciudad, self.repetir, self.hora], ensure_ascii=False)
+        """Lo que aprobaste: la consulta, la ciudad, la repetición y la hora, MÁS lo que el vigía puede hacer (topes de
+        consultas y resultados, ventana horaria y canal de aviso, ver `alcance()`): subir un tope cambia la huella y
+        el vigía vuelve a pedir tu sí. Es un hash sin clave: protege de un descuido, no de un proceso local que edite
+        el archivo (2x_DISENO.md, 13.B)."""
+        datos = json.dumps([self.consulta, self.ciudad, self.repetir, self.hora, alcance()], ensure_ascii=False)
         return hashlib.sha256(datos.encode("utf-8")).hexdigest()
 
     @property
@@ -701,6 +713,29 @@ def _bloque(settings) -> dict:
 
 # ---------------------------------------------------------------- el buscador real (SearXNG local)
 
+def url_de_bucle_local(url: str) -> bool:
+    """True solo si la URL es http(s) y su servidor es «localhost» o una IP literal de bucle local (127.x, ::1).
+    Un nombre cualquiera, o una IP de la red de casa, no vale para Duet: no se resuelve ningún nombre."""
+    import ipaddress
+
+    try:
+        partes = urlsplit(str(url or "").strip())
+        servidor = (partes.hostname or "").lower()
+    except ValueError:
+        return False
+
+    if partes.scheme not in ("http", "https") or not servidor:
+        return False
+
+    if servidor == "localhost":
+        return True
+
+    try:
+        return ipaddress.ip_address(servidor).is_loopback
+    except ValueError:
+        return False
+
+
 def buscador_searxng(settings, engine, transporte=None, libro=None):
     """buscar(consulta) -> resultados, con SOLO SearXNG local (gasto 0). None si no hay un SearXNG local."""
     from core.gastos.libro import LibroGastos
@@ -711,7 +746,8 @@ def buscador_searxng(settings, engine, transporte=None, libro=None):
     transporte = transporte or Transporte()
     motor = MotorSearxng(transporte, config.get("searxng_url", ""), config.get("searxng_engines") or ())
 
-    if not motor.disponible():
+    # Solo en esta máquina y sin resolver nombres (13.G, DNS rebinding): «localhost» o una IP de bucle local.
+    if not url_de_bucle_local(motor.url) or not motor.disponible():
         return None
 
     libro = libro or LibroGastos.desde_config({"gastos": settings.get("gastos")})
