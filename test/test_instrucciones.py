@@ -133,3 +133,11 @@ def test_el_router_no_deja_salir_la_instruccion_ni_en_el_historial(monkeypatch, 
     assert "Responde" not in answer and "Responde" not in "".join(chunks)
     assert "".join(chunks) == answer
     assert router.history[-1]["content"] == answer
+
+
+def test_el_resumen_de_varias_voces_pide_cada_postura_y_no_inventar_relaciones():
+    prompt = meeting_prompt("Hay que entregar el viernes. No, yo digo que el lunes.")
+
+    assert "si hay dos posturas o más, resume cada una" in prompt
+    assert "uno dice que" in prompt and "otro responde que" in prompt
+    assert "relaciones que no se dijeron" in prompt

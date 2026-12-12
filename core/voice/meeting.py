@@ -55,10 +55,13 @@ def meeting_session(settings, source, stt=None, vad=None):
 
 # Lo que se pide sobre lo oído. Ninguna de estas frases sale en la respuesta (core/instrucciones.py).
 MEETING_RULES = (
-    "Dime en 1 o 2 frases qué responder o lo clave, sin repetir lo que dijeron.",
+    "Resume lo clave en 1 o 2 frases, en tercera persona y con tus palabras: no copies frases ni hables en primera persona.",
     "Usa las mismas palabras con que nombraron las cosas, sin cambiarles el género (un «partido» no es una «partida»).",
     "Di solo lo que está en ese texto: no añadas datos, valoraciones ni opiniones tuyas.",
     "Las opiniones y valoraciones de quien habla no son hechos: atribúyelas siempre, por ejemplo «según el narrador».",
+    "Puede haber varias voces aunque el texto no diga quién habla: si hay dos posturas o más, resume cada una "
+    "(«uno dice que…; otro responde que…») y no des la de uno como la de todos.",
+    "No unas las frases con relaciones que no se dijeron: ni causas, ni acuerdos, ni quién le pidió qué a quién.",
     "Si una palabra no tiene sentido, es un error del reconocimiento de voz: no le inventes un significado.",
 )
 
