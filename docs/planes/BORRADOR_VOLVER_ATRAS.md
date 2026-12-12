@@ -53,8 +53,9 @@ interruptor: `"voice": {"max_spoken_chars": <número grande>}` en tu `settings.j
 
 ## 4 · Si lo que falla es un cambio de `config/`, no de código
 
-`config/defaults.json` tiene una copia de seguridad automática (`data/config_buena/`, ignorada por git). Es la última copia buena que
-guarda Asia al cambiar ajustes; **no se restaura sola**: si hace falta, la copias tú a mano y me avisas.
+`data/config_buena/` (ignorada por git) guarda la última copia que se leyó **bien**, y Asia solo la usa si un JSON queda **roto**
+(no si un valor es malo): se actualiza cada vez que el archivo se lee sin errores, así que **no sirve para deshacer un valor
+equivocado**. Para eso, `git revert` del commit de `config/defaults.json` (sección 2) o quitar la clave de tu `settings.json`.
 
 ## 5 · Qué comprobar siempre después de volver atrás
 
