@@ -360,7 +360,7 @@ ASIA 2.x · después del núcleo
     ⬜ los demás escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
- 🔄 Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
+ ✅ Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
         guarda la lista, /silencio pregunta si la minimiza, y /mostrar o
         /sin silencio restauran; /salir en silencio no restaura y al
         volver a abrir pregunta; motor de permisos (nivel Ejecutar)
@@ -369,9 +369,7 @@ ASIA 2.x · después del núcleo
         ✅ 6-dic: al restaurar, cada ventana vuelve a su sitio en la pila (SetWindowPos; solo con ventanas falsas)
         ✅ 8-dic: la que estaba arriba ya no vuelve al fondo; se repasa la pila una vez (solo ventanas falsas;
            PRUEBAS_SEMANA, filas 52 a 54)
-        ⬜ prueba manual (Z4_PLAN, sección 6): programa de administrador
-           sin comprobar; maximizada, foco y orden de la pila medidos solo con
-           ventanas propias o falsas
+        ✅ prueba manual (Z4_PLAN, sección 6), ciclo completo con los puntos 5, 6, 7 y 9 (informe de Santiago, 12-dic)
  🔄 /imagen: aclarar, contraste, recortar, enderezar y ampliar YA con Pillow (12-dic);
     falta quitar ruido (OpenCV, sin aprobar); nunca sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
     modelo de visión local medido con check_*. 📄 diseño: 2x_DISENO.md, sección 11
@@ -472,7 +470,7 @@ ASIA 2.x · después del núcleo
         ⬜ cablear al launcher, elegir la tecla y probar con micrófono
  🔄 Voz: números y siglas
         ✅ 8-dic: %, grados, unidades, horas, dinero, ordinales y siglas sin vocales (asia_2_x, sin oírlo)
-        ⬜ tu prueba de oído (PRUEBAS_SEMANA, filas 55 a 57)
+        ✅ tu prueba de oído (PRUEBAS_SEMANA, filas 55 a 57) (informe de Santiago, 12-dic)
  ⬜ Bots personalizados con credenciales limitadas
  ⬜ V   Visión
  ⬜ K   Avatar bóxer e identidad visual completa
@@ -596,7 +594,7 @@ LOTE DEL VIERNES 11-dic
  ✅ escucha: mismas palabras y opiniones atribuidas (6 de 6 con qwen3)
  ✅ Z4: las restauradas no se quedan al fondo (medido con ventanas propias)
  ⬜ tu prueba: oído (por ciento, tope), "di te amo lo más alargado posible"
-    con --voz y Z4 con tus apps y la ventanita
+    con --voz y Z4 con tus apps y la ventanita (Z4 ✅ (informe de Santiago, 12-dic))
 
 PENDIENTES DEL VIERNES 4-dic
  ✅ pipx install y uv tool install preguntan por el nombre del paquete
@@ -612,8 +610,8 @@ PENDIENTES TUYOS
  ⬜ Probar Z3 con audio real (bocinas Realtek, no Bluetooth): /silencio,
     /ventana, /escucha, video en español, Enter en la ventana; luego en
     una reunión de prueba compartiendo pantalla
- ⬜ Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas
-    maximizado, WhatsApp y un programa de administrador
+ ✅ Probar Z4 a mano (docs/planes/Z4_PLAN.md, sección 6): Bloc de notas
+    maximizado, WhatsApp y un programa de administrador (informe de Santiago, 12-dic)
  ⬜ contestar docs/planes/DECISIONES_PENDIENTES.md (incluye las 8 de la
     Parte 2, las de NOCHE_PREGUNTAS y Windows Home o Pro)
  ✅ herramientas de B5 y B7 instaladas (29-nov)

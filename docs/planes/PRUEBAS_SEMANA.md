@@ -54,7 +54,7 @@ Anota el resultado, salga lo que salga. Si falla algo que parezca de Asia y no d
 ## Sin flag: Z4, web, MCP
 
 - [x] 2. **Z4** (B0): `Z4_PLAN.md`, sección 6 (~20 min). Si sale "1 de 2", anota las apps y cuántas ventanas tenían. ✅ puntos 5, 6, 7 y 9 incluidos (informe de Santiago, 5/6-dic y 12-dic)
-  **Repetir a mano tras los arreglos del 5-dic (noche):** puntos **5 y 6** (la maximizada ahora se maximiza otra vez
+  ✅ Repetido (informe de Santiago, 12-dic). **Repetir a mano tras los arreglos del 5-dic (noche):** puntos **5 y 6** (la maximizada ahora se maximiza otra vez
   si Windows la devuelve normal, y el foco vuelve a la terminal) y **9** (`/salir` avisa "No restauro" y al reabrir
   pregunta "¿Restauro?"; ya no borra el estado al salir). Si 5/6 siguen mal, anota qué app y pásame el mensaje.
   **Nuevo (6-dic):** al restaurar, las ventanas deben volver a su sitio en la pila y no al fondo (mira con Alt+Tab o apilando 3 ventanas solapadas antes de `/silencio`). Si no, anota el orden de antes y de después.
@@ -148,7 +148,7 @@ haber hecho la prueba. Después de marcar, pásame la tabla y yo actualizo `2_0_
 | 7  | Servidor MCP real listado y usado desde `/mcp`                      | 4 y 9                                       |                                                                                                                          | ☐               | ☐       | ☐                                      |
 | 8  | `/laboratorio` con ≥ 5 herramientas con resultado                  | 11                                          | herramientas: __                                                                                                         | ☐               | ☐       | ☐                                      |
 | 9  | pip-audit (los modos ya pasaron a 2.x por tu decisión 9)             | 5                                           | 4 líneas OK: sí / no                                                                                                   | ☐               | ☐       | ☐                                      |
-| 10 | Z4 en tu PC (sección 6 y 9 de `Z4_PLAN.md`)                        | 2                                           | puntos ❌: ______                                                                                                        | ☐               | ☐       | ☐                                      |
+| 10 | Z4 en tu PC (sección 6 y 9 de `Z4_PLAN.md`)                        | 2                                           | ninguno ✅ (informe de Santiago, 12-dic)                                                                                                        | ☒               | ☐       | ☐                                      |
 | 11 | Ningún check_* baja                                                  | batería de la noche (`RESUMEN_NOCHE.md`) | `check_rag --wikipedia 0`: 10/12 aceptado entonces; **ahora 12/12** con el experimento fusionado (la base es 12) | ☒ aceptar 10/12 | ☐ A 2.x | ☐ Arreglar el prompt de palabras clave |
 | 12 | Seguridad antes del push (14 a 18 y la auditoría)                    | 14–18                                      |                                                                                                                          | ☐               | ☐       | ☐                                      |
 
@@ -354,7 +354,7 @@ Solo con `"asia_2_x": true`. No hay sandbox real todavía: **nada se ejecuta**, 
 **Marcado:**
 
 - [x] Paso H, filas 52 a 54 ✅ (informe de Santiago, 10 y 11-dic)
-- [x] Paso I, filas 55 a 57 ✅ (informe de Santiago, 10 y 11-dic)
+- [x] Paso I, filas 55 a 57 ✅ (informe de Santiago, 10 y 11-dic) · ✅ (informe de Santiago, 12-dic). Fila 57: solo «cincuenta p…ciento» se corta.
 - [x] Paso J, fila 58 ✅ (informe de Santiago, 10 y 11-dic)
 
 Mismas reglas que la Parte 4. Pulsar-y-hablar y la conversación seguida no tienen filas: son módulos simulados, sin
