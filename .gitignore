@@ -69,3 +69,6 @@ data/skills/
 data/vigia/
 data/cli/
 data/servidor/
+
+# Duet (/avisos): vigías con su consulta, ciudad y lo ya visto; luego, el mapa de remitentes del correo. Datos personales.
+data/avisos/
