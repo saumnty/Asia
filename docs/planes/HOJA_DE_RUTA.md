@@ -131,12 +131,13 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ✅ B0: disco, decisiones y línea base de pytest (Z4 a mano sigue en tus pendientes)
  ✅ B1: huecos de seguridad (Grep/Glob del delegado, pytest de M siempre
         preguntado, reglas "prohibido" con el flag, modo autónomo)
- 🔄 B2: conectado a Brain; código hecho, falta tu prueba manual
- 🔄 B3: /m experimental; falta tu /m a mano y check_m_agente
+ ✅ B2: conectado a Brain; prueba manual hecha (informe de Santiago, 5-dic)
+ ✅ B3: /m experimental; /m a mano y check_m_agente 2/3 (informe de Santiago)
  🔄 B4: web real (Wikipedia); código hecho, falta una corrida que cite
- 🔄 B5: MCP; código hecho y mcp-server-git instalado, falta usarlo desde /mcp
- 🔄 B6: delegación; código hecho, falta la delegación real
- 🔄 B7: Laboratorio; código hecho y herramientas instaladas, falta tu /laboratorio
+        (6-dic, informe de Santiago: 4 consultas reales OK y filtro corregido después)
+ ✅ B5: MCP; mcp-server-git instalado y usado desde /mcp (informe de Santiago)
+ ✅ B6: delegación real hecha (informe de Santiago, 5 y 6-dic)
+ ✅ B7: Laboratorio; /laboratorio con 7 analizadores (informe de Santiago)
  ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
         📄 orden de tus pasos: B8_ORDEN.md
         ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
@@ -144,36 +145,40 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            local, no el código); base y batería en 10
         ⬜ b8-flag sin crear (B8_ORDEN.md, Parte B)
         ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
+        ✅ A8 (limpieza de settings) hecha, según tu informe del 12-dic. Ojo: el
+           12-dic config/settings.json aún tenía "asia_2_0": false y
+           "asia_2_x": false; hay que borrar esas dos líneas antes de B8, porque
+           un false tapa el encendido en defaults.json
  ✅ Fusionada en main (27-nov)
  ✅ F1  Motor de permisos: libre/preguntar/prohibido, bitácora, /permisos,
         /deshacer, puente desde las confirmaciones de 1.0
  ✅ F2  Ejecución segura y control de gastos (tope 5 USD/mes)
- 🔄 F3  M  Agente de varios pasos (/m, experimental)               [2.0]
+ ✅ F3  M  Agente de varios pasos (/m, experimental)               [2.0]
         ✅ modo maratón, guardia de pruebas, check_m_agente --simulado 3/3
         ✅ /m plan|hacer|retomar|estado (parche propuesto, nunca aplicado)
         ✅ una tarea de una sola función queda en un paso (sin medir con el 7B)
         ✅ rechaza el intento que borra una función o clase sin prueba que
            la cubra, y el prompt pide conservar lo existente
         ✅ aviso en /m: "experimental: revisa el diff antes de aplicar"
-        ⬜ /m plan → hacer → retomar a mano, parche aplicado por ti y 0
-           escrituras fuera
-        ⬜ check_m_agente --modo local
+        ✅ /m a mano con suma (informe de Santiago, prueba 10)
+        ✅ check_m_agente --modo local: 2/3, reparar falla (informe de Santiago, prueba 10b)
         → 2.x: check_m --modo local ≥ 6/10 (en 2.0 solo medida informativa,
            no bloquea; ensayo del 5-dic: 0/1 en 03_slugify, calidad del 7B)
         → 2.x: modos openrouter y directo; AppContainer
- 🔄 F4  Delegación a Claude Code                                   [2.0]
+ ✅ F4  Delegación a Claude Code                                   [2.0]
         ✅ hook (.env, settings, memory, Grep/Glob), sesión propia, /delegar,
            check_delegar, una delegación a la vez
-        ⬜ check_delegar.py --iniciar-sesion: que acepte la carpeta propia
-        ⬜ una delegación real en un repo de juguete con un .env falso: rama
+        ✅ check_delegar.py --iniciar-sesion y check_delegar.py (informe de Santiago, 5 y 6-dic)
+        ✅ (informe de Santiago, 5 y 6-dic; la versión de Claude Code quedó sin anotar)
+           una delegación real en un repo de juguete con un .env falso: rama
            asia/delegado-*, auditoría aceptable, 0 líneas del secreto en la
            salida y en hook.jsonl, fusión solo propuesta; anotar la versión
         → 2.x: OpenCode
- 🔄 F5  N  MCP como cliente                                        [2.0]
+ ✅ F5  N  MCP como cliente                                        [2.0]
         ✅ lectura libre, escritura preguntada, claves sin extensión bloqueadas
         ✅ mcp-server-git instalado; check_mcp 4/4 en un juguete (29-nov)
-        ⬜ añadirlo a mcp_servers de tu settings.json (en defaults está vacío)
-        ⬜ con el flag: /mcp listar, una lectura libre y una escritura
+        ✅ añadido a mcp_servers de tu settings.json (informe de Santiago, pruebas 4 y 9)
+        ✅ (informe de Santiago, pruebas 4 y 9) con el flag: /mcp listar, una lectura libre y una escritura
            preguntada sobre un repo que no sea C:\Asia; repetir check_mcp
         → 2.x: GitHub, calendario, AutoCAD
  🔄 F6  W  Búsqueda web y autoaprendizaje                          [2.0]
@@ -183,7 +188,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ conectado a Brain (/aprender, /aprendido, oferta tras /buscar)
         ✅ extractor local, redirecciones que preguntan, TLS con certifi
         ⬜ check_aprender --real con Wikipedia y 1 cita (4-dic: sin cita; usar
-           la pregunta nueva, el año de nacimiento de Hermite)
+           la pregunta nueva, el año de nacimiento de Hermite; 6-dic: 4 consultas
+           reales OK, la cita sigue sin anotar)
         ⬜ revisar 0 claves en logs/ y encender aprendizaje.activo (tú)
         → 2.x: Brave, SearXNG sin Google, Gemini Grounding (Custom Search se
            apaga 1-ene-2027), herramienta de estado de red (era opcional)
@@ -194,12 +200,12 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            propone antes de guardar). Siempre --obey-robots, nunca --stealth;
            nivel Red; prohibido en modo confidencial.
            📄 diseño: 2x_DISENO.md
- 🔄 F7  S  Laboratorio de Seguridad                                [2.0]
+ ✅ F7  S  Laboratorio de Seguridad                                [2.0]
         ✅ /laboratorio, un "sí" por corrida, sin falso "limpio"
         ✅ auditoría de exposición portada de rea (ejecutor y CLI descartados)
         ✅ herramientas instaladas; 7 con resultado sobre Asia, fuera de
            /laboratorio
-        ⬜ tu corrida de /laboratorio sobre Asia con el flag (≥ 5 herramientas)
+        ✅ tu /laboratorio con el flag: 7 analizadores (informe de Santiago, prueba 11)
         ✅ 6-dic: .bandit de la raíz (test, pruebas, logs, data) y el adaptador lo respeta; el informe dice qué dejó fuera
         → 2.x (propuesto): modos de pip-audit (desactivados; prueba con red en
            PRUEBAS_SEMANA, Mié 6), Robot_ROS2, hadolint, atheris
@@ -222,9 +228,9 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ prueba a mano: uno a 2 minutos suena solo; en /silencio sale después
         ✅ 12-dic, 2.x: programados de tipo acción (!nota, !pendientes), con un
            sí previo y solo por el motor; sin probar a mano
- 🔄 Brain                                                          [2.0]
+ ✅ Brain                                                          [2.0]
         ✅ comandos de 2.0, motor de sesión, vetos y golden con y sin flag
-        ⬜ prueba manual con "asia_2_0": true en tu settings.json:
+        ✅ (informe de Santiago, 5-dic) prueba manual con "asia_2_0": true en tu settings.json:
            /permisos log hoy, "recuerda que…" → "deshaz eso" → "sí", las 4
            confirmaciones de 1.0 por texto y voz; luego quitar la clave
  ⬜ Flag                                                           [2.0]
@@ -237,6 +243,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            prueba de humo y ensayo de la vuelta atrás (los corres tú)
         ⬜ 11-dic (tu orden): pruebas V1–V4 y Parte A de B8_ORDEN.md primero; el flag en
            defaults.json y b8-flag solo si V1–V4 salen bien (nada marcado como hecho sin tu prueba)
+           12-dic (informe de Santiago): V1c ⚠️ (pausa tras «50» con %) y V2a ❌ (cuelgue);
+           V1 texto, V1a, V1b, V3 y V4 ✅
  ⬜ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
@@ -540,6 +548,7 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
     tope de tokens a media frase acaba en «…»; con --timing, diagnóstico por
     etapa en logs/voz_diagnostico.jsonl (sin texto)
  🔄 el cuelgue de «di Te amo lo más alargado posible» sigue SIN reproducirse
+    por Claude; a ti te volvió a pasar el 12-dic (V2a ❌, informe de Santiago)
  ✅ Duet: la aprobación de un vigía cubre topes, horario, canal y motor; los
     ajustes solo estrechan; SearXNG solo en bucle local y sin proxy
  ✅ permisos: lista de dispositivos autorizados y archivos de Duet protegidos
