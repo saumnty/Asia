@@ -1,0 +1,13 @@
+
+Interfaz: 192.168.1.10 --- 0x4
+  Dirección de Internet          Dirección física      Tipo
+  192.168.1.1           aa-bb-cc-00-00-01     dinámico
+  192.168.1.40          f4-f5-d8-11-22-33     dinámico
+  192.168.1.41          3a-5b-6c-77-88-99     dinámico
+  192.168.1.50          b8-27-eb-00-00-02     dinámico
+  192.168.1.255         ff-ff-ff-ff-ff-ff     estático
+  224.0.0.22            01-00-5e-00-00-16     estático
+  224.0.0.251           01-00-5e-00-00-fb     estático
+  239.255.255.250       01-00-5e-7f-ff-fa     estático
+  255.255.255.255       ff-ff-ff-ff-ff-ff     estático
+  8.8.8.8               aa-bb-cc-99-99-99     dinámico
