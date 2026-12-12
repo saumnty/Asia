@@ -619,7 +619,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Revisar lo que quedó abierto de la revisión de Fable (sección "No
   arreglado" de docs/MARATON2_REPORTE.md: límite de 1 MB del motor,
   indexar como "leer", tiempo del PDF).
-- Borrar PLAN.md (al cerrar B8).
+- PLAN.md de la raíz borrado el 12-dic.
 - git push de lo posterior a 7f6a387.
 - Si vuelves a generar clips de "Oye Asia", decidir si se usan
   --sin-homofonos y --positivos-ajustados.

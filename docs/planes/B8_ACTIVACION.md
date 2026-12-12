@@ -116,7 +116,7 @@ orden con `"asia_2_0": false` en `settings.json` (lo pones y lo quitas tú). Si 
 ## 7. Cerrar v2.0
 
 1. Escribir `docs/INSTALAR_2.0.md` (no existe), y actualizar CONTEXTO, ARQUITECTURA, README, HOJA_DE_RUTA y ROADMAP.
-   Borrar `PLAN.md`. Commit con pytest completo en verde.
+   `PLAN.md` ya se borró (12-dic). Commit con pytest completo en verde.
 2. `git status --short` limpio salvo `.vscode/` y `docs/parches/`.
 3. `git tag -a v2.0 -m "Asia 2.0"` (local). Comprobar: `git tag --points-at HEAD` dice `v2.0`.
 4. El push de `main` y de la etiqueta lo haces tú, cuando quieras. Antes, la auditoría de PRUEBAS_SEMANA.md,

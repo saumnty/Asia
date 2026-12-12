@@ -25,4 +25,4 @@ llamada).
   la columna "No puede bajar de" del paso 4 de B8_ACTIVACION.md.
 - Si `check_rag` baja, repite esa orden con `"asia_2_0": false` en tu `settings.json` antes de culpar al flag.
 - La etiqueta no se sube sola: `git push origin main` y `git push origin v2.0` los haces tú.
-- Dos cosas no las hace ningún script: quitar o poner la clave `asia_2_0` en tu `settings.json` y borrar `PLAN.md`.
+- Una cosa no la hace ningún script: quitar o poner la clave `asia_2_0` en tu `settings.json`. (`PLAN.md` ya se borró el 12-dic.)

@@ -419,7 +419,7 @@ red: `PRUEBAS_SEMANA.md`, Mié 6. Aceptado: un `METADATA` con enlace duro se lee
 - Pasos: 1) `"asia_2_0": true` en `config/defaults.json` y arreglar las pruebas que asumían "falta = apagado"
   (MARATON2 pregunta 12: 21 pruebas leen `defaults.json`; hoy 12 archivos lo citan). 2) Batería completa de check_*
   (un modelo a la vez) contra la línea base de PROGRESO_2.0. 3) `docs/INSTALAR_2.0.md`, CONTEXTO, ARQUITECTURA,
-  README; borrar `PLAN.md`; etiqueta local `v2.0` (sin push).
+  README; borrar `PLAN.md` (hecho el 12-dic); etiqueta local `v2.0` (sin push).
 - Volver atrás: `"asia_2_0": false` en `settings.json` (lo escribe Santiago; gana sobre `defaults.json`,
   `config/settings_manager.py:39-48`) o la opción `--sin-2-0` del launcher con `SettingsManager.set_overrides`;
   rama `pre-2.0-flag` antes del commit.

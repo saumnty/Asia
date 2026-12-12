@@ -153,10 +153,10 @@ desconocido y las 4 confirmaciones siguen igual; sin la clave, `True`.
 ### B4 · Cerrar v2.0
 
 ```powershell
-git rm PLAN.md
+# PLAN.md de la raíz ya se borró el 12-dic (maratón): no hay que hacer `git rm`.
 # actualiza CONTEXTO.md, ARQUITECTURA.md, README.md, HOJA_DE_RUTA.md y ROADMAP.md (lo que cambió: 2.0 en main)
-git add PLAN.md docs\CONTEXTO.md docs\ARQUITECTURA.md README.md docs\planes\HOJA_DE_RUTA.md ROADMAP.md
-git commit -m "Cierra 2.0: borra PLAN.md y actualiza la documentación"
+git add docs\CONTEXTO.md docs\ARQUITECTURA.md README.md docs\planes\HOJA_DE_RUTA.md ROADMAP.md
+git commit -m "Cierra 2.0: actualiza la documentación"
 & $py -m pytest; echo "rc=$LASTEXITCODE"           # rc=0
 git status --short                                  # vacío (o solo .vscode/ y docs/parches/)
 .\scripts\b8\etiquetar_v2_0.ps1                     # crea la etiqueta LOCAL v2.0 si todo cuadra

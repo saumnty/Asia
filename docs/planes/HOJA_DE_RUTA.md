@@ -74,7 +74,7 @@ ASIA 1.1 · deuda y pulido
         ⬜ unos días de uso real vigilando falsas
         💡 v0.4 solo si se dispara en uso real
  ✅ Fusionar 2.0-maraton2 y 2.0-fable a main (27-nov)
- ⬜ Borrar PLAN.md
+ ✅ Borrar PLAN.md (12-dic)
  🔄 Primera /buscar en frío: ~22 s por texto, ~18 s con asia_2_x (los 78 s
     no se reprodujeron; docs/planes/BUSCAR_FRIO_8DIC.md)
  ✅ 8-dic: 2.x cableado a Brain (apagado), /modelos recomendar y cuaderno
@@ -233,7 +233,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ⬜ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
-        ⬜ borrar PLAN.md
+        ✅ borrar PLAN.md (12-dic)
         ⬜ etiqueta local v2.0 (el push lo haces tú)
 
 ASIA 2.x · después del núcleo

@@ -41,7 +41,7 @@ usar la red para escribirlo.
 | `/laboratorio` con ≥ 5 herramientas | 7 con resultado, fuera de `/laboratorio`; pip-audit (modos), `pipx run` y `uvx` movidos a 2.x (dec. 9) | corrida con `/laboratorio` |
 | Ningún check_* baja | sin medir desde el 16/17-nov | `scripts\b8\bateria.ps1` (no ejecutado; lo corres tú) |
 | pytest rc=0 en cada commit | último completo: ver `RESUMEN_NOCHE.md` | – |
-| Flag en `defaults.json`, vuelta atrás probada, `INSTALAR_2.0.md`, CONTEXTO, `v2.0` | `INSTALAR_2.0.md` repasado y los 5 scripts de `scripts/b8/` preparados con su README | encender, ensayar, borrar `PLAN.md`, etiquetar |
+| Flag en `defaults.json`, vuelta atrás probada, `INSTALAR_2.0.md`, CONTEXTO, `v2.0` | `INSTALAR_2.0.md` repasado y los 5 scripts de `scripts/b8/` preparados con su README | encender, ensayar, etiquetar (`PLAN.md` borrado el 12-dic) |
 
 ## Pendiente por bloque
 
@@ -97,7 +97,7 @@ usar la red para escribirlo.
   de humo y ensayo de la vuelta atrás.
 - Código (lo apruebas tú, toca `config/`): `"asia_2_0": true` en `config/defaults.json` y, en el mismo commit,
   `test/test_comandos2.py::test_flag_apagado_por_defecto`, con pytest completo.
-- Cierre: borrar `PLAN.md`, etiqueta local `v2.0`.
+- Cierre: etiqueta local `v2.0` (`PLAN.md` ya borrado el 12-dic).
 - Decisión: `--sin-2-0` no existe en el launcher (la vuelta atrás no lo necesita).
 
 ## Menores de la revisión del 4-dic
@@ -160,7 +160,7 @@ V1c y V2a pasan a ✅ solo cuando él repita R2 y R3 de `PRUEBAS_SEMANA.md` («P
 | 4 | Batería `scripts\b8\bateria.ps1` («ningún check_* baja») | tú | pendiente |
 | 5 | Marcar la tabla de decisiones de `PRUEBAS_SEMANA.md` (fila 10 de Z4: puntos 5, 6 y 9 ✅; el resto del paso 1, lo que tú anotes) | tú | pendiente |
 | 6 | `"asia_2_0": true` en `config\defaults.json` + `test_flag_apagado_por_defecto` en `b8-flag`, pytest completo con y sin `--asia-2-0` | **tu sí** (toca `config/`), solo con 1 hecho | no empezado |
-| 7 | Quitar `asia_2_0` de tu `settings.json`, ensayo de la vuelta atrás (borrador nuevo en `BORRADOR_VOLVER_ATRAS.md`), borrar `PLAN.md`, docs, etiqueta local `v2.0` | tú / con tu sí | no empezado |
+| 7 | Quitar `asia_2_0` de tu `settings.json`, ensayo de la vuelta atrás (borrador nuevo en `BORRADOR_VOLVER_ATRAS.md`), docs, etiqueta local `v2.0` | tú / con tu sí | solo hecho: borrar `PLAN.md` (12-dic) |
 
 Movido a 2.x por ti (sin cambios): pasos C, D y F de la Parte 4, Duet en real (D1 a D3), `/imagen`, `check_m ≥ 6/10`, modos de pip-audit, `pipx run` y `uvx`.
 
