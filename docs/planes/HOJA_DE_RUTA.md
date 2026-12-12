@@ -278,6 +278,10 @@ ASIA 2.x · después del núcleo
            pide tu "sí": Docker/WSL2 o VM, la imagen de ARTEX, los
            objetivos autorizados, API externa o solo local y la primera
            corrida
+        📄 Shannon (KeygraphHQ, AGPL-3.0), pentester autónomo de apps web:
+           mirror de solo lectura; no se ejecuta. Requisitos, licencia y
+           cómo convivir con ARTEX: SHANNON_NOTA.md. No es un punto a
+           implementar
         💡 Modelo local sin censura (tipo abliterated) para el
            Laboratorio, para que no se niegue a tareas legítimas de
            seguridad; no cambia el "sí" ni el sandbox que protegen la PC

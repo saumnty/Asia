@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 12-dic: Shannon archivado como mirror en `C:\archivo_repos\KeygraphHQ__shannon.git` (commit `ccd96a2`), sin ejecutar ni instalar
+  nada; nota en docs/planes/SHANNON_NOTA.md.
 - 12-dic (maratón nocturno), sin push, nada instalado ni encendido, `config/` y `memory/` sin tocar: «repite/di tal cual X» devuelve solo X sin
   modelo (core/eco.py); texto y voz salen a trozos aunque no haya fin de frase; `%` → «por ciento» antes de separar frases; identidad sin
   género (decisión tuya); resumen de escucha sin añadidos y «catarra» → «Catar»; `data/avisos/` al .gitignore. **El cuelgue de 5 min de
@@ -556,6 +558,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   el Laboratorio; ingeniería inversa y análisis de binarios con el motor
   de permisos y sandbox. ⬜ Falta medir la RAM de ARTEX, PostgreSQL y un
   modelo local corriendo juntos.
+- 📄 Shannon (pentester autónomo de apps web, AGPL-3.0): mirror de solo lectura, sin ejecutar; nota en
+  docs/planes/SHANNON_NOTA.md. No es un punto a implementar.
 - ⬜ J4 (voz en segundo plano), conversación seguida, bots, V (visión),
   K (avatar bóxer), afecto completo, confidencialidad avanzada.
 - ⬜ L: servidor (Jetson para el robot).
