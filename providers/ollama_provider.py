@@ -82,6 +82,8 @@ def cut_notice(response, max_tokens) -> str:
 
 
 # Fin de frase: como en core/voice/reading.py, y también al final del texto.
+# Lo más que se retiene sin ver un fin de frase cuando hay tope de tokens.
+HELD_MAX_CHARS = 160
 SENTENCE_END = re.compile(r"(?<=[^\d\s])[.!?…]+[\"')\]»]*(?=\s|$)|\n")
 
 
@@ -204,6 +206,13 @@ class OllamaProvider:
 
             done, held = sentence_split(held)
             show(done)
+
+            # Sin fin de frase en mucho texto («Teeee amoooo…», una lista sin puntos): no se retiene
+            # todo hasta el tope, que dejaba la pantalla (y la voz) vacía durante la generación.
+            if len(held) > HELD_MAX_CHARS:
+                cut = max(held.rfind(" "), held.rfind("\n")) + 1 or len(held)
+                show(held[:cut])
+                held = held[cut:]
 
         for chunk in stream:
             last = chunk

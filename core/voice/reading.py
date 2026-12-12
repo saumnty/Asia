@@ -23,6 +23,7 @@ BOUNDARY = re.compile(r"(?:(?<=[^\d\s.!?…])[.!?…]|(?<=[\d\s])[.!?…](?=[.!?
 # el texto escrito que se mira (con "di te amo lo más alargado posible" se colgaba).
 MAX_SPOKEN_CHARS = 2000
 PIECE_CHARS = 300
+FORCE_CUT_CHARS = 240
 MAX_RAW_CHARS = 8000
 REPEATED = re.compile(r"(\D)\1{7,}")
 REST_ON_SCREEN = "El resto está en pantalla."
@@ -112,7 +113,18 @@ class SentenceSplitter:
 
             return end
 
-        return None
+        return self.forced_cut()
+
+    def forced_cut(self):
+        """Sin fin de frase en FORCE_CUT_CHARS («Teeee amoooo…», una lista sin puntos): se corta en el
+        último espacio, o a media palabra si no hay. Sin esto no sonaba nada hasta el final de la respuesta."""
+        if len(self.buffer) - self.pos <= FORCE_CUT_CHARS or self.buffer.count(FENCE, self.pos) % 2:
+            return None
+
+        limit = self.pos + FORCE_CUT_CHARS
+        cut = self.buffer.rfind(" ", self.pos + 1, limit)
+
+        return cut + 1 if cut > self.pos else limit
 
     def flush(self) -> str:
         rest = self.buffer[self.pos:]
