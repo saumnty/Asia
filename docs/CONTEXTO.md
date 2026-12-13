@@ -57,7 +57,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   respuesta; «mucho gusto» no se despide; «lo más alargado posible» se dice más despacio sin repetir letras; el resumen de
   escucha separa posturas (probado con qwen3 y texto inventado, no con audio); la etapa «intención» sale desglosada en
   `voz_diagnostico.jsonl`; **Wikipedia: primero la copia local, y la web es/en solo si la local no basta** (no en modo
-  local ni confidencial). **«quién es X» sigue sin consultar Wikipedia** (lo contesta el modelo); no depende de la carpeta.
+  local ni confidencial).
+  **«quién es X» y «quién fue X» consultan la copia local** (perdona una errata) y es./en.wikipedia.org solo si no lo
+  tiene, con el nombre como se escribió y nunca si está en la memoria; la respuesta dice de dónde salió (no depende de
+  la carpeta; la copia local tarda de 1 a 6 s).
   Una tanda de pytest llegó a consultar Wikipedia real con preguntas de ejemplo antes de bloquearlo en `test/conftest.py`.
 - 12-dic (tarde), sin push ni instalaciones: un fallo al imprimir la línea de `--timing` (`OSError [WinError 1]`) ya no
   cierra Asia; «di X» y «repite X» con una frase corta que no pida nada contestan X sin modelo, y «di X lo más alargado
@@ -595,7 +598,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
   resumen de una reunión con dos posturas y «busca en wikipedia …» con y sin internet
   (`test/manual/check_wikipedia_local_web.py --real` sale a la red).
-- Decidir si «quién es X» consulta la Wikipedia local.
+- Probar «quién es Jeffry Epstein» y «quién fue Marie Curie», escrito y por voz, con y sin internet.
 - Borrar de config/settings.json las líneas `"asia_2_0": false` y `"asia_2_x": false`: un false tapará el encendido de B8.
 - Antes de B8: B4 con una cita, repetir V1c y V2a, y probar a mano un programado. Sin marcar en PRUEBAS_SEMANA.md: prueba 5
   (pip-audit), tabla de decisiones, guion del 7-dic (partes 1 a 3), pasos C, D y F, fila 44, R1 a R6, N1 a N4 y D1 a D3.

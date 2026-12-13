@@ -24,7 +24,7 @@ from core.session import Session
 from core.chat_memory import asks_whole_memory, is_recall
 from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
-from core import file_lookup, pregunta_general
+from core import file_lookup, pregunta_general, quien_es
 from core.eco import NOTHING_SAID, asks_what_i_said, greeting_reply, literal_text
 from core.fixed_intents import fixed_intent, is_time_question, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
@@ -610,6 +610,10 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if asks_previous_session(text):
             self.last_action = "chat"
             return previous_session_text(getattr(self, "previous_session", None) or load_summary())
+
+        # «quién es X»: Wikipedia, la copia local primero (core/quien_es.py). Si no es por alguien, la charla.
+        if (reply := quien_es.answer(self, text)) is not None:
+            return reply
 
         if is_clear_chat(text, self.app_names()):
             self.last_action = "chat"

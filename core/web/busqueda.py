@@ -128,9 +128,7 @@ class MotorWikipedia(Motor):
                 respuesta = self.transporte.get(
                     self._api(idioma),
                     params={"action": "query", "list": "search", "srsearch": consulta, "srlimit": n,
-                            "format": "json", "utf8": 1,
-                            # «Jeffry Epstein»: que la búsqueda corrija la errata sola.
-                            "srenablerewrites": 1},
+                            "format": "json", "utf8": 1},
                     headers={"Accept": "application/json"})
 
                 if not respuesta.ok:
