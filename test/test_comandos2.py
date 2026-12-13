@@ -47,7 +47,7 @@ def test_flag_apagado_por_defecto(engine):
     assert not enabled({}) and not enabled(None) and enabled(ON)
     assert Comandos2(engine).handle("/permisos") is None
     defaults = json.loads((paths.CONFIG_DIR / "defaults.json").read_text(encoding="utf-8"))
-    assert defaults.get("asia_2_0", False) is False
+    assert defaults.get("asia_2_0") is True
 
 
 def test_otros_textos_no_son_estos_comandos(engine):
