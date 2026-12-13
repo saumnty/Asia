@@ -243,6 +243,9 @@ def wikipedia_sin_red_ni_copia_real(monkeypatch):
 
     monkeypatch.setattr(quien_es, "local_lookup",
                         lambda brain: getattr(brain, "name_lookup", None) or (lambda name: quien_es.UNAVAILABLE))
+    from core.voice import posturas
+
+    monkeypatch.setattr(posturas, "local_names", lambda: None)
     monkeypatch.setattr(wikipedia_dual, "transport", lambda brain: getattr(brain, "web_transport", None))
     monkeypatch.setattr(wikipedia_dual, "local_factory",
                         lambda brain: getattr(brain, "local_wiki_factory", None) or SinCopia)

@@ -35,6 +35,7 @@ from core.voice import diagnostico
 from core.actions.models import command_text, set_session
 from core.actions.voice import SILENT_BLOCKS, SILENT_SETTING, VOICE_SETTING, WAKE_SETTING, voice_command
 from core.voice import meeting as z3
+from core.voice import posturas
 from core.commands import is_launcher_command, launcher_argument, looks_like_exit, options_text, resolve
 from core.recent_facts import is_affirmative
 from core.confidential import LOCAL_MODE, OPEN_MODE, current_mode
@@ -709,12 +710,29 @@ def answer_meeting(brain, heard):
     """Lo oído va como dato al chat, sin acciones ni comandos, y la respuesta sale en texto (sin voz)."""
     text = z3.fix_heard(heard.text)
     z3.show_meeting(text)
+    known = posturas.local_names()      # para marcar los nombres que quizá se oyeron mal
+    quoted = posturas.summary(text, known)
+
+    # Con opiniones, las posturas se citan tal cual, sin modelo (core/voice/posturas.py).
+    if quoted is not None:
+        print(f"\n{z3.MEETING_MARK} Asia: {quoted}")
+        remember = getattr(getattr(brain, "provider_router", None), "remember_action", None)
+
+        if remember:
+            remember(z3.meeting_prompt(text), quoted, [Fragment(z3.MEETING_LABEL, text)])
+
+        return quoted
 
     with not_my_words(brain):
-        return respond(
+        answer = respond(
             brain, z3.meeting_prompt(text), prefix=f"\n{z3.MEETING_MARK} Asia: ", use_actions=False,
             text_label=z3.MEETING_LABEL, cuttable=True, via=puente.REUNION,
         )
+
+    if note := posturas.names_note(text, known):
+        print(note)
+
+    return answer
 
 
 @contextmanager

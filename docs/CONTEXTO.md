@@ -61,6 +61,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   **«quién es X» y «quién fue X» consultan la copia local** (perdona una errata) y es./en.wikipedia.org solo si no lo
   tiene, con el nombre como se escribió y nunca si está en la memoria; la respuesta dice de dónde salió (no depende de
   la carpeta; la copia local tarda de 1 a 6 s).
+  **Resumen de reunión:** con opiniones, cada postura es una cita textual sin modelo, las preguntas van aparte y se
+  marcan los nombres que la Wikipedia local no conoce (probado con tu transcripción de «Ertoloca»).
   Una tanda de pytest llegó a consultar Wikipedia real con preguntas de ejemplo antes de bloquearlo en `test/conftest.py`.
 - 12-dic (tarde), sin push ni instalaciones: un fallo al imprimir la línea de `--timing` (`OSError [WinError 1]`) ya no
   cierra Asia; «di X» y «repite X» con una frase corta que no pida nada contestan X sin modelo, y «di X lo más alargado
@@ -596,7 +598,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ## Pendientes míos
 - Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
-  resumen de una reunión con dos posturas y «busca en wikipedia …» con y sin internet
+  resumen de una reunión con dos posturas (ahora son citas textuales) y «busca en wikipedia …» con y sin internet
   (`test/manual/check_wikipedia_local_web.py --real` sale a la red).
 - Probar «quién es Jeffry Epstein» y «quién fue Marie Curie», escrito y por voz, con y sin internet.
 - Borrar de config/settings.json las líneas `"asia_2_0": false` y `"asia_2_x": false`: un false tapará el encendido de B8.

@@ -58,9 +58,11 @@ MEETING_RULES = (
     "Resume lo clave en 1 o 2 frases, en tercera persona y con tus palabras: no copies frases ni hables en primera persona.",
     "Usa las mismas palabras con que nombraron las cosas, sin cambiarles el género (un «partido» no es una «partida»).",
     "Di solo lo que está en ese texto: no añadas datos, valoraciones ni opiniones tuyas.",
-    "Las opiniones y valoraciones de quien habla no son hechos: atribúyelas siempre, por ejemplo «según el narrador».",
+    "Una opinión o valoración no es un hecho: si la mencionas, va como cita textual entre «», sin cambiar ni una palabra.",
     "Puede haber varias voces aunque el texto no diga quién habla: si hay dos posturas o más, resume cada una "
     "(«uno dice que…; otro responde que…») y no des la de uno como la de todos.",
+    "No sabes quién habla: no atribuyas lo dicho a una persona concreta.",
+    "Una pregunta no es una postura.",
     "No unas las frases con relaciones que no se dijeron: ni causas, ni acuerdos, ni quién le pidió qué a quién.",
     "Si una palabra no tiene sentido, es un error del reconocimiento de voz: no le inventes un significado.",
 )

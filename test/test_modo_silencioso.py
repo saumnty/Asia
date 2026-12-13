@@ -301,7 +301,7 @@ def test_lo_oido_pide_las_mismas_palabras_y_atribuir_las_opiniones():
     prompt = meeting_prompt("Para mí fue el mejor partido.")
 
     assert "Para mí fue el mejor partido." in prompt
-    assert "sin cambiarles el género" in prompt and "según el narrador" in prompt
+    assert "sin cambiarles el género" in prompt and "cita textual" in prompt
 
 
 def test_el_resumen_de_escucha_no_anade_nada_ajeno_y_atribuye_toda_opinion():
@@ -311,7 +311,7 @@ def test_el_resumen_de_escucha_no_anade_nada_ajeno_y_atribuye_toda_opinion():
 
     assert "1 o 2 frases" in prompt
     assert "Di solo lo que está en ese texto" in prompt and "opiniones tuyas" in prompt
-    assert "atribúyelas siempre" in prompt
+    assert "sin cambiar ni una palabra" in prompt and "narrador" not in prompt
     assert "error del reconocimiento de voz" in prompt
 
 
