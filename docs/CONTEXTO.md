@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 12-dic (noche), sin push: `scripts/b8/bateria.ps1` descarga con `ollama stop` los modelos antes de cada check y espera
+  hasta 60 s; solo salta el check si `ollama ps` no se vacía (probado con un `ollama` de mentira; la batería no se corrió).
 - 12-dic (noche), sin push ni instalaciones, `config/` y `memory/` sin tocar: marcadas R1 a R6 y N1 a N4 en
   PRUEBAS_SEMANA.md; «repite lo que dije» repite tu mensaje anterior sin modelo; las instrucciones internas ya no salen en la
   respuesta; «mucho gusto» no se despide; «lo más alargado posible» se dice más despacio sin repetir letras; el resumen de

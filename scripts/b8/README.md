@@ -19,8 +19,8 @@ llamada).
 ## Notas
 
 - `bateria.ps1` no corre lo que sale a la red o gasta tu plan (`check_delegar`, `check_pip_audit`, `check_aprender --real`,
-  `check_mcp`): van a mano, con PRUEBAS_SEMANA.md. Se niega a pisar un archivo de salida existente y salta un check si
-  `ollama ps` no está vacío. Opciones: `-SoloChecks`, `-SoloPytest`, `-Salida`.
+  `check_mcp`): van a mano, con PRUEBAS_SEMANA.md. Se niega a pisar un archivo de salida existente. Antes de cada
+  check descarga con `ollama stop` lo que quede cargado y lo salta si `ollama ps` no se vacía en 60 s. Opciones: `-SoloChecks`, `-SoloPytest`, `-Salida`.
 - El `rc` del resumen solo dice que el script terminó bien: el número de cada check (20/21, 12/20…) hay que compararlo con
   la columna "No puede bajar de" del paso 4 de B8_ACTIVACION.md.
 - Si `check_rag` baja, repite esa orden con `"asia_2_0": false` en tu `settings.json` antes de culpar al flag.

@@ -7,6 +7,7 @@
 # Los 3 pytest de B8: (1) "pytest" ANTES del commit que enciende asia_2_0 = flag apagado; (2) "pytest --asia-2-0" =
 # flag encendido simulado; (3) "pytest" DESPUÉS del commit = flag encendido de verdad. Este script corre (1)/(3) y
 # (2) cada vez; el rótulo del primero lo decide config\defaults.json. Corre el script antes y después del commit.
+# Antes de cada check descarga con "ollama stop" lo que quede cargado y espera hasta 60 s; si no se vacía, lo salta.
 # Todo es local (Ollama en 127.0.0.1). NO corre lo que sale a la red o gasta tu plan: check_delegar (Anthropic),
 # check_pip_audit (PyPI), check_aprender --real y check_mcp. No hace push, solo lee con git rev-parse, no escribe en config\ ni en
 # memory\ (los check_* y pytest sí escriben en logs\, que git ignora).
@@ -56,10 +57,27 @@ $checks = @(
 
 function Add-Linea([string]$texto) { Add-Content -LiteralPath $Salida -Value $texto -Encoding UTF8 }
 
-function Test-SinModelos {
-    $modelos = @(& ollama ps)
+# Nombres de los modelos cargados: primera columna de "ollama ps", sin la cabecera.
+function Get-Modelos {
+    $lineas = @(& ollama ps)
     if ($LASTEXITCODE -ne 0) { Stop-Paso '"ollama ps" falló.' }
-    return ($modelos.Count -le 1)
+    return @($lineas | Select-Object -Skip 1 | Where-Object { "$_".Trim() } | ForEach-Object { ("$_".Trim() -split '\s+')[0] })
+}
+
+# Descarga lo cargado ("ollama stop") y espera a que "ollama ps" salga vacío; $false si no se vacía a tiempo.
+function Clear-Modelos([int]$maxSegundos = 60) {
+    $modelos = @(Get-Modelos)
+    if ($modelos.Count -eq 0) { return $true }
+    $previo = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'   # "ollama stop" puede escribir en stderr
+    foreach ($modelo in $modelos) { & ollama stop $modelo | Out-Null }
+    $ErrorActionPreference = $previo
+    $limite = (Get-Date).AddSeconds($maxSegundos)
+    while (@(Get-Modelos).Count -gt 0) {
+        if ((Get-Date) -ge $limite) { return $false }
+        Start-Sleep -Seconds 1
+    }
+    return $true
 }
 
 # Corre un comando, copia TODA su salida al archivo y devuelve su código de salida.
@@ -83,7 +101,7 @@ $ollama = Get-Command ollama -ErrorAction SilentlyContinue
 if (-not $SoloPytest) {
     if (-not $ollama) { Stop-Paso 'no encuentro ollama en el PATH.' }
     if ((Read-Host '¿Asia cerrada y sin ventanas minimizadas por ella? (s/n)') -ne 's') { Stop-Paso 'ciérrala primero.' }
-    if (-not (Test-SinModelos)) { Stop-Paso '"ollama ps" muestra modelos cargados; espera a que se descarguen.' }
+    if (@(Get-Modelos).Count -gt 0) { Stop-Paso '"ollama ps" muestra modelos cargados; espera a que se descarguen.' }
 }
 
 $flag = (& $py -c "from config.settings_manager import SettingsManager as S; print(S().get('asia_2_0', False))")
@@ -107,7 +125,7 @@ if (-not $SoloChecks) {
 
 if (-not $SoloPytest) {
     foreach ($fila in $checks) {
-        if (-not (Test-SinModelos)) {
+        if (-not (Clear-Modelos)) {
             Add-Linea "!! $($fila[0]): ollama ps no está vacío; se salta"
             $resumen += [pscustomobject]@{ Paso = $fila[0]; Rc = 'saltado'; Criterio = $fila[2] }
             continue

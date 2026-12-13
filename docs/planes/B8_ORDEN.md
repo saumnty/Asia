@@ -120,12 +120,12 @@ git switch -c b8-flag
 & $py -m pytest --asia-2-0; echo "rc=$LASTEXITCODE" # flag encendido simulado: rc=0
 git add config\defaults.json test\test_comandos2.py
 git commit -m "B8: enciende asia_2_0 por defecto"
-.\scripts\b8\bateria.ps1 -SoloChecks     # con el flag ya encendido; `ollama ps` vacío entre checks (el script salta un check si no)
+.\scripts\b8\bateria.ps1 -SoloChecks     # con el flag ya encendido; el script vacía `ollama ps` entre checks
 git switch main
 ```
 **Debe salir:** los dos pytest con `rc=0`; en la batería, nada por debajo de la columna «No puede bajar de» (salvo lo
-que decidiste en 2.x). Si `bateria.ps1` salta checks porque `ollama ps` no está vacío, espera 5 min o usa
-`ollama stop <modelo>` entre uno y otro. Con `git switch main` el flag vuelve a estar apagado:
+que decidiste en 2.x). Antes de cada check, `bateria.ps1` corre `ollama stop`
+por cada modelo cargado; solo lo salta si `ollama ps` no se vacía en 60 s. Con `git switch main` el flag vuelve a estar apagado:
 ```powershell
 & $py -c "from config.settings_manager import SettingsManager as S; print(S().get('asia_2_0', False))"   # False
 ```

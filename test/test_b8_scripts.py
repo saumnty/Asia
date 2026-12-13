@@ -61,6 +61,46 @@ def test_la_bateria_no_pisa_una_salida_existente_ni_corre_con_modelos_cargados()
     assert "ollama ps" in codigo
 
 
+# Carga solo las funciones de la batería y sustituye "ollama" por una de mentira: no se toca el Ollama real.
+_OLLAMA_FALSO = r"""
+$ast = [System.Management.Automation.Language.Parser]::ParseFile('@BATERIA@', [ref]$null, [ref]$null)
+$ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
+    Where-Object { $_.Name -in 'Stop-Paso', 'Get-Modelos', 'Clear-Modelos' } | ForEach-Object { Invoke-Expression $_.Extent.Text }
+$ErrorActionPreference = 'Stop'
+$global:cargados = @(@CARGADOS@)
+function ollama {
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq 'stop') {
+        $nombre = $args[1]
+        Write-Host "stop $nombre"
+        if (@SE_DESCARGA@) { $global:cargados = @($global:cargados | Where-Object { $_ -ne $nombre }) }
+        return
+    }
+    'NAME    ID    SIZE    PROCESSOR    UNTIL'
+    $global:cargados | ForEach-Object { "$_    0edc    2.9 GB    100% GPU    4 minutes from now" }
+}
+Write-Host "vacio $(Clear-Modelos 2)"
+"""
+
+
+@pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
+@pytest.mark.parametrize("cargados, se_descarga, esperado", [
+    ("", True, ["vacio True"]),
+    ("'qwen3:4b', 'nomic-embed-text:latest'", True, ["stop qwen3:4b", "stop nomic-embed-text:latest", "vacio True"]),
+    ("'qwen3:4b'", False, ["stop qwen3:4b", "vacio False"]),
+], ids=["sin_modelos", "se_descargan", "no_se_vacia"])
+def test_la_bateria_descarga_los_modelos_antes_de_cada_check(tmp_path, cargados, se_descarga, esperado):
+    guion = tmp_path / "prueba.ps1"
+    guion.write_text(_OLLAMA_FALSO.replace("@BATERIA@", str(B8 / "bateria.ps1").replace("'", "''"))
+                     .replace("@CARGADOS@", cargados).replace("@SE_DESCARGA@", "$true" if se_descarga else "$false"),
+                     encoding="utf-8-sig")
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(guion)],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.split("\n")[:-1] == esperado
+    assert "if (-not (Clear-Modelos))" in sin_comentarios(B8 / "bateria.ps1")
+
+
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 @pytest.mark.parametrize("ruta", SCRIPTS, ids=lambda r: r.name)
 def test_los_scripts_parsean(ruta):
