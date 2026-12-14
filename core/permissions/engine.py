@@ -154,6 +154,51 @@ def escritura_protegida(ruta) -> str | None:
             except OSError:
                 continue
     return None
+READ_PROTECTED_MESSAGE = ("No lo hago: {nombre} es un archivo protegido de Asia y no lo leo ni lo muestro; "
+                          "ábrelo tú a mano, fuera de Asia.")
+
+
+def lectura_protegida(ruta) -> str | None:
+    """El nombre si leer `ruta` sería leer un archivo de PROTECTED_READ (config/settings.json) o su copia buena
+    (data/config_buena/settings.json); None si no. Como escritura_protegida, no depende del flag asia_2_0 ni de
+    config/permisos.json: es la barrera de los caminos de 1.0 que leen sin consultar al motor. Compara rutas
+    resueltas: relativa desde la carpeta actual, con "\\" o "/", en mayúsculas, con "\\?\\", con ".." o "." al
+    final, con un flujo "::$DATA", con nombre corto 8.3, por un enlace o por una ruta de red a este equipo."""
+    texto = str(ruta or "").strip().strip("\"'")
+    if not texto:
+        return None
+    protegidos = {r: Path(paths.PROJECT_ROOT) / r for r in PROTECTED_READ}
+    buena = Path(paths.PROJECT_ROOT) / "data" / "config_buena"
+    for nombre in PROTECTED_READ:
+        protegidos[f"data/config_buena/{Path(nombre).name}"] = buena / Path(nombre).name
+    nombres = {Path(r).name.lower() for r in PROTECTED_READ}
+    ultimo = texto.replace("/", BS).rstrip(BS).rsplit(BS, 1)[-1].split(":")[0].rstrip(". ").lower()
+    try:
+        sin_prefijo = PermissionEngine._raw(texto)
+        absoluta = Path(os.path.abspath(sin_prefijo))
+        partes = [absoluta.parts[0], *(p.split(":")[0] for p in absoluta.parts[1:])]
+        candidatos = {Path(os.path.realpath(absoluta)), Path(os.path.realpath(Path(*partes)))}
+        for nombre, protegido in protegidos.items():
+            protegido = Path(os.path.realpath(protegido))
+            for candidato in candidatos:
+                if os.path.normcase(str(candidato)) == os.path.normcase(str(protegido)):
+                    return nombre
+                try:
+                    if candidato.exists() and protegido.exists() and os.path.samefile(candidato, protegido):
+                        return nombre
+                except OSError:
+                    continue
+        # Una ruta de red o de dispositivo que no se pudo comparar: con ese nombre (o uno corto), por si acaso.
+        barras = texto.replace("/", BS)
+        rara = PermissionEngine._is_network_path(texto) \
+            or (barras.startswith((*DEVICE_PREFIXES, NT_PREFIX)) and sin_prefijo[1:2] != ":")
+        if rara and (ultimo in nombres or "~" in ultimo):
+            return PROTECTED_READ[0]
+    except (OSError, ValueError, RuntimeError, IndexError):
+        return PROTECTED_READ[0] if ultimo in nombres else None
+    return None
+
+
 # Archivos que se ejecutan solos (pytest, pip, Python al arrancar): crearlos nunca es libre por defecto.
 AUTOEXEC_NAMES = ("conftest.py", "pytest.ini", "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "*.pth", "mypy.ini",
                   ".mypy.ini",

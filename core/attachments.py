@@ -162,6 +162,13 @@ def read_attachment(path: Path, max_chars: int) -> Attachment | str:
     if path.is_dir():
         return f"{path} es una carpeta; solo se adjuntan archivos."
 
+    from core.permissions import puente
+
+    refused = puente.protegido_lectura(path)
+
+    if refused:
+        return refused
+
     if path.suffix.lower() in IMAGE_EXTENSIONS:
         return read_image(path, max_chars)
 

@@ -654,7 +654,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         # Sin archivo, run_sandbox prueba el cambio pendiente.
         if action == "run_sandbox":
-            return self.handle_run_sandbox(text, params)
+            return self.read_refused(action, params) or self.handle_run_sandbox(text, params)
 
         # Varias líneas sin ruta válida: es texto pegado para el chat, no un
         # archivo que falte.
@@ -690,8 +690,37 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         return self.run_file_action(action, text, params)
 
+    def read_refused(self, action, params):
+        """"lee/muestra/abre config/settings.json": se niega antes de leerlo o de pasarlo a un modelo. Crear y
+        anexar tienen su propia negativa (la de escritura)."""
+        if action in ("create_file", "append_file"):
+            return None
+
+        for key in ("file_path", "app_name"):
+            value = params.get(key)
+
+            if not isinstance(value, str) or not value.strip():
+                continue
+
+            path = Path(value.strip().strip("\"'"))
+            # Las tools resuelven desde la carpeta del proceso; la búsqueda por nombre, desde la del usuario.
+            candidates = [path] if path.is_absolute() else [Session.get_user_cwd() / path, Path.cwd() / path]
+
+            for candidate in candidates:
+                refused = puente.protegido_lectura(candidate, settings=getattr(self, "settings", None))
+
+                if refused:
+                    return refused
+
+        return None
+
     def run_file_action(self, action, text, params):
         """La acción del IntentEngine con sus parámetros: su handler o la tool directa; None es charla."""
+        refused = self.read_refused(action, params)
+
+        if refused:
+            return refused
+
         handler = self.HANDLERS.get(action)
 
         if handler:

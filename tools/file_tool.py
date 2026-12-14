@@ -33,6 +33,12 @@ class FileTool:
 
         return puente.protegido(action, path, settings=getattr(self, "settings", None))
 
+    def read_refused(self, path: Path):
+        """El motivo si path es un archivo que no se lee ni se muestra (config/settings.json), con o sin el flag."""
+        from core.permissions import puente
+
+        return puente.protegido_lectura(path, settings=getattr(self, "settings", None))
+
     @staticmethod
     def canonical(path: Path) -> Path:
         """La ruta que de verdad se abriría: absoluta, sin flujos de NTFS ("::$DATA"), sin "." ni espacios al final
@@ -179,6 +185,11 @@ class FileTool:
         if not path.is_absolute():
             path = self.base_dir / path
 
+        refused = self.read_refused(path)
+
+        if refused:
+            return refused
+
         if not path.exists():
             return f"No encontré el archivo: {path}"
 
@@ -288,10 +299,12 @@ class FileTool:
         ignored_dirs = self.settings.ignored_dirs()
         allowed_extensions = self.settings.text_extensions()
 
+        from core.permissions.engine import lectura_protegida
+
         results = []
 
         for path in iter_files(base_path, ignored_dirs):
-            if path.suffix.lower() not in allowed_extensions:
+            if path.suffix.lower() not in allowed_extensions or lectura_protegida(path):
                 continue
 
             try:
@@ -333,10 +346,12 @@ class FileTool:
         ignored_dirs = self.settings.ignored_dirs()
         allowed_extensions = self.settings.text_extensions()
 
+        from core.permissions.engine import lectura_protegida
+
         files = []
 
         for path in iter_files(base_path, ignored_dirs):
-            if path.suffix.lower() in allowed_extensions:
+            if path.suffix.lower() in allowed_extensions and not lectura_protegida(path):
                 files.append(path)
 
                 if len(files) >= max_files:

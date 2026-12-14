@@ -195,6 +195,29 @@ def protegido(accion, ruta, settings=None) -> str | None:
     return motivo if motivo and "protegido" in motivo else PROTECTED_MESSAGE.format(nombre=nombre)
 
 
+def protegido_lectura(ruta, settings=None) -> str | None:
+    """Leer o mostrar un archivo que el motor no deja leer (config/settings.json), con o sin el flag y aunque el
+    motor falle (lectura_protegida no depende de él): el motivo, ya anotado en la bitácora; None si no lo es."""
+    from core.permissions.engine import READ_PROTECTED_MESSAGE, lectura_protegida
+
+    nombre = lectura_protegida(ruta)
+
+    if not nombre:
+        return None
+
+    absoluta = os.path.abspath(str(ruta).strip().strip("\"'"))
+
+    try:
+        anotada = antes("read_file", absoluta, settings=settings)   # el motor la deja en la bitácora
+    except Exception:
+        anotada = None
+
+    if not anotada:
+        _anotar_negativa(pedido("read_file", absoluta), "protegido")   # una variante que la política no reconoce
+
+    return READ_PROTECTED_MESSAGE.format(nombre=nombre)
+
+
 def ruta_resumen(project_memory, nombre) -> Path | None:
     """El .md del resumen de ese proyecto, resuelto, o None si el nombre lo sacaría de memory/projects
     ("..\\..\\x", "c:\\x", "a/b", "x:flujo")."""

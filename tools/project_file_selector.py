@@ -2,6 +2,7 @@ from pathlib import Path
 
 from config.settings_manager import SettingsManager
 from core.paths import has_ignored_part, is_private_data, iter_files
+from core.permissions.engine import lectura_protegida
 
 
 class ProjectFileSelector:
@@ -71,7 +72,7 @@ class ProjectFileSelector:
                 for part in file.parts
             ]
 
-            if is_private_data(file):
+            if is_private_data(file) or lectura_protegida(file):
                 continue
 
             # Ignorar pruebas cuando revisamos TODO el proyecto

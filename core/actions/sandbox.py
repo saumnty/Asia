@@ -130,6 +130,10 @@ class SandboxActions:
 
         if file_path:
             path = Path(file_path)
+            refused = puente.protegido_lectura(path, settings=getattr(self, "settings", None))
+
+            if refused:
+                return refused
 
             if not path.is_file():
                 return f"No encontré el archivo: {file_path}"

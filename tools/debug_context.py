@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.paths import iter_files
+from core.permissions.engine import lectura_protegida
 from providers.ollama_provider import CHARS_PER_TOKEN, RESPONSE_RESERVE_TOKENS
 from tools.review_findings import clean_quote, locate_quote
 
@@ -98,7 +99,7 @@ def scan(base: Path, terms: list[str], ignored_dirs, extensions) -> list[FileHit
     files = []
 
     for path in iter_files(base, ignored_dirs):
-        if path.suffix.lower() not in extensions:
+        if path.suffix.lower() not in extensions or lectura_protegida(path):
             continue
 
         try:
