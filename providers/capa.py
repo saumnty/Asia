@@ -156,6 +156,9 @@ class GeminiAdaptador(_Perezoso):
         from providers.gemini_provider import GeminiProvider
         return GeminiProvider()
 
+    def completar(self, mensajes, **opciones) -> str:
+        return super().completar(redact_messages(list(mensajes))[0], **opciones)     # 2x_DISENO 17.4, punto 4
+
 
 class OpenRouterAdaptador(Proveedor):
     """OpenRouter. Sin cliente inyectado no está disponible y no hace red. El cliente es un objeto con

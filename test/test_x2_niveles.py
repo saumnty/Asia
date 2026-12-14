@@ -1,0 +1,192 @@
+"""2.x: proveedores por niveles. Clientes falsos; sin red ni modelos."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from core import paths
+from core.gastos.libro import LibroGastos
+from core.permissions import PermissionEngine
+from core.x2 import cableado, niveles, sensible
+from providers.capa import GeminiAdaptador, Proveedor, RegistroGastos
+
+ON = {"asia_2_x": True}
+CLAVE = "sk-secreta-1234567890abcdef"
+
+
+class Gemini(Proveedor):
+    nombre, local = "gemini", False
+
+    def __init__(self, texto="de gemini", falla=False):
+        self.texto, self.falla, self.vistos = texto, falla, []
+
+    def completar(self, mensajes, **opciones):
+        self.vistos.append(mensajes[-1]["content"])
+
+        if self.falla:
+            raise OSError("sin red")
+
+        return self.texto
+
+
+class Preguntas:
+    def __init__(self, *respuestas):
+        self.respuestas, self.hechas = list(respuestas), []
+
+    def __call__(self, pregunta, detalle):
+        self.hechas.append((pregunta, detalle))
+        return (self.respuestas.pop(0), "texto") if self.respuestas else None
+
+
+def montar(tmp_path, local=lambda t: "", nivel2=None, nivel3=None, settings=ON, modo="normal", **kw):
+    engine = PermissionEngine(folders=[tmp_path], mode=modo)
+    registro = RegistroGastos(libro=LibroGastos(tmp_path / "gastos.jsonl"))
+    return niveles.Escalador(settings, engine, local, nivel2, nivel3, registro, **kw)
+
+
+def test_la_tabla_de_niveles():
+    casos = [("conocimiento", ("usuario",), (1, 2)), ("charla", ("usuario",), (1,)), ("afecto", ("usuario",), (1,)),
+             ("correo", ("publica",), (1,)), ("inventado", ("publica",), (1,)), ("codigo", ("usuario",), (1, 2, 3)),
+             ("codigo", ("archivo",), (1, 3)), ("conocimiento", ("memoria",), (1,)), ("codigo", ("emocional",), (1,)),
+             ("codigo", ("reunion", "usuario"), (1,)), ("conocimiento", (), (1,))]
+
+    for tipo, etiquetas, esperado in casos:
+        assert niveles.permitidos(tipo, etiquetas, "qué es una matriz")[0] == esperado, (tipo, etiquetas)
+
+    assert niveles.permitidos("codigo", ("usuario",), "qué es una matriz", "local")[0] == (1,)
+
+
+@pytest.mark.parametrize("texto", ["hoy me siento muy solo, ¿qué es la entropía?", "estoy triste", "tengo ansiedad",
+                                   "es confidencial: el plan", f"mi llave es {CLAVE}", "cuál es mi diagnóstico"])
+def test_lo_delicado_se_queda_en_local_sin_preguntar(tmp_path, texto):
+    gemini, ask = Gemini(), Preguntas("sí")
+    r = montar(tmp_path, nivel2=gemini).responder("conocimiento", texto, ask=ask)
+
+    assert sensible.motivo(texto) and r.nivel == 0 and "No subo de nivel" in r.motivo
+    assert not gemini.vistos and not ask.hechas
+
+
+@pytest.mark.parametrize("texto", ["qué es un proceso muerto en Linux", "cómo ordeno una lista", "maté el hilo"])
+def test_el_lenguaje_tecnico_no_cuenta_como_delicado(texto):
+    assert sensible.motivo(texto) == ""
+
+
+def test_si_el_local_responde_no_se_propone_nada(tmp_path):
+    ask = Preguntas("sí")
+    r = montar(tmp_path, local=lambda t: "local", nivel2=Gemini()).responder("conocimiento", "hola", ask=ask)
+    assert (r.nivel, r.texto, ask.hechas) == (1, "local", [])
+
+
+def test_el_local_se_reintenta_una_vez_y_luego_propone_con_vista_previa(tmp_path):
+    intentos, gemini, ask = [], Gemini(), Preguntas("sí")
+    e = montar(tmp_path, local=lambda t: intentos.append(t) or "no es json", nivel2=gemini)
+    r = e.responder("conocimiento", "explica C:\\Users\\santy\\tesis\\notas.py", ask=ask,
+                    comprobar=lambda s: s.startswith("{"))
+
+    assert len(intentos) == 2 and r.nivel == 2 and r.texto == "de gemini"
+    assert len(ask.hechas) == 1
+    previa = ask.hechas[0][1]
+    assert "Se enviaría" in previa and "notas.py" in previa and "santy" not in previa
+    assert gemini.vistos == ["explica notas.py"]                # se envía lo mismo que se enseñó
+    registro = paths.EXTERNAL_AUDIT_FILE.read_text(encoding="utf-8")
+    assert json.loads(registro.splitlines()[-1])["proveedor"] == "gemini" and "notas" not in registro
+
+
+def test_cada_envio_pregunta_otra_vez_y_sin_si_no_sale(tmp_path):
+    gemini = Gemini()
+    e = montar(tmp_path, nivel2=gemini)
+    uno, dos = Preguntas("sí en esta sesión"), Preguntas("no")
+    e.responder("conocimiento", "a", ask=uno, lo_pido=True)
+    r = e.responder("conocimiento", "b", ask=dos, lo_pido=True)
+
+    assert dos.hechas and "b" not in gemini.vistos and r.nivel == 0
+    assert "No se envió nada" in r.motivo
+
+
+def test_sin_nadie_presente_no_se_sube(tmp_path):
+    gemini = Gemini()
+    e = montar(tmp_path, nivel2=gemini)
+    assert niveles.SIN_PERSONA in e.responder("conocimiento", "a").motivo
+    e.engine.attended = False
+    assert niveles.SIN_PERSONA in e.responder("conocimiento", "a", ask=Preguntas("sí")).motivo
+    assert not gemini.vistos
+
+
+def test_modo_confidencial_local_y_flag_apagado(tmp_path):
+    gemini, ask = Gemini(), Preguntas("sí", "sí")
+    assert montar(tmp_path, nivel2=gemini, modo="local").responder("conocimiento", "a", ask=ask).nivel == 0
+    e = montar(tmp_path, nivel2=gemini, settings={**ON, "confidential_mode": "local"})
+    assert "confidencial" in e.responder("conocimiento", "a", ask=ask).motivo
+    llamadas = []
+    apagado = montar(tmp_path, local=llamadas.append, nivel2=gemini, settings={})
+    assert apagado.responder("conocimiento", "a", ask=ask).nivel == 0
+    assert not llamadas and not gemini.vistos and not ask.hechas
+
+
+def test_el_tope_de_llamadas_y_el_de_5_usd_cortan(tmp_path):
+    gemini = Gemini()
+    e = montar(tmp_path, nivel2=gemini, config={"limites_uso": {"llamadas_mes": 1}})
+    assert e.responder("conocimiento", "a", ask=Preguntas("sí"), lo_pido=True).nivel == 2
+    r = e.responder("conocimiento", "b", ask=Preguntas("sí"), lo_pido=True)
+    assert r.nivel == 0 and "presupuesto" in r.motivo and gemini.vistos == ["a"]
+
+    caro = montar(tmp_path / "caro", nivel2=gemini, config={"tarifas": {"gemini": {"entrada": 1e9, "salida": 1e9}},
+                                                           "presupuesto": {"mes": 999}})
+    assert caro.responder("conocimiento", "c", ask=Preguntas("sí"), lo_pido=True).nivel == 0
+    assert gemini.vistos == ["a"]
+
+
+def test_codigo_pasa_al_nivel_3_solo_tras_un_envio_fallido_y_con_otro_si(tmp_path):
+    hechos = []
+    gemini = Gemini(falla=True)
+    e = montar(tmp_path, nivel2=gemini, nivel3=lambda t: hechos.append(t) or "parche")
+    ask = Preguntas("sí", "sí")
+    r = e.responder("codigo", "arregla el bucle", ask=ask, lo_pido=True)
+    assert (r.nivel, r.texto, hechos, len(ask.hechas)) == (3, "parche", ["arregla el bucle"], 2)
+
+    hechos.clear()
+    r = e.responder("codigo", "otro", ask=Preguntas("no"), lo_pido=True)
+    assert r.nivel == 0 and not hechos                          # sin «sí» al 2 no se ofrece el 3
+
+    r = e.responder("codigo", "mira x", etiquetas=("archivo",), ask=Preguntas("sí"), lo_pido=True)
+    assert r.nivel == 3 and "mira x" not in gemini.vistos      # con contenido tuyo, Gemini nunca
+
+
+def test_sin_clientes_conectados_no_sale_nada(tmp_path):
+    ask = Preguntas("sí")
+    r = montar(tmp_path).responder("conocimiento", "a", ask=ask, lo_pido=True)
+    assert niveles.SIN_CLIENTE_2 in r.motivo and not ask.hechas
+
+
+def test_el_adaptador_de_gemini_filtra_secretos():
+    visto = []
+    adaptador = GeminiAdaptador(lambda: SimpleNamespace(complete=lambda m, **k: visto.append(m) or "ok"))
+    adaptador.completar([{"role": "user", "content": f"usa {CLAVE}"}])
+    assert CLAVE not in visto[0][0]["content"]
+
+
+def cerebro(tmp_path, ask, **extra):
+    engine = PermissionEngine(folders=[tmp_path])
+    return SimpleNamespace(settings=ON, sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
+                           correr_con_permisos=lambda nombre, fn: fn(ask),
+                           registro_2x=RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")), **extra)
+
+
+def test_los_comandos_desde_brain(tmp_path):
+    brain = cerebro(tmp_path, Preguntas("sí"), chat_local_2x=lambda t: "respuesta local", cliente_nivel2=Gemini())
+    assert cableado.comando(brain, "/preguntar qué es pi") == "[nivel 1: tu modelo local]\nrespuesta local"
+    assert "[nivel 2: Gemini]\nde gemini" in cableado.comando(brain, "/subir qué es pi")
+    assert cableado.comando(brain, "/subir") == niveles.USO
+    assert cableado.comando(SimpleNamespace(settings={}), "/subir qué es pi") is None
+
+
+def test_desde_brain_el_si_llega_en_el_mensaje_siguiente():
+    from test_ayuda_2x import brain
+
+    gemini = Gemini()
+    b = brain(asia_2_x=True)
+    b.permisos_interactivos = True
+    b.cliente_nivel2, b.chat_local_2x = gemini, lambda t: ""
+    pregunta = b.process("/subir qué es pi")
+    assert not gemini.vistos and "qué es pi" in pregunta
+    assert "[nivel 2: Gemini]" in b.process("sí") and gemini.vistos == ["qué es pi"]
