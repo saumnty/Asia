@@ -1,4 +1,4 @@
-# Contexto de Asia · 12-dic-2026
+# Contexto de Asia · 14-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,11 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 14-dic (noche), rama `2x-trabajo` sin push, sin instalar ni usar red: arreglos de la batería B8 (`31e3cc7`, a pasar a
+  `main`), diagnóstico de velocidad (`docs/planes/VELOCIDAD_2_0.md`, sin cambiar límites) y, en 2.x, 🔄 simulado y sin
+  probar por mí: `/preguntar`, `/subir`, `/debate`, `/maestro`, `/transmitir`, `/tv`, `/despertar`, `/animo`,
+  `/conversacion`, `/pulsar` y escritores Markdown/YAML. Revisado por Opus (bloques 3 a 7). Detalle en
+  `docs/planes/RESUMEN_NOCHE.md`.
 - 12-dic (noche), sin push: `scripts/b8/bateria.ps1` descarga con `ollama stop` los modelos antes de cada check y espera
   hasta 60 s; solo salta el check si `ollama ps` no se vacía (probado con un `ollama` de mentira; la batería no se corrió).
 - 12-dic (noche), sin push ni instalaciones, `config/` y `memory/` sin tocar: marcadas R1 a R6 y N1 a N4 en
@@ -79,14 +84,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   tope; diagnóstico de voz sin texto con `--timing`; topes y horario de Duet dentro de la aprobación; `/imagen` solo con Pillow; texto en
   vivo y dispositivos en simulado (sin micrófono ni red). Dos revisiones de Opus, arregladas. **El cuelgue de 5 min sigue sin
   reproducirse.** pytest: con `--asia-2-0` 7529 pasan, 2 saltadas (rc=0); sin flag 7529 pasan, 2 saltadas y 2 errores intermitentes de
-  `test_sandbox.py` (rc=1). Detalle: docs/planes/RESUMEN_NOCHE.md.
+  `test_sandbox.py` (rc=1). Detalle: docs/planes/RESUMEN_NOCHE_2026-12-12_2.md.
 - 12-dic: Shannon archivado como mirror en `C:\archivo_repos\KeygraphHQ__shannon.git` (commit `ccd96a2`), sin ejecutar ni instalar
   nada; nota en docs/planes/SHANNON_NOTA.md.
 - 12-dic (maratón nocturno), sin push, nada instalado ni encendido, `config/` y `memory/` sin tocar: «repite/di tal cual X» devuelve solo X sin
   modelo (core/eco.py); texto y voz salen a trozos aunque no haya fin de frase; `%` → «por ciento» antes de separar frases; identidad sin
   género (decisión tuya); resumen de escucha sin añadidos y «catarra» → «Catar»; `data/avisos/` al .gitignore. **El cuelgue de 5 min de
   «di Te amo lo más alargado posible» no se reprodujo.** Opus revisó: 2 medios arreglados. V1c y V2a ❌ (tuyos) bloquean `b8-flag`.
-  pytest completo con y sin flag: 7323 pasan, 2 saltadas (rc=0). Detalle: docs/planes/RESUMEN_NOCHE.md; revisión de 2x_DISENO 11 a 14: sección 15.
+  pytest completo con y sin flag: 7323 pasan, 2 saltadas (rc=0). Detalle: docs/planes/RESUMEN_NOCHE_2026-12-12.md; revisión de 2x_DISENO 11 a 14: sección 15.
 - 11-dic (noche), solo documentación, sin push, nada instalado ni encendido: tus decisiones sobre el reporte. Push lo haces tú;
   SearXNG con Docker/WSL2 no por ahora (D1 a D3 esperan); Gmail OAuth no hasta que SearXNG y los avisos funcionen (solo lectura,
   tu sí por acceso); OpenCV, visión y súper-resolución de /imagen no aprobados; pasos C, D y F de la Parte 4 a 2.x;
@@ -590,8 +595,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   modelo local corriendo juntos.
 - 📄 Shannon (pentester autónomo de apps web, AGPL-3.0): mirror de solo lectura, sin ejecutar; nota en
   docs/planes/SHANNON_NOTA.md. No es un punto a implementar.
-- ⬜ J4 (voz en segundo plano), conversación seguida, bots, V (visión),
-  K (avatar bóxer), afecto completo, confidencialidad avanzada.
+- 🔄 14-dic (rama 2x-trabajo, simulado): conversación seguida y pulsar-y-hablar en el launcher, afecto capas 1 a 3,
+  dispositivos capas 2 a 4, niveles de proveedores, debate y maestro.
+- ⬜ J4 (voz en segundo plano), bots, V (visión), K (avatar bóxer), afecto completo, confidencialidad avanzada.
 - ⬜ L: servidor (Jetson para el robot).
 - ⬜ Automejora supervisada. 💡 Vigía de repos: resumen y auditoría de los cambios en C:\archivo_repos\ y otros
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
@@ -599,6 +605,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (14-dic): límites de velocidad, lectura de settings.json,
+  criterios del debate, tecla de hablar, texto de riesgo del afecto.
+- Probar a mano lo del 14-dic con `asia_2_x`, pasar `31e3cc7` a `main` y correr la batería.
 - Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
   resumen de una reunión con dos posturas (ahora son citas textuales) y «busca en wikipedia …» con y sin internet
   (`test/manual/check_wikipedia_local_web.py --real` sale a la red).
@@ -606,8 +615,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Borrar de config/settings.json las líneas `"asia_2_0": false` y `"asia_2_x": false`: un false tapará el encendido de B8.
 - Antes de B8: B4 con una cita, repetir V1c y V2a, y probar a mano un programado. Sin marcar en PRUEBAS_SEMANA.md: prueba 5
   (pip-audit), tabla de decisiones, guion del 7-dic (partes 1 a 3), pasos C, D y F, fila 44, R1 a R6, N1 a N4 y D1 a D3.
-- Probar N1 a N4 de docs/planes/PRUEBAS_SEMANA.md y contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (12-dic).
-- Repetir R1 a R6 de PRUEBAS_SEMANA.md («Para repetir el sábado 12-dic»); sin V1c y V2a ✅ no hay b8-flag. Leer docs/planes/RESUMEN_NOCHE.md (4 preguntas) y la sección 15 de 2x_DISENO.md.
+- Probar N1 a N4 de docs/planes/PRUEBAS_SEMANA.md y contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE_2026-12-12_2.md (12-dic).
+- Repetir R1 a R6 de PRUEBAS_SEMANA.md («Para repetir el sábado 12-dic»); sin V1c y V2a ✅ no hay b8-flag. Leer docs/planes/RESUMEN_NOCHE_2026-12-12_2.md (4 preguntas) y la sección 15 de 2x_DISENO.md.
 - Probar a oído «por ciento» y el tope de lectura (`--voz`, «di te amo lo más alargado posible»), y Z4 con mis apps y la ventanita.
 - Orden de tus pruebas (decisión 11-dic): V1 a V4 y la Parte A de docs/planes/B8_ORDEN.md; después, el flag en defaults.json solo si salen bien.
 - Duet: SearXNG local no por ahora (pasos en PRUEBAS_SEMANA.md, «Duet», D2) y Gmail OAuth no hasta que SearXNG y los avisos

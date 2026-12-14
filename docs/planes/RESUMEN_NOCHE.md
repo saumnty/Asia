@@ -1,36 +1,71 @@
-# Resumen del segundo maratón del sábado 12-dic-2026
+# Resumen del maratón nocturno del lunes 14-dic-2026
 
-El anterior (mismo día): `RESUMEN_NOCHE_2026-12-12.md`. Sin push, nada instalado, sin red real ni puertos;
-`config/settings.json`, `defaults.json` y `memory/` sin tocar. Sonnet 5.5 hace todo; Opus 5.5 solo la revisión de la fase D.
+Rama `2x-trabajo` (desde `main`, 7255758). Sin push, sin fusiones ni etiquetas; `b8-flag` sin tocar. Nada instalado,
+sin red real, sin puertos, sin Whisper ni micrófono. `config/settings.json`, `defaults.json` y `memory/` sin tocar.
+El anterior: `RESUMEN_NOCHE_2026-12-12_2.md`.
 
-## Fase A · Estabilidad (hecha)
+Todo lo nuevo de 2.x está detrás de `asia_2_x` (apagado) y es **simulado, sin probar por Santiago**.
 
-| # | Qué | Commit |
+## Bloques
+
+| # | Qué quedó | Commit |
 |---|---|---|
-| 1 | `test_sandbox.py`: la prueba comparaba **todas** las `asia_sandbox_*` del temporal del sistema, así que cualquier otro proceso que usara el sandbox a la vez la rompía. `SandboxRunner` acepta una raíz temporal propia y la prueba mira solo la suya; dos pruebas nuevas | `e2d6425` |
+| 1 | `check_*` en UTF-8; `check_m_agente` sin terminal sale con rc=3; `bateria.ps1` con tope por paso (TIMEOUT) y renombra la salida anterior | `31e3cc7` |
+| 2 | Solo medición: `VELOCIDAD_2_0.md`. Recomienda subir `review_file` 25→35 s y `/buscar` 32→45 s. No cambié límites ni código | `93fe430` |
+| 3 | `/preguntar` y `/subir`: niveles local → Gemini → Claude Code, con tu sí | `34d4bd2` |
+| 4 | `/debate` con tus criterios (solo modelo local) | `2952407` |
+| 5 | `/maestro`: correcciones en `data/maestro/`, solo se usan las aprobadas | `19f8afb` |
+| 6 | `/transmitir`, `/tv`, `/despertar` con transporte falso | `7531570` |
+| 7 | `/animo`: emociones, registro sin frases, tono (sin conectar al chat) | `c17899a` |
+| 8 | Escritores de Markdown y YAML; codificación en texto | `742d888` |
+| 9 | `/conversacion` y `/pulsar` en el launcher; `vivo.enganche()` sin Whisper | `d99aa5a` |
+| 10 | Revisión Opus de 3 a 7 y sus arreglos | `313c3d9`, `c1590cd` |
 
-Causa **deducida del código y reproducida con un proceso vecino simulado**; no pude saber cuál era el otro proceso esa noche.
+## Wikipedia 11/12
+Falta `Monte_Everest` («montaña más alta del mundo»): tres búsquedas casi iguales cuentan triple en la fusión y lo dejan
+6.º. Quitar las repetidas lo pondría 1.º (calculado, no aplicado). Detalle en `VELOCIDAD_2_0.md`.
 
-## Fase B · Limpieza y documentos (hecha)
+## Lo que encontró Opus y arreglé
+- Direcciones locales que pasaban el filtro de `/transmitir`; la pregunta por voz no decía qué se enviaba.
+- El filtro de lo delicado dejaba pasar frases comunes («me puse triste», «mi PIN es…»).
+- El registro de ánimo se podía leer con las herramientas de 1.0.
+- Niveles: se enviaba más de lo que mostraba la vista previa; con una regla permisiva podía salir sin preguntar.
+- Maestro aceptaba uno externo sin preguntar; un problema delicado en `/debate` podía salir del modelo local.
 
-| # | Qué | Commit |
-|---|---|---|
-| 2 | `PLAN.md` borrado; referencias arregladas en B8_ORDEN, B8_ACTIVACION, scripts/b8/README, 2_0_PLAN, 2_0_FALTA, hoja de ruta y CONTEXTO. Los reportes históricos se dejan como estaban; el `PLAN.md` de `/m` es otra cosa | `097fd4c` |
-| 3 | INSTALAR_2.0, README, ARQUITECTURA, CONTEXTO y ROADMAP: flags apagados, Shannon, Dispositivos | `252f71a` |
-| 4 | Cuaderno de voz: los 8 arreglos, **sin ejecutar nada** (7 pruebas nuevas en `test_colab_voz_propia.py`) | `ef70672` |
-| 5 | Cuaderno del sistema: 7 borradores nuevos, índice y mapa | `7aa4643` |
-| 6 | PRUEBAS_SEMANA: R1–R6 y N1–N4 paso a paso para PowerShell 5 | `078def4` |
-
-**Ojo con el punto 4:** la hoja de ruta solo nombraba los arreglos; no encontré escrito qué falló en Colab. Los hice según
-lo que cada nombre implica en el código. Ver «Necesita tu sí».
+Los bloques 8 y 9 no tuvieron revisión de Opus (no estaba pedida).
 
 ## Necesita tu sí
-1. Cuaderno de voz: comparar mis 8 arreglos con lo que hiciste en Colab y decir cuál no coincide.
-   - checkpoint ald: un archivo a medias se borra y se baja otra vez; se lee desde el disco de Colab.
-   - espeakbridge: se comprueba tras compilar y se recompila si falta.
-   - max_time: al reanudar se suma el tiempo ya guardado en el checkpoint (si no, la sesión 2 pararía enseguida).
-   - Drive durante el entrenamiento: copia en un hilo, aunque no haya salida.
-   - «Ejecutar todas»: `DELETE_AUDIO = False` por defecto y el `git clone` no falla al repetir.
-   - val_mos: `mejor.ckpt` en Drive (otros ~850 MB); supuse que más alto es mejor.
-   - mezcla + A/B: sección 5b, mezcla 0,7 contra tu voz sola.
-   - inferencia: 0,5 / 1,35 / 0,6 escritos en el `.onnx.json`.
+1. **Límites de velocidad:** ¿subo `review_file` a 35 s y `/buscar` a 45 s? (recomiendo sí)
+2. **`config/settings.json` se puede leer con «lee …»** en `main`: las lecturas de 1.0 no pasan por el motor. Ya era así
+   antes de esta noche. ¿Lo cierro? (recomiendo sí, en un commit aparte para `main`)
+3. **Criterios del juez de `/debate`:** pon los tuyos en `debate_2x.criterios`; hoy usa los de por defecto.
+4. **Tecla de pulsar-y-hablar:** `"tecla_hablar_2x": "F8"` (o la que quieras) en tu `settings.json`.
+5. **Texto ante una señal de riesgo** en el afecto: la respuesta es decisión tuya.
+6. Clientes reales de nivel 2, maestro y aparatos: ninguno conectado; cada uno pide su sí.
+
+## Necesita tu prueba
+- Los comandos nuevos con `"asia_2_x": true`: `/preguntar`, `/debate`, `/maestro`, `/animo`, `/transmitir`, `/tv`,
+  `/despertar`.
+- Voz con micrófono y teclado: `/voz`, `/conversacion on`, `/pulsar on`.
+- La batería `scripts\b8\bateria.ps1`; `check_m_agente` sale rc=3 dentro de ella y hay que correrlo aparte.
+
+## Cherry-pick a `main` antes de cerrar 2.0
+- `31e3cc7` (batería B8). Es el único que hace falta.
+- `93fe430` (solo documento), si quieres el informe de velocidad en `main`.
+- Los demás son de 2.x y dependen entre sí: no sueltos.
+
+## Decisiones tomadas
+- Archivos escritos sin `[IO.File]::WriteAllText`, pero en UTF-8 sin BOM (comprobado).
+- `bateria.ps1`: 40 min por check y 90 para pytest; la salida se escribe al terminar cada paso.
+- Nivel 2: 100 llamadas al mes por defecto; lo que pasa de 1500 caracteres no se envía.
+- `PyYAML==6.0.3` añadido a `requirements.txt` (ya estaba instalado con chromadb).
+- Conversación seguida: no escucha si queda un cambio o una ejecución por confirmar, aunque sea antigua.
+- El tono del afecto no está conectado al chat.
+
+## Sin resolver
+- Alguna prueba anterior llama al Ollama real (vi `qwen3` en su log durante pytest). No lo investigué.
+- Las cifras que citaste (29,6 s, 41 s, 26,7 s) no las encontré en los logs; los del 13-dic dan 24,4, 32,5 y 29,4 s.
+- El filtro de lo delicado son reglas: puede fallar. Por eso la vista previa pide revisar antes de enviar.
+
+## Modelos
+Sonnet 5.5: diseño, código, pruebas y documentos. Opus 5.5: revisiones de seguridad.

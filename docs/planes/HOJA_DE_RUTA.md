@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (12-dic-2026)
+# Asia · Hoja de ruta (14-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 12-dic-2026
+ASIA · 14-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -213,13 +213,13 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ capa y OpenRouter con transporte simulado
         ✅ tope de 5 USD también sobre el libro de gastos
         ✅ 8-dic: respaldo de Gemini en la extracción de aprender (2.x)
-        ⬜ conectar la capa (hoy no la usa Brain, M ni el aprendizaje; la
-           decisión 15 la pedía para M, aprendizaje y delegación)
+        🔄 14-dic: niveles en Brain (/preguntar, /subir); simulado, sin probar por Santiago; sin cliente
+           real. M, aprendizaje y delegación siguen sin usar la capa
         ⬜ cliente real de OpenRouter probado y tarifas reales
         ✅ 12-dic, tu jerarquía: fácil = Ollama local; sencillo = Gemini gratis
            (nunca datos sensibles ni emocionales, solo con tu sí, con tope y
            bitácora); muy difícil = Claude Code por delegación con tu sí
-           📄 diseño (sin implementar): 2x_DISENO.md, sección 17
+           🔄 14-dic: simulado, sin probar por Santiago (2x_DISENO.md, sección 17)
         ⬜ elegir nivel por tipo de tarea y subir si el local falla; lo que
            falta para conectarlo a Brain está en 17.4
  🔄 Recordatorios                                                  [2.0]
@@ -357,6 +357,7 @@ ASIA 2.x · después del núcleo
  🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)
     ✅ 12-dic, 2.x: escritores de texto, JSON, CSV y DXF mínimo; no pisan nada
        sin sha256 y confirmación; sin comando, DXF sin abrir en un CAD
+    🔄 14-dic: Markdown, YAML y codificación en texto; simulado, sin probar por Santiago
     ⬜ los demás escritores
     (Minecraft → AutoCAD)
  🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
@@ -441,7 +442,7 @@ ASIA 2.x · después del núcleo
         sueltas; análisis continuo cuando esté el servidor L. Instalarlo
         requiere mi sí; antes, copia en C:\archivo_repos\ sin ejecutar. Se
         conecta con Celular (C).
- 🔄 Dispositivos (capa 1 simulada hecha el 12-dic; lo demás, idea): solo mis aparatos en mi red
+ 🔄 Dispositivos (capas 1 a 4 en simulado, 14-dic; simulado, sin probar por Santiago): solo mis aparatos en mi red
         local, sin ADB ni instalar nada en ellos. Capa 1: descubrimiento de solo
         lectura (mDNS con zeroconf + tabla ARP: IP, MAC, fabricante y servicios).
         Capa 2: transmitir imagen, video o música a mi TCL Google TV (Cast,
@@ -467,7 +468,8 @@ ASIA 2.x · después del núcleo
  🔄 Conversación seguida (escucha ~8 s tras responder) y pulsar-y-hablar
         ✅ módulo simulado (core/x2/voz_manos.py): flag y motor; sin comando ni tecla; no escucha con una
            confirmación pendiente
-        ⬜ cablear al launcher, elegir la tecla y probar con micrófono
+        🔄 14-dic: en el launcher (/conversacion, /pulsar); simulado, sin probar por Santiago
+        ⬜ elegir la tecla y probar con micrófono
  🔄 Voz: números y siglas
         ✅ 8-dic: %, grados, unidades, horas, dinero, ordinales y siglas sin vocales (asia_2_x, sin oírlo)
         ✅ tu prueba de oído (PRUEBAS_SEMANA, filas 55 a 57) (informe de Santiago, 12-dic)
@@ -475,13 +477,15 @@ ASIA 2.x · después del núcleo
  ⬜ V   Visión
  ⬜ K   Avatar bóxer e identidad visual completa
  ⬜ Afecto completo
-    💡 idea 2.x (no es punto a implementar), capas 1 a 3: mapa de emociones
+    🔄 14-dic: capas 1 a 3 (/animo), simulado, sin probar por Santiago; el tono no está conectado al chat
+    💡 capas 1 a 3: mapa de emociones
        con intensidad, registro de ánimo local sin frases y ajuste de tono y
        de cuándo callar, sin fingir ni manipular. Dato sensible: nunca sale
        📄 diseño: 2x_DISENO.md, sección 18
  🔄 Debate de perspectivas: 3 o 4 «abogados» y un juez (seguridad primero)
     ✅ 12-dic: módulo simulado core/x2/debate.py con topes; sin comando
-    ⬜ comando, conectarlo a Brain y probarlo con decisiones reales
+    🔄 14-dic: /debate en Brain; simulado, sin probar por Santiago
+    ⬜ probarlo con decisiones reales
     📄 diseño: 2x_DISENO.md, sección 16
  ⬜ Confidencialidad avanzada: guardián con prueba de fugas, modo sin
     rastro, perfiles aislados
@@ -542,7 +546,7 @@ ASIA 3.0 · ideas
 IDEAS DEL 12-dic (💡 solo anotadas; no son puntos a implementar)
  💡 Jerarquía de proveedores: ya en «Proveedores»; presupuesto de referencia
     para la API de Claude (sin precios verificados) en 2x_DISENO.md, 17.5
- 💡 Maestro y alumno: un Claude revisa a Ollama y Gemini; las correcciones se
+ 🔄 Maestro y alumno (/maestro, 14-dic, simulado, sin probar por Santiago): un Claude revisa a Ollama y Gemini; las correcciones se
     guardan en tu PC, sin lo emocional ni confidencial; comparte base con el
     debate de perspectivas (2x_DISENO.md, 19)
  💡 Pares de corrección en JSONL para LoRA/QLoRA en el servidor L (19.3)
@@ -577,6 +581,9 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
  🔄 Dispositivos capa 1 en simulado: parsers de arp -a y mDNS grabado,
     /dispositivos listar|autorizar|olvidar; sin sockets. Descubrir de verdad,
     Cast, TV y Wake-on-LAN siguen sin hacer
+ 🔄 14-dic, rama 2x-trabajo (todo simulado, sin probar por Santiago): /preguntar y
+    /subir, /debate, /maestro, /transmitir, /tv, /despertar, /animo, /conversacion,
+    /pulsar y escritores Markdown y YAML. Detalle: RESUMEN_NOCHE.md
  ✅ 2.º maratón: sandbox sin choque entre pruebas; PLAN.md borrado; documentos
     y cuaderno del sistema al día; 8 arreglos del cuaderno de voz (sin
     ejecutar); huecos de Vigía, Dispositivos y Avisos cerrados
