@@ -1,4 +1,4 @@
-# Contexto de Asia · 12-dic-2026
+# Contexto de Asia · 14-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 14-dic (cierre de B8), sin push: en `main`, límites de `check_primer_audio` en 35 s (`review_file`) y 45 s
+  (`/buscar`); `check_rag --wikipedia 0` en 11/12 aceptado en 2.0 (modo offline; el principal será con proveedores y
+  web); la batería marca `check_m_agente` sin terminal como «se corre aparte».
 - 12-dic (noche), sin push: `scripts/b8/bateria.ps1` descarga con `ollama stop` los modelos antes de cada check y espera
   hasta 60 s; solo salta el check si `ollama ps` no se vacía (probado con un `ollama` de mentira; la batería no se corrió).
 - 12-dic (noche), sin push ni instalaciones, `config/` y `memory/` sin tocar: marcadas R1 a R6 y N1 a N4 en
@@ -599,6 +602,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Para cerrar 2.0 (14-dic): ensayo de vuelta atrás, cierre de B4 (una corrida que cite) y la etiqueta `v2.0`, que
+  pones tú.
 - Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
   resumen de una reunión con dos posturas (ahora son citas textuales) y «busca en wikipedia …» con y sin internet
   (`test/manual/check_wikipedia_local_web.py --real` sale a la red).

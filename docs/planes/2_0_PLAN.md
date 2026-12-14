@@ -660,8 +660,15 @@ Efecto en los criterios de arriba: ninguno cambia de estado; siguen sin marcar h
 - [ ] `asia_2_0: true` en `config/defaults.json`, la vuelta atrás probada, `docs/INSTALAR_2.0.md` escrito, CONTEXTO al
       día y etiqueta local `v2.0`.
 
-**Decisión de Santiago: `check_rag --wikipedia 0` en 10/12 se acepta como informativo** (la causa es el modelo local,
-no el código). La base de `test/manual/check_rag_base.json` y `scripts/b8/bateria.ps1` piden 10/12; trampas en 0. El
-criterio «Ningún check_* baja» sigue sin marcar: falta correr la batería.
+**Decisiones de Santiago del 14-dic-2026 (cierre de B8).** Sustituyen al 10/12 y al 12/12 anteriores.
+
+1. `check_rag --wikipedia 0` en **11/12** (falta `Monte_Everest`) se **acepta en 2.0**: es el modo offline. El modo con
+   proveedores y búsqueda web será el principal; offline 11/12 es suficiente. La base de
+   `test/manual/check_rag_base.json` y `scripts/b8/bateria.ps1` piden 11/12; trampas en 0.
+2. `check_primer_audio`: límites `review_file` 35 s y `/buscar` 45 s (`VELOCIDAD_2_0.md`).
+3. `check_m_agente` sin terminal da rc=3 por diseño; 3/3 corriéndolo aparte. La batería lo marca «se corre aparte»,
+   no como fallo.
+
+El criterio «Ningún check_* baja» sigue sin marcar hasta que lo confirme Santiago.
 
 Modelo por bloque: va en el título de cada bloque (Opus para B1, B2 paso 1 y B6; Haiku para la batería de check_* y resúmenes de pytest).

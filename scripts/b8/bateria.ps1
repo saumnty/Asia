@@ -7,7 +7,8 @@
 #   .\scripts\b8\bateria.ps1 -TopeMinutos 60      # tope por check (40); pytest tiene el suyo, -TopeMinutosPytest (90)
 # Si el archivo de salida ya existe, NO se pisa: se renombra con su fecha (b8_bateria_2026-12-14_031500.txt).
 # Un paso que pasa de su tope se mata con sus hijos y queda como TIMEOUT. Ningún paso puede pedirte nada (la entrada
-# es NUL): check_m_agente sale con rc=3 "SIN TERMINAL"; córrelo aparte en tu consola.
+# es NUL): check_m_agente sale con rc=3 "SIN TERMINAL": el resumen lo marca "se corre aparte", no como fallo;
+# córrelo en tu consola.
 # Los 3 pytest de B8: (1) "pytest" ANTES del commit que enciende asia_2_0 = flag apagado; (2) "pytest --asia-2-0" =
 # flag encendido simulado; (3) "pytest" DESPUÉS del commit = flag encendido de verdad. Este script corre (1)/(3) y
 # (2) cada vez; el rótulo del primero lo decide config\defaults.json. Corre el script antes y después del commit.
@@ -54,7 +55,7 @@ function Move-SalidaAnterior([string]$ruta) {
 New-Item -ItemType Directory -Force (Split-Path $Salida) | Out-Null
 Move-SalidaAnterior $Salida
 
-# Cada fila: nombre, argumentos de python y lo que "no puede bajar de".
+# Cada fila: nombre, argumentos de python, lo que "no puede bajar de" y $true si sin terminal "se corre aparte".
 $checks = @(
     @('check_intents',                 @('test\manual\check_intents.py'),                                         '0 fallos; ~0,5 s ya cargado'),
     @('check_chat',                    @('test\manual\check_chat.py'),                                            '20/21, 0 atribuciones, 0 fugas'),
@@ -62,7 +63,7 @@ $checks = @(
     @('check_rag --calibrar',          @('test\manual\check_rag.py', '--calibrar'),                               'igual que f8_check_rag_calibrar.txt'),
     @('check_rag --punta-a-punta 1',   @('test\manual\check_rag.py', '--punta-a-punta', '1'),                     '20/24'),
     @('check_rag --punta-a-punta 1 --sin-glosario', @('test\manual\check_rag.py', '--punta-a-punta', '1', '--sin-glosario'), '18/24'),
-    @('check_rag --wikipedia 0',       @('test\manual\check_rag.py', '--wikipedia', '0'),                         '12/12, trampas 0'),
+    @('check_rag --wikipedia 0',       @('test\manual\check_rag.py', '--wikipedia', '0'),                         '11/12, trampas 0'),
     @('check_rag --preguntas 0',       @('test\manual\check_rag.py', '--preguntas', '0'),                         'igual que f8_check_rag_preguntas0.txt'),
     @('check_confidencial',            @('test\manual\check_confidencial.py'),                                    '6 de 6'),
     @('check_afecto',                  @('test\manual\check_afecto.py'),                                          '26/28'),
@@ -72,7 +73,7 @@ $checks = @(
     @('check_speed',                   @('test\manual\check_speed.py'),                                           '~10 t/s con el 7B (se anota, no se ajusta)'),
     @('check_voz --sin-microfono',     @('test\manual\check_voz.py', '--sin-microfono'),                          'rc=0'),
     @('check_aprender --simulado',     @('test\manual\check_aprender.py', '--simulado'),                          '17/17, 0 falsas, 0 inyecciones, 0 fugas'),
-    @('check_m_agente --simulado',     @('test\manual\check_m_agente.py', '--simulado'),                          'rc=3 aquí (sin terminal); 3/3 corriéndolo aparte')
+    @('check_m_agente --simulado',     @('test\manual\check_m_agente.py', '--simulado'),                          '3/3 en tu consola (aquí rc=3, sin terminal)', $true)
 )
 
 function Add-Linea([string]$texto) { Add-Content -LiteralPath $Salida -Value $texto -Encoding UTF8 }
@@ -133,6 +134,13 @@ function Invoke-Paso([string]$nombre, [string[]]$argumentos, [double]$topeMin) {
     return $rc
 }
 
+# rc=3 de un check que pide terminal es "se corre aparte"; cualquier otro rc distinto de 0 es un fallo.
+function Get-Estado($rc, [bool]$aparte) {
+    if ("$rc" -eq '0') { return 'ok' }
+    if ($aparte -and "$rc" -eq '3') { return 'se corre aparte' }
+    return 'fallo'
+}
+
 $ollama = Get-Command ollama -ErrorAction SilentlyContinue
 if (-not $SoloPytest) {
     if (-not $ollama) { Stop-Paso 'no encuentro ollama en el PATH.' }
@@ -155,7 +163,7 @@ if (-not $SoloChecks) {
                         @('pytest completo --asia-2-0 (encendido simulado)', @('-m', 'pytest', '--asia-2-0')))) {
         Write-Host "$($paso[0]) (~30 min)..."
         $rc = Invoke-Paso $paso[0] $paso[1] $TopeMinutosPytest
-        $resumen += [pscustomobject]@{ Paso = $paso[0]; Rc = $rc; Criterio = 'rc=0' }
+        $resumen += [pscustomobject]@{ Paso = $paso[0]; Rc = $rc; Criterio = 'rc=0'; Estado = (Get-Estado $rc $false) }
     }
 }
 
@@ -163,26 +171,31 @@ if (-not $SoloPytest) {
     foreach ($fila in $checks) {
         if (-not (Clear-Modelos)) {
             Add-Linea "!! $($fila[0]): ollama ps no está vacío; se salta"
-            $resumen += [pscustomobject]@{ Paso = $fila[0]; Rc = 'saltado'; Criterio = $fila[2] }
+            $resumen += [pscustomobject]@{ Paso = $fila[0]; Rc = 'saltado'; Criterio = $fila[2]; Estado = 'fallo' }
             continue
         }
         Write-Host "$($fila[0])..."
         $rc = Invoke-Paso $fila[0] $fila[1] $TopeMinutos
-        $resumen += [pscustomobject]@{ Paso = $fila[0]; Rc = $rc; Criterio = $fila[2] }
+        $resumen += [pscustomobject]@{ Paso = $fila[0]; Rc = $rc; Criterio = $fila[2]; Estado = (Get-Estado $rc $fila[3]) }
     }
 }
 
 Add-Linea ''
 Add-Linea ('#' * 78)
 Add-Linea '# RESUMEN (el rc no dice si el número bajó: compáralo con "Criterio" en la salida de arriba)'
-foreach ($r in $resumen) { Add-Linea ('# {0,-48} rc={1,-8} no baja de: {2}' -f $r.Paso, $r.Rc, $r.Criterio) }
+foreach ($r in $resumen) {
+    $nota = if ($r.Estado -eq 'se corre aparte') { ' [SE CORRE APARTE]' } else { '' }
+    Add-Linea ('# {0,-48} rc={1,-8} no baja de: {2}{3}' -f $r.Paso, $r.Rc, $r.Criterio, $nota)
+}
 Add-Linea ('#' * 78)
 
-$malos = @($resumen | Where-Object { $_.Rc -ne 0 })
+$malos = @($resumen | Where-Object { $_.Estado -eq 'fallo' })
+$aparte = @($resumen | Where-Object { $_.Estado -eq 'se corre aparte' })
 Write-Host "Listo: $Salida"
+if ($aparte.Count -gt 0) { Write-Host "Se corre aparte, en tu consola: $(($aparte | ForEach-Object { $_.Paso }) -join '; ')" -ForegroundColor Yellow }
 if ($malos.Count -gt 0) {
     Write-Host "Con rc distinto de 0 o saltados: $(($malos | ForEach-Object { $_.Paso }) -join '; ')" -ForegroundColor Red
     exit 1
 }
-Write-Host 'Todos con rc=0. Falta comparar los números con la tabla del paso 4 de B8_ACTIVACION.md.' -ForegroundColor Green
+Write-Host 'Sin fallos. Falta comparar los números con la tabla del paso 4 de B8_ACTIVACION.md.' -ForegroundColor Green
 exit 0

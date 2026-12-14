@@ -11,6 +11,11 @@ sale distinto, para y pásame la salida.
 > **Actualizado:** `experimento/palabras-clave` está fusionado en `main` y `check_rag --wikipedia 0` da 12/12. La
 > batería y `check_rag_base.json` piden ya 12/12; las trampas siguen en 0. Sustituye al 10/12 informativo.
 
+> **Decisiones del 14-dic (mandan sobre lo de arriba):** `check_rag --wikipedia 0` en **11/12** (falta
+> `Monte_Everest`) se acepta en 2.0: es el modo offline; el principal será con proveedores y búsqueda web. La batería y
+> `check_rag_base.json` piden 11/12, trampas en 0. `check_primer_audio`: `review_file` 35 s y `/buscar` 45 s.
+> `check_m_agente` sin terminal da rc=3 por diseño (3/3 aparte): la batería lo marca «se corre aparte», no como fallo.
+
 ```powershell
 cd C:\Asia
 $py = ".venv\Scripts\python.exe"
