@@ -42,7 +42,7 @@ class Preguntas:
         self.respuestas, self.hechas = list(respuestas), []
 
     def __call__(self, pregunta, detalle):
-        self.hechas.append(detalle)
+        self.hechas.append(f"{pregunta} {detalle}")
         return (self.respuestas.pop(0), "texto") if self.respuestas else None
 
 
@@ -91,7 +91,9 @@ def test_el_paquete_magico():
 @pytest.mark.parametrize("url", [
     "http://ejemplo.org/a.jpg", "https://192.168.1.1/a.jpg", "https://8.8.8.8/a.jpg", "https://localhost/a.jpg",
     "https://nas.local/a.jpg", "https://u:p@ejemplo.org/a.jpg", "https://ejemplo.org/a.exe", "file:///c:/a.jpg",
-    "https://ejemplo.org/a.jpg\n", "https://2130706433/a.jpg", "https://ejemplo.org:x/a.jpg", "C:\\fotos\\a.jpg"])
+    "https://ejemplo.org/a.jpg\n", "https://2130706433/a.jpg", "https://ejemplo.org:x/a.jpg", "C:\\fotos\\a.jpg",
+    "https://127.0.0.%31/a.mp4", "https://0x7f.0.0.0x1/a.mp4", "https://x.%6c%6f%63%61%6c/a.mp4",
+    "https://router.home.arpa/a.mp4", "https://printer.localdomain/a.mp4", "https://@ejemplo.org/a.jpg"])
 def test_direcciones_que_no_van_a_la_tv(url):
     assert aparatos.url_para_la_tv(url) is None
 
@@ -162,3 +164,30 @@ def test_sin_transporte_no_se_envia_y_un_fallo_no_ensena_la_ip(mundo):
     assert decir(brain, "/tv tv-sala pausa", Preguntas("sí")) == aparatos.SIN_TRANSPORTE
     brain.transporte_aparatos = Transporte(falla=True)
     assert decir(brain, "/tv tv-sala pausa", Preguntas("sí")) == "No se pudo (OSError)."
+
+
+def test_la_pregunta_dice_que_se_envia_aunque_la_voz_salte_el_detalle(mundo):
+    brain, _ = mundo
+    preguntas = []
+
+    def ask(pregunta, detalle):
+        preguntas.append(pregunta)
+        return "no", "voz"
+
+    decir(brain, f"/transmitir tv-sala {FOTO}", ask)
+    decir(brain, "/tv tv-sala pausa", ask)
+    decir(brain, "/despertar tv-sala", ask)
+
+    assert "¿Transmito a tv-sala lo de ejemplo.org?" in preguntas[0] and "«pausa»" in preguntas[1]
+    assert "¿Despierto tv-sala?" in preguntas[2]
+
+
+def test_la_tv_o_cast_solo_si_el_aparato_anuncia_ese_servicio(mundo):
+    brain, _ = mundo
+    fuente = brain.fuente_dispositivos
+    servicios = fuente.carpeta / "mdns.json"
+    servicios.write_text(servicios.read_text(encoding="utf-8").replace("_androidtvremote2._tcp", "_airplay._tcp"),
+                         encoding="utf-8")
+    ask = Preguntas("sí")
+
+    assert "no anuncia" in decir(brain, "/tv tv-sala pausa", ask) and not ask.hechas

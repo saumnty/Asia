@@ -12,7 +12,7 @@
 - La TV acepta una lista cerrada de acciones: ninguna de aceptar, confirmar, comprar ni abrir apps (14.G).
 - Bitácora (logs/dispositivos.jsonl): acción y alias. Nunca MAC, IP ni la dirección enviada.
 """
-import ipaddress
+import re
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -28,6 +28,10 @@ TIPOS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".mp4
 TECLAS = {"subir": "VOLUME_UP", "bajar": "VOLUME_DOWN", "silencio": "VOLUME_MUTE", "pausa": "MEDIA_PAUSE",
           "reproducir": "MEDIA_PLAY", "inicio": "HOME"}
 MAX_URL = 500
+# Nombre público: etiquetas de letras, números y guiones, y la última de letras. Así no entra ninguna IP en ninguna
+# escritura (127.0.0.%31, 0x7f.0.0.0x1) ni un «.local» codificado: el receptor decodifica lo que aquí no se vería.
+HOST_PUBLICO = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})")
+DE_CASA = (".local", ".localhost", ".localdomain", ".lan", ".home", ".home.arpa", ".internal")
 SIN_TRANSPORTE = "Está en simulado: armé el mensaje pero no hay transporte conectado, así que no se envió nada."
 MODO_LOCAL = "En modo local no hablo con ningún aparato."
 USO_TRANSMITIR = "Uso: /transmitir <alias> <https://…> (.jpg .png .mp4 .webm .mp3)"
@@ -56,16 +60,10 @@ def url_para_la_tv(url) -> str | None:
     except ValueError:
         return None
 
-    if partes.scheme != "https" or partes.username or partes.password or "." not in nombre:
-        return None
-
-    try:
-        ipaddress.ip_address(nombre)
+    if partes.scheme != "https" or "@" in partes.netloc or not HOST_PUBLICO.fullmatch(nombre):
         return None                                 # ninguna IP: ni privada ni pública (14.E)
-    except ValueError:
-        pass
 
-    if nombre.endswith((".local", ".localhost", ".lan", ".home", ".internal")) or nombre.split(".")[-1].isdigit():
+    if nombre.endswith(DE_CASA):
         return None
 
     ruta = partes.path.lower()
@@ -98,7 +96,7 @@ def _preparar(brain, engine):
     return (f"Aviso: {almacen.error}." if almacen.error else ""), almacen, lista
 
 
-def _el_mismo(brain, alias, lista):
+def _el_mismo(brain, alias, lista, servicio):
     """El aparato autorizado con ese alias, visto ahora con la misma MAC y nombre; o (None, por qué no)."""
     if not any(a["alias"] == alias for a in lista):
         return None, f"«{dv.dato(alias, 30)}» no está en tu lista: /dispositivos autorizar."
@@ -111,13 +109,16 @@ def _el_mismo(brain, alias, lista):
     if hallado is None:
         return None, f"No veo a {alias} como lo autorizaste (apagado, fuera de la red o cambió su identidad)."
 
+    if servicio not in {s.tipo for s in hallado.servicios}:
+        return None, f"{alias} no anuncia {servicio}: no es un aparato para esto."
+
     return hallado, ""
 
 
-def _pedir(engine, ask, accion, alias, detalle, bitacora) -> str:
+def _pedir(engine, ask, accion, alias, pregunta, detalle, bitacora) -> str:
     """"" si dijiste que sí a ESTA acción; si no, el motivo."""
-    permiso = engine.authorize(Request("dispositivos", accion, alias, nivel="ejecutar", origen="dispositivos",
-                                       detalle=detalle), ask if getattr(engine, "attended", True) else None)
+    permiso = engine.authorize(Request("dispositivos", accion, alias, nivel="ejecutar", detalle=detalle,
+                                       pregunta=pregunta), ask if getattr(engine, "attended", True) else None)
 
     if permiso.permitido:
         return ""
@@ -164,14 +165,14 @@ def comando_transmitir(brain, resto, engine, ask) -> str:
     if tipo is None:
         return "Solo direcciones https públicas de imagen, video o audio. " + USO_TRANSMITIR
 
-    aparato, motivo = _el_mismo(brain, alias, lista)
+    aparato, motivo = _el_mismo(brain, alias, lista, "_googlecast._tcp")
 
     if aparato is None:
         return motivo
 
-    detalle = f"Transmitir a {alias} desde {urlsplit(url).hostname}\n{url}"
+    pregunta = f"¿Transmito a {alias} lo de {urlsplit(url).hostname}?"
 
-    if motivo := _pedir(engine, ask, "transmitir", alias, detalle, bitacora):
+    if motivo := _pedir(engine, ask, "transmitir", alias, pregunta, url, bitacora):
         return motivo
 
     return _entregar(brain, "transmitir", alias, lambda t: t.cast(aparato.ip, mensaje_cast(url, tipo)), bitacora)
@@ -190,12 +191,13 @@ def comando_tv(brain, resto, engine, ask) -> str:
         return USO_TV
 
     alias, accion = partes
-    aparato, motivo = _el_mismo(brain, alias, lista)
+    aparato, motivo = _el_mismo(brain, alias, lista, "_androidtvremote2._tcp")
 
     if aparato is None:
         return motivo
 
-    if motivo := _pedir(engine, ask, "control", alias, f"TV {alias}: {accion}", bitacora):
+    if motivo := _pedir(engine, ask, "control", alias, f"¿Le mando «{accion}» a la TV {alias}?", f"tecla {TECLAS[accion]}",
+                        bitacora):
         return motivo
 
     return _entregar(brain, "control", alias, lambda t: t.tv(aparato.ip, mensaje_tv(accion)), bitacora)
@@ -227,8 +229,8 @@ def comando_despertar(brain, resto, engine, ask) -> str:
     except ValueError:
         return f"La MAC anotada de {alias} no vale."
 
-    if motivo := _pedir(engine, ask, "despertar", alias, f"Wake-on-LAN a {alias} ({dv.enmascara(ficha['mac'])})",
-                        bitacora):
+    if motivo := _pedir(engine, ask, "despertar", alias, f"¿Despierto {alias}?",
+                        f"Wake-on-LAN a {dv.enmascara(ficha['mac'])}", bitacora):
         return motivo
 
     return _entregar(brain, "despertar", alias, lambda t: t.wol(paquete, DIFUSION, PUERTO_WOL), bitacora)
@@ -251,8 +253,8 @@ def _anotar(alias, mac, lista, almacen, engine, ask, bitacora) -> str:
     if len(lista) >= dv.MAX_AUTORIZADOS:
         return f"Ya hay {dv.MAX_AUTORIZADOS} aparatos autorizados: olvida alguno."
 
-    if motivo := _pedir(engine, ask, "anotar", alias,
-                        f"Anotar {alias} solo para despertarlo ({dv.enmascara(mac)}, termina en {mac[-2:]})", bitacora):
+    if motivo := _pedir(engine, ask, "anotar", alias, f"¿Anoto {alias} solo para despertarlo?",
+                        f"{dv.enmascara(mac)}, termina en {mac[-2:]}", bitacora):
         return motivo
 
     almacen.guardar(lista + [{"alias": alias, "mac": mac, "instancia": "",
