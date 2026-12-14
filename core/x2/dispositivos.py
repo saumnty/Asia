@@ -285,6 +285,11 @@ def marcar(dispositivos: list, autorizados: list):
             continue
 
         d.alias = a["alias"]
+
+        if not a["instancia"]:                   # anotado a mano solo para despertarlo (core/x2/aparatos.py)
+            d.estado = "despertador"
+            continue
+
         # La misma MAC en dos IP es sospechoso (copia): ninguna cuenta como autorizada.
         d.estado = "autorizado" if a["instancia"] and a["instancia"] == d.instancia and d.mac not in repetidas else "cambió"
 
@@ -371,8 +376,8 @@ def _fila(n: int, d: Dispositivo) -> str:
     servicios = ", ".join(sorted({s.tipo for s in d.servicios})) or "sin servicios"
     omitido = any(s.instancia == OMITIDO for s in d.servicios)
     nombre = f" «{d.instancia}»" if d.instancia else (f" {OMITIDO}" if omitido else "")
-    estado = {"autorizado": f"autorizado como {d.alias}", "cambió": f"¡CAMBIÓ! era {d.alias}: no cuenta como autorizado"}.get(
-        d.estado, "desconocido")
+    estado = {"autorizado": f"autorizado como {d.alias}", "cambió": f"¡CAMBIÓ! era {d.alias}: no cuenta como autorizado",
+              "despertador": f"anotado como {d.alias}, solo para despertarlo"}.get(d.estado, "desconocido")
     privada = " · MAC aleatoria" if d.privada else ""
     return f"{n}. {d.ip} · {d.fabricante} · {enmascara(d.mac)}{privada} · {servicios}{nombre} · {estado}"
 

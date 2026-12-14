@@ -12,6 +12,7 @@ from core import flag_2x
 from core.gastos.libro import LibroGastos
 from core.permissions import puente
 from core.session import Session
+from core.x2 import aparatos
 from core.x2 import auditoria_cli
 from core.x2 import avisos
 from core.x2 import cli_anything
@@ -104,7 +105,8 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/modelos": modelos.comando_modelos, "/cli": cli_anything.comando_cli, "/avisos": avisos.comando_avisos,
          "/imagen": imagen.comando_imagen, "/dispositivos": dispositivos.comando_dispositivos,
          "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate,
-         "/maestro": maestro.comando_maestro}
+         "/maestro": maestro.comando_maestro, "/transmitir": aparatos.comando_transmitir,
+         "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 
