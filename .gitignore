@@ -75,3 +75,7 @@ data/avisos/
 
 # /imagen: las copias de las fotos (data/imagenes/): pueden ser personales.
 data/imagenes/
+
+# 2.x: correcciones del maestro y registro de ánimo: datos tuyos, nunca a git.
+data/maestro/
+data/afecto/

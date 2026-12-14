@@ -82,10 +82,12 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    # PendingRun (sin pasar por aquí). Uno escrito por una herramienta haría que la confirmación
                    # escribiera o corriera algo distinto de lo que se mostró.
                    "memory/pending_change.json", "memory/pending_run.json")
-PROTECTED_READ = ("config/settings.json",)
+# El registro de ánimo (core/x2/animo.py) es dato sensible: ninguna herramienta lo lee.
+PROTECTED_READ = ("config/settings.json", "data/afecto/animo.jsonl")
 # Carpetas enteras que ninguna acción escribe: la última copia buena de la configuración, con la que
 # SettingsManager la recupera (él la guarda por su cuenta, sin pasar por aquí).
-PROTECTED_WRITE_DIRS = ("data/config_buena",)
+# Tampoco data/maestro (lo que apruebes podría llegar a un prompt) ni data/afecto.
+PROTECTED_WRITE_DIRS = ("data/config_buena", "data/maestro", "data/afecto")
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 

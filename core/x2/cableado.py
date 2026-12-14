@@ -19,6 +19,7 @@ from core.x2 import comandos
 from core.x2 import debate
 from core.x2 import dispositivos
 from core.x2 import imagen
+from core.x2 import maestro
 from core.x2 import modelos
 from core.x2 import niveles
 from core.x2 import pantalla_compartida as pantalla
@@ -102,7 +103,8 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "/reversa": comandos.comando_reversa,
          "/modelos": modelos.comando_modelos, "/cli": cli_anything.comando_cli, "/avisos": avisos.comando_avisos,
          "/imagen": imagen.comando_imagen, "/dispositivos": dispositivos.comando_dispositivos,
-         "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate}
+         "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate,
+         "/maestro": maestro.comando_maestro}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 
