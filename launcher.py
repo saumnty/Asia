@@ -430,6 +430,8 @@ def make_reader(on_text=None):
 WAKE_LINE = "\x00palabra de activación"
 # Y cuando la corta la ventanita: llegó un mensaje o se cerró.
 WINDOW_LINE = "\x00ventana"
+# Y cuando la corta la tecla de pulsar-y-hablar (2.x).
+TALK_LINE = "\x00tecla de hablar"
 
 
 class PromptReader:
@@ -477,7 +479,7 @@ class PromptReader:
         if not app.is_running or app.is_done:
             return
 
-        if result == WINDOW_LINE:
+        if result in (WINDOW_LINE, TALK_LINE):
             self.draft = app.current_buffer.text
             app.erase_when_done = True
 
@@ -646,6 +648,68 @@ def start_wake(voice, read, settings):
     except Exception as e:
         wake_failed(voice, settings, e)
         return None
+
+
+def hands_free(settings, key) -> bool:
+    """2.x: /conversacion o /pulsar valen solo con asia_2_x, en modo voz y fuera del silencioso."""
+    return bool(flag_2x.activo(settings) and settings.get(key) and voice_enabled(settings)
+                and not settings.get(SILENT_SETTING))
+
+
+def talk_key(brain):
+    """La función pulsada() de tu tecla (o la que pongan las pruebas), o None."""
+    from core.x2 import voz_manos
+
+    return getattr(brain, "tecla_2x", None) or voz_manos.tecla_pulsada(brain.settings.get(voz_manos.TECLA))
+
+
+def start_talk_key(voice, read, brain):
+    """Mira la tecla de pulsar-y-hablar mientras se espera el mensaje; None si no toca."""
+    from core.x2 import voz_manos
+
+    if not hands_free(brain.settings, voz_manos.PULSAR) or voice is None or not hasattr(read, "interrupt"):
+        return None
+
+    pulsada = talk_key(brain)
+    return voz_manos.VigiaTecla(pulsada, lambda: read.interrupt(TALK_LINE)).start() if pulsada else None
+
+
+def awaiting_confirmation(brain) -> bool:
+    """Si algo espera un «sí»: entonces no se escucha solo (una voz de la sala no puede aprobar nada)."""
+    from core import paths
+
+    app_tool = getattr(getattr(brain, "tool_registry", None), "app_tool", None)
+
+    return any(getattr(brain, name, None) for name in
+               ("pending_permiso", "pending_hide", "pending_forget", "pending_repropose", "pending_file",
+                "pending_web", "offered_search")) \
+        or bool(getattr(app_tool, "pending", None)) \
+        or paths.PENDING_CHANGE_FILE.exists() or paths.PENDING_RUN_FILE.exists()
+
+
+def follow_up(brain, voice, turns, correction):
+    """2.x, conversación seguida: la siguiente frase sin Enter ni palabra de activación, o None."""
+    from core.x2 import voz_manos
+
+    if voice is None or turns >= voz_manos.MAX_TURNOS or not hands_free(brain.settings, voz_manos.CONVERSACION):
+        return None
+
+    print("[Sigo escuchando unos segundos; Enter corta]", file=sys.stderr, flush=True)
+
+    try:
+        heard = voz_manos.escuchar_seguido(voice, lambda: bool(correction) or awaiting_confirmation(brain),
+                                           enter_pressed)
+    except KeyboardInterrupt:
+        stop_speaking(voice)
+        return None
+    except Exception as e:
+        print(f"No pude escuchar: {e}", file=sys.stderr)
+        return None
+
+    if heard is not None:
+        print(f"{user_prompt(brain.settings).strip()} {heard.text}")
+
+    return heard
 
 
 def wake_failed(voice, settings, error):
@@ -1307,6 +1371,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
     # B2: lo mismo con la del motor de permisos, que solo puede preguntar en el modo interactivo.
     permission_asked = None
     brain.permisos_interactivos = True
+    # 2.x, conversación seguida: si el último turno fue de voz, y cuántos van seguidos.
+    spoke, follow_turns = False, 0
 
     # 2.x: la capa de proveedores se engancha al arrancar (después de saber que hay quien conteste).
     if flag_2x.activo(getattr(brain, "settings", None)):
@@ -1392,29 +1458,41 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 meeting = None
 
-            # Con "/escucha", la palabra de activación se espera mientras se escribe
-            # (no mientras suena la respuesta: el listener se pausa solo).
-            wake = start_wake(voice, read, brain.settings)
+            followed = follow_up(brain, voice, follow_turns, pending) if spoke else None
+            spoke = False
 
-            # La respuesta anterior puede seguir sonando: Ctrl+C la corta (sin
-            # cerrar Asia) y cualquier Enter también, antes de atender la línea.
-            if reminders is not None:
-                reminders.waiting = True
+            if followed is not None:
+                follow_turns += 1
+                user, block = followed.text, None
+            else:
+                follow_turns = 0
+                # Con "/escucha", la palabra de activación se espera mientras se escribe
+                # (no mientras suena la respuesta: el listener se pausa solo).
+                wake = start_wake(voice, read, brain.settings)
+                talk = start_talk_key(voice, read, brain)
 
-            try:
-                user, block = messages.next_message()
-            except KeyboardInterrupt:
-                if stop_speaking(voice):
-                    print(READING_CUT, file=sys.stderr)
-                    continue
-
-                raise
-            finally:
+                # La respuesta anterior puede seguir sonando: Ctrl+C la corta (sin
+                # cerrar Asia) y cualquier Enter también, antes de atender la línea.
                 if reminders is not None:
-                    reminders.waiting = False
+                    reminders.waiting = True
 
-                # El micrófono queda libre para Whisper.
-                stop_wake(wake)
+                try:
+                    user, block = messages.next_message()
+                except KeyboardInterrupt:
+                    if stop_speaking(voice):
+                        print(READING_CUT, file=sys.stderr)
+                        continue
+
+                    raise
+                finally:
+                    if reminders is not None:
+                        reminders.waiting = False
+
+                    # El micrófono queda libre para Whisper.
+                    stop_wake(wake)
+
+                    if talk is not None:
+                        talk.stop()
 
             # Llegó algo de la ventanita (o se cerró): se atiende al empezar la vuelta.
             if block is None and user == WINDOW_LINE:
@@ -1423,8 +1501,25 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             hide_asked = getattr(brain, "pending_hide", None)
             permission_asked = getattr(brain, "pending_permiso", None)
             stop_speaking(voice)
-            heard = None
+            heard = followed
             woken = block is None and user == WAKE_LINE
+
+            if block is None and user == TALK_LINE:
+                from core.x2 import voz_manos
+
+                summarizer.interrupt()
+                print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
+
+                try:
+                    heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain))
+                except Exception as e:
+                    print(f"No pude escuchar: {e}", file=sys.stderr)
+
+                if heard is None or not heard.text:
+                    continue
+
+                user = heard.text
+                print(f"{user_prompt(brain.settings).strip()} {user}")
 
             # Z3: en modo silencioso con "/escucha", Enter en una línea vacía oye la reunión.
             # Lo que se oye no es una orden: no pasa por "salir" ni por los comandos.
@@ -1533,6 +1628,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 use_actions=use_actions, text_label=text_label,
                 heard=heard, voice=voice if voice_on and not asks_silence(text) else None, cuttable=True
             )
+
+            spoke = heard is not None
 
             # Para el resumen de la sesión; los comandos de sesión no cuentan.
             action = getattr(brain, "last_action", "chat") if use_actions else "chat"

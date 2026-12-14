@@ -26,6 +26,7 @@ from core.x2 import modelos
 from core.x2 import niveles
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
+from core.x2 import voz_manos
 
 CLAVE = "proveedores_2x"
 EXTERNOS = {"gemini": GeminiAdaptador}
@@ -107,7 +108,8 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/imagen": imagen.comando_imagen, "/dispositivos": dispositivos.comando_dispositivos,
          "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate,
          "/maestro": maestro.comando_maestro, "/transmitir": aparatos.comando_transmitir,
-         "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar, "/animo": animo.comando_animo}
+         "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar, "/animo": animo.comando_animo,
+         "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 

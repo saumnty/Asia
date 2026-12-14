@@ -69,6 +69,21 @@ class EnergiaVAD:
         return 1.0 if rms >= self.umbral else 0.0
 
 
+def enganche(settings, silencio: bool, transcribir=None, emitir=print, **opciones):
+    """El punto de unión para cuando se cablee: (TextoEnVivo, "") o (None, motivo). Su feed() sirve de on_level de
+    VoiceSession.listen (lo que ya usa la reunión). Sin un transcriptor que dé quien llama no hace nada: aquí no se
+    carga Whisper."""
+    vale, motivo = permitido(settings, silencio)
+
+    if not vale:
+        return None, motivo
+
+    if transcribir is None:
+        return None, "Sin transcriptor conectado: no cargo Whisper."
+
+    return TextoEnVivo(transcribir, emitir, **opciones), ""
+
+
 def tramos_de_wav(ruta, frame=FRAME):
     """Un WAV de prueba (16 kHz, mono, 16 bits) como tramos de FRAME muestras float32. Lee todo el archivo."""
     import wave
