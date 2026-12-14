@@ -37,6 +37,7 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/transmitir tv-sala https://ejemplo.org/foto.jpg"),
          ("/tv", "volumen, pausa e inicio en tu TV autorizada (en simulado)", "/tv tv-sala pausa"),
          ("/despertar", "Wake-on-LAN a una PC anotada, con tu sí (en simulado)", "/despertar pc2"),
+         ("/animo", "tu registro de ánimo local (apagado hasta /animo on); sin frases y nunca sale", "/animo 2026-12"),
          ("/buscar --web", "busca en la web y dice si lo respaldan 2 sitios distintos", "/buscar --web quién fue Hermite"),
          ("/reversa", "ingeniería inversa de algo tuyo o con permiso escrito (sin sandbox, solo dice qué correría)",
           "/reversa C:\\ruta\\mi.exe"),
