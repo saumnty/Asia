@@ -81,6 +81,8 @@ ASIA 1.1 · deuda y pulido
     (review_file 35 s, /buscar 45 s; VELOCIDAD_2_0.md)
  💡 2.x: optimizar ese primer audio (traducción de /buscar con el 7B,
     midiendo check_rag antes y después)
+ ✅ 14-dic: config/settings.json no se lee ni se muestra, también sin
+    asia_2_0; las pruebas no tocan el Ollama real ni internet (2x-trabajo)
  ✅ 8-dic: 2.x cableado a Brain (apagado), /modelos recomendar y cuaderno
     del sistema en borrador; experimento de palabras clave sin fusionar
  ✅ 8-dic (otro maratón): pypdf y pillow en requirements; cuaderno de Brain,

@@ -52,6 +52,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 14-dic (cierre previo a 2.0), sin push: en `main`, la batería B8 arreglada y `config/settings.json` ya no se lee ni se
+  muestra; `b8-flag` rebasada sobre `main` (sin probar después). En `2x-trabajo`: límites de `check_primer_audio` a 35 y
+  45 s, revisión Opus de los bloques 8 y 9 arreglada, y ninguna prueba toca el Ollama real ni internet. pytest completo
+  `rc=0` con y sin flag: `main` 7780, `2x-trabajo` 7924.
 - 14-dic (noche), rama `2x-trabajo` sin push, sin instalar ni usar red: arreglos de la batería B8 (`31e3cc7`, a pasar a
   `main`), diagnóstico de velocidad (`docs/planes/VELOCIDAD_2_0.md`, sin cambiar límites) y, en 2.x, 🔄 simulado y sin
   probar por mí: `/preguntar`, `/subir`, `/debate`, `/maestro`, `/transmitir`, `/tv`, `/despertar`, `/animo`,
@@ -605,9 +609,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
-- Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (14-dic): límites de velocidad, lectura de settings.json,
-  criterios del debate, tecla de hablar, texto de riesgo del afecto.
-- Probar a mano lo del 14-dic con `asia_2_x`, pasar `31e3cc7` a `main` y correr la batería.
+- Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (14-dic): guarda de red en `main`, alcance de la
+  conversación seguida, criterios del debate, tecla de hablar, texto de riesgo del afecto.
+- Probar a mano lo del 14-dic con `asia_2_x` y correr la batería `scripts\b8\bateria.ps1`.
 - Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
   resumen de una reunión con dos posturas (ahora son citas textuales) y «busca en wikipedia …» con y sin internet
   (`test/manual/check_wikipedia_local_web.py --real` sale a la red).

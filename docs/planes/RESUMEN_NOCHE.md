@@ -6,6 +6,25 @@ El anterior: `RESUMEN_NOCHE_2026-12-12_2.md`.
 
 Todo lo nuevo de 2.x está detrás de `asia_2_x` (apagado) y es **simulado, sin probar por Santiago**.
 
+## Cierre previo a 2.0 (14-dic, después del maratón)
+
+| Punto | Qué quedó | Commit |
+|---|---|---|
+| 1 | `check_primer_audio`: `review_file` 35 s, `/buscar` 45 s; texto, `VELOCIDAD_2_0.md` y hoja de ruta | `88dcdda` |
+| 2 | `main`: batería B8 (`f4453ee`) y `config/settings.json` ya no se lee ni se muestra, con sus variantes de ruta. `b8-flag` rebasada sin conflictos | `5eb51e6` |
+| 3 | Revisión Opus de los bloques 8 y 9 y sus arreglos | `72d99a2` |
+| 4 | La prueba que llamaba al Ollama real usa un doble; `conftest` hace fallar la red real sin `@pytest.mark.red_real` | `4471b2d` |
+
+pytest completo, `rc=0` en los cuatro: `main` 7780 y `2x-trabajo` 7924 pasan (2 omitidas), sin flag y con `--asia-2-0`.
+`b8-flag` no se probó después del rebase.
+
+Opus encontró y quedó arreglado: los escritores leían un archivo protegido antes de negarlo (salía su sha256); lo oído
+en conversación seguida podía disparar acciones; la tecla de hablar contaba aunque Asia no estuviera delante y no miraba
+si había algo por confirmar; nombres reservados de Windows, enlaces en el Markdown y una carrera al crear.
+
+Queda así: en conversación seguida, la charla puede ir al proveedor externo si tu enrutado lo usa; si tu terminal está
+dentro de VS Code, el editor cuenta como ventana de Asia; la guarda de red no ve lo que abran los procesos hijos.
+
 ## Bloques
 
 | # | Qué quedó | Commit |
@@ -32,12 +51,12 @@ Falta `Monte_Everest` («montaña más alta del mundo»): tres búsquedas casi i
 - Niveles: se enviaba más de lo que mostraba la vista previa; con una regla permisiva podía salir sin preguntar.
 - Maestro aceptaba uno externo sin preguntar; un problema delicado en `/debate` podía salir del modelo local.
 
-Los bloques 8 y 9 no tuvieron revisión de Opus (no estaba pedida).
+Los bloques 8 y 9 se revisaron en el cierre (arriba).
 
 ## Necesita tu sí
-1. **Límites de velocidad:** ¿subo `review_file` a 35 s y `/buscar` a 45 s? (recomiendo sí)
-2. **`config/settings.json` se puede leer con «lee …»** en `main`: las lecturas de 1.0 no pasan por el motor. Ya era así
-   antes de esta noche. ¿Lo cierro? (recomiendo sí, en un commit aparte para `main`)
+1. **Guarda de red en `main`:** ¿paso `4471b2d` a `main`? Se aplica sin conflictos (recomiendo sí).
+2. **Conversación seguida:** solo conversa, lee, busca en local y abre apps; escribir, borrar, ejecutar o cambiar de
+   modo pide «Oye Asia» o Enter. Dime si la quieres distinta.
 3. **Criterios del juez de `/debate`:** pon los tuyos en `debate_2x.criterios`; hoy usa los de por defecto.
 4. **Tecla de pulsar-y-hablar:** `"tecla_hablar_2x": "F8"` (o la que quieras) en tu `settings.json`.
 5. **Texto ante una señal de riesgo** en el afecto: la respuesta es decisión tuya.
@@ -49,11 +68,6 @@ Los bloques 8 y 9 no tuvieron revisión de Opus (no estaba pedida).
 - Voz con micrófono y teclado: `/voz`, `/conversacion on`, `/pulsar on`.
 - La batería `scripts\b8\bateria.ps1`; `check_m_agente` sale rc=3 dentro de ella y hay que correrlo aparte.
 
-## Cherry-pick a `main` antes de cerrar 2.0
-- `31e3cc7` (batería B8). Es el único que hace falta.
-- `93fe430` (solo documento), si quieres el informe de velocidad en `main`.
-- Los demás son de 2.x y dependen entre sí: no sueltos.
-
 ## Decisiones tomadas
 - Archivos escritos sin `[IO.File]::WriteAllText`, pero en UTF-8 sin BOM (comprobado).
 - `bateria.ps1`: 40 min por check y 90 para pytest; la salida se escribe al terminar cada paso.
@@ -63,9 +77,9 @@ Los bloques 8 y 9 no tuvieron revisión de Opus (no estaba pedida).
 - El tono del afecto no está conectado al chat.
 
 ## Sin resolver
-- Alguna prueba anterior llama al Ollama real (vi `qwen3` en su log durante pytest). No lo investigué.
 - Las cifras que citaste (29,6 s, 41 s, 26,7 s) no las encontré en los logs; los del 13-dic dan 24,4, 32,5 y 29,4 s.
 - El filtro de lo delicado son reglas: puede fallar. Por eso la vista previa pide revisar antes de enviar.
 
 ## Modelos
-Sonnet 5.5: diseño, código, pruebas y documentos. Opus 5.5: revisiones de seguridad.
+Sonnet 5.5: diseño, código, pruebas y documentos (en el cierre, los puntos 1, 2, 4 y los arreglos del 3).
+Opus 5.5: revisiones de seguridad (en el cierre, la de los bloques 8 y 9).
