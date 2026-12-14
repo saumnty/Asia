@@ -34,6 +34,9 @@ EXTENSIONES = {"texto": (".txt", ".md"), "markdown": (".md", ".markdown"), "yaml
 CON_CODIFICACION = ("texto", "markdown")
 CODIFICACIONES = ("utf-8", "utf-8-sig", "utf-16", "cp1252", "latin-1")
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
+# Nombres de dispositivo de Windows: con o sin extensión pueden ir al dispositivo y no a un archivo.
+RESERVADOS = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)),
+                        *(f"LPT{n}" for n in range(1, 10))})
 
 
 class ErrorEscritor(ValueError):
@@ -56,9 +59,11 @@ def a_texto(contenido) -> bytes:
 
 
 def _linea_md(valor) -> str:
-    """Una sola línea de texto corriente: sin saltos, controles ni HTML."""
+    """Una sola línea de texto corriente: sin saltos, controles, HTML, enlaces ni imágenes (una imagen remota
+    «llamaría a casa» al abrir la vista previa)."""
     texto = " ".join(str("" if valor is None else valor).split())
-    return "".join(c for c in texto if c.isprintable()).replace("&", "&amp;").replace("<", "&lt;")
+    texto = "".join(c for c in texto if c.isprintable()).replace("&", "&amp;").replace("<", "&lt;")
+    return texto.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
 
 def _bloque_md(bloque) -> str:
@@ -217,6 +222,9 @@ def escribir(settings, engine, ruta, formato: str, contenido, ask=None, sha256_p
         if len(datos) > MAX_BYTES:
             return Resultado(False, "Pasa de 1 MB: no lo escribo.")
 
+        if ruta.name.split(".")[0].strip().upper() in RESERVADOS:
+            return Resultado(False, f"{ruta.name} es un nombre reservado de Windows: no lo escribo.")
+
         if ruta.is_symlink():
             return Resultado(False, "No escribo a través de un enlace.")
 
@@ -224,15 +232,35 @@ def escribir(settings, engine, ruta, formato: str, contenido, ask=None, sha256_p
         nueva_huella = comun.sha256(datos)
 
         if nuevo:
+            real = os.path.normcase(os.path.realpath(ruta))
             permiso = engine.authorize(Request("archivo", "crear", str(ruta), existe=False, sha256=nueva_huella), ask)
 
             if not permiso.permitido:
                 return Resultado(False, permiso.mensaje or "No tengo permiso para crearlo.")
 
             with open(ruta, "xb") as f:                   # en exclusiva: nunca pisa lo que apareciera entretanto
-                f.write(datos)
+                # La carpeta pudo cambiarse por una unión mientras preguntaba: se mira dónde quedó de verdad.
+                movido = os.path.normcase(os.path.realpath(ruta)) != real
+
+                if not movido:
+                    f.write(datos)
+
+            if movido:
+                os.remove(ruta)
+                return Resultado(False, "La carpeta cambió mientras preguntaba: no lo escribo.")
 
             return Resultado(True, f"Creé {ruta.name}.", ruta, nueva_huella)
+
+        # Los permisos van antes de abrirlo: ni el contenido ni su huella de un archivo protegido salen de aquí.
+        vetado = engine.veto(Request("archivo", "escribir", str(ruta)))
+
+        if vetado is not None:
+            return Resultado(False, vetado.motivo)
+
+        lectura = engine.authorize(Request("archivo", "leer", str(ruta)), ask)
+
+        if not lectura.permitido:
+            return Resultado(False, lectura.mensaje or "No tengo permiso para leerlo, así que no lo toco.")
 
         if not ruta.is_file():
             return Resultado(False, "Eso no es un archivo.")
@@ -242,11 +270,6 @@ def escribir(settings, engine, ruta, formato: str, contenido, ask=None, sha256_p
         if (sha256_previo or "").lower() != actual:
             return Resultado(False, f"{ruta.name} ya existe y no lo sobrescribo sin el sha256 de lo que hay ahora "
                                     f"({actual[:12]}…).", sha256=actual)
-
-        vetado = engine.veto(Request("archivo", "escribir", str(ruta)))
-
-        if vetado is not None:
-            return Resultado(False, vetado.motivo)
 
         permiso = engine.authorize(Request(SOBRESCRIBIR, "escribir", str(ruta), sha256=nueva_huella,
                                            detalle=f"reemplaza {actual[:12]}… por {nueva_huella[:12]}… "

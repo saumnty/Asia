@@ -22,6 +22,7 @@ DESPEDIDAS = frozenset({"ya", "gracias", "nada mas", "nada más", "para", "silen
 CONVERSACION = "conversacion_seguida_2x"      # valores de sesión
 PULSAR = "pulsar_hablar_2x"
 TECLA = "tecla_hablar_2x"                     # de tu settings.json; sin valor por defecto
+VENTANA = "ventana_hablar_2x"                 # valor de sesión: la ventana donde encendiste /pulsar
 CADA_S = 0.05
 SIN_TECLA = f'Falta la tecla: pon "{TECLA}": "F8" (de F1 a F12) en config/settings.json. No hay una por defecto.'
 
@@ -53,8 +54,33 @@ def pulsar_y_hablar(session, pulsada):
         return session.listen(stop_requested=lambda: not pulsada())
 
 
-def tecla_pulsada(nombre):
-    """Una función pulsada() para F1…F12 (Windows), o None si no hay tecla válida."""
+def _primer_plano() -> int:
+    if sys.platform != "win32":
+        return 0
+
+    import ctypes
+
+    return int(ctypes.windll.user32.GetForegroundWindow() or 0)
+
+
+def _consola() -> int:
+    if sys.platform != "win32":
+        return 0
+
+    import ctypes
+
+    return int(ctypes.windll.kernel32.GetConsoleWindow() or 0)
+
+
+def en_foco(ventana) -> bool:
+    """La ventana activa es la de Asia: su consola o aquella donde encendiste /pulsar."""
+    activa = _primer_plano()
+    return bool(activa) and activa in (ventana, _consola())
+
+
+def tecla_pulsada(nombre, ventana=None):
+    """Una función pulsada() para F1…F12 (Windows), o None si no hay tecla válida. La tecla es global, así que solo
+    cuenta con la ventana de Asia delante: F8 en otro programa no abre el micrófono."""
     hallada = re.fullmatch(r"[fF]([1-9]|1[0-2])", str(nombre or "").strip())
 
     if not hallada or sys.platform != "win32":
@@ -63,7 +89,7 @@ def tecla_pulsada(nombre):
     import ctypes
 
     codigo = 0x70 + int(hallada[1]) - 1                     # VK_F1 = 0x70
-    return lambda: bool(ctypes.windll.user32.GetAsyncKeyState(codigo) & 0x8000)
+    return lambda: bool(ctypes.windll.user32.GetAsyncKeyState(codigo) & 0x8000) and en_foco(ventana)
 
 
 class VigiaTecla:
@@ -148,6 +174,9 @@ def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> s
 
     if not puerta_.permitido:
         return puerta_.motivo or "No lo activé."
+
+    if clave == PULSAR:
+        set_session(**{VENTANA: _primer_plano() or None})
 
     set_session(**{clave: True})
     return f"Activado para esta sesión: {que}. Necesita el modo voz (/voz) y no funciona en /silencio."

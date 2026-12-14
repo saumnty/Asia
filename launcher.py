@@ -660,7 +660,8 @@ def talk_key(brain):
     """La función pulsada() de tu tecla (o la que pongan las pruebas), o None."""
     from core.x2 import voz_manos
 
-    return getattr(brain, "tecla_2x", None) or voz_manos.tecla_pulsada(brain.settings.get(voz_manos.TECLA))
+    return getattr(brain, "tecla_2x", None) or voz_manos.tecla_pulsada(brain.settings.get(voz_manos.TECLA),
+                                                                       brain.settings.get(voz_manos.VENTANA))
 
 
 def start_talk_key(voice, read, brain):
@@ -668,6 +669,9 @@ def start_talk_key(voice, read, brain):
     from core.x2 import voz_manos
 
     if not hands_free(brain.settings, voz_manos.PULSAR) or voice is None or not hasattr(read, "interrupt"):
+        return None
+
+    if awaiting_confirmation(brain):       # el «sí» se contesta escribiendo o con Enter, no con la tecla
         return None
 
     pulsada = talk_key(brain)
@@ -687,7 +691,7 @@ def awaiting_confirmation(brain) -> bool:
         or paths.PENDING_CHANGE_FILE.exists() or paths.PENDING_RUN_FILE.exists()
 
 
-def follow_up(brain, voice, turns, correction):
+def follow_up(brain, voice, turns, correction, quiet=False):
     """2.x, conversación seguida: la siguiente frase sin Enter ni palabra de activación, o None."""
     from core.x2 import voz_manos
 
@@ -706,7 +710,7 @@ def follow_up(brain, voice, turns, correction):
         print(f"No pude escuchar: {e}", file=sys.stderr)
         return None
 
-    if heard is not None:
+    if heard is not None and not quiet:         # con la ventanita abierta, la terminal no enseña lo oído
         print(f"{user_prompt(brain.settings).strip()} {heard.text}")
 
     return heard
@@ -1458,7 +1462,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 meeting = None
 
-            followed = follow_up(brain, voice, follow_turns, pending) if spoke else None
+            followed = follow_up(brain, voice, follow_turns, pending, quiet=window is not None) if spoke else None
             spoke = False
 
             if followed is not None:
@@ -1508,6 +1512,11 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 from core.x2 import voz_manos
 
                 summarizer.interrupt()
+
+                if pending or awaiting_confirmation(brain):
+                    print("Hay algo por confirmar: contesta escribiendo o con Enter.", file=sys.stderr)
+                    continue
+
                 print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
 
                 try:
@@ -1519,7 +1528,9 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                     continue
 
                 user = heard.text
-                print(f"{user_prompt(brain.settings).strip()} {user}")
+
+                if window is None:
+                    print(f"{user_prompt(brain.settings).strip()} {user}")
 
             # Z3: en modo silencioso con "/escucha", Enter en una línea vacía oye la reunión.
             # Lo que se oye no es una orden: no pasa por "salir" ni por los comandos.
@@ -1626,7 +1637,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             answer = respond(
                 brain, text, prefix="\nAsia: ", attachments=attachments,
                 use_actions=use_actions, text_label=text_label,
-                heard=heard, voice=voice if voice_on and not asks_silence(text) else None, cuttable=True
+                heard=heard, voice=voice if voice_on and not asks_silence(text) else None, cuttable=True,
+                via=puente.SEGUIDA if followed is not None else None
             )
 
             spoke = heard is not None
