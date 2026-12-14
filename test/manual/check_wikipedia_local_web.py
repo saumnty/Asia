@@ -8,6 +8,10 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+# La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core import pregunta_general, wikipedia_dual
@@ -39,7 +43,6 @@ def ask(question, transport):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
     real = "--real" in sys.argv[1:]
     online = Transporte() if real else Simulada()
     cases = [

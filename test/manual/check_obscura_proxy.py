@@ -20,6 +20,10 @@ from pathlib import Path
 
 import psutil
 
+# La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from core.x2.proxy_obscura import ProxyAsia   # noqa: E402
 from tools.sandbox import minimal_env          # noqa: E402

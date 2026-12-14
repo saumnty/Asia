@@ -21,6 +21,11 @@ import time
 from collections import Counter
 from pathlib import Path
 
+# La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 

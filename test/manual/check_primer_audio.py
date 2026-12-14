@@ -39,6 +39,11 @@ import sys
 import time
 from pathlib import Path
 
+# La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -251,11 +256,6 @@ def main():
     parser.add_argument("--salida", help="JSON con cada corrida")
     parser.add_argument("--llamadas", action="store_true", help="cada llamada al modelo de cada corrida")
     args = parser.parse_args()
-
-    # La consola de Windows (cp1252) no tiene "≤" ni "→".
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
 
     SettingsManager.set_overrides({VOICE_SETTING: True, TIMING_SETTING: True})
     brain = Brain()

@@ -33,6 +33,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+# La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
+
 CARPETA_TAREAS = Path(__file__).resolve().parent / "check_m_tasks"
 
 CATEGORIAS = ("bug", "funcion", "refactor", "script", "lectura", "larga")
@@ -598,6 +603,4 @@ def main(argv=None, chat=None, ask=_CONSOLA):
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
     sys.exit(main())

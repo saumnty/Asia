@@ -3,7 +3,11 @@
 #   .\scripts\b8\bateria.ps1                      # los 2 pytest y los check_*  ->  logs\b8_bateria.txt
 #   .\scripts\b8\bateria.ps1 -SoloChecks          # sin los pytest (~30 min cada uno)
 #   .\scripts\b8\bateria.ps1 -SoloPytest          # solo los 2 pytest
-#   .\scripts\b8\bateria.ps1 -Salida D:\x.txt     # otro archivo (se crea; no pisa uno que ya exista)
+#   .\scripts\b8\bateria.ps1 -Salida D:\x.txt     # otro archivo
+#   .\scripts\b8\bateria.ps1 -TopeMinutos 60      # tope por check (40); pytest tiene el suyo, -TopeMinutosPytest (90)
+# Si el archivo de salida ya existe, NO se pisa: se renombra con su fecha (b8_bateria_2026-12-14_031500.txt).
+# Un paso que pasa de su tope se mata con sus hijos y queda como TIMEOUT. Ningún paso puede pedirte nada (la entrada
+# es NUL): check_m_agente sale con rc=3 "SIN TERMINAL"; córrelo aparte en tu consola.
 # Los 3 pytest de B8: (1) "pytest" ANTES del commit que enciende asia_2_0 = flag apagado; (2) "pytest --asia-2-0" =
 # flag encendido simulado; (3) "pytest" DESPUÉS del commit = flag encendido de verdad. Este script corre (1)/(3) y
 # (2) cada vez; el rótulo del primero lo decide config\defaults.json. Corre el script antes y después del commit.
@@ -14,7 +18,9 @@
 param(
     [string]$Salida = '',
     [switch]$SoloChecks,
-    [switch]$SoloPytest
+    [switch]$SoloPytest,
+    [double]$TopeMinutos = 40,
+    [double]$TopeMinutosPytest = 90
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,8 +37,22 @@ function Stop-Paso([string]$motivo) {
 
 if ($SoloChecks -and $SoloPytest) { Stop-Paso '-SoloChecks y -SoloPytest a la vez no deja nada que correr.' }
 if (-not (Test-Path $py)) { Stop-Paso "no encuentro $py." }
-if (Test-Path $Salida) { Stop-Paso "ya existe $Salida; bórralo tú o usa -Salida con otro nombre." }
+# Aparta una salida anterior poniéndole su fecha; nunca pisa nada.
+function Move-SalidaAnterior([string]$ruta) {
+    if (-not (Test-Path -LiteralPath $ruta)) { return }
+    $carpeta = Split-Path $ruta
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($ruta)
+    $ext = [System.IO.Path]::GetExtension($ruta)
+    $fecha = (Get-Item -LiteralPath $ruta).LastWriteTime.ToString('yyyy-MM-dd_HHmmss')
+    $nueva = Join-Path $carpeta "${base}_$fecha$ext"
+    $n = 2
+    while (Test-Path -LiteralPath $nueva) { $nueva = Join-Path $carpeta "${base}_${fecha}_$n$ext"; $n++ }
+    Move-Item -LiteralPath $ruta -Destination $nueva
+    Write-Host "La salida anterior quedó en $nueva"
+}
+
 New-Item -ItemType Directory -Force (Split-Path $Salida) | Out-Null
+Move-SalidaAnterior $Salida
 
 # Cada fila: nombre, argumentos de python y lo que "no puede bajar de".
 $checks = @(
@@ -52,7 +72,7 @@ $checks = @(
     @('check_speed',                   @('test\manual\check_speed.py'),                                           '~10 t/s con el 7B (se anota, no se ajusta)'),
     @('check_voz --sin-microfono',     @('test\manual\check_voz.py', '--sin-microfono'),                          'rc=0'),
     @('check_aprender --simulado',     @('test\manual\check_aprender.py', '--simulado'),                          '17/17, 0 falsas, 0 inyecciones, 0 fugas'),
-    @('check_m_agente --simulado',     @('test\manual\check_m_agente.py', '--simulado'),                          '3/3')
+    @('check_m_agente --simulado',     @('test\manual\check_m_agente.py', '--simulado'),                          'rc=3 aquí (sin terminal); 3/3 corriéndolo aparte')
 )
 
 function Add-Linea([string]$texto) { Add-Content -LiteralPath $Salida -Value $texto -Encoding UTF8 }
@@ -80,18 +100,34 @@ function Clear-Modelos([int]$maxSegundos = 60) {
     return $true
 }
 
-# Corre un comando, copia TODA su salida al archivo y devuelve su código de salida.
-function Invoke-Paso([string]$nombre, [string[]]$argumentos) {
+# Corre un comando con tope de tiempo, copia TODA su salida al archivo y devuelve su código de salida o 'TIMEOUT'.
+# La entrada es NUL (nada puede quedarse esperando una respuesta) y al pasar el tope muere el árbol entero.
+function Invoke-Paso([string]$nombre, [string[]]$argumentos, [double]$topeMin) {
     Add-Linea ''
     Add-Linea ('=' * 78)
     Add-Linea "== $nombre   ($(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))"
     Add-Linea ('=' * 78)
     $inicio = Get-Date
-    $previo = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'   # una línea de stderr no debe cortar la batería
-    & $py @argumentos 2>&1 | ForEach-Object { Add-Content -LiteralPath $Salida -Value "$_" -Encoding UTF8 }
-    $rc = $LASTEXITCODE
-    $ErrorActionPreference = $previo
+    $temporal = [System.IO.Path]::GetTempFileName()
+    $env:PYTHONIOENCODING = 'utf-8'
+    $env:PYTHONUNBUFFERED = '1'
+    $orden = (@($py) + $argumentos | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $proceso = Start-Process -FilePath $env:ComSpec -NoNewWindow -PassThru `
+        -ArgumentList "/d /s /c `"$orden < nul > `"$temporal`" 2>&1`""
+    $null = $proceso.Handle   # sin esto, PowerShell 5.1 pierde el código de salida
+    if ($proceso.WaitForExit([int]($topeMin * 60000))) {
+        $rc = $proceso.ExitCode
+    } else {
+        $rc = 'TIMEOUT'
+        $previo = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & taskkill.exe /T /F /PID $proceso.Id 2>&1 | Out-Null   # solo el árbol que arrancó este paso
+        $ErrorActionPreference = $previo
+        $null = $proceso.WaitForExit(15000)
+        Add-Linea "!! TIMEOUT: $nombre pasó de $topeMin min; se mató con sus procesos hijos"
+    }
+    Get-Content -LiteralPath $temporal -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { Add-Linea $_ }
+    Remove-Item -LiteralPath $temporal -Force -ErrorAction SilentlyContinue
     $segundos = [int]((Get-Date) - $inicio).TotalSeconds
     Add-Linea "-- rc=$rc, $segundos s"
     return $rc
@@ -118,7 +154,7 @@ if (-not $SoloChecks) {
     foreach ($paso in @(@("pytest completo, $rotulo", @('-m', 'pytest')),
                         @('pytest completo --asia-2-0 (encendido simulado)', @('-m', 'pytest', '--asia-2-0')))) {
         Write-Host "$($paso[0]) (~30 min)..."
-        $rc = Invoke-Paso $paso[0] $paso[1]
+        $rc = Invoke-Paso $paso[0] $paso[1] $TopeMinutosPytest
         $resumen += [pscustomobject]@{ Paso = $paso[0]; Rc = $rc; Criterio = 'rc=0' }
     }
 }
@@ -131,7 +167,7 @@ if (-not $SoloPytest) {
             continue
         }
         Write-Host "$($fila[0])..."
-        $rc = Invoke-Paso $fila[0] $fila[1]
+        $rc = Invoke-Paso $fila[0] $fila[1] $TopeMinutos
         $resumen += [pscustomobject]@{ Paso = $fila[0]; Rc = $rc; Criterio = $fila[2] }
     }
 }

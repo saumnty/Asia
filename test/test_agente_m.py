@@ -259,6 +259,17 @@ def test_b12_check_m_agente_simulado_sin_terminal_no_corre_pytest(capsys, monkey
     assert "Éxito: 0/3" in capsys.readouterr().out
 
 
+def test_check_m_agente_sin_consola_sale_con_mensaje_y_su_propio_codigo():
+    """Como en la batería: salida a una tubería. No espera a nadie, no mide y no dice "0/3"."""
+    import subprocess
+
+    r = subprocess.run([sys.executable, str(RAIZ / "test" / "manual" / "check_m_agente.py"), "--simulado"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=60)
+
+    assert r.returncode == check_m_agente.SIN_TERMINAL == 3, r.stdout + r.stderr
+    assert "SIN TERMINAL" in r.stderr and "Éxito" not in r.stdout
+
+
 def test_check_m_agente_simulado_no_toca_el_diario_real(tmp_path, monkeypatch):
     from core import paths
 

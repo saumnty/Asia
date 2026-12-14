@@ -14,6 +14,10 @@ import tempfile
 import time
 from pathlib import Path
 
+# La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
+for _flujo in (sys.stdout, sys.stderr):
+    if hasattr(_flujo, "reconfigure"):
+        _flujo.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core.maraton.agente import AgenteM  # noqa: E402
@@ -71,6 +75,31 @@ class ChatSimulado:
         return texto
 
 
+SIN_TERMINAL = 3   # código de salida: no es un "0/3", es que no había a quién preguntar
+
+
+def _es_consola(flujo):
+    """¿Es una consola de verdad? En Windows isatty() dice que sí también para NUL; GetConsoleMode, no."""
+    if not getattr(flujo, "isatty", lambda: False)():
+        return False
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        import msvcrt
+
+        modo = ctypes.c_uint32()
+        return bool(ctypes.windll.kernel32.GetConsoleMode(
+            ctypes.c_void_p(msvcrt.get_osfhandle(flujo.fileno())), ctypes.byref(modo)))
+    except (OSError, ValueError):
+        return True          # sin descriptor (flujo sustituido): vale lo que diga isatty()
+
+
+def hay_terminal():
+    """Entrada Y salida: con la salida a una tubería o un archivo, la pregunta no se ve y la espera no acaba."""
+    return _es_consola(sys.stdin) and _es_consola(sys.stdout)
+
+
 def preguntar(pregunta, detalle):
     """La terminal; sin ella (desatendido), None: lo que pregunta se niega."""
     if not getattr(sys.stdin, "isatty", lambda: False)():
@@ -122,7 +151,7 @@ def medir(tarea, modo, es_simulado):
                 "usd": chat.uso.get("usd", 0.0)}
 
 
-def main(argv=None):
+def main(argv=None, terminal=True):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--simulado", action="store_true", help="respuestas grabadas, sin red ni modelo")
     parser.add_argument("--modo", choices=("local", "openrouter", "directo"), default="local")
@@ -131,6 +160,11 @@ def main(argv=None):
     if args.modo != "local" and not args.simulado:
         print(f"pendiente: el modo {args.modo} queda para 2.x (solo local y --simulado)")
         return 2
+    if not terminal:
+        print("SIN TERMINAL: check_m_agente pregunta antes de correr el código de M y aquí no hay consola donde "
+              "contestar (entrada o salida redirigida). No se midió nada. Córrelo aparte: "
+              "python test\\manual\\check_m_agente.py --simulado", file=sys.stderr)
+        return SIN_TERMINAL
 
     filas = [medir(tarea, args.modo, args.simulado) for tarea in TAREAS]
     print(f"{'tarea':<12}{'éxito':<7}{'pasos':<7}{'tok in':>8}{'tok out':>9}{'USD':>9}{'s':>7}  motivo")
@@ -148,4 +182,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(terminal=hay_terminal()))

@@ -1,5 +1,6 @@
 """Los scripts de scripts/b8/ (B8) están preparados para que los corra el usuario, no se ejecutan aquí: se lee su
 texto. Que existan los check_* que nombran, que no hagan push ni escriban en config/ o memory/, y que parseen."""
+import os
 import re
 import shutil
 import subprocess
@@ -55,10 +56,71 @@ def test_la_bateria_usa_opciones_que_existen_en_cada_check():
             assert opcion in (RAIZ / "test" / "manual" / check).read_text(encoding="utf-8"), (check, opcion)
 
 
-def test_la_bateria_no_pisa_una_salida_existente_ni_corre_con_modelos_cargados():
+def test_la_bateria_aparta_la_salida_anterior_y_no_corre_con_modelos_cargados():
     codigo = sin_comentarios(B8 / "bateria.ps1")
-    assert "ya existe $Salida" in codigo
+    assert "Move-SalidaAnterior $Salida" in codigo
     assert "ollama ps" in codigo
+
+
+def _con_funciones(tmp_path, funciones, cuerpo):
+    """Carga solo esas funciones de la batería y corre `cuerpo` en un PowerShell aparte."""
+    cabecera = ("$ast = [System.Management.Automation.Language.Parser]::ParseFile('"
+                + str(B8 / "bateria.ps1").replace("'", "''") + "', [ref]$null, [ref]$null)\n"
+                "$ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |"
+                " Where-Object { $_.Name -in " + ",".join(f"'{f}'" for f in funciones) +
+                " } | ForEach-Object { Invoke-Expression $_.Extent.Text }\n$ErrorActionPreference = 'Stop'\n")
+    guion = tmp_path / "prueba.ps1"
+    guion.write_text(cabecera + cuerpo, encoding="utf-8-sig")
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(guion)],
+                       capture_output=True, text=True, timeout=90)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout
+
+
+def _ps(valor):
+    return "'" + str(valor).replace("'", "''") + "'"
+
+
+@pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
+def test_la_salida_anterior_se_renombra_con_fecha_sin_pisar_otra(tmp_path):
+    salida = tmp_path / "b8_bateria.txt"
+    cuerpo = f"Move-SalidaAnterior {_ps(salida)}\n"
+    for contenido in ("uno", "dos"):
+        salida.write_text(contenido, encoding="utf-8")
+        os.utime(salida, (1_800_000_000, 1_800_000_000))     # la misma fecha las dos veces
+        _con_funciones(tmp_path, ["Move-SalidaAnterior"], cuerpo)
+        assert not salida.exists()
+    apartadas = sorted(tmp_path.glob("b8_bateria_*.txt"))
+    assert [p.read_text(encoding="utf-8") for p in apartadas] == ["uno", "dos"]
+    _con_funciones(tmp_path, ["Move-SalidaAnterior"], cuerpo)       # sin archivo anterior no hace nada
+
+
+@pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
+def test_un_paso_que_pasa_de_su_tope_muere_con_sus_hijos_y_queda_como_timeout(tmp_path):
+    import sys
+
+    nieto = tmp_path / "pid.txt"
+    lento = tmp_path / "lento.py"
+    lento.write_text("import subprocess, sys, time\n"
+                     "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+                     f"open(r'{nieto}', 'w').write(str(p.pid))\n"
+                     "print('empezado ✅')\ntime.sleep(120)\n", encoding="utf-8")
+    rapido = tmp_path / "rapido.py"
+    rapido.write_text("import sys\nprint('hecho → ✅')\nprint(repr(sys.stdin.readline()))\nsys.exit(7)\n",
+                      encoding="utf-8")
+    salida = tmp_path / "salida.txt"
+    cuerpo = (f"$py = {_ps(sys.executable)}\n$Salida = {_ps(salida)}\n"
+              f"Write-Host \"a=$(Invoke-Paso 'rapido' @({_ps(rapido)}) 1)\"\n"
+              f"Write-Host \"b=$(Invoke-Paso 'lento' @({_ps(lento)}) 0.1)\"\n")
+    dicho = _con_funciones(tmp_path, ["Add-Linea", "Invoke-Paso"], cuerpo)
+
+    assert "a=7" in dicho and "b=TIMEOUT" in dicho
+    texto_salida = salida.read_text(encoding="utf-8-sig")
+    assert "hecho → ✅" in texto_salida and "''" in texto_salida        # la entrada es NUL: fin de archivo
+    assert "!! TIMEOUT: lento" in texto_salida and "empezado ✅" in texto_salida
+    import psutil
+
+    assert not psutil.pid_exists(int(nieto.read_text()))
 
 
 # Carga solo las funciones de la batería y sustituye "ollama" por una de mentira: no se toca el Ollama real.
