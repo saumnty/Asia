@@ -16,7 +16,8 @@ Todo lo nuevo de 2.x está detrás de `asia_2_x` (apagado) y es **simulado, sin 
 | 4 | La prueba que llamaba al Ollama real usa un doble; `conftest` hace fallar la red real sin `@pytest.mark.red_real` | `4471b2d` |
 
 pytest completo, `rc=0` en los cuatro: `main` 7780 y `2x-trabajo` 7924 pasan (2 omitidas), sin flag y con `--asia-2-0`.
-`b8-flag` no se probó después del rebase.
+Después se pasó la guarda a `main` (`59f7eda`): `main` 7785 pasan sin flag y con `--asia-2-0`; `b8-flag` rebasada
+sin conflictos, 7785 pasan (`rc=0`).
 
 Opus encontró y quedó arreglado: los escritores leían un archivo protegido antes de negarlo (salía su sha256); lo oído
 en conversación seguida podía disparar acciones; la tecla de hablar contaba aunque Asia no estuviera delante y no miraba
@@ -54,13 +55,12 @@ Falta `Monte_Everest` («montaña más alta del mundo»): tres búsquedas casi i
 Los bloques 8 y 9 se revisaron en el cierre (arriba).
 
 ## Necesita tu sí
-1. **Guarda de red en `main`:** ¿paso `4471b2d` a `main`? Se aplica sin conflictos (recomiendo sí).
-2. **Conversación seguida:** solo conversa, lee, busca en local y abre apps; escribir, borrar, ejecutar o cambiar de
+1. **Conversación seguida:** solo conversa, lee, busca en local y abre apps; escribir, borrar, ejecutar o cambiar de
    modo pide «Oye Asia» o Enter. Dime si la quieres distinta.
-3. **Criterios del juez de `/debate`:** pon los tuyos en `debate_2x.criterios`; hoy usa los de por defecto.
-4. **Tecla de pulsar-y-hablar:** `"tecla_hablar_2x": "F8"` (o la que quieras) en tu `settings.json`.
-5. **Texto ante una señal de riesgo** en el afecto: la respuesta es decisión tuya.
-6. Clientes reales de nivel 2, maestro y aparatos: ninguno conectado; cada uno pide su sí.
+2. **Criterios del juez de `/debate`:** pon los tuyos en `debate_2x.criterios`; hoy usa los de por defecto.
+3. **Tecla de pulsar-y-hablar:** `"tecla_hablar_2x": "F8"` (o la que quieras) en tu `settings.json`.
+4. **Texto ante una señal de riesgo** en el afecto: la respuesta es decisión tuya.
+5. Clientes reales de nivel 2, maestro y aparatos: ninguno conectado; cada uno pide su sí.
 
 ## Necesita tu prueba
 - Los comandos nuevos con `"asia_2_x": true`: `/preguntar`, `/debate`, `/maestro`, `/animo`, `/transmitir`, `/tv`,
