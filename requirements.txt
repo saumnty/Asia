@@ -10,3 +10,4 @@ prompt_toolkit==3.0.52
 certifi==2026.10.18
 requests==2.34.2
 snowballstemmer==3.1.1
+PyYAML==6.0.3

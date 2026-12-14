@@ -1,10 +1,13 @@
-"""Escritores de formatos (2.x, flag asia_2_x): texto, JSON, CSV y un DXF mínimo. Sin comando todavía.
+"""Escritores de formatos (2.x, flag asia_2_x): texto, Markdown, YAML, JSON, CSV y un DXF mínimo. Sin comando todavía.
 
 - **Nunca sobrescriben a ciegas.** Un archivo que ya existe solo se reemplaza con el sha256 de lo que hay ahora *y* tu
   confirmación, cada vez (ni «en esta sesión» ni «siempre»). Si cambia mientras contestas, no se toca.
 - Un archivo nuevo se crea en exclusiva: si aparece entretanto, no se pisa.
 - Todo pasa por el motor de permisos (protegidos, rutas de red, reglas). Sin enlaces.
-- El contenido es dato: en CSV, una celda que una hoja de cálculo leería como fórmula sale con un apóstrofo delante.
+- Texto y Markdown admiten otra codificación (CODIFICACIONES); si algo no cabe en ella no se escribe: nunca se cambia
+  una letra por «?». YAML, JSON y DXF van siempre igual.
+- El contenido es dato: en Markdown por bloques, el HTML, las barras de las tablas y las vallas de código no se
+  interpretan. En CSV, una celda que una hoja de cálculo leería como fórmula sale con un apóstrofo delante.
 - DXF: solo líneas, círculos y textos, en ASCII (R12). Probado contra su propia gramática; **sin abrir en un CAD**.
 """
 import csv
@@ -15,6 +18,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from core import flag_2x
 from core.atomic_write import write_bytes_atomic
 from core.permissions import Request
@@ -24,7 +29,10 @@ MAX_BYTES = 1024 * 1024
 MAX_ENTIDADES = 5000
 MAX_TEXTO_DXF = 250
 SOBRESCRIBIR = "x2-sobrescribir"                 # el motor la trata como «solo una vez»
-EXTENSIONES = {"texto": (".txt", ".md"), "json": (".json",), "csv": (".csv",), "dxf": (".dxf",)}
+EXTENSIONES = {"texto": (".txt", ".md"), "markdown": (".md", ".markdown"), "yaml": (".yaml", ".yml"),
+               "json": (".json",), "csv": (".csv",), "dxf": (".dxf",)}
+CON_CODIFICACION = ("texto", "markdown")
+CODIFICACIONES = ("utf-8", "utf-8-sig", "utf-16", "cp1252", "latin-1")
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -45,6 +53,63 @@ def a_texto(contenido) -> bytes:
         raise ErrorEscritor("El texto tiene que ser texto, sin bytes nulos.")
 
     return contenido.encode("utf-8")
+
+
+def _linea_md(valor) -> str:
+    """Una sola línea de texto corriente: sin saltos, controles ni HTML."""
+    texto = " ".join(str("" if valor is None else valor).split())
+    return "".join(c for c in texto if c.isprintable()).replace("&", "&amp;").replace("<", "&lt;")
+
+
+def _bloque_md(bloque) -> str:
+    tipo, *v = bloque if isinstance(bloque, (list, tuple)) and bloque else (None,)
+
+    if tipo == "titulo" and len(v) == 2 and v[0] in range(1, 7):
+        return "#" * v[0] + " " + _linea_md(v[1])
+
+    if tipo == "parrafo" and len(v) == 1:
+        texto = _linea_md(v[0])
+        return "\\" + texto if texto.startswith(("#", ">", "-", "+", "*", "=", "`", "~", "|")) else texto
+
+    if tipo == "lista" and len(v) == 1 and isinstance(v[0], (list, tuple)):
+        return "\n".join(f"- {_linea_md(x)}" for x in v[0])
+
+    if tipo == "tabla" and len(v) == 1 and isinstance(v[0], (list, tuple)) and v[0] \
+            and all(isinstance(f, (list, tuple)) and len(f) == len(v[0][0]) > 0 for f in v[0]):
+        filas = ["| " + " | ".join(_linea_md(c).replace("|", "\\|") for c in f) + " |" for f in v[0]]
+        return "\n".join([filas[0], "|" + " --- |" * len(v[0][0]), *filas[1:]])
+
+    if tipo == "codigo" and len(v) == 2 and isinstance(v[1], str) and str(v[0]).replace("+", "").isalnum() | (v[0] == ""):
+        valla = "```"
+
+        while valla in v[1]:                    # la valla siempre más larga que cualquiera de dentro
+            valla += "`"
+
+        return f"{valla}{v[0]}\n{v[1].rstrip(chr(10))}\n{valla}"
+
+    raise ErrorEscritor("Bloque no válido: titulo (1 a 6), parrafo, lista, tabla (filas del mismo ancho) o codigo.")
+
+
+def a_markdown(contenido) -> bytes:
+    """Un texto ya en Markdown, o una lista de bloques: ("titulo", nivel, texto), ("parrafo", texto),
+    ("lista", [...]), ("tabla", [cabecera, fila...]) y ("codigo", lenguaje, texto)."""
+    if isinstance(contenido, str):
+        return a_texto(contenido)
+
+    if not isinstance(contenido, (list, tuple)):
+        raise ErrorEscritor("El Markdown es un texto o una lista de bloques.")
+
+    return a_texto("\n\n".join(_bloque_md(b) for b in contenido) + "\n")
+
+
+def a_yaml(dato) -> bytes:
+    """Solo tipos sencillos (safe_dump): nada de etiquetas que construyan objetos al leerlo."""
+    try:
+        texto = yaml.safe_dump(dato, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    except (yaml.YAMLError, TypeError, ValueError, RecursionError) as error:
+        raise ErrorEscritor(f"Eso no se puede escribir como YAML ({type(error).__name__}).") from None
+
+    return texto.encode("utf-8")
 
 
 def a_json(dato) -> bytes:
@@ -114,10 +179,27 @@ def a_dxf(entidades) -> bytes:
     return "".join(f"{codigo}\n{valor}\n" for codigo, valor in pares).encode("ascii")
 
 
-ESCRITORES = {"texto": a_texto, "json": a_json, "csv": a_csv, "dxf": a_dxf}
+ESCRITORES = {"texto": a_texto, "markdown": a_markdown, "yaml": a_yaml, "json": a_json, "csv": a_csv, "dxf": a_dxf}
 
 
-def escribir(settings, engine, ruta, formato: str, contenido, ask=None, sha256_previo: str | None = None) -> Resultado:
+def _codificar(datos: bytes, formato: str, codificacion: str) -> bytes:
+    nombre = str(codificacion).strip().lower()
+
+    if nombre == "utf-8":
+        return datos
+
+    if formato not in CON_CODIFICACION or nombre not in CODIFICACIONES:
+        raise ErrorEscritor(f"Para {formato} no puedo usar esa codificación. Solo texto y Markdown admiten: "
+                            + ", ".join(CODIFICACIONES) + ".")
+
+    try:
+        return datos.decode("utf-8").encode(nombre)
+    except UnicodeEncodeError as error:
+        raise ErrorEscritor(f"Hay un carácter que no existe en {nombre} (posición {error.start}): no lo escribo.") from None
+
+
+def escribir(settings, engine, ruta, formato: str, contenido, ask=None, sha256_previo: str | None = None,
+             codificacion: str = "utf-8") -> Resultado:
     if not flag_2x.activo(settings):
         return Resultado(False, comun.FLAG_APAGADO)
 
@@ -130,7 +212,7 @@ def escribir(settings, engine, ruta, formato: str, contenido, ask=None, sha256_p
         return Resultado(False, f"Para {formato} la extensión es {' o '.join(EXTENSIONES[formato])}.")
 
     try:
-        datos = ESCRITORES[formato](contenido)
+        datos = _codificar(ESCRITORES[formato](contenido), formato, codificacion)
 
         if len(datos) > MAX_BYTES:
             return Resultado(False, "Pasa de 1 MB: no lo escribo.")
