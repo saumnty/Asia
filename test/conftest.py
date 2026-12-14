@@ -1,5 +1,7 @@
+import ipaddress
 import json
 import os
+import socket
 import sys
 
 import pytest
@@ -50,6 +52,98 @@ def _watch_real_files(event, args):
 
 
 sys.addaudithook(_watch_real_files)
+
+
+# Ninguna prueba habla con el Ollama real ni sale a internet: se usan dobles. La marca
+# @pytest.mark.red_real lo permite a la que de verdad lo necesite.
+OLLAMA_PORT = 11434
+network_attempts = []
+_network_allowed = [False]
+
+
+def _is_local(host) -> bool:
+    if host in ("", "localhost"):
+        return True
+
+    try:
+        address = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return False
+
+    address = getattr(address, "ipv4_mapped", None) or address
+    return address.is_loopback or address.is_unspecified
+
+
+def _is_number(host) -> bool:
+    try:
+        ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return False
+
+    return True
+
+
+def _text(value) -> str:
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value or "")
+
+
+def _watch_network(event, args):
+    if _network_allowed[0]:
+        return
+
+    if event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
+        address = args[-1]
+
+        if not isinstance(address, tuple):
+            return
+
+        host, port = _text(address[0]), address[1]
+
+        if port != OLLAMA_PORT and _is_local(host):
+            return
+
+        network_attempts.append(f"{host}:{port}")
+        raise ConnectionRefusedError(f"una prueba intentó conectarse a {host}:{port}")
+
+    if event in ("socket.getaddrinfo", "socket.gethostbyname"):
+        host = _text(args[0])
+
+        # Un número no consulta ningún servidor de nombres: si luego se conecta, se ve arriba.
+        if _is_local(host) or _is_number(host):
+            return
+
+        network_attempts.append(f"nombre {host}")
+        raise socket.gaierror(f"una prueba intentó resolver {host}")
+
+    if event == "subprocess.Popen":
+        command = args[1] if isinstance(args[1], str) else " ".join(map(_text, args[1] or []))
+        program = os.path.basename(_text(args[0] or command.split(" ")[0])).strip('"').lower()
+
+        if program.startswith("ollama"):
+            network_attempts.append(f"programa {command[:80]}")
+            raise FileNotFoundError(f"una prueba intentó lanzar Ollama: {command[:80]}")
+
+
+sys.addaudithook(_watch_network)
+
+
+def take_network_attempts() -> list:
+    """Los intentos anotados, y se vacía la lista."""
+    attempts = list(network_attempts)
+    network_attempts.clear()
+    return attempts
+
+
+@pytest.fixture(autouse=True)
+def sin_red_real(request):
+    """Falla la prueba aunque el código se haya tragado el error de conexión."""
+    _network_allowed[0] = request.node.get_closest_marker("red_real") is not None
+    yield
+    _network_allowed[0] = False
+    attempts = take_network_attempts()
+
+    if attempts:
+        pytest.fail("Esta prueba abrió red real (usa un doble o marca red_real): " + ", ".join(sorted(set(attempts))))
 
 
 @pytest.fixture(autouse=True)
