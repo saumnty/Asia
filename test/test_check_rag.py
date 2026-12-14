@@ -518,7 +518,12 @@ def test_sin_la_fuente_de_wikipedia_lo_dice_y_sale_con_1(capsys):
 
 
 def test_sin_corridas_solo_mira_los_articulos(zim, monkeypatch, capsys):
+    from providers.ollama_provider import OllamaProvider
     from tools.rag_tool import RagTool
+
+    # La búsqueda pide al modelo que prepare las palabras: aquí contesta un doble, no el Ollama real.
+    asked = []
+    monkeypatch.setattr(OllamaProvider, "complete", lambda self, messages, **options: asked.append(messages) or "")
 
     RagTool().index_project("wikipedia", str(zim), "enciclopedia")
     monkeypatch.setattr(check_rag, "WIKIPEDIA_QUESTIONS", [("capital de Australia en wikipedia", ("Camberra",), "x")])
