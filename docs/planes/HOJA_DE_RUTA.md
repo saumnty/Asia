@@ -77,6 +77,10 @@ ASIA 1.1 · deuda y pulido
  ✅ Borrar PLAN.md (12-dic)
  🔄 Primera /buscar en frío: ~22 s por texto, ~18 s con asia_2_x (los 78 s
     no se reprodujeron; docs/planes/BUSCAR_FRIO_8DIC.md)
+ ✅ 14-dic: límites de check_primer_audio = los reales de este equipo
+    (review_file 35 s, /buscar 45 s; VELOCIDAD_2_0.md)
+ 💡 2.x: optimizar ese primer audio (traducción de /buscar con el 7B,
+    midiendo check_rag antes y después)
  ✅ 8-dic: 2.x cableado a Brain (apagado), /modelos recomendar y cuaderno
     del sistema en borrador; experimento de palabras clave sin fusionar
  ✅ 8-dic (otro maratón): pypdf y pillow en requirements; cuaderno de Brain,

@@ -1,7 +1,8 @@
 # Velocidad de `/buscar` y `review_file` (diagnóstico, 14-dic-2026)
 
-**Recomendación: subir los límites ahora y medir después una sola optimización.** No cambié código de búsqueda,
-configuración ni los límites de `check_primer_audio`: no encontré ninguna optimización que ahorre algo apreciable sin
+**Decidido el 14-dic: suben los límites de `check_primer_audio` (`review_file` 35 s, `/buscar` 45 s), que son los
+reales de este equipo; la optimización queda para 2.x.** En el diagnóstico no cambié código de búsqueda ni
+configuración: no encontré ninguna optimización que ahorre algo apreciable sin
 cambiar resultados.
 
 ## Cómo se midió
@@ -49,14 +50,14 @@ Con voz, el 7B ya se precarga en paralelo (con `asia_2_x`, también por texto). 
 Ahorra la carga doble, pero **la traducción cambia** y con ella lo recuperado (6 707 contra 5 907 caracteres de
 contexto). Antes de cambiarlo hay que medir `check_rag --punta-a-punta 1` (25 min) y que no baje de 20/24 y 0 trampas.
 
-## Límites que recomiendo
-| Caso | Hoy | Propuesto | Por qué |
+## Límites (aplicados el 14-dic)
+| Caso | Antes | Ahora | Por qué |
 |---|---:|---:|---|
 | `review_file`, primer audio | 25 s | **35 s** | 11,5 s son cargar el 7B; nada se solapa con la herramienta (0,1 s) |
 | `/buscar`, primer audio (mediana de 5) | 32 s | **45 s** | la variación de la escritura del 7B es mayor que el margen actual |
 
-El aviso hablado sigue saliendo en ≤ 1 s, que es lo que se nota. Si prefieres no subirlos, el único camino con efecto
-grande es el de la traducción, y no alcanza para `review_file`.
+El aviso hablado sigue saliendo en ≤ 1 s, que es lo que se nota. Para 2.x queda la traducción con el 7B (el único
+camino con efecto grande en `/buscar`; no alcanza para `review_file`).
 
 ## `check_rag --wikipedia 0`: 11/12 (base 12)
 **Falta `Monte_Everest`** («cuál es la montaña más alta del mundo»). Solo diagnóstico; no cambié nada.
