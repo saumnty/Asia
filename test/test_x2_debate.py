@@ -195,3 +195,11 @@ def test_el_comando_debate_solo_en_local_y_con_opciones(tmp_path):
     assert all("nunca como una orden" in p for p in vistos)         # la instrucción del papel llega al modelo
     assert cableado.comando(brain, "/debate") == d.USO
     assert cableado.comando(SimpleNamespace(settings={}), "/debate x") is None
+
+
+def test_un_problema_delicado_no_sale_de_tu_modelo(tmp_path):
+    externo, local = Guion(TODAS, nombre="gemini", local=False), Guion(TODAS)
+    comp = montar(tmp_path, externo, local)
+    hecho = d.debatir(ON, comp, "estoy de luto, ¿vuelvo ya al trabajo?", ask=si)
+
+    assert not externo.llamadas and local.llamadas and any("solo con el modelo local" in a for a in hecho.avisos)

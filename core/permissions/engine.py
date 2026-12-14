@@ -88,6 +88,7 @@ PROTECTED_READ = ("config/settings.json", "data/afecto/animo.jsonl")
 # SettingsManager la recupera (él la guarda por su cuenta, sin pasar por aquí).
 # Tampoco data/maestro (lo que apruebes podría llegar a un prompt) ni data/afecto.
 PROTECTED_WRITE_DIRS = ("data/config_buena", "data/maestro", "data/afecto")
+PROTECTED_READ_DIRS = ("data/afecto",)               # enteras: tampoco se leen ni se recorren
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 
@@ -510,13 +511,15 @@ class PermissionEngine:
             return True
         if level == ESCRIBIR and self._en_carpeta_protegida(path):
             return True
+        if self._en_carpeta_protegida(path, PROTECTED_READ_DIRS):
+            return True
 
         memoria = (self.project_root / "memory").resolve()
         return level == ESCRIBIR and self._same(path.parent, memoria) and path.suffix.lower() == ".json"
 
-    def _en_carpeta_protegida(self, path: Path) -> bool:
-        """path (ya resuelto) es una carpeta de PROTECTED_WRITE_DIRS o está dentro."""
-        carpetas = ((self.project_root / c).resolve() for c in PROTECTED_WRITE_DIRS)
+    def _en_carpeta_protegida(self, path: Path, nombres=PROTECTED_WRITE_DIRS) -> bool:
+        """path (ya resuelto) es una de esas carpetas protegidas o está dentro."""
+        carpetas = ((self.project_root / c).resolve() for c in nombres)
         return any(self._same(path, c) or self._contiene(c, path) for c in carpetas)
 
     def _enlazado_a_protegido(self, path: Path, level: str) -> bool:
@@ -872,6 +875,8 @@ class PermissionEngine:
             return "protegido", f"{path.name} está enlazado con un archivo protegido"
         if relative in PROTECTED_READ:
             return "protegido", f"{relative} es un archivo protegido"
+        if level in (LEER, ESCRIBIR) and self._en_carpeta_protegida(path, PROTECTED_READ_DIRS):
+            return "protegido", f"{path.name} es de tu registro de ánimo"
 
         if relative and PurePosixPath(relative.lower()).match("memory/*.json") and level == ESCRIBIR \
                 and request.accion not in MEMORY_ACTIONS:

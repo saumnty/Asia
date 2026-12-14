@@ -100,3 +100,36 @@ def test_el_registro_esta_protegido_de_las_herramientas():
 def test_nada_de_esto_toca_proveedores_ni_permisos():
     fuente = (paths.PROJECT_ROOT / "core" / "x2" / "animo.py").read_text(encoding="utf-8")
     assert "providers" not in fuente and "core.permissions" not in fuente and "requests" not in fuente
+
+
+def test_el_registro_no_se_lee_ni_se_recorre(tmp_path, monkeypatch):
+    from core.permissions import Request
+    from core.paths import iter_files
+    from tools.file_tool import FileTool
+
+    monkeypatch.setattr(paths, "PROJECT_ROOT", tmp_path)
+    carpeta = tmp_path / "data" / "afecto"
+    carpeta.mkdir(parents=True)
+
+    for nombre in ("animo.jsonl", "estado.json"):
+        (carpeta / nombre).write_text('{"emocion": "ansioso"}\n', encoding="utf-8")
+
+    (tmp_path / "data" / "otro.json").write_text('{"nota": "ansioso no"}\n', encoding="utf-8")
+    herramienta = FileTool()
+    herramienta.base_dir = tmp_path
+
+    for ruta in ("data/afecto/animo.jsonl", "data/afecto/estado.json", "DATA/Afecto/animo.jsonl::$DATA"):
+        assert "ansioso" not in herramienta.read_file(ruta), ruta
+        assert "ansioso" not in herramienta.read_file_preview(ruta), ruta
+
+    for carpeta_pedida in (".", "data", "data/afecto"):
+        assert '"ansioso"' not in herramienta.search_text("ansioso", carpeta_pedida)
+        assert '"ansioso"' not in herramienta.read_folder_context(carpeta_pedida)
+
+    vistos = {p.name for p in iter_files(tmp_path, set())}
+    assert "otro.json" in vistos and not vistos & {"animo.jsonl", "estado.json"}
+
+    motor = PermissionEngine(folders=[tmp_path], project_root=tmp_path)
+
+    for ruta in (carpeta / "estado.json", carpeta):
+        assert not motor.authorize(Request("archivos", "leer", str(ruta)), None).permitido, ruta

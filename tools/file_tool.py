@@ -3,7 +3,7 @@ from pathlib import Path
 
 from config.settings_manager import SettingsManager
 from core.atomic_write import write_bytes_atomic, write_text_atomic
-from core.paths import iter_files
+from core.paths import es_de_afecto, iter_files
 from tools.apply_changes_tool import ApplyChangesTool, real_path
 
 
@@ -192,6 +192,12 @@ class FileTool:
 
         if not path.exists():
             return f"No encontré el archivo: {path}"
+
+        from core.permissions.engine import escritura_protegida
+
+        # También por un enlace o un flujo de NTFS (escritura_protegida compara el archivo real).
+        if es_de_afecto(path) or str(escritura_protegida(path) or "").startswith("data/afecto"):
+            return "No leo tu registro de ánimo: míralo con /animo."
 
         return path.read_text(encoding="utf-8", errors="ignore")
 

@@ -12,7 +12,7 @@ Nivel 1: el modelo de tu Ollama. Nivel 2: Gemini gratis. Nivel 3: Claude Code po
 """
 from dataclasses import dataclass
 
-from providers.capa import ErrorProveedores, RegistroGastos, estimar_tokens, hash_prompt
+from providers.capa import ErrorProveedores, Proveedor, RegistroGastos, estimar_tokens, hash_prompt
 
 from core import confidential, flag_2x
 from core.audit import log_external_send, prompt_hash
@@ -37,6 +37,8 @@ SIN_CLIENTE_2 = "No hay cliente de nivel 2 conectado (está en simulado): no se 
 SIN_CLIENTE_3 = "Para el nivel 3 usa /delegar <tarea> (te pregunta cada vez). No se envió nada."
 SIN_PERSONA = "Sin nadie presente no subo de nivel."
 NO_SE_ENVIO = "No se envió nada."
+MUY_LARGO = f"{NO_SE_ENVIO} Pasa de {TOPE_PREVIA} caracteres y no podrías verlo entero antes de decir que sí."
+SIN_SI = "El envío no pasó por tu «sí»: revisa config/permisos.json. No se envió nada."
 
 
 @dataclass
@@ -75,6 +77,23 @@ def para_enviar(texto) -> str:
     """Lo que saldría: sin secretos ni rutas absolutas."""
     limpios, _ = redact_messages([{"role": "user", "content": str(texto)}])
     return confidential.redact_paths(limpios[0]["content"])
+
+
+class _SoloConSi(Proveedor):
+    """El cliente del nivel 2 detrás de tu «sí»: si el motor dejó pasar sin preguntar, no se envía."""
+
+    def __init__(self, cliente, preguntado):
+        self.cliente, self.preguntado = cliente, preguntado
+        self.nombre, self.local = cliente.nombre, cliente.local
+
+    def disponible(self) -> bool:
+        return self.cliente.disponible()
+
+    def completar(self, mensajes, **opciones) -> str:
+        if not self.preguntado:
+            raise PermissionError(SIN_SI)
+
+        return self.cliente.completar(mensajes, **opciones)
 
 
 def _limpio(texto) -> str:
@@ -141,20 +160,25 @@ class Escalador:
             return ""
 
     def _previa(self, quien, envio) -> str:
-        recorte = envio if len(envio) <= TOPE_PREVIA else envio[:TOPE_PREVIA] + " […]"
-        return f"{quien}\nSe enviaría ({len(envio)} caracteres):\n{recorte}"
+        return (f"{quien}\nRevisa que no lleve nada delicado.\n"
+                f"Se enviaría ({len(envio)} caracteres):\n{envio}")
 
     def _nivel_2(self, tipo, texto, etiquetas, ask) -> tuple:
         """(resultado, True si de verdad se envió algo)."""
         if self.nivel2 is None:
             return Resultado(motivo=SIN_CLIENTE_2), False
 
-        completador = pv.crear(self.settings, self.engine, [self.nivel2], self.config, self.registro, self.reloj)
         envio = para_enviar(texto)
+
+        if len(envio) > TOPE_PREVIA:
+            return Resultado(motivo=MUY_LARGO), False
+
+        preguntado = []
+        completador = pv.crear(self.settings, self.engine, [_SoloConSi(self.nivel2, preguntado)], self.config,
+                               self.registro, self.reloj)
         queda = max(0.0, completador.config["presupuesto"]["mes"] - completador.gastado_mes())
         quien = (f"Nivel 2: {self.nivel2.nombre}. La capa gratis puede usar lo enviado para mejorar sus productos. "
                  f"Quedan {queda:.2f} USD del tope de este mes.")
-        preguntado = []
 
         def preguntar(pregunta, detalle):
             preguntado.append(True)
@@ -167,14 +191,14 @@ class Escalador:
             dada = completador.completar([{"role": "user", "content": envio}], dominio="general",
                                          etiquetas=tuple(etiquetas), ask=preguntar, max_tokens=800)
         except ErrorProveedores as error:
+            if not preguntado and any("PermissionError" in i["motivo"] for i in error.intentos):
+                return Resultado(motivo=SIN_SI), False
+
             motivos = [i["motivo"] for i in error.intentos]
             despues = completador.registro.gastado(completador.reloj())["llamadas_mes"]
             salio = despues > antes[1]
             return Resultado(motivo=(f"El nivel 2 no respondió ({', '.join(motivos)})." if salio else
                                      f"{NO_SE_ENVIO} ({', '.join(motivos) or 'sin candidatos'})")), salio
-
-        if not preguntado:                                  # una política que no pregunte no vale aquí
-            return Resultado(motivo="El envío no pasó por tu «sí»: revisa config/permisos.json."), True
 
         return Resultado(_limpio(dada.texto), 2), True
 
@@ -183,6 +207,10 @@ class Escalador:
             return Resultado(motivo=SIN_CLIENTE_3)
 
         envio = para_enviar(texto)
+
+        if len(envio) > TOPE_PREVIA:
+            return Resultado(motivo=MUY_LARGO)
+
         mensajes = [{"role": "user", "content": envio}]
         permiso = self.engine.authorize(
             Request("proveedor", "enviar", "claude-code", etiquetas=frozenset(etiquetas), importe=IMPORTE_NIVEL_3,

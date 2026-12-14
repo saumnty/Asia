@@ -190,3 +190,38 @@ def test_desde_brain_el_si_llega_en_el_mensaje_siguiente():
     pregunta = b.process("/subir qué es pi")
     assert not gemini.vistos and "qué es pi" in pregunta
     assert "[nivel 2: Gemini]" in b.process("sí") and gemini.vistos == ["qué es pi"]
+
+
+@pytest.mark.parametrize("texto", [
+    "estoy muy muy triste", "me puse triste ayer", "estoy de luto", "quiero matarme", "tengo miedo de morir",
+    "mi pareja me pega", "le conté a mi terapeuta", "se me acabaron mis pastillas", "I feel depressed", "I'm so lonely",
+    "mi PIN es 4455", "mi token es abc123", "esto es confi\u200bdencial", "ｅｓｔｏｙ triste"])
+def test_frases_comunes_tambien_cuentan_como_delicado(texto):
+    assert sensible.motivo(texto), texto
+
+
+def test_lo_que_no_cabe_en_la_vista_previa_no_se_envia(tmp_path):
+    gemini, ask = Gemini(), Preguntas("sí", "sí")
+    largo = "explica esta matriz " * 100
+
+    for tipo, lo_demas in (("conocimiento", {"nivel2": gemini}), ("codigo", {"nivel3": lambda t: "x"})):
+        r = montar(tmp_path, **lo_demas).responder(tipo, largo, ask=ask, etiquetas=("usuario",) if tipo == "conocimiento"
+                                                   else ("archivo",))
+        assert r.nivel == 0 and niveles.MUY_LARGO in r.motivo
+
+    assert not gemini.vistos and not ask.hechas
+
+
+def test_si_el_motor_deja_pasar_sin_preguntar_no_se_envia(tmp_path):
+    class Permisivo:
+        mode, attended = "normal", True
+
+        def authorize(self, request, ask):
+            return SimpleNamespace(permitido=True)
+
+    gemini = Gemini()
+    registro = RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl"))
+    escalador = niveles.Escalador(ON, Permisivo(), lambda t: "", gemini, registro=registro)
+    r = escalador.responder("conocimiento", "qué es una matriz", ask=Preguntas("sí"))
+
+    assert not gemini.vistos and r.nivel == 0 and "no pasó por tu «sí»" in r.motivo

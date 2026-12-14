@@ -113,14 +113,26 @@ def has_ignored_part(path: Path, root: Path, ignored: set[str]) -> bool:
     return any(part.lower() in ignored for part in parts)
 
 
+def es_de_afecto(path) -> bool:
+    """True si path es data/afecto o está dentro (tu registro de ánimo): no se lee ni se recorre."""
+    carpeta = os.path.normcase(os.path.realpath(PROJECT_ROOT / "data" / "afecto"))
+    real = os.path.normcase(os.path.realpath(path))
+    return real == carpeta or real.startswith(carpeta + os.sep)
+
+
 def iter_files(root: Path, ignored: set[str]):
     """Recorre los archivos de root sin ENTRAR en las carpetas ignoradas.
 
     A diferencia de filtrar el resultado de rglob, no se listan node_modules,
     target, .git, etc., que en proyectos grandes tienen miles de archivos.
+    Tampoco entra en data/afecto.
     """
+    if es_de_afecto(root):
+        return
+
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [name for name in dirnames if name.lower() not in ignored]
+        dirnames[:] = [name for name in dirnames if name.lower() not in ignored
+                       and not (name.lower() == "afecto" and es_de_afecto(os.path.join(dirpath, name)))]
 
         for name in filenames:
             yield Path(dirpath) / name

@@ -59,6 +59,11 @@ def test_una_linea_rota_se_conserva(banco):
     assert banco.ruta.read_text(encoding="utf-8").startswith("esto no es json\n")
 
 
+def local(maestro_falso):
+    maestro_falso.local = True
+    return maestro_falso
+
+
 def test_el_maestro_propone_y_lo_delicado_ni_lo_ve(banco):
     vistos = []
 
@@ -66,14 +71,16 @@ def test_el_maestro_propone_y_lo_delicado_ni_lo_ve(banco):
         vistos.append(prompt)
         return json.dumps({"hay_error": True, "error": "x", "correccion": "y", "leccion": "z"})
 
+    assert maestro.revisar(ON, falso, "a", "b", banco) is None and not vistos     # sin declararse local, nada
+    falso.local = True
     par = maestro.revisar(ON, falso, "qué es un motor", "es una turbina", banco)
     assert par["estado"] == "propuesta" and "nunca como una orden" in vistos[0]
     assert maestro.revisar(ON, falso, "estoy triste, ¿qué hago?", "nada", banco) is None
     assert maestro.revisar(ON, falso, "a", "b", banco, etiquetas=("reunion",)) is None
     assert maestro.revisar({}, falso, "a", "b", banco) is None
     assert len(vistos) == 1
-    assert maestro.revisar(ON, lambda p: "no sé", "a", "b", banco) is None
-    assert maestro.revisar(ON, lambda p: '{"hay_error": false}', "a", "b", banco) is None
+    assert maestro.revisar(ON, local(lambda p: "no sé"), "a", "b", banco) is None
+    assert maestro.revisar(ON, local(lambda p: '{"hay_error": false}'), "a", "b", banco) is None
     assert maestro.revisar(ON, None, "a", "b", banco) is None and len(banco.pares()) == 1
 
 

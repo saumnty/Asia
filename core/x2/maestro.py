@@ -140,8 +140,10 @@ def revisar(settings, maestro, pregunta, respuesta, banco, *, fuente="maestro", 
             etiquetas=("usuario",)):
     """Un maestro (chat(prompt)->str) revisa la respuesta del alumno. Devuelve la propuesta guardada o None.
 
+    Solo un maestro que declare `local = True`: aquí no hay vista previa ni «sí», así que nada puede salir.
+
     Antes de dárselo al maestro se comprueba que se podría guardar: lo delicado no se revisa."""
-    if not flag_2x.activo(settings) or comun.modo(settings) == "local" or maestro is None:
+    if not flag_2x.activo(settings) or comun.modo(settings) == "local" or getattr(maestro, "local", None) is not True:
         return None
 
     if not frozenset(etiquetas) <= PUBLICAS or sensible.motivo(f"{pregunta} {respuesta}"):

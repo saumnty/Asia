@@ -23,7 +23,7 @@ from providers.capa import ErrorProveedores, Proveedor, estimar_tokens
 from core import flag_2x
 from core.aprendizaje.verificacion import es_inyeccion
 from core.secrets_filter import redact_messages
-from core.x2 import comun
+from core.x2 import comun, sensible
 from core.x2 import proveedores as pv
 
 ENFOQUES = {
@@ -179,6 +179,10 @@ def debatir(settings, completador, problema, *, enfoques=None, rondas=RONDAS, to
     if redact_messages([{"role": "user", "content": texto}])[1]:
         etiquetas += ("secretos",)          # el Completador lo deja en local
         _avisar(debate, "El problema parece traer un secreto: este debate va solo con el modelo local.")
+
+    elif delicado := sensible.motivo(texto):
+        etiquetas += ("emocional",)         # la etiqueta que el Completador nunca deja salir
+        _avisar(debate, f"El problema parece {delicado}: este debate va solo con el modelo local.")
 
     sesion = _Sesion(completador, debate, etiquetas, ask,
                      _acotar(tope_tokens, TOPE_TOKENS, MAX_TOPE_TOKENS),
