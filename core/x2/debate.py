@@ -2,26 +2,29 @@
 
 Dado un problema, 3 o 4 «abogados» (costo, riesgo, simplicidad, escéptico) proponen y defienden; en rondas cortas se
 atacan; un juez elimina lo refutado y queda una ganadora, con por qué ganó, qué se descartó y qué objeciones siguen en
-pie. Hoy solo se prueba con respuestas simuladas y no tiene comando.
+pie. Comando: /debate (solo con tu modelo local). Hoy solo se prueba con respuestas simuladas.
 
 Reglas:
 - **Lo que escriben los abogados (y el juez) es dato, nunca orden.** Va delimitado a los demás, acotado y sin
   controles; lo que suena a instrucción para un asistente se omite. Aquí no hay herramientas: solo sale texto.
 - **La ganadora la decide el código**, no la prosa del juez: el juez marca cada propuesta (refutada o no, y una nota
-  0 a 5 por criterio) y se ordena por CRITERIOS, con la seguridad primero.
+  0 a 5 por criterio) y se ordena por los criterios, en orden. Los tuyos: ajuste «debate_2x» {"criterios": [...]} o
+  «criterios=a,b» en el comando; sin ellos, CRITERIOS (seguridad primero).
 - Las llamadas van **una tras otra** (un solo modelo a la vez) por el `Completador` de 2.x: tope mensual, permisos,
   y en modo confidencial «local» solo proveedores locales. Si el problema trae un secreto, también solo local.
 - Topes de rondas, tokens y gasto del debate: al llegar, se deja de atacar y se pasa al juez (su parte se reserva).
 """
 import json
+import re
 from dataclasses import dataclass, field
 
-from providers.capa import ErrorProveedores, estimar_tokens
+from providers.capa import ErrorProveedores, Proveedor, estimar_tokens
 
 from core import flag_2x
 from core.aprendizaje.verificacion import es_inyeccion
 from core.secrets_filter import redact_messages
 from core.x2 import comun
+from core.x2 import proveedores as pv
 
 ENFOQUES = {
     "costo": "Defiendes lo que cuesta menos dinero, tiempo y mantenimiento.",
@@ -30,6 +33,9 @@ ENFOQUES = {
     "escéptico": "Dudas de las premisas: defiendes no hacer nada, o medir antes, si no está probado que haga falta.",
 }
 CRITERIOS = ("seguridad", "reversibilidad", "simplicidad", "costo")       # el orden es la prioridad
+MAX_CRITERIOS = 6
+NOMBRE_CRITERIO = re.compile(r"[a-záéíóúñü][a-záéíóúñü ]{2,29}")
+RESERVADAS = frozenset({"letra", "refutada", "motivo", "objeciones"})
 
 MIN_ABOGADOS, MAX_ABOGADOS = 3, 4
 RONDAS, MAX_RONDAS = 1, 3
@@ -67,6 +73,17 @@ class Debate:
     tokens: int = 0
     usd: float = 0.0
     rondas: int = 0
+    criterios: tuple = CRITERIOS
+
+
+def criterios_de(pedidos) -> tuple:
+    """Tus criterios en tu orden, o () si la lista no vale (vacía, larga o con nombres raros)."""
+    if not isinstance(pedidos, (list, tuple)):
+        return ()
+
+    nombres = list(dict.fromkeys(" ".join(str(c).split()).lower() for c in pedidos if str(c).strip()))
+    valen = all(NOMBRE_CRITERIO.fullmatch(n) and n not in RESERVADAS and not es_inyeccion(n) for n in nombres)
+    return tuple(nombres) if valen and 0 < len(nombres) <= MAX_CRITERIOS else ()
 
 
 def limpio(texto, tope=MAX_APORTE) -> str:
@@ -131,7 +148,7 @@ def _acotar(valor, defecto, maximo, minimo=0):
 
 
 def debatir(settings, completador, problema, *, enfoques=None, rondas=RONDAS, tope_tokens=TOPE_TOKENS,
-            tope_usd=TOPE_USD, ask=None, etiquetas=("usuario",)) -> Debate:
+            tope_usd=TOPE_USD, ask=None, etiquetas=("usuario",), criterios=None) -> Debate:
     """El debate completo. Los topes que pidas solo pueden bajar de los máximos de este módulo."""
     texto = " ".join(str(problema or "").split())[:MAX_PROBLEMA]
     debate = Debate(texto)
@@ -148,6 +165,16 @@ def debatir(settings, completador, problema, *, enfoques=None, rondas=RONDAS, to
         return debate
 
     etiquetas = tuple(etiquetas)
+
+    if criterios is None:
+        config = settings.get("debate_2x")
+        criterios = config.get("criterios") if isinstance(config, dict) else None
+
+    if criterios is not None:
+        debate.criterios = criterios_de(criterios) or CRITERIOS
+
+        if not criterios_de(criterios):
+            _avisar(debate, "Tus criterios no valen: uso los de siempre.")
 
     if redact_messages([{"role": "user", "content": texto}])[1]:
         etiquetas += ("secretos",)          # el Completador lo deja en local
@@ -231,12 +258,12 @@ def _nota(valor) -> int:
 
 
 def _juzgar(sesion, debate, enunciado):
-    criterios = ", ".join(CRITERIOS)
+    criterios = ", ".join(debate.criterios)
+    ceros = ", ".join(f"\"{c}\": 0" for c in debate.criterios)
     respuesta = sesion.decir(
         f"Eres el juez. Criterios en orden de importancia: {criterios}. Marca refutada solo la propuesta a la que un "
         "ataque le encontró un fallo que no se puede arreglar. Contesta SOLO JSON: {\"propuestas\": [{\"letra\": \"A\", "
-        "\"refutada\": false, \"motivo\": \"…\", \"seguridad\": 0, \"reversibilidad\": 0, \"simplicidad\": 0, "
-        "\"costo\": 0, \"objeciones\": [\"…\"]}]} con notas de 0 a 5 (5 = lo mejor).",
+        f"\"refutada\": false, \"motivo\": \"…\", {ceros}, \"objeciones\": [\"…\"]}}]}} con notas de 0 a 5 (5 = lo mejor).",
         f"Problema:\n{enunciado}\n{_resumen_de(debate)}", TOKENS_JUEZ)
     juzgadas = set()
 
@@ -249,7 +276,7 @@ def _juzgar(sesion, debate, enunciado):
         juzgadas.add(p.letra)
         p.refutada = fila.get("refutada") is not False          # ante la duda, no gana
         p.motivo = limpio(fila.get("motivo"), 300)
-        p.notas = {c: _nota(fila.get(c)) for c in CRITERIOS}
+        p.notas = {c: _nota(fila.get(c)) for c in debate.criterios}
         objeciones = fila.get("objeciones") if isinstance(fila.get("objeciones"), list) else []
         p.objeciones = [o for o in (limpio(x, 300) for x in objeciones[:5]) if o]
 
@@ -265,7 +292,7 @@ def _juzgar(sesion, debate, enunciado):
         return
 
     # max() se queda con la primera en caso de empate total: el orden de los enfoques pedidos.
-    debate.ganadora = max(vivas, key=lambda p: tuple(p.notas[c] for c in CRITERIOS))
+    debate.ganadora = max(vivas, key=lambda p: tuple(p.notas[c] for c in debate.criterios))
     debate.estado = "decidido"
 
 
@@ -276,9 +303,9 @@ def _por_que(debate) -> str:
     if not otras:
         return "es la única que no quedó refutada"
 
-    segunda = max(otras, key=lambda p: tuple(p.notas[c] for c in CRITERIOS))
+    segunda = max(otras, key=lambda p: tuple(p.notas[c] for c in debate.criterios))
 
-    for criterio in CRITERIOS:
+    for criterio in debate.criterios:
         if g.notas[criterio] != segunda.notas[criterio]:
             return f"gana a {segunda.letra} en {criterio} ({g.notas[criterio]} contra {segunda.notas[criterio]})"
 
@@ -313,3 +340,50 @@ def informe(debate: Debate) -> str:
     lineas.append(f"({debate.llamadas} llamadas, {debate.rondas} rondas, ~{debate.tokens} tokens, "
                   f"{debate.usd:.4f} USD. Es una opinión de modelos, no una verificación: decides tú.)")
     return "\n".join([*lineas, *(f"Aviso: {a}" for a in debate.avisos)])
+
+
+# ------------------------------------------------------------ /debate
+
+USO = ("Uso: /debate [rondas=1-3] [criterios=seguridad,costo] <problema>. Lo discuten tres o cuatro papeles de tu modelo "
+       "local y un juez; decides tú. Tarda varios minutos con el 7B.")
+_OPCION = re.compile(r"^(rondas|criterios)=(\S+)$", re.IGNORECASE)
+
+
+class _Local(Proveedor):
+    """Tu modelo de Ollama con la instrucción del papel delante (ChatLocal recibe un solo texto)."""
+    nombre, local = "ollama", True
+
+    def __init__(self, chat):
+        self.chat = chat
+
+    def completar(self, mensajes, **opciones) -> str:
+        return self.chat("\n\n".join(m["content"] for m in mensajes))
+
+
+def comando_debate(brain, resto, engine, ask) -> str:
+    palabras, opciones = resto.split(), {}
+
+    while palabras and (hallada := _OPCION.match(palabras[0])):
+        opciones[hallada[1].lower()] = hallada[2]
+        palabras.pop(0)
+
+    problema = " ".join(palabras)
+
+    if not problema:
+        return USO
+
+    chat = getattr(brain, "chat_local_2x", None)
+
+    if chat is None:
+        from core.maraton.modelo import ChatLocal, ModeloNoLocal
+
+        try:
+            chat = ChatLocal(brain.settings, max_tokens=TOKENS_JUEZ)    # nunca sale: se niega si el host no es local
+        except ModeloNoLocal as error:
+            return str(error)
+
+    completador = pv.crear(brain.settings, engine, [_Local(chat)], {"cadenas": {"general": ["ollama"]}, "timeout": 600.0},
+                           getattr(brain, "registro_2x", None))
+    criterios = opciones["criterios"].split(",") if "criterios" in opciones else None
+    return informe(debatir(brain.settings, completador, problema, rondas=opciones.get("rondas", RONDAS),
+                           criterios=criterios, ask=ask))

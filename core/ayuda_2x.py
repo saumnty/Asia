@@ -30,6 +30,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
          ("/preguntar", "responde en local y, si falla, propone subir de nivel (siempre con tu sí; nivel 2 en simulado)",
           "/preguntar qué es un espacio de Hilbert"),
          ("/subir", "pides tú subir de nivel; enseña lo que se enviaría y pregunta", "/subir codigo ordena una lista"),
+         ("/debate", "tres o cuatro papeles de tu modelo local discuten un problema y un juez elige; decides tú",
+          "/debate ¿dónde guardo las copias de mi tesis?"),
          ("/buscar --web", "busca en la web y dice si lo respaldan 2 sitios distintos", "/buscar --web quién fue Hermite"),
          ("/reversa", "ingeniería inversa de algo tuyo o con permiso escrito (sin sandbox, solo dice qué correría)",
           "/reversa C:\\ruta\\mi.exe"),
