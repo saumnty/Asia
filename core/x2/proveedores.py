@@ -124,10 +124,13 @@ class SinNombre(Proveedor):
     def disponible(self) -> bool:
         return self.interior.disponible()
 
-    def completar(self, mensajes, **opciones) -> str:
+    def enviado(self, mensajes) -> list:
+        """Lo que sale de verdad: los mensajes con tu nombre ya tapado (la Capa calcula de esto el hash de la bitácora)."""
         nombres = self._nombres()
-        limpios = [{**m, "content": sin_nombre(m.get("content", ""), nombres)} for m in mensajes]
-        return con_nombre(self.interior.completar(limpios, **opciones), nombres)
+        return [{**m, "content": sin_nombre(m.get("content", ""), nombres)} for m in mensajes]
+
+    def completar(self, mensajes, **opciones) -> str:
+        return con_nombre(self.interior.completar(self.enviado(mensajes), **opciones), self._nombres())
 
 
 def config_segura(config=None) -> dict:

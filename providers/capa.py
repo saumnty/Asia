@@ -362,8 +362,12 @@ class Capa:
             else:
                 opciones = {k: v for k, v in opciones.items() if k != "max_tokens"}
         huella = hash_prompt(mensajes)
-        # El mismo sha256 en la decisión del motor (logs/permisos.jsonl) y en la bitácora de envíos.
-        sha256 = prompt_hash(mensajes)
+
+        def saliente(prov):
+            """Lo que de verdad sale hacia prov: un proveedor que tapa algo antes de enviar (SinNombre) lo declara
+            en `enviado`. El hash y la bitácora cuentan lo ya tapado, igual que /preguntar y /subir."""
+            tapar = getattr(type(prov), "enviado", None)
+            return tapar(prov, mensajes) if callable(tapar) else mensajes
 
         def falla(prov, motivo):
             intentos.append({"proveedor": prov.nombre, "resultado": "descartado", "motivo": motivo})
@@ -372,7 +376,7 @@ class Capa:
             # Lo que fue a un externo queda en logs/external_audit.jsonl (sin el texto), aunque falle.
             # Un proveedor que se audita solo (audita=True, OpenRouter) ya escribió su entrada: no se duplica.
             if not prov.local and not getattr(prov, "audita", False):
-                log_external_send(prov.nombre, opciones.get("model"), set(etiquetas) or {DESCONOCIDO}, mensajes,
+                log_external_send(prov.nombre, opciones.get("model"), set(etiquetas) or {DESCONOCIDO}, saliente(prov),
                                   "motor de permisos", ok=ok)
 
         for prov in cadena:
@@ -387,7 +391,8 @@ class Capa:
                     continue
                 # sin tarifa conocida el costo es 0, pero un externo siempre cuenta como dinero y pregunta
                 importe = estimado if estimado > 0 else IMPORTE_SIN_TARIFA
-                ok, motivo = self._permitido(prov, etiquetas, importe, ask, sha256)
+                # El mismo sha256 en la decisión del motor (logs/permisos.jsonl) y en la bitácora de envíos.
+                ok, motivo = self._permitido(prov, etiquetas, importe, ask, prompt_hash(saliente(prov)))
                 if not ok:
                     falla(prov, motivo)
                     continue

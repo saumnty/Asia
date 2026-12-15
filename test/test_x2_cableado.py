@@ -151,3 +151,27 @@ def test_el_launcher_arranca_los_proveedores_solo_con_el_flag(monkeypatch, encen
     monkeypatch.setattr(cableado, "arrancar", lambda brain: llamadas.append(brain))
     launcher.interactive_mode(make_brain(), read=lambda prompt="": "salir")
     assert len(llamadas) == esperado
+
+
+def test_el_hash_de_la_bitacora_es_el_de_lo_ya_tapado(tmp_path, monkeypatch):
+    """El chat general: SinNombre tapa dentro de la capa, y el hash de external_audit.jsonl y del motor es de lo que
+    sale (con «el usuario»), el mismo que da /preguntar."""
+    import json
+
+    from core import paths
+    from core.audit import prompt_hash
+    from core.x2 import proveedores as pv
+
+    monkeypatch.setattr(paths, "EXTERNAL_AUDIT_FILE", tmp_path / "logs" / "external_audit.jsonl")
+    externo = Externo()
+    envuelto = pv.SinNombre(externo, lambda: ["Santiago"])
+    engine = PermissionEngine(folders=[tmp_path], mode="normal")
+    completador = pv.crear({"asia_2_x": True}, engine, [envuelto], {"cadenas": {"general": ["gemini"]}},
+                           RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")))
+    completador.completar([{"role": "user", "content": "Hola, soy Santiago"}], dominio="general", ask=si)
+
+    tapado = [{"role": "user", "content": "Hola, soy el usuario"}]
+    assert externo.llamadas == [tapado]
+    entradas = [json.loads(linea) for linea in paths.EXTERNAL_AUDIT_FILE.read_text(encoding="utf-8").splitlines()]
+    assert [e["sha256"] for e in entradas] == [prompt_hash(tapado)]
+    assert prompt_hash([{"role": "user", "content": "Hola, soy Santiago"}]) not in json.dumps(entradas)
