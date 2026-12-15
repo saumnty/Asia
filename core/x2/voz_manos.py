@@ -2,7 +2,8 @@
 
 Cableado al launcher detrás de asia_2_x; **simulado, sin probar con micrófono ni teclado reales**. Encender cualquiera
 de las dos pasa por el motor de permisos y vale solo para la sesión. Sin tecla por defecto: la de pulsar-y-hablar la
-pones tú en settings.json («tecla_hablar_2x»: "F8", de F1 a F12) y solo se consulta, sin gancho de teclado.
+por defecto es Ctrl+Espacio (15-dic) y la puedes cambiar en settings.json («tecla_hablar_2x»: "F8", de F1 a F12, o
+"ctrl+espacio", "ctrl+f8"…); solo se consulta, sin gancho de teclado.
 
 La conversación seguida no escucha mientras haya una confirmación pendiente: un "sí" que se cuele de la sala no puede
 aprobar nada.
@@ -21,10 +22,11 @@ SIN_FIN_MS = 10 ** 9        # con la tecla pulsada, una pausa no corta la frase
 DESPEDIDAS = frozenset({"ya", "gracias", "nada mas", "nada más", "para", "silencio", "adios", "adiós"})
 CONVERSACION = "conversacion_seguida_2x"      # valores de sesión
 PULSAR = "pulsar_hablar_2x"
-TECLA = "tecla_hablar_2x"                     # de tu settings.json; sin valor por defecto
+TECLA = "tecla_hablar_2x"                     # de tu settings.json
+TECLA_DEFECTO = "ctrl+espacio"
 VENTANA = "ventana_hablar_2x"                 # valor de sesión: la ventana donde encendiste /pulsar
 CADA_S = 0.05
-SIN_TECLA = f'Falta la tecla: pon "{TECLA}": "F8" (de F1 a F12) en config/settings.json. No hay una por defecto.'
+SIN_TECLA = f'La tecla de "{TECLA}" no vale: usa "ctrl+espacio", "F8" (de F1 a F12) o "ctrl+f8".'
 
 
 def activar(que: str, settings, engine, ask=None):
@@ -78,18 +80,46 @@ def en_foco(ventana) -> bool:
     return bool(activa) and activa in (ventana, _consola())
 
 
-def tecla_pulsada(nombre, ventana=None):
-    """Una función pulsada() para F1…F12 (Windows), o None si no hay tecla válida. La tecla es global, así que solo
-    cuenta con la ventana de Asia delante: F8 en otro programa no abre el micrófono."""
-    hallada = re.fullmatch(r"[fF]([1-9]|1[0-2])", str(nombre or "").strip())
+VK_CTRL, VK_ESPACIO, VK_F1 = 0x11, 0x20, 0x70
 
-    if not hallada or sys.platform != "win32":
-        return None
 
+def codigos_de(nombre) -> tuple:
+    """Los códigos de tecla de «ctrl+espacio», «F8» o «ctrl+f8»; () si no vale. Sin nombre: la de por defecto."""
+    partes = [p.strip().lower() for p in str(nombre or TECLA_DEFECTO).split("+")]
+    teclas = {"ctrl": VK_CTRL, "control": VK_CTRL, "espacio": VK_ESPACIO, "space": VK_ESPACIO}
+    codigos = []
+
+    for p in partes:
+        funcion = re.fullmatch(r"f([1-9]|1[0-2])", p)
+        codigo = VK_F1 + int(funcion[1]) - 1 if funcion else teclas.get(p)
+
+        if codigo is None or codigo in codigos:
+            return ()
+
+        codigos.append(codigo)
+
+    # válidas: una tecla de función sola, o Ctrl + (espacio o una tecla de función). Espacio solo, nunca.
+    esfuncion = lambda c: VK_F1 <= c <= VK_F1 + 11
+    valida = (len(codigos) == 1 and esfuncion(codigos[0])) or \
+             (len(codigos) == 2 and codigos[0] == VK_CTRL and (codigos[1] == VK_ESPACIO or esfuncion(codigos[1])))
+    return tuple(codigos) if valida else ()
+
+
+def _abajo(codigo) -> bool:
     import ctypes
 
-    codigo = 0x70 + int(hallada[1]) - 1                     # VK_F1 = 0x70
-    return lambda: bool(ctypes.windll.user32.GetAsyncKeyState(codigo) & 0x8000) and en_foco(ventana)
+    return bool(ctypes.windll.user32.GetAsyncKeyState(codigo) & 0x8000)
+
+
+def tecla_pulsada(nombre, ventana=None):
+    """Una función pulsada() para la tecla (Windows), o None si no vale. La tecla es global, así que solo cuenta con
+    la ventana de Asia delante: Ctrl+Espacio en otro programa no abre el micrófono."""
+    codigos = codigos_de(nombre)
+
+    if not codigos or sys.platform != "win32":
+        return None
+
+    return lambda: all(_abajo(c) for c in codigos) and en_foco(ventana)
 
 
 class VigiaTecla:
@@ -167,7 +197,7 @@ def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> s
     if accion != "on":
         return f"{uso} · ahora: {'on' if brain.settings.get(clave) else 'off'}."
 
-    if clave == PULSAR and not re.fullmatch(r"[fF]([1-9]|1[0-2])", str(brain.settings.get(TECLA) or "").strip()):
+    if clave == PULSAR and not codigos_de(brain.settings.get(TECLA)):
         return SIN_TECLA
 
     puerta_ = activar(que, brain.settings, engine, ask)
