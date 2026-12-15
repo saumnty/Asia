@@ -225,6 +225,7 @@ def settings_in_tmp(tmp_path, monkeypatch, flag_defaults):
 def flag_apagado(settings_in_tmp):
     """Para lo que prueba 1.0: asia_2_0 en false, venga como venga defaults.json."""
     SettingsManager().set("asia_2_0", False)
+    SettingsManager().set("asia_2_x", False)      # con --asia-2-x vendría encendido: sin 2.0 no hay 2.x
 
 
 @pytest.fixture(autouse=True)

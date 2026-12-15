@@ -127,7 +127,7 @@ def test_no_afirma_con_ventanas_de_otra_app(tmp_path, monkeypatch):
     assert texto.startswith("Lancé Chrome, pero no vi su ventana")
 
 
-def test_sin_ajustes_puestos_por_brain_lee_los_de_asia(tmp_path, monkeypatch):
+def test_sin_ajustes_puestos_por_brain_lee_los_de_asia(tmp_path, monkeypatch, flag_apagado):
     from config.settings_manager import SettingsManager
 
     api = Escritorio(nueva=chrome())

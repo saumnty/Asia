@@ -17,7 +17,7 @@ def brain(**ajustes):
 
 # --- sin el flag: igual que siempre ------------------------------------------------
 
-def test_sin_el_flag_un_comando_raro_dice_lo_de_siempre_y_ayuda_no_existe():
+def test_sin_el_flag_un_comando_raro_dice_lo_de_siempre_y_ayuda_no_existe(flag_apagado):
     b = brain()
 
     assert b.process("/opcions") == c.unknown_message("/opcions")
