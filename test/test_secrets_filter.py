@@ -342,3 +342,41 @@ def test_el_json_de_gitleaks_ya_tapado_no_se_estropea():
     texto = '[{"RuleID": "github-pat", "Secret": "REDACTED", "Match": "REDACTED"}]'
 
     assert redact(texto)[0] == texto
+
+
+@pytest.mark.parametrize("texto", [
+    "Código: 123456", "código = 482913", "tu código\u00a0es\u00a0123456", "123\u00a0456 es tu código de Google",
+    "tu código\u202fes 123 456", "code: 482913",
+    "tarjeta 4111.1111.1111.1111", "tarjeta 4111\u00a01111\u00a01111\u00a01111", "4111 1111 1111 1111", "3782.822463.10005",
+])
+def test_codigos_y_tarjetas_con_espacio_duro_dos_puntos_o_puntos_no_se_escapan(texto):
+    limpio, tipos = redact(texto)
+
+    assert tipos and not any(c in limpio for c in ("123456", "482913", "4111", "3782", "822463"))
+
+
+@pytest.mark.parametrize("texto", [
+    "#define PIN 1234", "#  define PIN 4821", "  #define PIN 12345678", "código de error: 5000", "código 1234",
+    "4111.1111.1111.1112",                                    # no pasa Luhn
+])
+def test_lo_que_no_es_un_secreto_se_queda(texto):
+    assert redact(texto) == (texto, [])
+
+
+def test_un_pin_de_verdad_sigue_tapado_aunque_haya_un_define_antes():
+    assert redact("#define LED 13\nmi PIN: 4821")[0] == "#define LED 13\nmi PIN: [SECRETO REDACTADO: PIN/CVV/NIP]"
+
+
+def test_redact_messages_tapa_name_tool_calls_y_partes_pero_no_el_role():
+    from core.secrets_filter import redact_messages
+
+    mensajes = [{"role": "assistant", "content": None, "name": GOOGLE_KEY,
+                 "tool_calls": [{"id": "1", "function": {"name": "f", "arguments": '{"k": "sk-ant-' + "x" * 30 + '"}'}}]},
+                {"role": "user", "content": [{"type": "text", "text": f"mi clave {GOOGLE_KEY}"}, {"type": "image", "n": 3}]}]
+    limpios, tipos = redact_messages(mensajes)
+
+    assert "AIza" not in str(limpios) and "sk-ant" not in str(limpios)
+    assert limpios[0]["content"] == "" and limpios[0]["role"] == "assistant" and limpios[1]["role"] == "user"
+    assert limpios[0]["tool_calls"][0]["id"] == "1" and limpios[1]["content"][1] == {"type": "image", "n": 3}
+    assert sorted(tipos) == ["clave de Anthropic", "clave de Google/Gemini", "clave de Google/Gemini"]
+    assert mensajes[0]["name"] == GOOGLE_KEY                  # el original no se toca

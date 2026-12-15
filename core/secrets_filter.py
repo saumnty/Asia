@@ -13,6 +13,10 @@ import re
 
 REDACTED = "[SECRETO REDACTADO: {kind}]"
 
+# Los espacios de «dos grupos de cifras» y de los conectores: además del espacio y el tabulador, el espacio duro
+# (U+00A0), los de ancho fijo (U+2000-200A), el estrecho (U+202F), el medio (U+205F) y el ideográfico (U+3000).
+_ESP = "\\t\u00a0\u2000-\u200a\u202f\u205f\u3000 "
+
 # En estos tipos el patrón pide contexto y solo se tapa el grupo «secreto», no la frase.
 CODIGO, PIN, TARJETA = "código de verificación", "PIN/CVV/NIP", "número de tarjeta"
 # Datos de una persona, no claves de un programa: la auditoría de repos del laboratorio no los busca.
@@ -56,6 +60,8 @@ PATTERNS = [
         r"(?i)(?:\b(?:tu|su|your)[ \t]+(?:c[oó]digo|code|clave|token)\b" + _DE_QUIEN +
         r"|\b(?:c[oó]digo|clave)[ \t]+(?:de[ \t]+)?" + _PROPOSITO + r"\b" + _DE_QUIEN +
         r"|\b" + _PROPOSITO + r"[ \t]+code\b|\bone[- ]time[ \t]+pass(?:word|code)\b|\bOTP\b)" + _CONECTOR + _CIFRAS)),
+    # «Código: 123456», «code = 4821»: la palabra sola, pero con «:» o «=» (sin ellos, «código 1234» no dice nada).
+    (CODIGO, re.compile(r"(?i)\b(?:c[oó]digo|code)\.?[ \t]*[:=][ \t]*" + _CIFRAS)),
     # «123456 es tu código de …», «482913 es el código de verificación», «G-123456 is your verification code».
     (CODIGO, re.compile(
         r"(?i)" + _CIFRAS + r"(?=[ \t]+(?:es|is)[ \t]+(?:(?:tu|su|your)[ \t]+(?:\w+[ \t]+){0,2}"
@@ -71,9 +77,9 @@ PATTERNS = [
         r"(?:(?:[ \t]+(?:de|del)(?:[ \t]+[^\W\d]\w*){1,4}?)?(?:[ \t]+(?i:es|is)\b|[ \t]*[:=])(?:[ \t]*[:=])?"
         r"(?:[ \t]*(?i:el)\b)?)?"
         r"[ \t]*(?<![\w.,-])(?P<secreto>\d{3,8})(?![\w]|[.,-]\d)(?![ \t]+(?:de[ \t]+\d|del\b))")),
-    # Tarjetas: 13 a 19 cifras seguidas, o en los grupos habituales; además pasan Luhn (_es_tarjeta).
+    # Tarjetas: 13 a 19 cifras seguidas, o en los grupos habituales (con espacio, guion o punto); además pasan Luhn (_es_tarjeta).
     (TARJETA, re.compile(
-        r"(?<![\w.-])(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})"
+        r"(?<![\w.-])(?:\d{4}([ .-])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|\d{4}([ .-])\d{6}\2\d{4,5}|\d{13,19})"
         r"(?![\w]|[.-]\d)")),
     # Línea de un .env: NOMBRE_CON_KEY/TOKEN/SECRET/PASSWORD = valor.
     ("variable secreta (.env)", re.compile(
@@ -86,6 +92,15 @@ PATTERNS = [
     ("contraseña", re.compile(
         r"(?i)\b(?:password|contrase[nñ]a)\b[ \t]+(?:es|is)[ \t]+['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),
 ]
+
+
+def _con_espacios_duros(patron):
+    """El mismo patrón, con el espacio y el tabulador ampliados a los espacios Unicode (U+00A0 y compañía)."""
+    fuente = patron.pattern.replace("[ \\t]", f"[{_ESP}]").replace("[ -]", f"[{_ESP}-]").replace("[ .-]", f"[{_ESP}.-]")
+    return re.compile(fuente, patron.flags)
+
+
+PATTERNS = [(tipo, _con_espacios_duros(patron)) for tipo, patron in PATTERNS]
 
 
 def env_secrets() -> list[tuple[str, str]]:
@@ -144,6 +159,10 @@ def redact(text: str) -> tuple[str, list[str]]:
             if kind == TARJETA and not _es_tarjeta(entero):
                 return entero
 
+            # «#define PIN 1234» es una constante de código (una patilla), no el PIN de nadie.
+            if kind == PIN and re.search(r"#[ \t]*define[ \t]+$", match.string[:match.start()].rsplit("\n", 1)[-1]):
+                return entero
+
             found.append(kind)
 
             if "secreto" not in match.re.groupindex:
@@ -157,13 +176,32 @@ def redact(text: str) -> tuple[str, list[str]]:
     return text, found
 
 
+def _tapar(valor, found: list):
+    """Los textos de un valor (cadena, lista, diccionario) con los secretos redactados; lo que no es texto, igual."""
+    if isinstance(valor, str):
+        valor, tipos = redact(valor)
+        found += tipos
+        return valor
+
+    if isinstance(valor, (list, tuple)):
+        return [_tapar(v, found) for v in valor]
+
+    if isinstance(valor, dict):
+        return {k: _tapar(v, found) for k, v in valor.items()}
+
+    return valor
+
+
 def redact_messages(messages: list) -> tuple[list, list[str]]:
+    """Cada mensaje sin secretos en todo lo que lleva: el contenido (texto o partes), `name`, `tool_calls`…
+    Solo `role` queda como estaba."""
     result, found = [], []
 
     for message in messages:
-        content, kinds = redact(message.get("content") or "")
-        result.append({**message, "content": content})
-        found += kinds
+        limpio = {k: v if k == "role" else _tapar("" if k == "content" and v is None else v, found)
+                  for k, v in message.items()}
+        limpio.setdefault("content", "")
+        result.append(limpio)
 
     return result, found
 
