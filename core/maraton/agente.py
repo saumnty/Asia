@@ -31,6 +31,7 @@ from pathlib import Path
 
 from core import paths
 from core.maraton import trabajo
+from core.maraton.bucles import GuardiaBucles
 from core.maraton.llm import parse_files, plan_steps
 from core.permissions.rules import Request
 from core.permissions.undo import UndoJournal, write_file
@@ -230,6 +231,9 @@ class AgenteM:
     def _paso(self, plan: PlanM, indice: int) -> str:
         paso = plan.pasos[indice]
         pistas = ""
+        from core import flag_2x
+
+        guardia = GuardiaBucles() if flag_2x.activo(self.settings) else None      # solo con asia_2_x
 
         for intento in range(1 + self.reparaciones):        # el intento y hasta `reparaciones` reparaciones
             paso.intentos = intento + 1
@@ -240,6 +244,12 @@ class AgenteM:
             ediciones = [e for e in ediciones if e.content is not None]
             if borrados:
                 paso.nota = f"M no borra archivos: se ignoró BORRAR de {len(borrados)} ruta(s)"
+
+            if guardia and self.modo != "plan":
+                bucle = guardia.registrar("escribir", *sorted((e.path, e.content) for e in ediciones))
+                if bucle:
+                    paso.estado, paso.nota = FALLIDO, bucle
+                    return FALLIDO
 
             if self.modo == "plan":
                 import hashlib
