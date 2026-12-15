@@ -1226,8 +1226,9 @@ class ReminderWatcher:
     """B2: cada 30 s, los recordatorios que toquen (brain.reminder_tick, solo con el flag asia_2_0). Si se está
     esperando a que escribas, se muestran al momento; si no, al volver al prompt."""
 
-    def __init__(self, brain, interval, show=print):
+    def __init__(self, brain, interval, show=print, reloj=None):
         self.brain, self.interval, self.show = brain, interval, show
+        self.reloj = reloj                  # un reloj simulado en las pruebas; sin él, la hora real
         self.notices, self.lock = [], threading.Lock()
         self.waiting = False
         # El tipo del último fallo ya avisado: el mismo error no se repite cada 30 s.
@@ -1245,7 +1246,7 @@ class ReminderWatcher:
 
     def once(self):
         try:
-            found = list(self.brain.reminder_tick())
+            found = list(self.brain.reminder_tick(self.reloj()) if self.reloj else self.brain.reminder_tick())
             tick = getattr(self.brain, "avisos_tick", None)
             found += list(tick()) if tick else []
         except Exception as error:
