@@ -17,12 +17,17 @@ REDACTED = "[SECRETO REDACTADO: {kind}]"
 CODIGO, PIN, TARJETA = "código de verificación", "PIN/CVV/NIP", "número de tarjeta"
 # Datos de una persona, no claves de un programa: la auditoría de repos del laboratorio no los busca.
 PERSONALES = frozenset({CODIGO, PIN, TARJETA})
-# 4 a 8 cifras, seguidas o en dos grupos («123 456», «123-456»), que no sean parte de algo más largo.
-_CIFRAS = r"(?<![\w.,-])(?:G-)?(?P<secreto>\d{3}[ -]\d{3}|\d{4,8})(?![\w]|[.,-]\d)"
-_CONECTOR = r"[ \t]*(?:(?:es|is)\b)?[ \t]*[:=]?[ \t]*"
+# 4 a 8 cifras, seguidas o en dos grupos («123 456», «123-456»), que no sean parte de algo más largo ni una cantidad
+# («1234 veces», «2024 compliant», «1234 de 5000»).
+_CIFRAS = (r"(?<![\w.,-])(?:G-)?(?P<secreto>\d{3}[ -]\d{3}|\d{4,8})(?![\w]|[.,-]\d)"
+           r"(?![ \t]+(?:veces|l[ií]neas|lines|pasos|steps|compliant|de[ \t]+\d))")
+# Cada tramo de espacios tiene un solo dueño: con varios «[ \t]*» seguidos el tiempo crecía al cubo.
+_CONECTOR = r"(?:[ \t]*(?:es|is)\b)?(?:[ \t]*[:=])?[ \t]*(?:el[ \t]+)?"
 # Lo que convierte «código» en un código de un solo uso (un «código postal» o «de error» no lo es).
 _PROPOSITO = (r"(?:verificaci[oó]n|confirmaci[oó]n|seguridad|acceso|autenticaci[oó]n|activaci[oó]n|"
-              r"un[ \t]+solo[ \t]+uso|verification|security|login|one[- ]time)")
+              r"un[ \t]+solo[ \t]+uso|verification|security|login|one[- ]time|2FA)")
+# «de Google», «de WhatsApp»: hasta dos palabras detrás de la palabra del código.
+_DE_QUIEN = r"(?:[ \t]+(?:de|del)(?:[ \t]+[^\W\d]\w*){1,2}?)?"
 
 # Variables de entorno cuyo valor nunca debe salir en un prompt ni en un error: las que lleven esto en el nombre.
 NOMBRE_SECRETO = re.compile(r"(?i)KEY|TOKEN|SECRET|PASSWORD")
@@ -31,6 +36,7 @@ CLAVES_GEMINI = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
 # estropearía cualquier texto que los contenga.
 MINIMO_ENTORNO = 8
 RUTA_WINDOWS = re.compile(r"[A-Za-z]:[\\/]")
+
 
 PATTERNS = [
     ("llave privada", re.compile(
@@ -43,21 +49,28 @@ PATTERNS = [
     ("token de Slack", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}")),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")),
     ("token Bearer", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{20,}")),
-    ("token de Telegram", re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_\-]{35}(?![A-Za-z0-9_\-])")),
+    ("token de Telegram", re.compile(r"(?<!\d)\d{6,12}:[A-Za-z0-9_\-]{35}(?![A-Za-z_\-])")),
     ("token de NVIDIA", re.compile(r"\bnvapi-[A-Za-z0-9_\-]{20,}")),
-    # «tu código es 123456», «código de verificación: 1234», «OTP 123456».
+    # «tu código es 123456», «código de verificación de Google es 1234», «OTP 123456».
     (CODIGO, re.compile(
-        r"(?i)(?:\b(?:tu|su|your)[ \t]+(?:c[oó]digo|code|clave)\b"
-        r"|\b(?:c[oó]digo|clave)[ \t]+(?:de[ \t]+)?" + _PROPOSITO + r"\b"
-        r"|\b" + _PROPOSITO + r"[ \t]+code\b|\bOTP\b)" + _CONECTOR + _CIFRAS)),
-    # «123456 es tu código de …», «G-123456 is your verification code».
+        r"(?i)(?:\b(?:tu|su|your)[ \t]+(?:c[oó]digo|code|clave|token)\b" + _DE_QUIEN +
+        r"|\b(?:c[oó]digo|clave)[ \t]+(?:de[ \t]+)?" + _PROPOSITO + r"\b" + _DE_QUIEN +
+        r"|\b" + _PROPOSITO + r"[ \t]+code\b|\bone[- ]time[ \t]+pass(?:word|code)\b|\bOTP\b)" + _CONECTOR + _CIFRAS)),
+    # «123456 es tu código de …», «482913 es el código de verificación», «G-123456 is your verification code».
     (CODIGO, re.compile(
-        r"(?i)" + _CIFRAS + r"(?=[ \t]+(?:es|is)[ \t]+(?:tu|su|your)[ \t]+(?:\w+[ \t]+){0,2}"
-        r"(?:c[oó]digo|code|clave)\b)")),
-    # «PIN: 1234», «mi NIP es 4821», «CVV 123». Desde 3 cifras: «pin 13» (un GPIO) no.
+        r"(?i)" + _CIFRAS + r"(?=[ \t]+(?:es|is)[ \t]+(?:(?:tu|su|your)[ \t]+(?:\w+[ \t]+){0,2}"
+        r"(?:c[oó]digo|code|clave)\b|el[ \t]+(?:c[oó]digo|clave)[ \t]+de[ \t]+" + _PROPOSITO + r"\b))")),
+    # «PIN: 1234», «mi NIP es 4821», «CVV 123». Desde 3 cifras: «pin 13» (un GPIO) no. «pin» en minúsculas solo
+    # cuenta si es de alguien («mi pin»), de una tarjeta o va con «es»/«:»/«=»: en electrónica es una patilla.
     (PIN, re.compile(
-        r"(?i)\b(?:PIN|NIP|CVV2?|CVC2?)\b(?:[ \t]+(?:de|del)(?:[ \t]+(?:la|el|mi|tu|su))?[ \t]+\w+)?"
-        + _CONECTOR + r"(?<![\w.,-])(?P<secreto>\d{3,8})(?![\w]|[.,-]\d)")),
+        r"(?:\b(?:PIN|(?i:NIP|CVV2?|CVC2?))\b|(?i:\b(?:mi|tu|su|my|your)[ \t]+pin\b)"
+        r"|(?i:\bpin\b)(?=[ \t]*[:=]|[ \t]+(?:es|is)\b|[ \t]+de[ \t]+(?:la[ \t]+|mi[ \t]+)?tarjeta\b)"
+        r"|(?i:\bc[oó]digo[ \t]+de[ \t]+seguridad[ \t]+de[ \t]+(?:la|mi|tu|su)[ \t]+tarjeta\b))"
+        r"\)?"
+        # «de la tarjeta de débito»: con palabras en medio hace falta «es», «:» o «=» (así «CVV del lote 2024» no).
+        r"(?:(?:[ \t]+(?:de|del)(?:[ \t]+[^\W\d]\w*){1,4}?)?(?:[ \t]+(?i:es|is)\b|[ \t]*[:=])(?:[ \t]*[:=])?"
+        r"(?:[ \t]*(?i:el)\b)?)?"
+        r"[ \t]*(?<![\w.,-])(?P<secreto>\d{3,8})(?![\w]|[.,-]\d)(?![ \t]+(?:de[ \t]+\d|del\b))")),
     # Tarjetas: 13 a 19 cifras seguidas, o en los grupos habituales; además pasan Luhn (_es_tarjeta).
     (TARJETA, re.compile(
         r"(?<![\w.-])(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})"
@@ -65,10 +78,10 @@ PATTERNS = [
     # Línea de un .env: NOMBRE_CON_KEY/TOKEN/SECRET/PASSWORD = valor.
     ("variable secreta (.env)", re.compile(
         r"(?m)^[ \t]*(?:export[ \t]+)?[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)[A-Za-z0-9_]*"
-        r"[ \t]*=[ \t]*\S+")),
+        r"[ \t]*=[ \t]*(?!\[SECRETO REDACTADO)\S+")),
     ("contraseña", re.compile(
         r"(?i)\b(?:password|passwd|pwd|contrase[nñ]a|clave|secret|api[_-]?key|token)\b[ \t]*[:=][ \t]*"
-        r"['\"]?[^\s'\"]{6,}")),
+        r"['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),
 ]
 
 
@@ -96,7 +109,8 @@ def _es_tarjeta(numero: str) -> bool:
         r"5[1-5]|2[2-7]": (16,),                   # Mastercard
         r"3[47]": (15,),                           # American Express
         r"3[068]": (14,),                          # Diners
-        r"35|6": (16, 17, 18, 19),                 # JCB, Discover, UnionPay
+        r"35(?:2[89]|[3-8])": (16, 17, 18, 19),    # JCB
+        r"6(?:011|4[4-9]|5|2)": (16, 17, 18, 19),  # Discover, UnionPay
     }
 
     if len(set(cifras)) == 1 or not any(re.match(p, texto) and len(texto) in n for p, n in largos.items()):

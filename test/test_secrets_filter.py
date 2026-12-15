@@ -232,3 +232,75 @@ def test_un_valor_contenido_en_otro_no_deja_el_resto_a_la_vista(monkeypatch):
     tapado, _ = redact("uso abcd1234efgh-y-la-cola-secreta")
 
     assert "cola" not in tapado
+
+
+# --- Revisión de Opus (14-dic): tiempo, fugas, falsos positivos y doble redacción ------------------------------
+
+
+@pytest.mark.parametrize("inicio", ["OTP", "tu código", "PIN", "mi NIP es", "your code", "código de verificación"])
+def test_muchos_espacios_no_cuelgan_el_filtro(inicio):
+    import time
+
+    texto = inicio + " " * 20_000 + "x"
+    empieza = time.perf_counter()
+
+    assert redact(texto) == (texto, [])
+    assert time.perf_counter() - empieza < 2
+
+
+@pytest.mark.parametrize("texto, secreto", [
+    ("Tu código de verificación de Google es 123456", "123456"),
+    ("Tu código de WhatsApp: 123-456", "123-456"),
+    ("482913 es el código de verificación", "482913"),
+    ("Tu token es 482913", "482913"),
+    ("Your one-time password is 482913", "482913"),
+    ("2FA code: 482913", "482913"),
+    ("mi PIN es el 1234", "1234"),
+    ("el pin es 1234", "1234"),
+    ("el PIN de la tarjeta de débito es 9087", "9087"),
+    ("código de seguridad (CVV): 123", "123"),
+    ("el código de seguridad de mi tarjeta es 123", "123"),
+])
+def test_formas_reales_que_se_escapaban(texto, secreto):
+    tapado, hallados = redact(texto)
+
+    assert len(hallados) == 1 and secreto not in tapado
+
+
+@pytest.mark.parametrize("texto", [
+    "Your code is 2024 compliant", "your code: 1234 lines changed", "tu código es 1234 veces mejor",
+    "su clave es 1234 de 5000 pasos", "pin 100 del chip", "el pin de datos 4500", "CVV del lote 2024",
+    "Ticks : 639012345678901232",
+])
+def test_falsos_positivos_de_codigo_y_salida_de_comandos(texto):
+    assert redact(texto) == (texto, [])
+
+
+@pytest.mark.parametrize("texto", [
+    "Tu clave: 482913",
+    "NVIDIA_API_KEY=" + NVIDIA,
+    "token=" + TELEGRAM,
+    "password: 4111111111111111",
+    "API_KEY=" + GOOGLE_KEY,
+])
+def test_lo_ya_tapado_no_se_vuelve_a_tapar(texto):
+    una, hallados = redact(texto)
+
+    assert len(hallados) == 1
+    assert una.count("REDACTADO") == 1
+    assert redact(una) == (una, [])
+
+
+def test_dos_tokens_de_telegram_pegados_se_tapan_a_la_primera():
+    tapado, hallados = redact(TELEGRAM + TELEGRAM)
+
+    assert len(hallados) == 2 and "AAE" not in tapado
+
+
+def test_con_politica_block_un_codigo_no_sale():
+    router = make_router(external_secret_policy="block")
+
+    with request_sources(Fragment(USUARIO, "x")):
+        router.ask("tu código es 123456, ¿qué hago?")
+
+    assert router.providers["gemini"].received == []
