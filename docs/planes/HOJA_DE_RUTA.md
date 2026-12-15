@@ -572,6 +572,21 @@ IDEAS DEL 12-dic (💡 solo anotadas; no son puntos a implementar)
     ~2–2,5 meses sin hardware; con lo que pide tu «sí», ~3,5 meses; el resto,
     según cuándo llegue el servidor L
 
+IDEA DEL 15-dic (💡 solo anotada, 2.x; NO se implementa ahora)
+ 💡 Multiplataforma: Linux probado y Mac preparada, sin probar. Orden: primero
+    MEDIR (pytest completo en Linux o WSL2, ver cuánto falla y por qué); luego
+    separar la capa Windows en un solo lugar: ventanas (core/hide_windows.py,
+    ctypes/user32), config/apps.json, scripts .ps1, avisos de escritorio,
+    tecla de pulsar-y-hablar (GetAsyncKeyState), arp -a de /dispositivos y
+    audio. Lo común (cerebro, permisos, RAG, filtro de secretos) no cambia.
+    Mac queda solo preparada: sin equipo para probarla no se promete.
+    pide tu «sí»: una máquina o WSL2 con Linux y qué sistemas te importan
+ 💡 Extra: una app de chat al estilo Claude, ChatGPT o Gemini, sobre todo como
+    la casa del avatar bóxer (K) y del orbe tipo Jarvis: ahí vivirían el
+    avatar, el orbe, la voz y los avisos, en vez de solo la terminal. Idea
+    aparte de la multiplataforma, pero se beneficia de ella (una app web o de
+    escritorio ya sale de Windows)
+
 LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simulados)
  ✅ identidad: Asia se identifica como mujer (prompt de sistema; decisión tuya
     del 11-dic). Instrucción al modelo, no garantía: R4 es tuya
