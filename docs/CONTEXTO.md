@@ -1,4 +1,4 @@
-# Contexto de Asia · 14-dic-2026
+# Contexto de Asia · 15-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 15-dic (cierre B8, parte 2), sin push: `b8-flag` fusionada en `main` (`de32b98`, `asia_2_0: true` en defaults); pytest completo sin flag y con `--asia-2-0`: 7786 pasan, 2 saltadas, rc=0. Sección 6 de 2_0_PLAN.md: 10 casillas cumplidas con evidencia; abiertas `check_aprender --real`, «ningún check baja», ensayo de vuelta atrás y etiqueta `v2.0` (de Santiago). Pendientes tuyos: V1c, V2a, ensayo de vuelta atrás (`ensayar_vuelta_atras.ps1`), `check_aprender --real`, `etiquetar_v2_0.ps1`.
 - 14-dic (cierre de B8), sin push: en `main`, límites de `check_primer_audio` en 35 s (`review_file`) y 45 s
   (`/buscar`); `check_rag --wikipedia 0` en 11/12 aceptado en 2.0 (modo offline; el principal será con proveedores y
   web); la batería marca `check_m_agente` sin terminal como «se corre aparte».
