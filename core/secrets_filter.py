@@ -4,8 +4,9 @@ Se revisa todo envío externo, aunque esté autorizado: claves de API,
 tokens, contraseñas de un .env, llaves privadas, códigos de
 verificación, PIN/CVV/NIP y números de tarjeta. Según
 external_secret_policy se redactan (por defecto) o se bloquea el envío.
-La clave de Gemini del entorno se busca además tal cual: no debe aparecer
-en un prompt, en un mensaje de error ni en la bitácora.
+El valor de las variables de entorno con nombre de secreto se busca además
+tal cual (la clave de Gemini entre ellas): no debe aparecer en un prompt,
+en un mensaje de error ni en la bitácora.
 """
 import os
 import re
@@ -23,8 +24,13 @@ _CONECTOR = r"[ \t]*(?:(?:es|is)\b)?[ \t]*[:=]?[ \t]*"
 _PROPOSITO = (r"(?:verificaci[oó]n|confirmaci[oó]n|seguridad|acceso|autenticaci[oó]n|activaci[oó]n|"
               r"un[ \t]+solo[ \t]+uso|verification|security|login|one[- ]time)")
 
-# Variables de entorno cuyo valor nunca debe salir en un prompt ni en un error.
-SECRET_ENV_VARS = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "BRAVE_API_KEY")
+# Variables de entorno cuyo valor nunca debe salir en un prompt ni en un error: las que lleven esto en el nombre.
+NOMBRE_SECRETO = re.compile(r"(?i)KEY|TOKEN|SECRET|PASSWORD")
+CLAVES_GEMINI = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+# Un valor corto («1», «true», «4096») o la ruta de un archivo de claves no son el secreto, y taparlos
+# estropearía cualquier texto que los contenga.
+MINIMO_ENTORNO = 8
+RUTA_WINDOWS = re.compile(r"[A-Za-z]:[\\/]")
 
 PATTERNS = [
     ("llave privada", re.compile(
@@ -66,8 +72,19 @@ PATTERNS = [
 ]
 
 
-def env_secrets() -> list[str]:
-    return [v for v in (os.environ.get(name, "") for name in SECRET_ENV_VARS) if len(v) >= 8]
+def env_secrets() -> list[tuple[str, str]]:
+    """(valor, tipo) de cada variable secreta del entorno, la más larga primero: un valor dentro de otro
+    no deja el resto a la vista."""
+    valores = {}
+
+    for nombre, valor in os.environ.items():
+        if not NOMBRE_SECRETO.search(nombre) or len(valor) < MINIMO_ENTORNO or RUTA_WINDOWS.match(valor):
+            continue
+
+        tipo = "clave de Gemini del entorno" if nombre.upper() in CLAVES_GEMINI else "variable de entorno secreta"
+        valores.setdefault(valor, tipo)
+
+    return sorted(valores.items(), key=lambda par: -len(par[0]))
 
 
 def _es_tarjeta(numero: str) -> bool:
@@ -93,10 +110,10 @@ def redact(text: str) -> tuple[str, list[str]]:
     """Texto con los secretos redactados y la lista de tipos encontrados."""
     found = []
 
-    for value in env_secrets():
+    for value, kind in env_secrets():
         if value in text:
-            found.append("clave de Gemini del entorno")
-            text = text.replace(value, REDACTED.format(kind="clave de Gemini del entorno"))
+            found.append(kind)
+            text = text.replace(value, REDACTED.format(kind=kind))
 
     for kind, pattern in PATTERNS:
         def replace(match, kind=kind):

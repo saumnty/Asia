@@ -195,3 +195,40 @@ def test_el_laboratorio_no_busca_datos_personales_en_el_codigo():
 
     assert not tipos & {"código de verificación", "PIN/CVV/NIP", "número de tarjeta"}
     assert {"token de Telegram", "token de NVIDIA"} <= tipos
+
+
+# --- Variables de entorno con nombre de secreto (valores inventados) ------------------------------------------
+
+
+@pytest.mark.parametrize("nombre", [
+    "OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "CLIENT_SECRET", "DB_PASSWORD", "mi_token_local",
+])
+def test_se_oculta_el_valor_de_cualquier_variable_con_nombre_de_secreto(monkeypatch, nombre):
+    monkeypatch.setenv(nombre, "valor-inventado-ZZ91")
+
+    tapado, hallados = redact("falló con valor-inventado-ZZ91 al entrar")
+
+    assert tapado == "falló con [SECRETO REDACTADO: variable de entorno secreta] al entrar"
+    assert hallados == ["variable de entorno secreta"]
+    assert "inventado" not in safe_error(RuntimeError("401: valor-inventado-ZZ91"))
+
+
+@pytest.mark.parametrize("nombre, valor", [
+    ("MONITOR_DE_PRUEBA", "valor-inventado-ZZ91"),     # el nombre no dice que sea secreto
+    ("MAX_TOKENS_PRUEBA", "4096"),                      # demasiado corto para ser un secreto
+    ("SSH_KEY_PRUEBA", r"C:\Users\nadie\.ssh\id_prueba"),  # una ruta, no la clave
+])
+def test_lo_que_no_es_un_secreto_del_entorno_no_se_tapa(monkeypatch, nombre, valor):
+    monkeypatch.setenv(nombre, valor)
+    texto = f"mira {valor} por favor"
+
+    assert redact(texto) == (texto, [])
+
+
+def test_un_valor_contenido_en_otro_no_deja_el_resto_a_la_vista(monkeypatch):
+    monkeypatch.setenv("CORTO_TOKEN", "abcd1234efgh")
+    monkeypatch.setenv("LARGO_TOKEN", "abcd1234efgh-y-la-cola-secreta")
+
+    tapado, _ = redact("uso abcd1234efgh-y-la-cola-secreta")
+
+    assert "cola" not in tapado
