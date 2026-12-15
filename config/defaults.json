@@ -5,6 +5,7 @@
     "attachment_max_chars": 20000,
     "active_project": "asia",
     "laboratorio_repos": ["C:\\Asia"],
+    "asia_2_0": true,
     "mcp_servers": {},
 
     "ollama_host": "http://localhost:11434",
