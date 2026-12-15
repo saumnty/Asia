@@ -174,3 +174,51 @@ def test_los_nuevos_tampoco_sobrescriben_sin_sha256(tmp_path, engine):
         assert not es.escribir(ON, engine, ruta, formato, contenido, si).ok
         assert ruta.read_text(encoding="utf-8") == "viejo"
         assert es.escribir(ON, engine, ruta, formato, contenido, si, huella(ruta)).ok
+
+
+def _hay(modulo):
+    try:
+        __import__(modulo)
+        return True
+    except ImportError:
+        return False
+
+
+def test_xlsx_y_docx_sin_la_libreria_dicen_que_falta_y_no_instalan_nada(tmp_path, engine, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "openpyxl", None)
+    monkeypatch.setitem(sys.modules, "docx", None)
+    r = es.escribir(ON, engine, tmp_path / "a.xlsx", "xlsx", [["a", 1]], ask=si)
+    assert not r.ok and "pip install openpyxl" in r.mensaje and not (tmp_path / "a.xlsx").exists()
+    r = es.escribir(ON, engine, tmp_path / "a.docx", "docx", [("parrafo", "hola")], ask=si)
+    assert not r.ok and "python-docx" in r.mensaje and not (tmp_path / "a.docx").exists()
+
+
+def test_xlsx_y_docx_validan_antes_de_buscar_la_libreria():
+    for malo in ("texto", [1, 2], [["x"] * 101], [[1]] * 5001):
+        with pytest.raises(es.ErrorEscritor):
+            es.a_xlsx(malo)
+
+    with pytest.raises(es.ErrorEscritor):
+        es.a_docx([("html", "<b>")])
+
+
+@pytest.mark.skipif(not _hay("openpyxl"), reason="openpyxl no está instalado")
+def test_xlsx_real_no_deja_formulas(tmp_path, engine):
+    import openpyxl
+
+    r = es.escribir(ON, engine, tmp_path / "a.xlsx", "xlsx", [["=1+1", "ok", 3]], ask=si)
+    assert r.ok
+    celdas = [c.value for c in openpyxl.load_workbook(tmp_path / "a.xlsx").active[1]]
+    assert celdas == ["'=1+1", "ok", 3]
+
+
+@pytest.mark.skipif(not _hay("docx"), reason="python-docx no está instalado")
+def test_docx_real_se_vuelve_a_leer(tmp_path, engine):
+    import docx
+
+    r = es.escribir(ON, engine, tmp_path / "a.docx", "docx",
+                            [("titulo", 1, "Hola"), ("parrafo", "texto"), ("lista", ["a", "b"])], ask=si)
+    assert r.ok
+    assert [p.text for p in docx.Document(tmp_path / "a.docx").paragraphs][:2] == ["Hola", "texto"]

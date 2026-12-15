@@ -1,4 +1,5 @@
-"""Escritores de formatos (2.x, flag asia_2_x): texto, Markdown, YAML, JSON, CSV y un DXF mínimo. Sin comando todavía.
+"""Escritores de formatos (2.x, flag asia_2_x): texto, Markdown, YAML, JSON, CSV, un DXF mínimo y, si están instalados
+openpyxl y python-docx, XLSX y DOCX (sin ellos dicen qué falta; no se instala nada solo). Sin comando todavía.
 
 - **Nunca sobrescriben a ciegas.** Un archivo que ya existe solo se reemplaza con el sha256 de lo que hay ahora *y* tu
   confirmación, cada vez (ni «en esta sesión» ni «siempre»). Si cambia mientras contestas, no se toca.
@@ -30,7 +31,7 @@ MAX_ENTIDADES = 5000
 MAX_TEXTO_DXF = 250
 SOBRESCRIBIR = "x2-sobrescribir"                 # el motor la trata como «solo una vez»
 EXTENSIONES = {"texto": (".txt", ".md"), "markdown": (".md", ".markdown"), "yaml": (".yaml", ".yml"),
-               "json": (".json",), "csv": (".csv",), "dxf": (".dxf",)}
+               "json": (".json",), "csv": (".csv",), "dxf": (".dxf",), "xlsx": (".xlsx",), "docx": (".docx",)}
 CON_CODIFICACION = ("texto", "markdown")
 CODIFICACIONES = ("utf-8", "utf-8-sig", "utf-16", "cp1252", "latin-1")
 FORMULA = ("=", "+", "-", "@", "\t", "\r")
@@ -184,7 +185,90 @@ def a_dxf(entidades) -> bytes:
     return "".join(f"{codigo}\n{valor}\n" for codigo, valor in pares).encode("ascii")
 
 
-ESCRITORES = {"texto": a_texto, "markdown": a_markdown, "yaml": a_yaml, "json": a_json, "csv": a_csv, "dxf": a_dxf}
+MAX_FILAS = 5000
+MAX_COLUMNAS = 100
+FALTA = "Para {formato} hace falta instalar {paquete} (pip install {paquete}); no lo instalo por mi cuenta."
+
+
+def _libreria(nombre, paquete, formato):
+    try:
+        return __import__(nombre)
+    except ImportError:
+        raise ErrorEscritor(FALTA.format(formato=formato, paquete=paquete)) from None
+
+
+def a_xlsx(filas) -> bytes:
+    """Una hoja (openpyxl, si está instalado): lista de filas. Las celdas que una hoja leería como fórmula salen como
+    texto (apóstrofo delante, igual que en CSV); sin macros, vínculos ni imágenes."""
+    if not isinstance(filas, (list, tuple)) or not all(isinstance(f, (list, tuple)) for f in filas):
+        raise ErrorEscritor("El XLSX es una lista de filas, y cada fila una lista.")
+
+    if len(filas) > MAX_FILAS or any(len(f) > MAX_COLUMNAS for f in filas):
+        raise ErrorEscritor(f"El XLSX admite hasta {MAX_FILAS} filas y {MAX_COLUMNAS} columnas.")
+
+    openpyxl = _libreria("openpyxl", "openpyxl", "XLSX")
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+
+    for fila in filas:
+        hoja.append([_celda_xlsx(v) for v in fila])
+
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def _celda_xlsx(valor):
+    if valor is None or isinstance(valor, bool):
+        return valor
+
+    if isinstance(valor, (int, float)):
+        return valor if math.isfinite(valor) else None
+
+    texto = "".join(c for c in str(valor) if c.isprintable() or c in "\n\t")[:32000]
+    return "'" + texto if texto.startswith(FORMULA) else texto
+
+
+def a_docx(contenido) -> bytes:
+    """Los mismos bloques que el Markdown (titulo, parrafo, lista, tabla, codigo), con python-docx si está instalado.
+    Sin imágenes, enlaces ni campos: todo es texto."""
+    if not isinstance(contenido, (list, tuple)):
+        raise ErrorEscritor("El DOCX es una lista de bloques.")
+
+    for bloque in contenido:
+        _bloque_md(bloque)                                    # valida con las mismas reglas que Markdown
+
+    _libreria("docx", "python-docx", "DOCX")
+    from docx import Document
+
+    documento = Document()
+    limpio = lambda x: "".join(c for c in str("" if x is None else x) if c.isprintable() or c in "\n\t")
+
+    for tipo, *v in contenido:
+        if tipo == "titulo":
+            documento.add_heading(limpio(v[1]), level=v[0])
+        elif tipo == "parrafo":
+            documento.add_paragraph(limpio(v[0]))
+        elif tipo == "lista":
+            for x in v[0]:
+                documento.add_paragraph(limpio(x), style="List Bullet")
+        elif tipo == "tabla":
+            tabla = documento.add_table(rows=len(v[0]), cols=len(v[0][0]))
+
+            for i, fila in enumerate(v[0]):
+                for j, celda in enumerate(fila):
+                    tabla.cell(i, j).text = limpio(celda)
+        elif tipo == "codigo":
+            parrafo = documento.add_paragraph()
+            parrafo.add_run(limpio(v[1])).font.name = "Consolas"
+
+    salida = io.BytesIO()
+    documento.save(salida)
+    return salida.getvalue()
+
+
+ESCRITORES = {"texto": a_texto, "markdown": a_markdown, "yaml": a_yaml, "json": a_json, "csv": a_csv, "dxf": a_dxf,
+              "xlsx": a_xlsx, "docx": a_docx}
 
 
 def _codificar(datos: bytes, formato: str, codificacion: str) -> bytes:
