@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (14-dic-2026)
+# Asia · Hoja de ruta (15-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -130,7 +130,7 @@ VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  ⬜ escuchar la segunda tanda de 30 frases y marcar lo que siga fallando
  💡 si quieres más claridad: Piper + RVC con los 747 audios
 
-ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
+ASIA 2.0 ✅ (etiqueta v2.0, ec37d25, 15-dic; push hecho)
  📄 Plan: docs/planes/2_0_PLAN.md · qué falta: 2_0_FALTA.md · encender: B8_ACTIVACION.md
  ✅ 5-dic: B4 a B7 con el código hecho; pytest completo en 57c3fff: 6327
     pasan, 2 saltadas, rc=0
@@ -139,19 +139,22 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         preguntado, reglas "prohibido" con el flag, modo autónomo)
  ✅ B2: conectado a Brain; prueba manual hecha (informe de Santiago, 5-dic)
  ✅ B3: /m experimental; /m a mano y check_m_agente 2/3 (informe de Santiago)
- 🔄 B4: web real (Wikipedia); código hecho, falta una corrida que cite
+ ✅ B4: web real (Wikipedia); check_aprender --real 15-dic: Hermite con cita, 0 fugas
         (6-dic, informe de Santiago: 4 consultas reales OK y filtro corregido después)
  ✅ B5: MCP; mcp-server-git instalado y usado desde /mcp (informe de Santiago)
  ✅ B6: delegación real hecha (informe de Santiago, 5 y 6-dic)
  ✅ B7: Laboratorio; /laboratorio con 7 analizadores (informe de Santiago)
- ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
+ ✅ B8: pruebas manuales, flag y v2.0 (15-dic)
         📄 orden de tus pasos: B8_ORDEN.md
         ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
         ✅ check_rag --wikipedia 0: 11/12 aceptado en 2.0 (14-dic; modo
            offline). Antes: 10/12 informativo (modelo
            local, no el código); base y batería en 10
-        ⬜ b8-flag sin crear (B8_ORDEN.md, Parte B)
-        ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
+        ✅ b8-flag fusionada en main (de32b98, 15-dic)
+        ✅ check_m_agente se corre aparte (decisión 15-dic; sin TTY dio 0/3)
+        ✅ ensayo de vuelta atrás 15-dic: 6 comprobaciones con asia_2_0 false; settings.json limpio después
+        ✅ V1c y V2a (15-dic, a oído)
+        ⬜ aprendizaje.activo sigue APAGADO (decisión de Santiago)
         ✅ A8 (limpieza de settings) hecha, según tu informe del 12-dic. Ojo: el
            12-dic config/settings.json aún tenía "asia_2_0": false y
            "asia_2_x": false; hay que borrar esas dos líneas antes de B8, porque
@@ -240,23 +243,23 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ (informe de Santiago, 5-dic) prueba manual con "asia_2_0": true en tu settings.json:
            /permisos log hoy, "recuerda que…" → "deshaz eso" → "sí", las 4
            confirmaciones de 1.0 por texto y voz; luego quitar la clave
- ⬜ Flag                                                           [2.0]
-        ⬜ criterios cumplidos, o pasados a 2.x por escrito
+ ✅ Flag                                                           [2.0]
+        ✅ criterios cumplidos (2_0_PLAN.md sección 6, 15-dic)
         ✅ 7-dic: rama pre-2.0-flag y pytest de partida (6629 pasan, rc=0)
-        ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
+        ✅ "asia_2_0": true en config/defaults.json (de32b98, 15-dic) y ajustar las pruebas que lo
            esperan apagado (un commit; lo apruebas tú)
         ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
-        ⬜ batería de check_* sin bajar (wikipedia 11/12 ya aceptado),
+        ✅ batería de check_* sin bajar (wikipedia 11/12 ya aceptado),
            prueba de humo y ensayo de la vuelta atrás (los corres tú)
         ⬜ 11-dic (tu orden): pruebas V1–V4 y Parte A de B8_ORDEN.md primero; el flag en
            defaults.json y b8-flag solo si V1–V4 salen bien (nada marcado como hecho sin tu prueba)
            12-dic (informe de Santiago): V1c ⚠️ (pausa tras «50» con %) y V2a ❌ (cuelgue);
            V1 texto, V1a, V1b, V3 y V4 ✅
- ⬜ Tag v2.0                                                       [2.0]
+ ✅ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
         ✅ borrar PLAN.md (12-dic)
-        ⬜ etiqueta local v2.0 (el push lo haces tú)
+        ✅ etiqueta v2.0 puesta y push hecho (15-dic)
 
 ASIA 2.x · después del núcleo
  🔄 Mejoras pequeñas detrás del flag asia_2_x (apagado, sin clave en defaults.json; 6-dic)
@@ -574,8 +577,7 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
  ✅ voz: la fila de tabla larga ya no se parte; una respuesta cortada por el
     tope de tokens a media frase acaba en «…»; con --timing, diagnóstico por
     etapa en logs/voz_diagnostico.jsonl (sin texto)
- 🔄 el cuelgue de «di Te amo lo más alargado posible» sigue SIN reproducirse
-    por Claude; a ti te volvió a pasar el 12-dic (V2a ❌, informe de Santiago)
+ ✅ el cuelgue de «di Te amo lo más alargado posible»: V2a ✅ a oído el 15-dic
  ✅ Duet: la aprobación de un vigía cubre topes, horario, canal y motor; los
     ajustes solo estrechan; SearXNG solo en bucle local y sin proxy
  ✅ permisos: lista de dispositivos autorizados y archivos de Duet protegidos

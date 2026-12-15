@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 15-dic (ASIA 2.0 ✅, etiqueta `v2.0` en `ec37d25`, push hecho): B4 ✅ (`check_aprender --real`: Hermite con cita, 0 fugas), B8 ✅, flag ✅ (`asia_2_0: true` en defaults, `de32b98`), ensayo de vuelta atrás ✅ (6 comprobaciones con `asia_2_0` false; settings.json limpio), V1c ✅ y V2a ✅ a oído (el cuelgue de «Te amo» ya no está abierto). `check_rag --wikipedia` 11/12 aceptado (modo offline); `check_m_agente` se corre aparte. `aprendizaje.activo` sigue APAGADO (decisión de Santiago). `2x-maraton` fusionó `main` (`fe00e14`).
 - 15-dic (cierre B8, parte 2), sin push: `b8-flag` fusionada en `main` (`de32b98`, `asia_2_0: true` en defaults); pytest completo sin flag y con `--asia-2-0`: 7786 pasan, 2 saltadas, rc=0. Sección 6 de 2_0_PLAN.md: 10 casillas cumplidas con evidencia; abiertas `check_aprender --real`, «ningún check baja», ensayo de vuelta atrás y etiqueta `v2.0` (de Santiago). Pendientes tuyos: V1c, V2a, ensayo de vuelta atrás (`ensayar_vuelta_atras.ps1`), `check_aprender --real`, `etiquetar_v2_0.ps1`.
 - 14-dic (cierre de B8), sin push: en `main`, límites de `check_primer_audio` en 35 s (`review_file`) y 45 s
   (`/buscar`); `check_rag --wikipedia 0` en 11/12 aceptado en 2.0 (modo offline; el principal será con proveedores y
@@ -546,7 +547,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - ⬜ "rama" y "guarde" suenan mal en texto normal (frases 13 y 30 de la prueba): es la voz, no el texto;
   anotado, sin tocar.
 
-### ASIA 2.0 · 2027 (en main, flag asia_2_0 apagado)
+### ASIA 2.0 ✅ (etiqueta v2.0, ec37d25, 15-dic; push hecho)
 - ✅ 2.0-maraton2 y 2.0-fable fusionadas en main (27-nov).
 - ✅ Motor de permisos (P): niveles, políticas fijas, modo local,
   desatendido, bitácora enlazada, deshacer, puente de 1.0.
@@ -620,8 +621,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   resumen de una reunión con dos posturas (ahora son citas textuales) y «busca en wikipedia …» con y sin internet
   (`test/manual/check_wikipedia_local_web.py --real` sale a la red).
 - Probar «quién es Jeffry Epstein» y «quién fue Marie Curie», escrito y por voz, con y sin internet.
-- Borrar de config/settings.json las líneas `"asia_2_0": false` y `"asia_2_x": false`: un false tapará el encendido de B8.
-- Antes de B8: B4 con una cita, repetir V1c y V2a, y probar a mano un programado. Sin marcar en PRUEBAS_SEMANA.md: prueba 5
+- (Hecho el 15-dic: B4 con cita, V1c y V2a.) Probar a mano un programado. Sin marcar en PRUEBAS_SEMANA.md: prueba 5
   (pip-audit), tabla de decisiones, guion del 7-dic (partes 1 a 3), pasos C, D y F, fila 44, R1 a R6, N1 a N4 y D1 a D3.
 - Probar N1 a N4 de docs/planes/PRUEBAS_SEMANA.md y contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE_2026-12-12_2.md (12-dic).
 - Repetir R1 a R6 de PRUEBAS_SEMANA.md («Para repetir el sábado 12-dic»); sin V1c y V2a ✅ no hay b8-flag. Leer docs/planes/RESUMEN_NOCHE_2026-12-12_2.md (4 preguntas) y la sección 15 de 2x_DISENO.md.
