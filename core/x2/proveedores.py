@@ -6,7 +6,9 @@
 - Lo emocional y lo marcado como secreto nunca llega a un externo, aunque el motor dijera que sí.
 - Sin red real aquí: los proveedores los pone quien llama (en pruebas, falsos). Los errores no llevan contenido.
 """
-from providers.capa import Capa, ErrorProveedores
+import re
+
+from providers.capa import Capa, ErrorProveedores, Proveedor
 
 from core.x2 import comun
 
@@ -14,6 +16,64 @@ TOPE_MES = 5.0
 SOLO_LOCAL = frozenset({"emocional", "secreto", "secretos"})
 ETIQUETAS_APRENDIZAJE = frozenset({"publica"})
 ETIQUETAS_M = frozenset({"archivo"})
+
+
+GENERICO = "el usuario"
+
+
+def nombres_del_usuario(brain) -> list:
+    """Tu nombre para taparlo ante un externo: el de la memoria y los de settings["proveedores_2x"]["nombres"]."""
+    nombres = []
+
+    try:
+        propio = brain.memory.load().get("nombre")
+    except (AttributeError, OSError, ValueError, TypeError):
+        propio = None
+
+    extra = (brain.settings.get("proveedores_2x") or {}).get("nombres") if isinstance(brain.settings, dict) else None
+    candidatos = [propio, *(extra if isinstance(extra, list) else [])]
+
+    for n in candidatos:
+        if isinstance(n, str) and len(n.strip()) >= 2 and n.strip().lower() not in {x.lower() for x in nombres}:
+            nombres.append(n.strip())
+
+    return sorted(nombres, key=len, reverse=True)
+
+
+def sin_nombre(texto, nombres) -> str:
+    """Cambia tu nombre por «el usuario» (sin mayúsculas ni acentos que lo escondan)."""
+    for n in nombres:
+        texto = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", GENERICO, str(texto), flags=re.IGNORECASE)
+
+    return str(texto)
+
+
+def con_nombre(texto, nombres) -> str:
+    """Lo contrario, al mostrar: «el usuario» vuelve a ser tu primer nombre."""
+    if not nombres:
+        return str(texto)
+
+    return re.sub(r"(?<!\w)el usuario(?!\w)", nombres[0], str(texto), flags=re.IGNORECASE)
+
+
+class SinNombre(Proveedor):
+    """Envuelve a un proveedor externo: lo que sale lleva «el usuario» en vez de tu nombre y la respuesta lo recupera.
+    `nombres` es una función (se lee en cada envío, por si cambia la memoria)."""
+
+    def __init__(self, interior, nombres):
+        self.interior, self._nombres = interior, nombres
+        self.nombre, self.local = interior.nombre, interior.local
+
+    def __getattr__(self, atributo):                 # audita, ultimo_uso, etc.
+        return getattr(self.interior, atributo)
+
+    def disponible(self) -> bool:
+        return self.interior.disponible()
+
+    def completar(self, mensajes, **opciones) -> str:
+        nombres = self._nombres()
+        limpios = [{**m, "content": sin_nombre(m.get("content", ""), nombres)} for m in mensajes]
+        return con_nombre(self.interior.completar(limpios, **opciones), nombres)
 
 
 def config_segura(config=None) -> dict:

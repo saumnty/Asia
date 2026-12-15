@@ -225,3 +225,36 @@ def test_si_el_motor_deja_pasar_sin_preguntar_no_se_envia(tmp_path):
     r = escalador.responder("conocimiento", "qué es una matriz", ask=Preguntas("sí"))
 
     assert not gemini.vistos and r.nivel == 0 and "no pasó por tu «sí»" in r.motivo
+
+
+def test_tu_nombre_no_sale_a_gemini_y_se_restaura_al_mostrar(tmp_path):
+    from core.x2 import proveedores as pv
+
+    gemini = Gemini(texto="Claro: el usuario puede usar pi.")
+    nombres = lambda: ["Santiago"]
+    ask = Preguntas("sí")
+    e = montar(tmp_path, nivel2=gemini, nombres=nombres)
+    r = e.responder("conocimiento", "Santiago pregunta qué es pi, dice santiago", ask=ask, lo_pido=True)
+    assert gemini.vistos == ["el usuario pregunta qué es pi, dice el usuario"]
+    assert "Santiago" not in ask.hechas[0][1]                       # ni siquiera en la vista previa
+    assert r.nivel == 2 and r.texto == "Claro: Santiago puede usar pi."
+    assert pv.sin_nombre("Santiagoo y Santiago.", ["Santiago"]) == "Santiagoo y el usuario."
+
+
+def test_sin_nombres_conocidos_el_texto_no_cambia(tmp_path):
+    from core.x2 import proveedores as pv
+
+    assert pv.sin_nombre("hola Ana", []) == "hola Ana" and pv.con_nombre("el usuario", []) == "el usuario"
+
+
+def test_arrancar_conecta_gemini_con_el_nombre_tapado(tmp_path, monkeypatch):
+    from core.x2 import proveedores as pv
+
+    gemini = Gemini()
+    brain = SimpleNamespace(settings={"asia_2_x": True, "proveedores_2x": {"externos": ["gemini"], "nombres": ["Santy"]}},
+                            memory=SimpleNamespace(load=lambda: {"nombre": "Santiago"}))
+    assert cableado.niveles_2(brain, [gemini]) is True
+    assert pv.nombres_del_usuario(brain) == ["Santiago", "Santy"]
+    brain.cliente_nivel2.completar([{"role": "user", "content": "Santy y Santiago"}])
+    assert gemini.vistos == ["el usuario y el usuario"]
+    assert cableado.niveles_2(SimpleNamespace(settings={"asia_2_x": True}), []) is False

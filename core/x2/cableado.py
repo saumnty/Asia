@@ -73,12 +73,26 @@ def proveedores(brain, engine, ask, externos=None, chat_local=None, registro=Non
         except ModeloNoLocal:
             return False                                    # como sin la capa: no se aprende de las páginas
 
-    externos = externos if externos is not None else [EXTERNOS[n]() for n in nombres]
+    quien = lambda: pv.nombres_del_usuario(brain)                  # tu nombre no sale a ningún externo
+    externos = externos if externos is not None else [pv.SinNombre(EXTERNOS[n](), quien) for n in nombres]
     registro = registro or RegistroGastos(libro=LibroGastos.desde_config({"gastos": brain.settings.get("gastos")}))
     config = {"cadenas": {"general": ["ollama", *nombres]}, "timeout": SEGUNDOS, "tarifas": TARIFAS}
     completador = pv.crear(brain.settings, engine, [LocalExtraccion(chat_local), *externos], config, registro)
 
     return pv.enganchar(brain, completador, ask)
+
+
+def niveles_2(brain, externos=None) -> bool:
+    """El cliente del nivel 2 de /preguntar y /subir: el Gemini que pediste en settings, con tu nombre tapado.
+    Sin él (o sin su clave) el nivel 2 queda sin cliente y no sale nada. `externos` se inyecta en las pruebas."""
+    pedidos = externos if externos is not None else [EXTERNOS[n]() for n in externos_pedidos(brain.settings)]
+    gemini = next((p for p in pedidos if p.nombre == "gemini"), None)
+
+    if gemini is None:
+        return False
+
+    brain.cliente_nivel2 = pv.SinNombre(gemini, lambda: pv.nombres_del_usuario(brain))
+    return True
 
 
 def arrancar(brain) -> str | None:
@@ -90,6 +104,7 @@ def arrancar(brain) -> str | None:
     try:
         sesion = brain.sesion_permisos()
         proveedores(brain, sesion.motor(), sesion.ask)
+        niveles_2(brain)
     except (ValueError, KeyError, TypeError, OSError) as error:
         return f"No enganché los proveedores de 2.x ({type(error).__name__}): sigue el modelo local."
 

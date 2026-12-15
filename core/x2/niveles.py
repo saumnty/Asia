@@ -103,9 +103,11 @@ def _limpio(texto) -> str:
 class Escalador:
     """Una pregunta por los niveles. local(texto)->str; nivel2: un Proveedor no local; nivel3(texto)->str."""
 
-    def __init__(self, settings, engine, local, nivel2=None, nivel3=None, registro=None, reloj=None, config=None):
+    def __init__(self, settings, engine, local, nivel2=None, nivel3=None, registro=None, reloj=None, config=None,
+                 nombres=None):
         self.settings, self.engine, self.local = settings, engine, local
         self.nivel2, self.nivel3 = nivel2, nivel3
+        self.nombres = nombres or (lambda: [])      # tu nombre no sale: va «el usuario» y se restaura al mostrar
         self.registro, self.reloj = registro, reloj
         config = dict(config or {})
         uso = {"llamadas_mes": LLAMADAS_MES, **(config.get("limites_uso") or {})}
@@ -168,7 +170,7 @@ class Escalador:
         if self.nivel2 is None:
             return Resultado(motivo=SIN_CLIENTE_2), False
 
-        envio = para_enviar(texto)
+        envio = pv.sin_nombre(para_enviar(texto), self.nombres())
 
         if len(envio) > TOPE_PREVIA:
             return Resultado(motivo=MUY_LARGO), False
@@ -200,7 +202,7 @@ class Escalador:
             return Resultado(motivo=(f"El nivel 2 no respondió ({', '.join(motivos)})." if salio else
                                      f"{NO_SE_ENVIO} ({', '.join(motivos) or 'sin candidatos'})")), salio
 
-        return Resultado(_limpio(dada.texto), 2), True
+        return Resultado(pv.con_nombre(_limpio(dada.texto), self.nombres()), 2), True
 
     def _nivel_3(self, texto, etiquetas, ask) -> Resultado:
         if self.nivel3 is None:
@@ -262,7 +264,8 @@ def _comando(brain, resto, engine, ask, lo_pido) -> str:
             return str(error)
 
     escalador = Escalador(brain.settings, engine, local, getattr(brain, "cliente_nivel2", None),
-                          getattr(brain, "cliente_nivel3", None), getattr(brain, "registro_2x", None))
+                          getattr(brain, "cliente_nivel3", None), getattr(brain, "registro_2x", None),
+                          nombres=lambda: pv.nombres_del_usuario(brain))
     resultado = escalador.responder(tipo, texto, ask=ask, lo_pido=lo_pido)
     partes = [resultado.motivo] if resultado.motivo else []
 
