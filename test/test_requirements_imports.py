@@ -23,6 +23,9 @@ SIN_FIJAR = {
     "pandas": "solo en los casos de ejemplo de test/manual",
     "psutil": "opcional (decisión F5 pendiente)",
     "scipy": "llega con openwakeword; solo en scripts de voz",
+    "zeroconf": "opcional 2.x (core/x2/dispositivos_real.py); sin él solo ARP",
+    "openpyxl": "opcional 2.x (escritor XLSX); sin él se avisa, no se instala solo",
+    "docx": "opcional 2.x (escritor DOCX, paquete python-docx); sin él se avisa",
 }
 
 

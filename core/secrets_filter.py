@@ -81,7 +81,7 @@ PATTERNS = [
         r"[ \t]*=[ \t]*(?!\[SECRETO REDACTADO)\S+")),
     ("contraseña", re.compile(
         r"(?i)\b(?:password|passwd|pwd|contrase[nñ]a|clave|secret|api[_-]?key|token)\b['\"]?[ \t]*[:=][ \t]*"
-        r"['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),
+        r"['\"]?(?!\[SECRETO REDACTADO|REDACTED\b)[^\s'\"]{6,}")),   # REDACTED: lo que ya tapó gitleaks --redact
     # «mi contraseña es hunter2hunter2», «my password is …» (solo con estas palabras: «la clave es importante» no).
     ("contraseña", re.compile(
         r"(?i)\b(?:password|contrase[nñ]a)\b[ \t]+(?:es|is)[ \t]+['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),

@@ -336,3 +336,9 @@ def test_valores_de_entorno_con_espacios_rutas_y_numeros(monkeypatch):
     assert redact("ruta /usr/local/bin/python")[0] == "ruta /usr/local/bin/python"
     assert redact("pedido 4111111112345678x")[0].startswith("pedido 41111111")             # el valor no se parte por dentro
     assert redact("clave 12345678.")[1]
+
+def test_el_json_de_gitleaks_ya_tapado_no_se_estropea():
+    """gitleaks --redact escribe "Secret": "REDACTED"; taparlo otra vez rompería el JSON que Asia lee."""
+    texto = '[{"RuleID": "github-pat", "Secret": "REDACTED", "Match": "REDACTED"}]'
+
+    assert redact(texto)[0] == texto
