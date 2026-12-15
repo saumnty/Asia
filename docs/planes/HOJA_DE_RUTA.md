@@ -368,9 +368,10 @@ ASIA 2.x · después del núcleo
     ✅ 12-dic, 2.x: escritores de texto, JSON, CSV y DXF mínimo; no pisan nada
        sin sha256 y confirmación; sin comando, DXF sin abrir en un CAD
     🔄 14-dic: Markdown, YAML y codificación en texto; simulado, sin probar por Santiago
-    ⬜ los demás escritores
+    🔄 15-dic: XLSX y DOCX listos en código; openpyxl y python-docx no están instalados (se anotó en FALTA_SANTIAGO.md)
     (Minecraft → AutoCAD)
- 🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
+ 🔄 Knowledge Manager BM25 con citas   ✅ embeddings (nomic-embed-text) en core/x2/hibrido.py, apagado (conocimiento_2x.hibrido);
+    15-dic con tu nomic real (check_saber_hibrido): BM25 primero 4/14, en los 5 5/14, MRR 0,321 → híbrido 4/14, 7/14, 0,354
  ✅ Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
         guarda la lista, /silencio pregunta si la minimiza, y /mostrar o
         /sin silencio restauran; /salir en silencio no restaura y al
@@ -382,10 +383,10 @@ ASIA 2.x · después del núcleo
            PRUEBAS_SEMANA, filas 52 a 54)
         ✅ prueba manual (Z4_PLAN, sección 6), ciclo completo con los puntos 5, 6, 7 y 9 (informe de Santiago, 12-dic)
  🔄 /imagen: aclarar, contraste, recortar, enderezar y ampliar YA con Pillow (12-dic);
-    falta quitar ruido (OpenCV, sin aprobar); nunca sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
+    ✅ 15-dic: quitar ruido con la mediana de Pillow (sin OpenCV); nunca sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
     modelo de visión local medido con check_*. 📄 diseño: 2x_DISENO.md, sección 11
- 🔄 Z5 / Z3: texto en vivo mientras escucha: módulo simulado hecho el 12-dic, sin
-    enganchar (2x_DISENO.md, secciones 12 y 12.A)
+ 🔄 Z5 / Z3: texto en vivo mientras escucha: módulo simulado hecho el 12-dic; 15-dic enganchado a la reunión del
+    launcher (asia_2_x, /silencio y opción texto_en_vivo_2x apagada); sin probar con micrófono (2x_DISENO.md, 12 y 12.A)
  ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
         reunión) y muestra subtítulos en español en la ventanita; todo
         local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
@@ -587,9 +588,12 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
     revisada por Opus. Con imágenes generadas, SIN probar con tus fotos (N2)
  🔄 Z5 texto en vivo: módulo simulado hecho (core/voice/vivo.py); NO enganchado
     al launcher (cargaría Whisper): falta tu sí
- 🔄 Dispositivos capa 1 en simulado: parsers de arp -a y mDNS grabado,
-    /dispositivos listar|autorizar|olvidar; sin sockets. Descubrir de verdad,
-    Cast, TV y Wake-on-LAN siguen sin hacer
+ 🔄 Dispositivos capa 1: parsers de arp -a y mDNS grabado, /dispositivos listar|autorizar|olvidar. 15-dic: capa 1 real
+    de solo lectura (core/x2/dispositivos_real.py: arp -a y mDNS opcional) en las redes de casa que marcas y con tu «sí»;
+    sin zeroconf instalado, solo ARP (no se puede autorizar sin el nombre mDNS). Cast, TV y Wake-on-LAN siguen sin hacer
+ 🔄 15-dic, rama 2x-maraton (secretos-ou y main fusionadas; ver RESUMEN_NOCHE.md): nivel 2 conectado a Brain con tu nombre tapado,
+    guardia de bucles en /m, criterios del debate por defecto, Ctrl+Espacio, dispositivos reales, recordatorios de punta a punta,
+    XLSX/DOCX listos, texto en vivo enganchado, /imagen ruido, Duet con SearXNG simulado en HTTP local
  🔄 14-dic, rama 2x-trabajo (todo simulado, sin probar por Santiago): /preguntar y
     /subir, /debate, /maestro, /transmitir, /tv, /despertar, /animo, /conversacion,
     /pulsar y escritores Markdown y YAML. Detalle: RESUMEN_NOCHE.md
