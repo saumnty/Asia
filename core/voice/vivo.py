@@ -3,7 +3,8 @@
 Hoy Z3 graba hasta un silencio, Enter o el tope y solo entonces transcribe. Aquí se va transcribiendo **por tramos**,
 cortados por las pausas, y cada tramo se enseña en la terminal cuando está listo, marcado «sin revisar». Este módulo
 es solo la lógica y se prueba con audio simulado (archivos WAV de prueba o tramos generados): **no abre el micrófono,
-no carga Whisper y no está enganchado al launcher** (hacerlo es otro «sí»: carga un modelo).
+no carga Whisper y el launcher lo engancha (15-dic) solo con asia_2_x, en /silencio y con la opción texto_en_vivo_2x**
+(apagada por defecto); usa el Whisper que la reunión ya tiene, sin cargar otro.
 
 Reglas:
 - **Sin audio en disco.** El búfer vive en memoria y se vacía tras cada tramo; nada se escribe.
@@ -26,6 +27,7 @@ from core import flag_2x
 from core.voice.audio import FRAME, SAMPLE_RATE
 from core.voice.stt import is_hallucination
 
+CLAVE = "texto_en_vivo_2x"        # opción de settings.json; apagada por defecto
 MARCA = "🎧"
 SIN_REVISAR = "sin revisar"
 PAUSA_MS = 600                  # silencio que cierra un tramo

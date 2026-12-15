@@ -837,6 +837,20 @@ def not_my_words(brain):
         yield
 
 
+def live_text(brain, meeting):
+    """Z5 (2.x): el texto en vivo de la reunión en la terminal. Solo con asia_2_x, en /silencio y con la opción
+    «texto_en_vivo_2x» (apagada por defecto); usa el Whisper que la reunión ya tiene cargado. None si no toca."""
+    from core.voice import vivo
+
+    if not brain.settings.get(vivo.CLAVE) or not flag_2x.activo(brain.settings):
+        return None
+
+    live, _ = vivo.enganche(brain.settings, bool(brain.settings.get(SILENT_SETTING)),
+                            lambda audio: meeting.stt.transcribe(audio),
+                            lambda parcial: print(parcial.linea(), file=sys.stderr, flush=True))
+    return live
+
+
 def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lambda: True, on_level=None):
     """Un turno de reunión: oye y responde. Devuelve la sesión (para reusarla), o None si no se pudo abrir.
     still_open: si deja de cumplirse mientras se oye, ya no se responde."""
@@ -846,7 +860,16 @@ def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lam
     if meeting is None:
         return None
 
-    heard = listen_meeting(meeting, stop_requested, on_level)
+    live = live_text(brain, meeting) if on_level is None else None       # con la ventanita, la terminal no enseña nada
+
+    try:
+        heard = listen_meeting(meeting, stop_requested, live.feed if live else on_level)
+    finally:
+        if live is not None:
+            try:
+                live.cerrar()
+            except Exception as e:                       # el texto en vivo nunca tumba la reunión
+                print(f"El texto en vivo se detuvo: {e}", file=sys.stderr)
 
     if heard is not None and still_open():
         answer_meeting(brain, heard)
