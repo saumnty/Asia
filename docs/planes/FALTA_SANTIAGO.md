@@ -7,8 +7,8 @@ Rama `2x-maraton` (sin push, sin etiquetas). Todo lo nuevo va detrás de `asia_2
 | Qué | Para qué | Estado |
 |---|---|---|
 | `zeroconf` | mDNS en `/dispositivos` (nombre de instancia: sin él no se puede autorizar un aparato) | no instalado; solo ARP |
-| `openpyxl` | escritor XLSX (`core/x2/escritores.py`) | no instalado; dice qué falta |
-| `python-docx` | escritor DOCX | no instalado; dice qué falta |
+| `openpyxl` 3.1.5 | escritor XLSX (`core/x2/escritores.py`) | instalado y fijado en requirements.txt |
+| `python-docx` 1.2.0 | escritor DOCX | instalado y fijado en requirements.txt |
 | clave de Gemini | nivel 2 de `/preguntar` y `/subir` | tú la pones; hoy el nivel 2 solo existe si pides `"proveedores_2x": {"externos": ["gemini"]}` |
 
 ## Activar a mano (settings.json; no lo toqué)
@@ -32,7 +32,6 @@ Rama `2x-maraton` (sin push, sin etiquetas). Todo lo nuevo va detrás de `asia_2
 
 ## Conocido y sin arreglar
 
-- «Asia delante» se guarda como la ventana activa al decir `/pulsar on`; en Windows Terminal vale la ventana de la terminal entera (cualquier pestaña). Mejor: comparar el PID de la ventana activa con el de Asia o su terminal.
-- El hash de la bitácora del chat general (aprendizaje con Gemini) se calcula antes de tapar el nombre; en `/preguntar` y `/subir` sí coincide.
+- «Asia delante» ya compara el PID (Asia y la cadena de intérpretes y terminales que la lanzó) además de la ventana donde dijiste `/pulsar on`; en Windows Terminal sigue valiendo cualquier pestaña de esa ventana. Sin probar a mano.
 - La alternancia A-B-A-B de la guardia de `/m` solo puede saltar con más de 3 intentos por paso (`reparaciones` ≥ 3).
 - Nivel 3 (Claude Code) sigue por `/delegar`; `/preguntar` no lo conecta.

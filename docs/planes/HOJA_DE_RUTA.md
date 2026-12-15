@@ -666,4 +666,4 @@ PENDIENTES TUYOS
  💡 hardware dedicado (cuando quieras): PC con 5060 Ti 16 GB
 ```
 
-- 15-dic: maratón 2.x cerrado en `2x-maraton` (sin push); pytest sin flag 8063 pasan. Falta repetir `--asia-2-0` y `--asia-2-x` completos. Ver RESUMEN_NOCHE.md.
+- 15-dic: maratón 2.x cerrado en `2x-maraton` (sin push); pytest sin flag, `--asia-2-0` y `--asia-2-x`: 8093 pasan, 2 saltadas, rc=0 los tres. Ver RESUMEN_NOCHE.md.
