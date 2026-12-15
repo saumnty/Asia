@@ -174,14 +174,17 @@ def memory_in_tmp(tmp_path_factory, monkeypatch):
 
 
 def pytest_addoption(parser):
+    parser.addoption("--asia-2-x", action="store_true",
+                     help="corre las pruebas con asia_2_0 y asia_2_x en true en un defaults.json temporal (2.x simulado)")
     parser.addoption("--asia-2-0", action="store_true",
                      help="corre las pruebas como si config/defaults.json trajera asia_2_0 en true (B8), sin tocarlo")
 
 
-def defaults_with_flag(folder):
-    """Copia del defaults.json real, con asia_2_0 en true, dentro de folder. El real solo se lee."""
+def defaults_with_flag(folder, **flags):
+    """Copia del defaults.json real, con asia_2_0 en true (y lo que pidas), dentro de folder. El real solo se lee."""
     data = json.loads(paths.DEFAULTS_FILE.read_text(encoding="utf-8-sig"))
     data["asia_2_0"] = True
+    data.update(flags)
     copy = folder / "defaults.json"
     copy.write_text(json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8")
     return copy
@@ -190,6 +193,8 @@ def defaults_with_flag(folder):
 @pytest.fixture(scope="session")
 def flag_defaults(request, tmp_path_factory):
     """Con --asia-2-0, el defaults.json temporal; sin la opción, None."""
+    if request.config.getoption("--asia-2-x"):        # 2.x simulado: asia_2_0 y asia_2_x encendidos en un defaults temporal
+        return defaults_with_flag(tmp_path_factory.mktemp("defaults_2_x"), asia_2_x=True)
     if not request.config.getoption("--asia-2-0"):
         return None
     return defaults_with_flag(tmp_path_factory.mktemp("defaults_2_0"))
