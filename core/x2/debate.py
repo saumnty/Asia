@@ -32,7 +32,7 @@ ENFOQUES = {
     "simplicidad": "Defiendes lo más simple que resuelva el problema: menos piezas y menos cosas que explicar.",
     "escéptico": "Dudas de las premisas: defiendes no hacer nada, o medir antes, si no está probado que haga falta.",
 }
-CRITERIOS = ("seguridad", "reversibilidad", "simplicidad", "costo")       # el orden es la prioridad
+CRITERIOS = ("seguridad", "costo", "simplicidad", "reversibilidad")       # el orden es la prioridad
 MAX_CRITERIOS = 6
 NOMBRE_CRITERIO = re.compile(r"[a-záéíóúñü][a-záéíóúñü ]{2,29}")
 RESERVADAS = frozenset({"letra", "refutada", "motivo", "objeciones"})

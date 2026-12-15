@@ -796,7 +796,7 @@ descartó y qué objeciones siguen en pie. **Es una opinión de modelos, no una 
 al refutar. Con proveedor externo, cada llamada pide tu «sí» (9 o más): en la práctica, se usa en local. Sin medir con un
 modelo real: ni calidad ni tiempo (con el 7B, contar minutos).
 
-**14-dic:** comando `/debate [rondas=N] [criterios=a,b] <problema>` (solo modelo local). Los criterios se pueden cambiar en el comando o en `debate_2x.criterios`. **Falta:** probarlo con decisiones reales tuyas.
+**14-dic:** comando `/debate [rondas=N] [criterios=a,b] <problema>` (solo modelo local). Los criterios se pueden cambiar en el comando o en `debate_2x.criterios`; por defecto (15-dic, decisión de Santiago): seguridad, costo, simplicidad, reversibilidad, en ese orden de prioridad. **Falta:** probarlo con decisiones reales tuyas.
 
 💡 Anotado el 12-dic (no es punto a implementar): que el juez use **tus** criterios. Hoy son los cuatro fijos de arriba;
 si quieres otros o con otro orden, es una decisión abierta.

@@ -203,3 +203,7 @@ def test_un_problema_delicado_no_sale_de_tu_modelo(tmp_path):
     hecho = d.debatir(ON, comp, "estoy de luto, ¿vuelvo ya al trabajo?", ask=si)
 
     assert not externo.llamadas and local.llamadas and any("solo con el modelo local" in a for a in hecho.avisos)
+
+
+def test_los_criterios_por_defecto_son_los_de_santiago_en_su_orden():
+    assert d.CRITERIOS == ("seguridad", "costo", "simplicidad", "reversibilidad")
