@@ -14,8 +14,8 @@ import re
 REDACTED = "[SECRETO REDACTADO: {kind}]"
 
 # Los espacios de «dos grupos de cifras» y de los conectores: además del espacio y el tabulador, el espacio duro
-# (U+00A0), los de ancho fijo (U+2000-200A), el estrecho (U+202F), el medio (U+205F) y el ideográfico (U+3000).
-_ESP = "\\t\u00a0\u2000-\u200a\u202f\u205f\u3000 "
+# (U+00A0), los de ancho fijo y el de ancho cero (U+2000-200B), U+2028, U+2060, U+FEFF, el estrecho (U+202F), el medio (U+205F) y el ideográfico (U+3000).
+_ESP = "\\t\u00a0\u2000-\u200b\u2028\u202f\u205f\u2060\u3000\ufeff "
 
 # En estos tipos el patrón pide contexto y solo se tapa el grupo «secreto», no la frase.
 CODIGO, PIN, TARJETA = "código de verificación", "PIN/CVV/NIP", "número de tarjeta"
@@ -26,7 +26,7 @@ PERSONALES = frozenset({CODIGO, PIN, TARJETA})
 _CIFRAS = (r"(?<![\w.,-])(?:G-)?(?P<secreto>\d{3}[ -]\d{3}|\d{4,8})(?![\w]|[.,-]\d)"
            r"(?![ \t]+(?:veces|l[ií]neas|lines|pasos|steps|compliant|de[ \t]+\d))")
 # Cada tramo de espacios tiene un solo dueño: con varios «[ \t]*» seguidos el tiempo crecía al cubo.
-_CONECTOR = r"(?:[ \t]*(?:es|is)\b)?(?:[ \t]*[:=])?[ \t]*(?:el[ \t]+)?"
+_CONECTOR = r"(?:[ \t]*(?:es|is)\b)?['\"]?(?:[ \t]*[:=])?[ \t]*['\"]?(?:el[ \t]+)?"
 # Lo que convierte «código» en un código de un solo uso (un «código postal» o «de error» no lo es).
 _PROPOSITO = (r"(?:verificaci[oó]n|confirmaci[oó]n|seguridad|acceso|autenticaci[oó]n|activaci[oó]n|"
               r"un[ \t]+solo[ \t]+uso|verification|security|login|one[- ]time|2FA)")
@@ -61,7 +61,7 @@ PATTERNS = [
         r"|\b(?:c[oó]digo|clave)[ \t]+(?:de[ \t]+)?" + _PROPOSITO + r"\b" + _DE_QUIEN +
         r"|\b" + _PROPOSITO + r"[ \t]+code\b|\bone[- ]time[ \t]+pass(?:word|code)\b|\bOTP\b)" + _CONECTOR + _CIFRAS)),
     # «Código: 123456», «code = 4821»: la palabra sola, pero con «:» o «=» (sin ellos, «código 1234» no dice nada).
-    (CODIGO, re.compile(r"(?i)\b(?:c[oó]digo|code)\.?[ \t]*[:=][ \t]*" + _CIFRAS)),
+    (CODIGO, re.compile(r"(?i)\b(?:c[oó]digo|code)\.?['\"]?[ \t]*[:=][ \t]*['\"]?" + _CIFRAS)),
     # «123456 es tu código de …», «482913 es el código de verificación», «G-123456 is your verification code».
     (CODIGO, re.compile(
         r"(?i)" + _CIFRAS + r"(?=[ \t]+(?:es|is)[ \t]+(?:(?:tu|su|your)[ \t]+(?:\w+[ \t]+){0,2}"
@@ -70,13 +70,13 @@ PATTERNS = [
     # cuenta si es de alguien («mi pin»), de una tarjeta o va con «es»/«:»/«=»: en electrónica es una patilla.
     (PIN, re.compile(
         r"(?:\b(?:PIN|(?i:NIP|CVV2?|CVC2?))\b|(?i:\b(?:mi|tu|su|my|your)[ \t]+pin\b)"
-        r"|(?i:\bpin\b)(?=[ \t]*[:=]|[ \t]+(?:es|is)\b|[ \t]+de[ \t]+(?:la[ \t]+|mi[ \t]+)?tarjeta\b)"
+        r"|(?i:\bpin\b)(?=['\"]?[ \t]*[:=]|[ \t]+(?:es|is)\b|[ \t]+de[ \t]+(?:la[ \t]+|mi[ \t]+)?tarjeta\b)"
         r"|(?i:\bc[oó]digo[ \t]+de[ \t]+seguridad[ \t]+de[ \t]+(?:la|mi|tu|su)[ \t]+tarjeta\b))"
-        r"\)?"
+        r"\)?['\"]?"
         # «de la tarjeta de débito»: con palabras en medio hace falta «es», «:» o «=» (así «CVV del lote 2024» no).
         r"(?:(?:[ \t]+(?:de|del)(?:[ \t]+[^\W\d]\w*){1,4}?)?(?:[ \t]+(?i:es|is)\b|[ \t]*[:=])(?:[ \t]*[:=])?"
         r"(?:[ \t]*(?i:el)\b)?)?"
-        r"[ \t]*(?<![\w.,-])(?P<secreto>\d{3,8})(?![\w]|[.,-]\d)(?![ \t]+(?:de[ \t]+\d|del\b))")),
+        r"[ \t]*['\"]?(?<![\w.,-])(?P<secreto>\d{3,8})(?![\w]|[.,-]\d)(?![ \t]+(?:de[ \t]+\d|del\b))")),
     # Tarjetas: 13 a 19 cifras seguidas, o en los grupos habituales (con espacio, guion o punto); además pasan Luhn (_es_tarjeta).
     (TARJETA, re.compile(
         r"(?<![\w.-])(?:\d{4}([ .-])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|\d{4}([ .-])\d{6}\2\d{4,5}|\d{13,19})"
@@ -92,6 +92,9 @@ PATTERNS = [
     ("contraseña", re.compile(
         r"(?i)\b(?:password|contrase[nñ]a)\b[ \t]+(?:es|is)[ \t]+['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),
 ]
+
+
+_DEFINE = re.compile(r"#[ \t]*define[ \t]+$")
 
 
 def _con_espacios_duros(patron):
@@ -160,7 +163,7 @@ def redact(text: str) -> tuple[str, list[str]]:
                 return entero
 
             # «#define PIN 1234» es una constante de código (una patilla), no el PIN de nadie.
-            if kind == PIN and re.search(r"#[ \t]*define[ \t]+$", match.string[:match.start()].rsplit("\n", 1)[-1]):
+            if kind == PIN and _DEFINE.search(match.string, max(0, match.start() - 64), match.start()):
                 return entero
 
             found.append(kind)
@@ -176,18 +179,27 @@ def redact(text: str) -> tuple[str, list[str]]:
     return text, found
 
 
-def _tapar(valor, found: list):
-    """Los textos de un valor (cadena, lista, diccionario) con los secretos redactados; lo que no es texto, igual."""
+PROFUNDIDAD = 20
+INTACTOS = frozenset({"role", "images", "id", "tool_call_id", "type"})      # no son texto del usuario (images: base64)
+
+
+def _tapar(valor, found: list, nivel: int = 0):
+    """Los textos de un valor (cadena, lista, diccionario) con los secretos redactados; lo que no es texto, igual.
+    Más hondo que PROFUNDIDAD no se envía tal cual: se tapa entero."""
     if isinstance(valor, str):
         valor, tipos = redact(valor)
         found += tipos
         return valor
 
+    if isinstance(valor, (list, tuple, dict)) and nivel >= PROFUNDIDAD:
+        found.append("estructura demasiado honda")
+        return REDACTED.format(kind="estructura demasiado honda")
+
     if isinstance(valor, (list, tuple)):
-        return [_tapar(v, found) for v in valor]
+        return [_tapar(v, found, nivel + 1) for v in valor]
 
     if isinstance(valor, dict):
-        return {k: _tapar(v, found) for k, v in valor.items()}
+        return {k: v if k in INTACTOS else _tapar(v, found, nivel + 1) for k, v in valor.items()}
 
     return valor
 
@@ -198,7 +210,7 @@ def redact_messages(messages: list) -> tuple[list, list[str]]:
     result, found = [], []
 
     for message in messages:
-        limpio = {k: v if k == "role" else _tapar("" if k == "content" and v is None else v, found)
+        limpio = {k: v if k in INTACTOS else _tapar("" if k == "content" and v is None else v, found)
                   for k, v in message.items()}
         limpio.setdefault("content", "")
         result.append(limpio)

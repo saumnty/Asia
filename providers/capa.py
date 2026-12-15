@@ -156,8 +156,12 @@ class GeminiAdaptador(_Perezoso):
         from providers.gemini_provider import GeminiProvider
         return GeminiProvider()
 
+    def enviado(self, mensajes) -> list:
+        """Lo que sale de verdad: sin secretos (2x_DISENO 17.4, punto 4). De aquí sale el hash de la bitácora."""
+        return redact_messages(list(mensajes))[0]
+
     def completar(self, mensajes, **opciones) -> str:
-        return super().completar(redact_messages(list(mensajes))[0], **opciones)     # 2x_DISENO 17.4, punto 4
+        return super().completar(self.enviado(mensajes), **opciones)
 
 
 class OpenRouterAdaptador(Proveedor):
@@ -173,6 +177,10 @@ class OpenRouterAdaptador(Proveedor):
     def __init__(self, cliente=None):
         self._cliente = cliente
         self.ultimo_uso = None
+
+    def enviado(self, mensajes) -> list:
+        """Lo que sale de verdad: sin secretos. De aquí sale el hash del permiso, el mismo de su bitácora."""
+        return redact_messages(list(mensajes))[0]
 
     def disponible(self) -> bool:
         if self._cliente is None:
@@ -363,11 +371,16 @@ class Capa:
                 opciones = {k: v for k, v in opciones.items() if k != "max_tokens"}
         huella = hash_prompt(mensajes)
 
+        enviados = {}
+
         def saliente(prov):
             """Lo que de verdad sale hacia prov: un proveedor que tapa algo antes de enviar (SinNombre) lo declara
             en `enviado`. El hash y la bitácora cuentan lo ya tapado, igual que /preguntar y /subir."""
-            tapar = getattr(type(prov), "enviado", None)
-            return tapar(prov, mensajes) if callable(tapar) else mensajes
+            if prov.nombre not in enviados:                 # una vez por proveedor: el hash del permiso y el de la bitácora cuadran
+                tapar = getattr(type(prov), "enviado", None)
+                enviados[prov.nombre] = tapar(prov, mensajes) if callable(tapar) else mensajes
+
+            return enviados[prov.nombre]
 
         def falla(prov, motivo):
             intentos.append({"proveedor": prov.nombre, "resultado": "descartado", "motivo": motivo})

@@ -98,7 +98,7 @@ def test_la_tecla_solo_cuenta_con_asia_delante(monkeypatch):
     monkeypatch.setattr(voz_manos, "_consola", lambda: 10)
 
     # (ventana activa, la de /pulsar on, esperado). Sin PID conocido (20) solo vale el handle anotado.
-    for activa, anotada, esperado in ((11, 99, True), (12, 99, True), (13, 13, False), (13, 99, False), (0, 0, False),
+    for activa, anotada, esperado in ((11, 99, True), (12, 99, True), (13, 13, True), (13, 99, False), (0, 0, False),
                                       (10, 10, True), (20, 20, True), (20, 99, False)):
         monkeypatch.setattr(voz_manos, "_primer_plano", lambda activa=activa: activa)
         assert voz_manos.en_foco(anotada) is esperado, (activa, anotada)
@@ -115,8 +115,24 @@ def test_la_cadena_de_asia_llega_a_la_terminal_y_para_en_el_explorador():
 
 
 def test_un_padre_reutilizado_o_un_ciclo_no_amplian_la_cadena():
-    reutilizado = {9: (8, "pwsh.exe", 50), 8: (0, "otra.exe", 99)}   # el «padre» nació después: ese pid es de otro
+    reutilizado = {9: (8, "pwsh.exe", 50), 8: (0, "cmd.exe", 99)}   # el «padre» nació después: ese pid es de otro
     assert voz_manos.pids_de_asia(reutilizado, 9) == {9}
-    ciclo = {1: (2, "a.exe", 1), 2: (1, "b.exe", 1)}
+    ciclo = {1: (2, "cmd.exe", 1), 2: (1, "cmd.exe", 1)}
     assert voz_manos.pids_de_asia(ciclo, 1) == {1, 2}
-    assert voz_manos.pids_de_asia({1: (1, "a.exe", 1)}, 1) == {1}
+    assert voz_manos.pids_de_asia({1: (1, "cmd.exe", 1)}, 1) == {1}
+
+
+def test_un_programa_con_muchas_ventanas_corta_la_cadena_y_sin_hora_de_creacion_no_se_fia():
+    vscode = {1: (0, "code.exe", 1), 2: (1, "pwsh.exe", 2), 3: (2, "python.exe", 3)}
+    assert voz_manos.pids_de_asia(vscode, 3) == {2, 3}            # VS Code (Ctrl+Espacio es su IntelliSense) no cuenta
+    sin_hora = {1: (0, "pwsh.exe", 0), 2: (1, "python.exe", 5)}
+    assert voz_manos.pids_de_asia(sin_hora, 2) == {2}
+
+
+def test_pulsar_on_calcula_la_cadena_de_procesos_al_encender(monkeypatch):
+    monkeypatch.setattr(voz_manos, "_PROPIOS", None)
+    monkeypatch.setattr(voz_manos, "_procesos", lambda: {5: (0, "python.exe", 1)})
+    monkeypatch.setattr(voz_manos.os, "getpid", lambda: 5)
+    monkeypatch.setattr(voz_manos, "_consola", lambda: 0)
+    assert voz_manos._propios() == {5} and voz_manos._PROPIOS == {5}
+    monkeypatch.setattr(voz_manos, "_PROPIOS", None)

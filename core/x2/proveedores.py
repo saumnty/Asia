@@ -110,6 +110,20 @@ def con_nombre(texto, nombres) -> str:
     return re.sub(r"(?<!\w)el usuario(?!\w)", lambda _: nombres[0], str(texto), flags=re.IGNORECASE)
 
 
+def _sin_nombre_en(valor, nombres, nivel: int = 0):
+    """sin_nombre en cada texto de un valor (cadena, lista o diccionario); lo demás queda igual."""
+    if isinstance(valor, str):
+        return sin_nombre(valor, nombres)
+
+    if isinstance(valor, (list, tuple)) and nivel < 20:
+        return [_sin_nombre_en(v, nombres, nivel + 1) for v in valor]
+
+    if isinstance(valor, dict) and nivel < 20:
+        return {k: v if k in ("images", "id", "type") else _sin_nombre_en(v, nombres, nivel + 1) for k, v in valor.items()}
+
+    return valor
+
+
 class SinNombre(Proveedor):
     """Envuelve a un proveedor externo: lo que sale lleva «el usuario» en vez de tu nombre y la respuesta lo recupera.
     `nombres` es una función (se lee en cada envío, por si cambia la memoria)."""
@@ -125,9 +139,13 @@ class SinNombre(Proveedor):
         return self.interior.disponible()
 
     def enviado(self, mensajes) -> list:
-        """Lo que sale de verdad: los mensajes con tu nombre ya tapado (la Capa calcula de esto el hash de la bitácora)."""
+        """Lo que sale de verdad: tu nombre tapado (también en `name`, `tool_calls` y partes) y, después, lo que el
+        proveedor de dentro tape por su cuenta (secretos). La Capa calcula de esto el hash de la bitácora."""
         nombres = self._nombres()
-        return [{**m, "content": sin_nombre(m.get("content", ""), nombres)} for m in mensajes]
+        limpios = [{k: v if k == "role" else _sin_nombre_en("" if k == "content" and v is None else v, nombres)
+                    for k, v in m.items()} for m in mensajes]
+        interior = getattr(type(self.interior), "enviado", None)
+        return interior(self.interior, limpios) if callable(interior) else limpios
 
     def completar(self, mensajes, **opciones) -> str:
         return con_nombre(self.interior.completar(self.enviado(mensajes), **opciones), self._nombres())

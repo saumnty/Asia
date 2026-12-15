@@ -380,3 +380,32 @@ def test_redact_messages_tapa_name_tool_calls_y_partes_pero_no_el_role():
     assert limpios[0]["tool_calls"][0]["id"] == "1" and limpios[1]["content"][1] == {"type": "image", "n": 3}
     assert sorted(tipos) == ["clave de Anthropic", "clave de Google/Gemini", "clave de Google/Gemini"]
     assert mensajes[0]["name"] == GOOGLE_KEY                  # el original no se toca
+
+
+def test_codigos_con_ancho_cero_y_pin_o_codigo_entre_comillas_no_se_escapan():
+    for texto in ("tu código es\u200b482913", 'args {"pin":"4821"}', '{"code": "482913"}', "pin='4821'"):
+        limpio, tipos = redact(texto)
+        assert tipos and "4821" not in limpio and "482913" not in limpio, texto
+
+
+def test_un_pin_sin_fin_de_linea_no_tarda_tiempo_cuadratico():
+    import time
+
+    inicio = time.perf_counter()
+    redact("PIN: 1234 " * 40000)
+    assert time.perf_counter() - inicio < 5
+
+
+def test_redact_messages_deja_las_imagenes_y_limita_la_profundidad():
+    from core.secrets_filter import redact_messages
+
+    imagen = "AIza" + "S" * 35                                     # base64 que casualmente parece una clave
+    limpios, _ = redact_messages([{"role": "user", "content": "x", "images": [imagen]}])
+    assert limpios[0]["images"] == [imagen]
+
+    hondo = "fin"
+    for _ in range(40):
+        hondo = [hondo]
+
+    limpios, tipos = redact_messages([{"role": "user", "content": hondo}])
+    assert "estructura demasiado honda" in tipos and "fin" not in str(limpios)

@@ -137,16 +137,19 @@ def _procesos() -> dict:
     return {pid: (padre, exe, creado(pid)) for pid, (padre, exe, _) in tabla.items()}
 
 
-# Quien lanza una terminal o un script y no es «Asia»: llegar a ellos es salirse de la cadena de Asia.
-NO_ES_ASIA = frozenset({"explorer.exe", "services.exe", "svchost.exe", "winlogon.exe", "wininit.exe", "csrss.exe",
-                        "system", "smss.exe", "userinit.exe", "sihost.exe", "taskeng.exe", "taskhostw.exe"})
+# Solo estos cuentan como «Asia»: intérpretes y terminales. Un programa con muchas ventanas (VS Code, el Explorador,
+# un gestor de archivos) que lanzó a Asia corta la cadena: Ctrl+Espacio es el IntelliSense de VS Code, por ejemplo.
+# Para esos vale solo la ventana donde encendiste /pulsar.
+PERMITIDOS = frozenset({"python.exe", "pythonw.exe", "py.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe",
+                        "sh.exe", "conhost.exe", "openconsole.exe", "windowsterminal.exe", "wt.exe"})
 MAX_PROFUNDIDAD = 12
 
 
 def pids_de_asia(tabla: dict, pid: int, consola: int = 0) -> frozenset:
     """Asia (su pid) y la cadena de procesos que la lanzó (shell, OpenConsole, Windows Terminal, VS Code…), más el
-    dueño de la ventana de su consola. Se corta en el Explorador y los servicios (que también tienen ventanas), en un
-    padre que no existe o nació después del hijo (pid reutilizado) y a las MAX_PROFUNDIDAD vueltas."""
+    dueño de la ventana de su consola. Se corta en el primer padre que no es intérprete ni terminal (PERMITIDOS), en
+    uno que no existe o pudo nacer después del hijo (pid reutilizado; sin su hora de creación, tampoco se fía) y a las
+    MAX_PROFUNDIDAD vueltas."""
     propios = {pid}
     actual, visto = pid, set()
 
@@ -157,10 +160,10 @@ def pids_de_asia(tabla: dict, pid: int, consola: int = 0) -> frozenset:
         visto.add(actual)
         padre, _, nacio = tabla[actual]
 
-        if padre not in tabla or tabla[padre][1] in NO_ES_ASIA or padre == actual:
+        if padre not in tabla or tabla[padre][1] not in PERMITIDOS or padre == actual:
             break
 
-        if nacio and tabla[padre][2] and tabla[padre][2] > nacio:       # el padre es posterior: ese pid se reutilizó
+        if nacio and (not tabla[padre][2] or tabla[padre][2] > nacio):  # el padre es posterior o no se sabe: pid reutilizado
             break
 
         propios.add(padre)
@@ -175,27 +178,39 @@ def pids_de_asia(tabla: dict, pid: int, consola: int = 0) -> frozenset:
 _PROPIOS = None
 
 
+def _raiz(ventana) -> int:
+    """La ventana de más arriba de la que cuelga otra (GA_ROOTOWNER); la misma si no se sabe."""
+    if sys.platform != "win32" or not ventana:
+        return ventana
+
+    import ctypes
+
+    return int(ctypes.windll.user32.GetAncestor(ventana, 3) or ventana)
+
+
 def _propios() -> frozenset:
     """Los pids de Asia y su terminal; se calculan una vez (la cadena de padres no cambia mientras corre)."""
     global _PROPIOS
 
     if _PROPIOS is None:
-        _PROPIOS = pids_de_asia(_procesos(), os.getpid(), _pid_de(_consola()))
+        tabla = _procesos()
+        dueno = _pid_de(_raiz(_consola()))              # Windows Terminal: la ventana de la consola cuelga de la suya
+        _PROPIOS = pids_de_asia(tabla, os.getpid(), dueno if tabla.get(dueno, (0, ""))[1] in PERMITIDOS else 0)
 
     return _PROPIOS
 
 
 def en_foco(ventana=None) -> bool:
     """La ventana activa es de Asia: su proceso es Asia o uno de los que la lanzaron (la terminal), no otro programa.
-    Se compara el PID, no solo el handle. `ventana` (la de /pulsar on) solo vale si no se pudo saber el PID de la activa.
-    En Windows Terminal o VS Code cuenta cualquier pestaña de esa misma ventana."""
+    Se compara el PID, no solo el handle; además vale la ventana exacta donde encendiste /pulsar (`ventana`: así
+    funciona también con VS Code o con una terminal que no lanzó Asia). En Windows Terminal cuenta cualquier pestaña."""
     activa = _primer_plano()
 
     if not activa:
         return False
 
     pid = _pid_de(activa)
-    return pid in _propios() if pid else activa in (ventana, _consola())
+    return pid in _propios() or activa == ventana if pid else activa in (ventana, _consola())
 
 
 VK_CTRL, VK_ESPACIO, VK_F1 = 0x11, 0x20, 0x70
@@ -325,6 +340,7 @@ def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> s
 
     if clave == PULSAR:
         set_session(**{VENTANA: _primer_plano() or None})
+        _propios()                                                  # la cadena de procesos, ahora y no en la 1.ª pulsación
 
     set_session(**{clave: True})
     return f"Activado para esta sesión: {que}. Necesita el modo voz (/voz) y no funciona en /silencio."
