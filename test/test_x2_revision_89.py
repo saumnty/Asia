@@ -91,8 +91,32 @@ def test_con_algo_pendiente_la_tecla_no_escucha():
 
 
 def test_la_tecla_solo_cuenta_con_asia_delante(monkeypatch):
+    """Se compara el PID de la ventana activa con el de Asia y su terminal, no solo el handle."""
+    monkeypatch.setattr(voz_manos, "_propios", lambda: frozenset({100, 200}))
+    duenos = {11: 100, 12: 200, 13: 300}                      # ventana -> pid
+    monkeypatch.setattr(voz_manos, "_pid_de", lambda ventana: duenos.get(ventana, 0))
     monkeypatch.setattr(voz_manos, "_consola", lambda: 10)
 
-    for activa, esperado in ((10, True), (20, True), (30, False), (0, False)):
+    # (ventana activa, la de /pulsar on, esperado). Sin PID conocido (20) solo vale el handle anotado.
+    for activa, anotada, esperado in ((11, 99, True), (12, 99, True), (13, 13, False), (13, 99, False), (0, 0, False),
+                                      (10, 10, True), (20, 20, True), (20, 99, False)):
         monkeypatch.setattr(voz_manos, "_primer_plano", lambda activa=activa: activa)
-        assert voz_manos.en_foco(20) is esperado, activa
+        assert voz_manos.en_foco(anotada) is esperado, (activa, anotada)
+
+
+def test_la_cadena_de_asia_llega_a_la_terminal_y_para_en_el_explorador():
+    #            pid: (padre, ejecutable, creado)
+    tabla = {1: (0, "explorer.exe", 1), 2: (1, "windowsterminal.exe", 2), 3: (2, "openconsole.exe", 3),
+             4: (3, "pwsh.exe", 4), 5: (4, "python.exe", 5), 6: (1, "notepad.exe", 6)}
+
+    assert voz_manos.pids_de_asia(tabla, 5) == {2, 3, 4, 5}        # Windows Terminal sí; el Explorador y el Bloc, no
+    assert voz_manos.pids_de_asia(tabla, 5, consola=77) == {2, 3, 4, 5, 77}
+    assert voz_manos.pids_de_asia({}, 5) == {5}                      # sin tabla (otro sistema): solo ella
+
+
+def test_un_padre_reutilizado_o_un_ciclo_no_amplian_la_cadena():
+    reutilizado = {9: (8, "pwsh.exe", 50), 8: (0, "otra.exe", 99)}   # el «padre» nació después: ese pid es de otro
+    assert voz_manos.pids_de_asia(reutilizado, 9) == {9}
+    ciclo = {1: (2, "a.exe", 1), 2: (1, "b.exe", 1)}
+    assert voz_manos.pids_de_asia(ciclo, 1) == {1, 2}
+    assert voz_manos.pids_de_asia({1: (1, "a.exe", 1)}, 1) == {1}

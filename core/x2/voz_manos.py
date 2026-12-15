@@ -8,6 +8,7 @@ por defecto es Ctrl+Espacio (15-dic) y la puedes cambiar en settings.json («tec
 La conversación seguida no escucha mientras haya una confirmación pendiente: un "sí" que se cuele de la sala no puede
 aprobar nada.
 """
+import os
 import re
 import sys
 import threading
@@ -74,10 +75,127 @@ def _consola() -> int:
     return int(ctypes.windll.kernel32.GetConsoleWindow() or 0)
 
 
-def en_foco(ventana) -> bool:
-    """La ventana activa es la de Asia: su consola o aquella donde encendiste /pulsar."""
+def _pid_de(ventana) -> int:
+    """El proceso dueño de una ventana (0 si no se sabe)."""
+    if sys.platform != "win32" or not ventana:
+        return 0
+
+    import ctypes
+    from ctypes import wintypes
+
+    pid = wintypes.DWORD(0)
+    ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(ventana), ctypes.byref(pid))
+    return int(pid.value)
+
+
+def _procesos() -> dict:
+    """{pid: (pid del padre, nombre del ejecutable, creado)} de todos los procesos (Windows; {} en otro sistema)."""
+    if sys.platform != "win32":
+        return {}
+
+    import ctypes
+    from ctypes import wintypes
+
+    class Entrada(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+    kernel = ctypes.windll.kernel32
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    foto = kernel.CreateToolhelp32Snapshot(0x2, 0)             # TH32CS_SNAPPROCESS
+
+    if foto in (None, wintypes.HANDLE(-1).value):
+        return {}
+
+    def creado(pid) -> int:
+        manejador = kernel.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+
+        if not manejador:
+            return 0
+
+        tiempos = [wintypes.FILETIME() for _ in range(4)]
+        ok = kernel.GetProcessTimes(manejador, *[ctypes.byref(t) for t in tiempos])
+        kernel.CloseHandle(manejador)
+        return (tiempos[0].dwHighDateTime << 32 | tiempos[0].dwLowDateTime) if ok else 0
+
+    tabla = {}
+
+    try:
+        entrada = Entrada()
+        entrada.dwSize = ctypes.sizeof(Entrada)
+        hay = kernel.Process32FirstW(foto, ctypes.byref(entrada))
+
+        while hay:
+            tabla[int(entrada.th32ProcessID)] = (int(entrada.th32ParentProcessID), entrada.szExeFile.lower(), 0)
+            hay = kernel.Process32NextW(foto, ctypes.byref(entrada))
+    finally:
+        kernel.CloseHandle(foto)
+
+    return {pid: (padre, exe, creado(pid)) for pid, (padre, exe, _) in tabla.items()}
+
+
+# Quien lanza una terminal o un script y no es «Asia»: llegar a ellos es salirse de la cadena de Asia.
+NO_ES_ASIA = frozenset({"explorer.exe", "services.exe", "svchost.exe", "winlogon.exe", "wininit.exe", "csrss.exe",
+                        "system", "smss.exe", "userinit.exe", "sihost.exe", "taskeng.exe", "taskhostw.exe"})
+MAX_PROFUNDIDAD = 12
+
+
+def pids_de_asia(tabla: dict, pid: int, consola: int = 0) -> frozenset:
+    """Asia (su pid) y la cadena de procesos que la lanzó (shell, OpenConsole, Windows Terminal, VS Code…), más el
+    dueño de la ventana de su consola. Se corta en el Explorador y los servicios (que también tienen ventanas), en un
+    padre que no existe o nació después del hijo (pid reutilizado) y a las MAX_PROFUNDIDAD vueltas."""
+    propios = {pid}
+    actual, visto = pid, set()
+
+    for _ in range(MAX_PROFUNDIDAD):
+        if actual not in tabla or actual in visto:
+            break
+
+        visto.add(actual)
+        padre, _, nacio = tabla[actual]
+
+        if padre not in tabla or tabla[padre][1] in NO_ES_ASIA or padre == actual:
+            break
+
+        if nacio and tabla[padre][2] and tabla[padre][2] > nacio:       # el padre es posterior: ese pid se reutilizó
+            break
+
+        propios.add(padre)
+        actual = padre
+
+    if consola:
+        propios.add(consola)
+
+    return frozenset(propios)
+
+
+_PROPIOS = None
+
+
+def _propios() -> frozenset:
+    """Los pids de Asia y su terminal; se calculan una vez (la cadena de padres no cambia mientras corre)."""
+    global _PROPIOS
+
+    if _PROPIOS is None:
+        _PROPIOS = pids_de_asia(_procesos(), os.getpid(), _pid_de(_consola()))
+
+    return _PROPIOS
+
+
+def en_foco(ventana=None) -> bool:
+    """La ventana activa es de Asia: su proceso es Asia o uno de los que la lanzaron (la terminal), no otro programa.
+    Se compara el PID, no solo el handle. `ventana` (la de /pulsar on) solo vale si no se pudo saber el PID de la activa.
+    En Windows Terminal o VS Code cuenta cualquier pestaña de esa misma ventana."""
     activa = _primer_plano()
-    return bool(activa) and activa in (ventana, _consola())
+
+    if not activa:
+        return False
+
+    pid = _pid_de(activa)
+    return pid in _propios() if pid else activa in (ventana, _consola())
 
 
 VK_CTRL, VK_ESPACIO, VK_F1 = 0x11, 0x20, 0x70
