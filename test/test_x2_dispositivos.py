@@ -10,6 +10,7 @@ import pytest
 from core import paths
 from core.permissions import PermissionEngine
 from core.x2 import dispositivos as dv
+from core.x2 import dispositivos_real as dr
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "dispositivos"
 ON = SimpleNamespace(get=lambda clave, defecto=None: True if clave == "asia_2_x" else defecto)
@@ -398,3 +399,102 @@ def test_un_si_para_siempre_solo_vale_una_vez(tmp_path, respuesta):
     assert engine.authorize(pedido(), lambda p, d: (respuesta, "texto")).permitido
     assert engine.check(pedido()).efecto == "preguntar"
     assert not (tmp_path / "permisos.json").exists()
+
+
+# ---------------------------------------------------------------- capa 1 real (solo lectura), con falsos
+
+def real(redes=("192.168.1.0/24",), mdns=False, **extra):
+    config = {"real": True, "redes_casa": list(redes), "mdns": mdns, **extra}
+    return SimpleNamespace(get=lambda clave, defecto=None: True if clave == "asia_2_x" else (
+        config if clave == dr.CLAVE else defecto))
+
+
+def lista_real(tmp_path, settings, ask=SI, arp=None, resto="listar", **brain_extra):
+    texto = (FIX / "arp_es.txt").read_text(encoding="utf-8") + "  192.168.2.9  aa-bb-cc-00-09-09  dinámico\n"
+    brain = SimpleNamespace(settings=settings, inyectado_dispositivos={"arp": arp or (lambda: texto)}, **brain_extra)
+    return dv.comando_dispositivos(brain, resto, PermissionEngine(folders=[tmp_path]), ask,
+                                   autorizados=None, bitacora=tmp_path / "bit.jsonl") if False else \
+        dv.comando_dispositivos(brain, resto, PermissionEngine(folders=[tmp_path]), ask,
+                                autorizados=dv.Autorizados(tmp_path / "fuera" / "a.json"), bitacora=tmp_path / "bit.jsonl")
+
+
+def test_real_sin_tus_redes_de_casa_no_mira_nada(tmp_path):
+    for redes in ([], ["8.8.8.0/24"], ["10.0.0.0/8"], ["nada"]):
+        assert lista_real(tmp_path, real(redes)) == dr.SIN_REDES, redes
+
+
+def test_real_pide_tu_si_y_sin_el_no_ejecuta_nada(tmp_path):
+    llamadas = []
+    salida = lista_real(tmp_path, real(), ask=lambda p, d: ("no", "texto"), arp=lambda: llamadas.append(1) or "")
+    assert llamadas == [] and "DATOS SIMULADOS" not in salida
+    assert lista_real(tmp_path, real(), ask=None, arp=lambda: llamadas.append(1) or "") and llamadas == []
+
+
+def test_real_lista_solo_las_redes_marcadas_y_con_solo_arp_dice_que_falta_mdns(tmp_path):
+    salida = lista_real(tmp_path, real())
+    assert "de tu red, solo lectura" in salida and "192.168.1.40" in salida and "192.168.2.9" not in salida
+    assert "mDNS apagado" in salida and "SIMULADOS" not in salida
+    assert "A0:BB:CC:00:00:01" not in salida and "00:09:09" not in salida           # MAC enmascarada
+
+
+def test_real_sin_zeroconf_instalado_se_queda_en_arp_y_lo_dice(tmp_path, monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "zeroconf", None)                      # import falla
+    salida = lista_real(tmp_path, real(mdns=True))
+    assert "zeroconf no está instalado: solo ARP" in salida and "192.168.1.40" in salida
+
+
+class _Info:
+    port = 8009
+
+    def parsed_addresses(self):
+        return ["192.168.1.40"]
+
+
+class _Zc:
+    cerrado = False
+
+    def __init__(self):
+        _Zc.instancia = self
+
+    def get_service_info(self, tipo, nombre, espera):
+        return _Info()
+
+    def close(self):
+        _Zc.cerrado = True
+
+
+class _Navegador:
+    def __init__(self, zc, tipo, oyente):
+        if tipo.startswith("_googlecast"):
+            oyente.add_service(zc, tipo, "Sala._googlecast._tcp.local.")
+
+
+def test_real_con_zeroconf_falso_une_arp_y_mdns_y_deja_autorizar(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    falso = types.SimpleNamespace(Zeroconf=_Zc, ServiceBrowser=_Navegador)
+    monkeypatch.setitem(sys.modules, "zeroconf", falso)
+    monkeypatch.setattr(__import__("time"), "sleep", lambda s: None)
+    salida = lista_real(tmp_path, real(mdns=True))
+    assert "«Sala»" in salida and "_googlecast._tcp" in salida and _Zc.cerrado
+    ok = lista_real(tmp_path, real(mdns=True), resto="autorizar 192.168.1.40 tv-sala")
+    assert ok.startswith("Autorizado como tv-sala")
+
+
+def test_la_unica_orden_que_se_ejecuta_es_arp_a(monkeypatch):
+    llamadas = []
+
+    def falso(comando, **kw):
+        llamadas.append(comando)
+        return SimpleNamespace(stdout="  192.168.1.40  f4-f5-d8-11-22-33  dinámico\n".encode("cp850"))
+
+    monkeypatch.setattr(subprocess, "run", falso)
+    monkeypatch.setattr(socket, "socket", lambda *a, **k: (_ for _ in ()).throw(AssertionError("socket")))
+    texto = dr._arp_del_sistema()
+    assert llamadas == [["arp", "-a"]] and "dinámico" in texto
+
+
+def test_sin_pedir_lo_real_sigue_en_simulado_y_sin_ejecutar_nada(tmp_path, monkeypatch):
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no debe ejecutar")))
+    assert "SIMULADOS" in corre("listar", tmp_path) or "datos simulados" in corre("listar", tmp_path).lower()
