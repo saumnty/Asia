@@ -77,11 +77,14 @@ PATTERNS = [
         r"(?![\w]|[.-]\d)")),
     # Línea de un .env: NOMBRE_CON_KEY/TOKEN/SECRET/PASSWORD = valor.
     ("variable secreta (.env)", re.compile(
-        r"(?m)^[ \t]*(?:export[ \t]+)?[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)[A-Za-z0-9_]*"
+        r"(?m)^[ \t]*(?:export[ \t]+)?(?=[A-Za-z0-9_]*?(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD))[A-Za-z0-9_]++"
         r"[ \t]*=[ \t]*(?!\[SECRETO REDACTADO)\S+")),
     ("contraseña", re.compile(
-        r"(?i)\b(?:password|passwd|pwd|contrase[nñ]a|clave|secret|api[_-]?key|token)\b[ \t]*[:=][ \t]*"
+        r"(?i)\b(?:password|passwd|pwd|contrase[nñ]a|clave|secret|api[_-]?key|token)\b['\"]?[ \t]*[:=][ \t]*"
         r"['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),
+    # «mi contraseña es hunter2hunter2», «my password is …» (solo con estas palabras: «la clave es importante» no).
+    ("contraseña", re.compile(
+        r"(?i)\b(?:password|contrase[nñ]a)\b[ \t]+(?:es|is)[ \t]+['\"]?(?!\[SECRETO REDACTADO)[^\s'\"]{6,}")),
 ]
 
 
@@ -91,8 +94,11 @@ def env_secrets() -> list[tuple[str, str]]:
     valores = {}
 
     for nombre, valor in os.environ.items():
-        if not NOMBRE_SECRETO.search(nombre) or len(valor) < MINIMO_ENTORNO or RUTA_WINDOWS.match(valor):
-            continue
+        valor = valor.strip()                                 # con espacios alrededor, el valor pelado se escapaba
+
+        if not NOMBRE_SECRETO.search(nombre) or len(valor) < MINIMO_ENTORNO or RUTA_WINDOWS.match(valor) \
+                or valor.startswith(("/", "\\")) or re.match(r"(?i)[a-z][a-z0-9+.-]*://", valor):
+            continue                                          # rutas y URL: taparlas estropearía textos normales
 
         tipo = "clave de Gemini del entorno" if nombre.upper() in CLAVES_GEMINI else "variable de entorno secreta"
         valores.setdefault(valor, tipo)
@@ -125,9 +131,11 @@ def redact(text: str) -> tuple[str, list[str]]:
     found = []
 
     for value, kind in env_secrets():
-        if value in text:
+        patron = re.compile(r"(?<![\w-])" + re.escape(value) + r"(?![\w-])")      # no dentro de otra palabra o número
+
+        if patron.search(text):
             found.append(kind)
-            text = text.replace(value, REDACTED.format(kind=kind))
+            text = patron.sub(lambda _, kind=kind: REDACTED.format(kind=kind), text)
 
     for kind, pattern in PATTERNS:
         def replace(match, kind=kind):

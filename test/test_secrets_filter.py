@@ -304,3 +304,35 @@ def test_con_politica_block_un_codigo_no_sale():
         router.ask("tu código es 123456, ¿qué hago?")
 
     assert router.providers["gemini"].received == []
+
+
+def test_la_variable_secreta_no_es_cuadratica():
+    import time
+
+    from core.secrets_filter import redact
+
+    inicio = time.monotonic()
+    redact("aKEY" * 250_000)                                     # 1 MB en una sola línea
+    assert time.monotonic() - inicio < 5
+
+
+def test_json_y_lenguaje_natural_tapan_la_contrasena():
+    from core.secrets_filter import redact
+
+    for texto in ('"api_key": "abcdefghijkl"', "mi contraseña es hunter2hunter2", "my password is hunter2hunter2"):
+        limpio, found = redact(texto)
+        assert found and "abcdefghijkl" not in limpio and "hunter2" not in limpio, texto
+
+    assert redact("la clave es importante y el token es nuevo")[1] == []
+
+
+def test_valores_de_entorno_con_espacios_rutas_y_numeros(monkeypatch):
+    from core.secrets_filter import redact
+
+    monkeypatch.setenv("MI_SECRET_X", "  abcdefgh1234  ")
+    monkeypatch.setenv("OTRA_KEY_Y", "/usr/local/bin")
+    monkeypatch.setenv("PASSWORD_HINT", "12345678")
+    assert "abcdefgh1234" not in redact("el valor abcdefgh1234 sale")[0]
+    assert redact("ruta /usr/local/bin/python")[0] == "ruta /usr/local/bin/python"
+    assert redact("pedido 4111111112345678x")[0].startswith("pedido 41111111")             # el valor no se parte por dentro
+    assert redact("clave 12345678.")[1]
