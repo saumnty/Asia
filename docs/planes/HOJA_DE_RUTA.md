@@ -650,3 +650,5 @@ PENDIENTES TUYOS
  ⬜ 10 casos de interacción y registro de ánimo
  💡 hardware dedicado (cuando quieras): PC con 5060 Ti 16 GB
 ```
+
+- 15-dic: maratón 2.x cerrado en `2x-maraton` (sin push); pytest sin flag 8063 pasan. Falta repetir `--asia-2-0` y `--asia-2-x` completos. Ver RESUMEN_NOCHE.md.
