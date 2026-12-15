@@ -53,3 +53,16 @@ def test_sin_asia_2_x_todo_sigue_como_antes(entorno):  # noqa: F811
     resultado = entorno.agente(chat, settings={}, reparaciones=2).correr("x")
     paso = resultado.plan.pasos[0]
     assert paso.estado == FALLIDO and paso.intentos == 3 and "bucle" not in paso.nota
+
+
+def test_una_reparacion_identica_corta_pero_deja_dividir_el_paso(entorno):  # noqa: F811
+    chat = Chat(pasos=[mal(1)], dividir="1. mitad uno\n2. mitad dos")
+    resultado = entorno.agente(chat, settings=ON, reparaciones=5).correr("x")
+    assert [p.texto for p in resultado.plan.pasos][:2] == ["mitad uno", "mitad dos"]        # se dividió, no se rindió
+    assert resultado.plan.pasos[0].intentos == 2 and "bucle" in resultado.plan.pasos[0].nota
+
+
+def test_un_espacio_de_mas_no_burla_la_guardia(entorno):  # noqa: F811
+    chat = Chat(pasos=[mal(1), mal(1).replace("# 1\n", "# 1   \n")])
+    resultado = entorno.agente(chat, settings=ON, reparaciones=5).correr("x")
+    assert resultado.plan.pasos[0].intentos == 2

@@ -258,3 +258,26 @@ def test_arrancar_conecta_gemini_con_el_nombre_tapado(tmp_path, monkeypatch):
     brain.cliente_nivel2.completar([{"role": "user", "content": "Santy y Santiago"}])
     assert gemini.vistos == ["el usuario y el usuario"]
     assert cableado.niveles_2(SimpleNamespace(settings={"asia_2_x": True}), []) is False
+
+
+def test_el_nombre_tapado_aguanta_variantes_y_la_restauracion_no_rompe(tmp_path):
+    from core.x2 import proveedores as pv
+
+    n = ["Santy Saucedo"]
+    for txt in ("Santy dijo", "Santy\nSaucedo", "Santy  Saucedo", "Sántý Saucedo", "Ｓａｎｔｙ", "San\u200bty", "notas_santy_saucedo.txt",
+                "SAUCEDO escribió"):
+        assert "usuario" in pv.sin_nombre(txt, n), txt
+        assert not any(x in pv.sin_nombre(txt, n).lower() for x in ("santy", "saucedo", "sánt")), txt
+
+    assert pv.sin_nombre("Santyago y Santysta", n) == "Santyago y Santysta"          # otra palabra: no se toca
+    assert pv.con_nombre("hola el usuario", ["Ana\\g<0>x"]) == "hola Ana\\g<0>x"         # el nombre no es plantilla
+    assert pv.con_nombre("el usuario", ["A\\"]) == "A\\"
+    assert pv.con_nombre("El Usuario root", ["Ana"]) == "Ana root"
+
+
+def test_un_nombre_que_ya_es_usuario_no_cuenta():
+    from core.x2 import proveedores as pv
+
+    brain = SimpleNamespace(settings={"proveedores_2x": {"nombres": ["Usuario", "el usuario", "x", "Rafa"]}},
+                            memory=SimpleNamespace(load=lambda: {"nombre": "Santiago"}))
+    assert pv.nombres_del_usuario(brain) == ["Santiago", "Rafa"]

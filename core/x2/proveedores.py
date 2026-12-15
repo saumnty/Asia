@@ -7,6 +7,7 @@
 - Sin red real aquí: los proveedores los pone quien llama (en pruebas, falsos). Los errores no llevan contenido.
 """
 import re
+import unicodedata
 
 from providers.capa import Capa, ErrorProveedores, Proveedor
 
@@ -22,7 +23,8 @@ GENERICO = "el usuario"
 
 
 def nombres_del_usuario(brain) -> list:
-    """Tu nombre para taparlo ante un externo: el de la memoria y los de settings["proveedores_2x"]["nombres"]."""
+    """Tu nombre para taparlo ante un externo: el de la memoria primero y luego los de settings["proveedores_2x"]["nombres"].
+    Se descartan los muy cortos y los que ya son el texto genérico («usuario»)."""
     nombres = []
 
     try:
@@ -31,29 +33,81 @@ def nombres_del_usuario(brain) -> list:
         propio = None
 
     extra = (brain.settings.get("proveedores_2x") or {}).get("nombres") if isinstance(brain.settings, dict) else None
-    candidatos = [propio, *(extra if isinstance(extra, list) else [])]
 
-    for n in candidatos:
-        if isinstance(n, str) and len(n.strip()) >= 2 and n.strip().lower() not in {x.lower() for x in nombres}:
+    for n in [propio, *(extra if isinstance(extra, list) else [])]:
+        if isinstance(n, str) and len(n.strip()) >= 2 and _plano_texto(n) not in {"usuario", "el usuario"} \
+                and n.strip().lower() not in {x.lower() for x in nombres}:
             nombres.append(n.strip())
 
-    return sorted(nombres, key=len, reverse=True)
+    return nombres
+
+
+def _plano(texto):
+    """(texto, mapa): en minúsculas, sin acentos ni caracteres invisibles y en forma NFKC; mapa[i] es la posición del
+    original de la letra i. Con un solo argumento devuelve solo el texto."""
+    salida, mapa = [], []
+
+    for i, c in enumerate(str(texto)):
+        for d in unicodedata.normalize("NFKC", c):
+            if unicodedata.category(d) == "Cf":
+                continue
+
+            for e in unicodedata.normalize("NFD", d.casefold()):
+                if not unicodedata.combining(e):
+                    salida.append(e)
+                    mapa.append(i)
+
+    return "".join(salida), mapa
+
+
+def _plano_texto(texto) -> str:
+    return _plano(texto)[0]
+
+
+def _partes(nombre) -> list:
+    """El nombre entero y cada una de sus palabras de 3 letras o más (con solo «Santy», un «Santy dijo» también cuenta)."""
+    llano = _plano_texto(nombre).split()
+    return [" ".join(llano), *[p for p in llano if len(p) >= 3 and len(llano) > 1]]
 
 
 def sin_nombre(texto, nombres) -> str:
-    """Cambia tu nombre por «el usuario» (sin mayúsculas ni acentos que lo escondan)."""
-    for n in nombres:
-        texto = re.sub(rf"(?<!\w){re.escape(n)}(?!\w)", GENERICO, str(texto), flags=re.IGNORECASE)
+    """Cambia tu nombre por «el usuario», sin que importen mayúsculas, acentos, ancho completo, caracteres invisibles,
+    espacios o saltos de línea de más; también cada palabra suelta del nombre. Una letra pegada delante o detrás
+    lo hace parte de otra palabra y no se toca, pero «_», cifras y puntos sí cuentan como borde (notas_santy.txt)."""
+    texto = str(texto)
+    llano, mapa = _plano(texto)
+    rangos = []
 
-    return str(texto)
+    for n in sorted(nombres, key=len, reverse=True):
+        for parte in sorted(set(_partes(n)), key=len, reverse=True):
+            if not parte:
+                continue
+
+            patron = r"\s+".join(re.escape(p) for p in parte.split())
+
+            for m in re.finditer(rf"(?<![^\W\d_]){patron}(?![^\W\d_])", llano):
+                rangos.append((mapa[m.start()], mapa[m.end() - 1] + 1))
+
+    fusion = []
+
+    for ini, fin in sorted(rangos):
+        if fusion and ini <= fusion[-1][1]:
+            fusion[-1] = (fusion[-1][0], max(fusion[-1][1], fin))
+        else:
+            fusion.append((ini, fin))
+
+    for ini, fin in reversed(fusion):
+        texto = texto[:ini] + GENERICO + texto[fin:]
+
+    return texto
 
 
 def con_nombre(texto, nombres) -> str:
-    """Lo contrario, al mostrar: «el usuario» vuelve a ser tu primer nombre."""
+    """Lo contrario, al mostrar: «el usuario» vuelve a ser tu nombre (el primero, el de la memoria)."""
     if not nombres:
         return str(texto)
 
-    return re.sub(r"(?<!\w)el usuario(?!\w)", nombres[0], str(texto), flags=re.IGNORECASE)
+    return re.sub(r"(?<!\w)el usuario(?!\w)", lambda _: nombres[0], str(texto), flags=re.IGNORECASE)
 
 
 class SinNombre(Proveedor):

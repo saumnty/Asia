@@ -1551,6 +1551,10 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 if heard is None or not heard.text:
                     continue
 
+                if awaiting_confirmation(brain):        # algo quedó pendiente mientras se escuchaba: no es un «sí»
+                    print("Hay algo por confirmar: contesta escribiendo o con Enter.", file=sys.stderr)
+                    continue
+
                 user = heard.text
 
                 if window is None:

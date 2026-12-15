@@ -234,6 +234,7 @@ class AgenteM:
         from core import flag_2x
 
         guardia = GuardiaBucles() if flag_2x.activo(self.settings) else None      # solo con asia_2_x
+        bucle = ""
 
         for intento in range(1 + self.reparaciones):        # el intento y hasta `reparaciones` reparaciones
             paso.intentos = intento + 1
@@ -246,10 +247,9 @@ class AgenteM:
                 paso.nota = f"M no borra archivos: se ignoró BORRAR de {len(borrados)} ruta(s)"
 
             if guardia and self.modo != "plan":
-                bucle = guardia.registrar("escribir", *sorted((e.path, e.content) for e in ediciones))
+                bucle = guardia.registrar("escribir", *sorted((e.path, " ".join(e.content.split())) for e in ediciones))
                 if bucle:
-                    paso.estado, paso.nota = FALLIDO, bucle
-                    return FALLIDO
+                    break                           # a dividir (o a fallar), sin gastar las reparaciones que quedaban
 
             if self.modo == "plan":
                 import hashlib
@@ -291,7 +291,8 @@ class AgenteM:
                 plan.pasos[indice:indice + 1] = [Paso(t, hijo=True) for t in hijos]
                 return PENDIENTE
 
-        paso.estado, paso.nota = FALLIDO, f"no pasó la verificación tras {self.reparaciones} reparaciones"
+        paso.estado = FALLIDO
+        paso.nota = bucle if guardia and bucle else f"no pasó la verificación tras {self.reparaciones} reparaciones"
         return FALLIDO
 
     def _verificar(self):

@@ -8,6 +8,7 @@ instalado, mDNS. Aparte de core/x2/dispositivos.py para que aquel módulo siga s
 """
 import ipaddress
 import json
+import os
 
 from core.permissions import Request
 from core.x2.dispositivos import ARP, MAX_BYTES_ENTRADA, MAX_LINEAS, MAX_REGISTROS_MDNS, SERVICIOS
@@ -15,6 +16,7 @@ from core.x2.dispositivos import ARP, MAX_BYTES_ENTRADA, MAX_LINEAS, MAX_REGISTR
 CLAVE = "dispositivos_2x"
 TOPE_SEGUNDOS_ARP = 10
 ESPERA_MDNS_S = 3.0
+TOPE_MDNS_S = 8.0               # tiempo total de la búsqueda de mDNS, aunque un aparato anuncie cientos de servicios
 SIN_REDES = ('El descubrimiento real necesita tus redes de casa: pon en settings.json "dispositivos_2x": '
              '{"real": true, "redes_casa": ["192.168.1.0/24"]}. Sin eso uso solo los datos simulados.')
 
@@ -53,7 +55,9 @@ def _arp_del_sistema() -> str:
     import subprocess
 
     try:
-        hecho = subprocess.run(["arp", "-a"], capture_output=True, timeout=TOPE_SEGUNDOS_ARP, check=False)
+        # Con la ruta del sistema: «arp» a secas buscaría primero en la carpeta de trabajo.
+        arp = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ARP.EXE")
+        hecho = subprocess.run([arp, "-a"], capture_output=True, timeout=TOPE_SEGUNDOS_ARP, check=False)
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -72,10 +76,12 @@ def _mdns_con_zeroconf(espera=ESPERA_MDNS_S, modulo=None) -> tuple:
     import time
 
     registros, vistos = [], []
+    limite = time.monotonic() + TOPE_MDNS_S
 
     class Oyente:
         def add_service(self, zc, tipo, nombre):
-            vistos.append((tipo, nombre))
+            if len(vistos) < MAX_REGISTROS_MDNS:
+                vistos.append((tipo, nombre))
 
         def update_service(self, zc, tipo, nombre):
             pass
@@ -90,6 +96,9 @@ def _mdns_con_zeroconf(espera=ESPERA_MDNS_S, modulo=None) -> tuple:
         time.sleep(espera)
 
         for tipo, nombre in vistos[:MAX_REGISTROS_MDNS]:
+            if time.monotonic() > limite:
+                break
+
             info = zc.get_service_info(tipo, nombre, 1500)
 
             if info is None:

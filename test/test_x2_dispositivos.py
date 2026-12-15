@@ -492,9 +492,17 @@ def test_la_unica_orden_que_se_ejecuta_es_arp_a(monkeypatch):
     monkeypatch.setattr(subprocess, "run", falso)
     monkeypatch.setattr(socket, "socket", lambda *a, **k: (_ for _ in ()).throw(AssertionError("socket")))
     texto = dr._arp_del_sistema()
-    assert llamadas == [["arp", "-a"]] and "dinámico" in texto
+    assert len(llamadas) == 1 and llamadas[0][1:] == ["-a"] and "dinámico" in texto
 
 
 def test_sin_pedir_lo_real_sigue_en_simulado_y_sin_ejecutar_nada(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no debe ejecutar")))
     assert "SIMULADOS" in corre("listar", tmp_path) or "datos simulados" in corre("listar", tmp_path).lower()
+
+
+def test_arp_se_ejecuta_por_su_ruta_del_sistema(monkeypatch):
+    llamadas = []
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    monkeypatch.setattr(subprocess, "run", lambda c, **k: llamadas.append(c) or SimpleNamespace(stdout=b""))
+    dr._arp_del_sistema()
+    assert llamadas[0][0].lower().endswith(r"system32\arp.exe") and llamadas[0][1] == "-a"
