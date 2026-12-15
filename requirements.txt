@@ -11,3 +11,5 @@ certifi==2026.10.18
 requests==2.34.2
 snowballstemmer==3.1.1
 PyYAML==6.0.3
+openpyxl==3.1.5
+python-docx==1.2.0
