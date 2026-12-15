@@ -1042,6 +1042,18 @@ modelo y su peso.
 | 2.x con las partes que necesitan tu «sí» | unos 3,5 meses |
 | Lo que espera al servidor L | depende de cuándo se compre |
 
+## 23. Dos ideas tomadas de OpenUltron (💡, 14-dic; **sin implementar**)
+
+OpenUltron es Apache 2.0; se copia la idea, no su código.
+
+1. **El nombre del usuario no viaja a Gemini.** Al enviar, sustituirlo por «el usuario»; al mostrar la respuesta,
+   restaurarlo. Por decidir antes de programarlo: de dónde sale el nombre (y sus variantes), no tocar coincidencias
+   dentro de otras palabras ni rutas, y cómo restaurar sin cambiar un «el usuario» que la respuesta diga por su cuenta
+   (un marcador único en vez del texto literal lo evita).
+2. **Cortar los bucles en `/m`.** Parar la corrida si repite la misma herramienta o si alterna entre dos, y decir por
+   qué paró. Por decidir: cuántas repeticiones, y si cuentan los argumentos (leer tres archivos distintos no es un
+   bucle).
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |

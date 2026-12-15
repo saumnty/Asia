@@ -52,6 +52,9 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 14-dic (noche), rama `secretos-ou` sin push: el filtro de secretos tapa también códigos de verificación, PIN/CVV/NIP,
+  tarjetas (Luhn), tokens de Telegram y NVIDIA y el valor de toda variable de entorno con KEY, TOKEN, SECRET o
+  PASSWORD en el nombre. Ideas sin implementar en 2x_DISENO.md, sección 23. Sin fusionar.
 - 14-dic (cierre de B8), sin push: en `main`, límites de `check_primer_audio` en 35 s (`review_file`) y 45 s
   (`/buscar`); `check_rag --wikipedia 0` en 11/12 aceptado en 2.0 (modo offline; el principal será con proveedores y
   web); la batería marca `check_m_agente` sin terminal como «se corre aparte».
