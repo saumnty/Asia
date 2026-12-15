@@ -194,16 +194,28 @@ def test_el_readme_lista_todos_los_scripts():
         assert script.name in readme, script.name
 
 
-def test_wikipedia_exige_12_de_12_y_ninguna_trampa():
+def test_wikipedia_exige_11_de_12_y_ninguna_trampa():
     import sys
 
     sys.path.insert(0, str(RAIZ / "test" / "manual"))
     import check_rag
 
     base = check_rag.load_base()
-    assert check_rag.wikipedia_failures(12, 0, base) == []
-    assert check_rag.wikipedia_failures(11, 0, base) != []
+    assert check_rag.wikipedia_failures(11, 0, base) == []
+    assert check_rag.wikipedia_failures(10, 0, base) != []
     assert check_rag.wikipedia_failures(12, 1, base) != []
     fila = next(linea for linea in (RAIZ / "scripts" / "b8" / "bateria.ps1").read_text(encoding="utf-8-sig").splitlines()
                 if "@('check_rag --wikipedia 0'" in linea)
-    assert "12/12" in fila and "10/12" not in fila
+    assert "11/12" in fila and "12/12" not in fila
+
+
+@pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
+def test_m_agente_sin_terminal_se_corre_aparte_y_no_es_fallo(tmp_path):
+    cuerpo = ("foreach ($c in @(@(0,$false), @(3,$true), @(3,$false), @(1,$true), @('TIMEOUT',$true))) "
+              "{ Write-Host (Get-Estado $c[0] $c[1]) }\n")
+    dicho = _con_funciones(tmp_path, ["Get-Estado"], cuerpo).split("\n")[:-1]
+    assert dicho == ["ok", "se corre aparte", "fallo", "fallo", "fallo"]
+    # solo la fila de m_agente lleva la marca
+    codigo = sin_comentarios(B8 / "bateria.ps1")
+    marcadas = [l for l in codigo.splitlines() if l.strip().startswith("@('check_") and "$true)" in l]
+    assert len(marcadas) == 1 and "check_m_agente" in marcadas[0]

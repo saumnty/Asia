@@ -147,7 +147,8 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
  ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
         📄 orden de tus pasos: B8_ORDEN.md
         ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
-        ✅ check_rag --wikipedia 0: 10/12 aceptado como informativo (modelo
+        ✅ check_rag --wikipedia 0: 11/12 aceptado en 2.0 (14-dic; modo
+           offline). Antes: 10/12 informativo (modelo
            local, no el código); base y batería en 10
         ⬜ b8-flag sin crear (B8_ORDEN.md, Parte B)
         ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
@@ -245,7 +246,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
            esperan apagado (un commit; lo apruebas tú)
         ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
-        ⬜ batería de check_* sin bajar (wikipedia 10/12 ya aceptado),
+        ⬜ batería de check_* sin bajar (wikipedia 11/12 ya aceptado),
            prueba de humo y ensayo de la vuelta atrás (los corres tú)
         ⬜ 11-dic (tu orden): pruebas V1–V4 y Parte A de B8_ORDEN.md primero; el flag en
            defaults.json y b8-flag solo si V1–V4 salen bien (nada marcado como hecho sin tu prueba)

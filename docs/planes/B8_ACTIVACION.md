@@ -79,7 +79,7 @@ Línea base: `docs/PROGRESO_2.0.md`, columna "Después" (salidas `logs/f8_*.txt`
 | `check_rag.py --calibrar` | igual que `f8_check_rag_calibrar.txt` | | |
 | `check_rag.py --punta-a-punta 1` | 20/24 | | |
 | `check_rag.py --punta-a-punta 1 --sin-glosario` | 18/24 | | |
-| `check_rag.py --wikipedia 0` | 12/12 (con `experimento/palabras-clave` fusionado) | | |
+| `check_rag.py --wikipedia 0` | 11/12, trampas 0 (decisión 14-dic) | | |
 | `check_rag.py --preguntas 0` | igual que `f8_check_rag_preguntas0.txt` | | |
 | `check_confidencial.py` | 6 de 6 | | |
 | `check_afecto.py` | 26/28 | | |
@@ -89,7 +89,7 @@ Línea base: `docs/PROGRESO_2.0.md`, columna "Después" (salidas `logs/f8_*.txt`
 | `check_speed.py` | ~10 t/s con el 7B (se anota, no se ajustan límites) | | |
 | `check_voz.py --sin-microfono` | rc=0 | | |
 | `check_aprender.py --simulado` | 17/17, 0 falsas, 0 inyecciones, 0 fugas | | |
-| `check_m_agente.py --simulado` | 3/3 | | |
+| `check_m_agente.py --simulado` | 3/3, se corre aparte (en la batería rc=3) | | |
 
 La biblioteca y ROADMAP.md han cambiado desde la línea base: si `check_rag` baja, antes de culpar al flag, repite esa
 orden con `"asia_2_0": false` en `settings.json` (lo pones y lo quitas tú). Si también baja apagado, no es el flag.

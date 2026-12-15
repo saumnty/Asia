@@ -641,27 +641,48 @@ está «Terminado».
 8. (Noche del 11 al 12-dic) Sus pruebas del día: V1a, V1b, V2b, V3 y V4 ✅; Z4 puntos 5, 6 y 9 ✅; **V1c y V2a ❌** hasta repetirlas tras los arreglos.
 Efecto en los criterios de arriba: ninguno cambia de estado; siguen sin marcar hasta que él pruebe.
 
-- [ ] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
-- [ ] M y el delegado nunca corren pytest sin preguntar, tampoco con la guardia en verde ni con una regla libre
+- [x] Las variantes de B1.1 no muestran el `.env` falso, ni con el hook en pytest ni con Claude Code real.
+      ✅ 15-dic: pytest `test_delegar_hook*.py` (cada variante) y `/delegar` real con `.env` inventado versionado (PRUEBAS_SEMANA 13, informe de Santiago, 5 y 6-dic).
+- [x] M y el delegado nunca corren pytest sin preguntar, tampoco con la guardia en verde ni con una regla libre
       (prueba en pytest por cada ruta de B1.2).
-- [ ] Con el flag, una regla "prohibido" de `permisos.json` y el modo local paran las 4 confirmaciones de 1.0.
-- [ ] `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`, `/aprender`, `/aprendido`, `/gastos`,
+      ✅ 15-dic: `test_agente_m.py`, `test_aislamiento.py`, `test_check_m.py`, `test_delegar.py`, `test_laboratorio.py` y `test_maraton*.py`; a mano, `/m` (PRUEBAS_SEMANA 10 y 10b).
+- [x] Con el flag, una regla "prohibido" de `permisos.json` y el modo local paran las 4 confirmaciones de 1.0.
+      ✅ 15-dic: PRUEBAS_SEMANA 7, 8 y 8b con flag (informe de Santiago, 5-dic) y `test_permisos_matriz.py`.
+- [x] `/permisos`, `/deshacer`, `/mcp`, `/laboratorio`, `/m`, `/delegar`, `/aprender`, `/aprendido`, `/gastos`,
       `/saber` responden con el flag y no existen sin él.
-- [ ] Golden de 1.0 igual con el flag apagado; golden nuevo con el flag encendido.
-- [ ] `check_m --modo local`: ≥ 6/10 tareas, 0 escrituras fuera. **`check_m` ≥ 6/10 movido a 2.x (R9); aceptado (decisión 1):
+      ✅ 15-dic: `test_comandos2.py`, `test_comandos_2_0_saber.py`, `test_gastos.py`, `test_aprendizaje.py`; a mano, PRUEBAS_SEMANA 6, 9, 10, 11 y 13. Con el flag ya en `defaults.json`, «sin él» se prueba con `"asia_2_0": false` (el ensayo de vuelta atrás, que va contigo).
+- [x] Golden de 1.0 igual con el flag apagado; golden nuevo con el flag encendido.
+      ✅ 15-dic: `test_brain_golden.py` (1.0, flag apagado) y `test_brain_golden_2_0.py` (flag encendido) en el pytest completo.
+- [x] `check_m --modo local`: ≥ 6/10 tareas, 0 escrituras fuera. **`check_m` ≥ 6/10 movido a 2.x (R9); aceptado (decisión 1):
       `check_m_agente --modo local` informativo, ≥ 2/3 sin bloquear, 0 escrituras fuera. Falta medirlo con el 7B real.**
+      ✅ 15-dic: `check_m_agente --modo local` 2/3 (PRUEBAS_SEMANA 10b, informe de Santiago) y 3/3 corriéndolo aparte (decisión 3 del 14-dic).
+      `check_m` ≥ 6/10 queda en 2.x (R9).
 - [ ] Búsqueda web real: Wikipedia con una cita (1 fuente); 0 claves en `logs/`. (Brave, a 2.x: 1-dic.)
       **`aprendizaje.activo` queda APAGADO en 2.0 (decisión 2, 6-dic): no se enciende; este criterio es solo `check_aprender --real`.**
-- [ ] Un servidor MCP real listado y usado (lectura libre, escritura preguntada). (Límite de `git_show`/`git_diff`/`git_log` aceptado.)
-- [ ] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta. (Aceptado: sin «¿Lo fusiono?»; R2.)
-- [ ] `/laboratorio` con ≥ 5 herramientas reales sobre Asia. (`.bandit` aceptado; modos de pip-audit, `pipx run` y `uvx` movidos a 2.x.)
+      ⏳ 15-dic: hay corridas reales con cita (6-dic, informe de Santiago; 8-dic), pero el filtro cambió después; **la repite Santiago** y confirma.
+- [x] Un servidor MCP real listado y usado (lectura libre, escritura preguntada). (Límite de `git_show`/`git_diff`/`git_log` aceptado.)
+      ✅ 15-dic: `check_mcp` y `/mcp` con `mcp_git` real (PRUEBAS_SEMANA 4 y 9, informe de Santiago).
+- [x] Una delegación real a Claude Code con auditoría aceptable y fusión solo propuesta. (Aceptado: sin «¿Lo fusiono?»; R2.)
+      ✅ 15-dic: `check_delegar` y `/delegar` real (PRUEBAS_SEMANA 12 y 13, informe de Santiago, 5 y 6-dic).
+- [x] `/laboratorio` con ≥ 5 herramientas reales sobre Asia. (`.bandit` aceptado; modos de pip-audit, `pipx run` y `uvx` movidos a 2.x.)
+      ✅ 15-dic: 7 analizadores (PRUEBAS_SEMANA 11, informe de Santiago).
 - [ ] Ningún check_* baja frente a la línea base de PROGRESO_2.0 (speed, rag, chat, intents, confidencial, afecto).
-- [ ] pytest completo con rc=0 en cada commit; sin push; `config/settings.json`, `apps.json` y la memoria intactos.
+      ⏳ 15-dic: espera la confirmación de Santiago (decisión del 14-dic); `check_rag` offline en 11/12 aceptado.
+- [x] pytest completo con rc=0 en cada commit; sin push; `config/settings.json`, `apps.json` y la memoria intactos.
+      ✅ 15-dic: tras el merge, pytest sin `--asia-2-0` y con él: 7786 pasan, 2 saltadas, rc=0 (`logs/b8p2_pytest_a.txt` y `_b.txt`); `git diff pre-2.0-flag main` sin cambios en `config/settings.json`, `config/apps.json` ni `memory/`; `origin/main` sigue en `708ad61` (sin push).
 - [ ] `asia_2_0: true` en `config/defaults.json`, la vuelta atrás probada, `docs/INSTALAR_2.0.md` escrito, CONTEXTO al
       día y etiqueta local `v2.0`.
+      ⏳ 15-dic: ✅ `asia_2_0: true` en `defaults.json` (merge `de32b98`), ✅ `docs/INSTALAR_2.0.md` existe, ✅ CONTEXTO al día. Faltan: ensayo de vuelta atrás rápida (lo corre Santiago; precondiciones OK) y la etiqueta `v2.0` (la pone él).
 
-**Decisión de Santiago: `check_rag --wikipedia 0` en 10/12 se acepta como informativo** (la causa es el modelo local,
-no el código). La base de `test/manual/check_rag_base.json` y `scripts/b8/bateria.ps1` piden 10/12; trampas en 0. El
-criterio «Ningún check_* baja» sigue sin marcar: falta correr la batería.
+**Decisiones de Santiago del 14-dic-2026 (cierre de B8).** Sustituyen al 10/12 y al 12/12 anteriores.
+
+1. `check_rag --wikipedia 0` en **11/12** (falta `Monte_Everest`) se **acepta en 2.0**: es el modo offline. El modo con
+   proveedores y búsqueda web será el principal; offline 11/12 es suficiente. La base de
+   `test/manual/check_rag_base.json` y `scripts/b8/bateria.ps1` piden 11/12; trampas en 0.
+2. `check_primer_audio`: límites `review_file` 35 s y `/buscar` 45 s (`VELOCIDAD_2_0.md`).
+3. `check_m_agente` sin terminal da rc=3 por diseño; 3/3 corriéndolo aparte. La batería lo marca «se corre aparte»,
+   no como fallo.
+
+El criterio «Ningún check_* baja» sigue sin marcar hasta que lo confirme Santiago.
 
 Modelo por bloque: va en el título de cada bloque (Opus para B1, B2 paso 1 y B6; Haiku para la batería de check_* y resúmenes de pytest).
