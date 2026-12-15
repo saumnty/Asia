@@ -24,7 +24,7 @@ from core import programas
 from core.laboratorio.adaptadores import ALTA, BAJA, DESCONOCIDO, MEDIA, Adaptador, _nada, hallazgo
 from core.permissions.engine import SECRET_NAMES
 from core.permissions.rules import Request
-from core.secrets_filter import PATTERNS
+from core.secrets_filter import PATTERNS, PERSONALES as DATOS_PERSONALES
 from tools.sandbox import minimal_env
 
 NOMBRE = "exposicion"
@@ -38,7 +38,8 @@ MAX_COMMITS, MAX_BLOBS = 300, 3000
 SEGUNDOS = 60
 # Los patrones genéricos (.env, "contraseña") dan falsos positivos en código (API_KEY = os.environ[...]).
 GENERICOS = {"variable secreta (.env)", "contraseña"}
-PATRONES = [(tipo, rx) for tipo, rx in PATTERNS if tipo not in GENERICOS]
+# Tampoco los datos de una persona (tarjetas, PIN, códigos): en un repo son casi siempre datos de prueba.
+PATRONES = [(tipo, rx) for tipo, rx in PATTERNS if tipo not in GENERICOS | DATOS_PERSONALES]
 ENV_DE_EJEMPLO = {".env.example", ".env.sample", ".env.template"}
 LLAVES = (*(p for p in SECRET_NAMES if not p.startswith(".env")), "*.keystore", "*.jks")
 PERSONALES = ("memory/*.json", "logs/*", "config/settings.json", "data/*")

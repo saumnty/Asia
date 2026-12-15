@@ -96,3 +96,102 @@ def test_el_error_de_gemini_no_muestra_la_clave(monkeypatch):
 
     assert "clave-rara-sin-formato-123" not in answer
     assert answer.startswith("Error usando provider gemini:")
+
+
+# --- Códigos de verificación, PIN, tarjetas y tokens (datos inventados; tarjetas de prueba públicas) -----------
+
+TELEGRAM = "123456789:" + "AAE" + "x" * 32
+NVIDIA = "nvapi-" + "a1B2" * 10
+
+
+@pytest.mark.parametrize("texto, secreto", [
+    ("tu código es 123456", "123456"),
+    ("Tu codigo es: 4821.", "4821"),
+    ("su clave es 908172", "908172"),
+    ("Código de verificación: 1234", "1234"),
+    ("código de un solo uso 55667788", "55667788"),
+    ("your verification code is 123 456", "123 456"),
+    ("security code: 123-456, expira pronto", "123-456"),
+    ("OTP 246810", "246810"),
+    ("G-135790 is your Google verification code", "135790"),
+    ("864209 es tu código de Facebook", "864209"),
+])
+def test_codigos_de_verificacion_solo_tapan_las_cifras(texto, secreto):
+    tapado, hallados = redact(texto)
+
+    assert hallados == ["código de verificación"]
+    assert tapado == texto.replace(secreto, "[SECRETO REDACTADO: código de verificación]")
+
+
+@pytest.mark.parametrize("texto, secreto", [
+    ("PIN: 1234", "1234"),
+    ("mi NIP es 4821", "4821"),
+    ("el pin de la tarjeta es 9087", "9087"),
+    ("CVV 123", "123"),
+    ("cvc=4567", "4567"),
+])
+def test_pin_cvv_y_nip(texto, secreto):
+    tapado, hallados = redact(texto)
+
+    assert hallados == ["PIN/CVV/NIP"]
+    assert secreto not in tapado
+
+
+@pytest.mark.parametrize("numero", [
+    "4111111111111111", "4111 1111 1111 1111", "4111-1111-1111-1111", "5555555555554444",
+    "378282246310005", "3782 822463 10005", "6011111111111117", "30569309025904", "4222222222222",
+])
+def test_tarjetas_que_pasan_luhn(numero):
+    tapado, hallados = redact(f"mi tarjeta {numero}.")
+
+    assert hallados == ["número de tarjeta"]
+    assert tapado == "mi tarjeta [SECRETO REDACTADO: número de tarjeta]."
+
+
+@pytest.mark.parametrize("texto, tipo", [
+    (f"el bot usa {TELEGRAM}", "token de Telegram"),
+    (f"https://api.telegram.org/bot{TELEGRAM}/getMe", "token de Telegram"),
+    (f"clave {NVIDIA}", "token de NVIDIA"),
+])
+def test_tokens_de_telegram_y_nvidia(texto, tipo):
+    tapado, hallados = redact(texto)
+
+    assert hallados == [tipo] and TELEGRAM not in tapado and NVIDIA not in tapado
+
+
+@pytest.mark.parametrize("texto", [
+    # teléfonos
+    "llámame al 55 1234 5678", "+52 55 1234 5678", "+52 1 55 1234 5678", "tel. 5512345678",
+    # años, códigos que no son de un solo uso, pines de una placa
+    "el código es de 2024", "tu código postal es 05300", "código de error 404", "en 1969 llegamos a la Luna",
+    "conecta el pin 13 al LED", "PIN = 5", "la clave del éxito en 2025", "el pingüino 1234",
+    # IDs, fechas, decimales y números que no son tarjetas
+    "pedido 4111111111111112",                      # no pasa Luhn
+    "marca de tiempo 1700000000000",                # pasa o no Luhn, no empieza como tarjeta
+    "ID 9999999999999995", "0000000000000000",
+    "550e8400-e29b-41d4-a716-446655440000", "0.4111111111111111", "ref-4111111111111111",
+    "41111111111111111111",                         # 20 cifras
+    "4111 1111-1111 1111",                          # separadores mezclados
+    "commit 4111111111111111abc",
+    "hora 12:34:56, puerto 11434",
+    "nvapi-corta y 123456:corto",
+])
+def test_no_hay_falsos_positivos(texto):
+    assert redact(texto) == (texto, [])
+
+
+def test_redactar_dos_veces_los_tipos_nuevos_no_cambia_nada():
+    texto = f"tu código es 123456, PIN 9087, 4111 1111 1111 1111, {TELEGRAM}"
+    una, hallados = redact(texto)
+
+    assert len(hallados) == 4
+    assert redact(una) == (una, [])
+
+
+def test_el_laboratorio_no_busca_datos_personales_en_el_codigo():
+    from core.laboratorio import exposicion
+
+    tipos = {tipo for tipo, _ in exposicion.PATRONES}
+
+    assert not tipos & {"código de verificación", "PIN/CVV/NIP", "número de tarjeta"}
+    assert {"token de Telegram", "token de NVIDIA"} <= tipos
