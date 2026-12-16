@@ -207,3 +207,55 @@ def test_un_problema_delicado_no_sale_de_tu_modelo(tmp_path):
 
 def test_los_criterios_por_defecto_son_los_de_santiago_en_su_orden():
     assert d.CRITERIOS == ("seguridad", "costo", "simplicidad", "reversibilidad")
+
+
+def test_el_contexto_dice_que_asia_es_el_asistente_y_no_el_continente(tmp_path):
+    hecho, guion = debate(tmp_path, TODAS)
+
+    sistemas = [m[0]["content"] for m, _ in guion.llamadas]
+    assert all("asistente de IA local del usuario" in s and "No es el continente" in s for s in sistemas)
+    assert hecho.estado == "decidido"
+
+
+def test_una_plantilla_sin_rellenar_se_repite_y_si_sigue_igual_se_descarta(tmp_path):
+    class Plantilla(Guion):
+        repetida = 0
+
+        def completar(self, mensajes, **opciones):
+            sistema = mensajes[0]["content"]
+
+            if "«costo»" in sistema and "Propón UNA solución" in sistema:
+                Plantilla.repetida += 1
+                return "Solución: <solución>\nDebilidad: <debilidad>"
+
+            return super().completar(mensajes, **opciones)
+
+    guion = Plantilla(TODAS)
+    hecho = d.debatir(ON, montar(tmp_path, guion), "¿Dónde guardo las copias?")
+
+    assert Plantilla.repetida == 2                                          # la primera y la repetición
+    assert [p.enfoque for p in hecho.propuestas] == ["riesgo", "simplicidad", "escéptico"]
+    assert any("plantilla" in a and "costo" in a for a in hecho.avisos)
+    assert "<solución>" not in d.informe(hecho)
+
+
+def test_una_plantilla_repetida_con_una_respuesta_de_verdad_se_acepta(tmp_path):
+    class Arregla(Guion):
+        veces = 0
+
+        def completar(self, mensajes, **opciones):
+            if "«costo»" in mensajes[0]["content"] and "Propón UNA solución" in mensajes[0]["content"]:
+                Arregla.veces += 1
+                return "<solución>" if Arregla.veces == 1 else "Copias semanales a un disco externo."
+
+            return super().completar(mensajes, **opciones)
+
+    hecho = d.debatir(ON, montar(tmp_path, Arregla(TODAS)), "¿Dónde guardo las copias?")
+
+    assert Arregla.veces == 2 and hecho.propuestas[0].texto == "Copias semanales a un disco externo."
+
+
+def test_es_plantilla_no_confunde_una_etiqueta_html_dentro_de_una_respuesta_larga():
+    assert d.es_plantilla("<solución>") and d.es_plantilla("Solución: <solución> Debilidad: <debilidad>")
+    assert not d.es_plantilla("Usa una etiqueta <div> con una clase para centrar el contenido en toda la página web.")
+    assert not d.es_plantilla("Copias semanales a un disco externo.")
