@@ -486,6 +486,29 @@ class PromptReader:
 
         app.exit(result=result)
 
+    def print_above(self, text):
+        """Imprime desde otro hilo SOBRE el prompt y deja el texto en el historial de la terminal. Un print suelto en
+        mitad de un prompt de prompt_toolkit se borra al pulsar Enter (el prompt repinta lo suyo); run_in_terminal
+        oculta el prompt, imprime y lo vuelve a pintar debajo."""
+        app = getattr(self.session, "app", None)
+        loop = getattr(app, "loop", None)
+
+        if loop is None or not app.is_running:
+            print(text, flush=True)
+            return
+
+        def mostrar():
+            from prompt_toolkit.application import run_in_terminal
+            from prompt_toolkit.application.current import set_app
+
+            with set_app(app):
+                run_in_terminal(lambda: print(text, flush=True), in_executor=False)
+
+        try:
+            loop.call_soon_threadsafe(mostrar)
+        except RuntimeError:                    # el bucle se cerró justo ahora: sin prompt, un print basta
+            print(text, flush=True)
+
     def discard(self, result):
         """Olvida un aviso que llegó tarde (la línea ya se había cerrado) y quedó para la lectura siguiente."""
         with self.lock:
@@ -1317,14 +1340,15 @@ REMINDERS_FAILED = ("Los recordatorios fallaron ({}): puede que alguno no haya s
                     "revisa data/programacion/programados.json.")
 
 
-def start_reminder_watcher(brain):
+def start_reminder_watcher(brain, read=None):
     from core import flag_2x
 
     if not hasattr(brain, "reminder_tick") or not (puente.activo(getattr(brain, "settings", None))
                                                    or flag_2x.activo(getattr(brain, "settings", None))):
         return None
 
-    return ReminderWatcher(brain, REMINDER_INTERVAL).start()
+    # Con el prompt de prompt_toolkit, los avisos salen por encima de él y quedan en el historial.
+    return ReminderWatcher(brain, REMINDER_INTERVAL, show=getattr(read, "print_above", print)).start()
 
 
 def forget_delegate_sessions(brain):
@@ -1416,7 +1440,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
         if aviso := cableado.arrancar(brain):
             print(aviso)
     watcher = start_hide_watcher(brain)
-    reminders = start_reminder_watcher(brain)
+    reminders = start_reminder_watcher(brain, read)
     forget_delegate_sessions(brain)
 
     try:
