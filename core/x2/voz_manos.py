@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import threading
+import time
 from contextlib import contextmanager
 
 from core.permissions import EJECUTAR, Request
@@ -48,13 +49,57 @@ def _config(session, **cambios):
         session.config = antes
 
 
-def pulsar_y_hablar(session, pulsada):
-    """Escucha mientras pulsada() sea True. Devuelve lo oído, o None si la tecla no estaba pulsada."""
-    if not pulsada():
-        return None
+GRACIA = 12      # sondeos (~0,4 s) al empezar en los que una tecla «suelta» no corta: el vigía ya vio la pulsación
+SUELTA = 3       # sondeos seguidos (~0,1 s) sin tecla para darla por soltada: un parpadeo de la ventana no corta
+
+
+def soltada(pulsada, gracia: int = GRACIA, seguidos: int = SUELTA):
+    """Una función stop_requested() para session.listen: True cuando la tecla lleva `seguidos` sondeos sin pulsarse,
+    sin contar los primeros `gracia`. Así una tecla que parpadea al empezar (la ventana activa cambia un instante,
+    el sondeo llega justo entre dos pulsaciones) no deja la escucha vacía."""
+    estado = {"vistos": 0, "sueltos": 0}
+
+    def parar() -> bool:
+        estado["vistos"] += 1
+        estado["sueltos"] = 0 if pulsada() else estado["sueltos"] + 1
+        return estado["vistos"] > gracia and estado["sueltos"] >= seguidos
+
+    return parar
+
+
+ESPERA_TECLA_S = 0.3     # lo que se espera a ver la tecla al empezar: el vigía la vio, pero puede parpadear
+
+
+def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=time.sleep):
+    """Escucha mientras la tecla siga pulsada. Devuelve lo oído, o None si la tecla no se ve en `espera` segundos
+    (una pulsación vieja o ajena no abre el micrófono)."""
+    limite = time.monotonic() + espera
+
+    while not pulsada():
+        if time.monotonic() >= limite:
+            return None
+
+        dormir(CADA_S / 2)
 
     with _config(session, silence_ms=SIN_FIN_MS):
-        return session.listen(stop_requested=lambda: not pulsada())
+        return session.listen(stop_requested=soltada(pulsada))
+
+
+def vaciar_teclado():
+    """Tira las pulsaciones que se acumularon en la consola mientras se mantenía la tecla (la repetición automática de
+    Ctrl+Espacio): sin esto llegarían todas al siguiente mensaje. Devuelve cuántas tiró."""
+    try:
+        import msvcrt
+    except ImportError:
+        return 0
+
+    tiradas = 0
+
+    while msvcrt.kbhit() and tiradas < 10_000:
+        msvcrt.getwch()
+        tiradas += 1
+
+    return tiradas
 
 
 def _primer_plano() -> int:

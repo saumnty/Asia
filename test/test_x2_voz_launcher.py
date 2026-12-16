@@ -147,3 +147,38 @@ def test_la_tecla_no_escucha_con_una_confirmacion_pendiente(capsys):
     assert launcher.start_talk_key(object(), SimpleNamespace(interrupt=lambda t: None), brain) is None
     assert correr(brain, voz("sí, borra todo"), [launcher.TALK_LINE]) == []         # nadie «contesta» desde la sala
     assert "por confirmar" in capsys.readouterr().err
+
+
+def test_la_tecla_sin_voz_avisa_en_vez_de_callar(capsys):
+    brain = FakeBrain("Hecho.", **{"asia_2_x": True, VOICE_SETTING: True, voz_manos.PULSAR: True})
+    brain.tecla_2x = lambda: True
+    sesion, _ = session(silence(2))
+
+    assert correr(brain, sesion, [launcher.TALK_LINE]) == []
+    assert launcher.TALK_NOTHING in capsys.readouterr().err
+
+
+def test_un_aviso_de_la_tecla_que_llega_tarde_no_queda_para_la_siguiente_lectura():
+    class Sesion:
+        app = None
+
+    lector = launcher.PromptReader(Sesion())
+    lector.interrupt(launcher.TALK_LINE)             # sin prompt en marcha: queda pendiente
+    assert lector.pending == launcher.TALK_LINE
+
+    lector.discard(launcher.WAKE_LINE)               # otro aviso no se toca
+    assert lector.pending == launcher.TALK_LINE
+
+    lector.discard(launcher.TALK_LINE)
+    assert lector.pending is None
+
+
+def test_tras_hablar_con_la_tecla_se_vacia_el_teclado(monkeypatch):
+    vaciadas = []
+    monkeypatch.setattr(voz_manos, "vaciar_teclado", lambda: vaciadas.append(1) or 0)
+    brain = FakeBrain("Hecho.", **{"asia_2_x": True, VOICE_SETTING: True, voz_manos.PULSAR: True})
+    estados = iter([True] * 200)
+    brain.tecla_2x = lambda: next(estados, False)
+
+    assert correr(brain, voz("qué hora es"), [launcher.TALK_LINE]) == ["qué hora es"]
+    assert vaciadas == [1]

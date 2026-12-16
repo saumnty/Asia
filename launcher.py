@@ -432,6 +432,7 @@ WAKE_LINE = "\x00palabra de activación"
 WINDOW_LINE = "\x00ventana"
 # Y cuando la corta la tecla de pulsar-y-hablar (2.x).
 TALK_LINE = "\x00tecla de hablar"
+TALK_NOTHING = "(No te oí. Mantén la tecla mientras hablas y suéltala al terminar.)"
 
 
 class PromptReader:
@@ -484,6 +485,12 @@ class PromptReader:
             app.erase_when_done = True
 
         app.exit(result=result)
+
+    def discard(self, result):
+        """Olvida un aviso que llegó tarde (la línea ya se había cerrado) y quedó para la lectura siguiente."""
+        with self.lock:
+            if self.pending == result:
+                self.pending = None
 
     def interrupt(self, result=WAKE_LINE):
         app = self.session.app
@@ -1504,6 +1511,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 if reminders is not None:
                     reminders.waiting = True
 
+                user = None
+
                 try:
                     user, block = messages.next_message()
                 except KeyboardInterrupt:
@@ -1521,6 +1530,10 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                     if talk is not None:
                         talk.stop()
+
+                        # Si la tecla se vio justo al cerrar la línea, no debe quedar un aviso viejo para la siguiente.
+                        if user != TALK_LINE and hasattr(read, "discard"):
+                            read.discard(TALK_LINE)
 
             # Llegó algo de la ventanita (o se cerró): se atiende al empezar la vuelta.
             if block is None and user == WINDOW_LINE:
@@ -1543,12 +1556,17 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
 
+                heard = None
+
                 try:
                     heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain))
                 except Exception as e:
                     print(f"No pude escuchar: {e}", file=sys.stderr)
+                finally:
+                    voz_manos.vaciar_teclado()      # la repetición de Ctrl+Espacio no debe llegar al siguiente mensaje
 
                 if heard is None or not heard.text:
+                    print(TALK_NOTHING, file=sys.stderr)
                     continue
 
                 if awaiting_confirmation(brain):        # algo quedó pendiente mientras se escuchaba: no es un «sí»
