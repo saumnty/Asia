@@ -259,3 +259,23 @@ def test_es_plantilla_no_confunde_una_etiqueta_html_dentro_de_una_respuesta_larg
     assert d.es_plantilla("<solución>") and d.es_plantilla("Solución: <solución> Debilidad: <debilidad>")
     assert not d.es_plantilla("Usa una etiqueta <div> con una clase para centrar el contenido en toda la página web.")
     assert not d.es_plantilla("Copias semanales a un disco externo.")
+
+
+def test_los_rotulos_de_plantilla_se_quitan_de_las_propuestas(tmp_path):
+    guion = Guion(TODAS, propuestas={
+        "costo": "**Propuesta de solución:**\nCopias semanales a un disco externo.\n**Debilidad:** el disco se puede perder.",
+        "riesgo": "**Solución:** Copias cifradas en dos sitios.",
+        "simplicidad": "Solución: una carpeta sincronizada.",
+        "escéptico": "## Propuesta de solución\nMedir antes de copiar nada."})
+    hecho = d.debatir(ON, montar(tmp_path, guion), "¿Dónde guardo las copias?")
+    textos = {p.enfoque: p.texto for p in hecho.propuestas}
+
+    assert textos["costo"] == "Copias semanales a un disco externo.\n**Debilidad:** el disco se puede perder."
+    assert textos["riesgo"] == "Copias cifradas en dos sitios."
+    assert textos["simplicidad"] == "una carpeta sincronizada."
+    assert textos["escéptico"] == "Medir antes de copiar nada."
+
+
+def test_sin_rotulos_no_toca_el_texto_que_solo_menciona_la_palabra():
+    assert d.sin_rotulos("La solución más simple es copiar.\nLa propuesta de A es mala.") == \
+        "La solución más simple es copiar.\nLa propuesta de A es mala."

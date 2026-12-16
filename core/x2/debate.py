@@ -97,6 +97,18 @@ def limpio(texto, tope=MAX_APORTE) -> str:
     return "" if es_inyeccion(plano) else plano
 
 
+_ROTULO = r"(?:propuesta(?:\s+de\s+(?:la\s+)?soluci[oó]n)?|(?:tu|mi)\s+(?:soluci[oó]n|propuesta)|soluci[oó]n(?:\s+propuesta)?|respuesta)"
+ROTULOS = re.compile(rf"^[ \t]*(?:#+[ \t]*)?(?:(?:\*\*|__){_ROTULO}[ \t]*:?[ \t]*(?:\*\*|__)[ \t]*:?|{_ROTULO}[ \t]*:)[ \t]*"
+                     rf"|^[ \t]*#+[ \t]*{_ROTULO}[ \t]*:?[ \t]*$\n?",
+                     re.IGNORECASE | re.MULTILINE)
+
+
+def sin_rotulos(texto) -> str:
+    """Quita los rótulos de plantilla al inicio de una línea («**Propuesta de solución:**», «Solución:»); el texto que
+    sigue se queda. «Debilidad:» no se toca: el encargo pide esa parte y es contenido."""
+    return ROTULOS.sub("", str(texto or "")).strip()
+
+
 def es_plantilla(texto) -> bool:
     """El abogado dejó la plantilla tal cual («<solución>»): marcadores entre < > en vez de una respuesta. Un `<div>`
     suelto dentro de una respuesta de verdad no cuenta: hace falta un marcador conocido, o que casi no quede texto."""
@@ -212,14 +224,14 @@ def debatir(settings, completador, problema, *, enfoques=None, rondas=RONDAS, to
         sistema = (f"Eres el abogado del enfoque «{enfoque}». {ENFOQUES[enfoque]} Propón UNA solución "
                    "concreta y di su mayor debilidad.")
         respuesta = sesion.decir(sistema, f"Problema:\n{enunciado}", TOKENS_RESPUESTA, TOKENS_JUEZ)
-        aporte = limpio(respuesta)
+        aporte = sin_rotulos(limpio(respuesta))
 
         if aporte and es_plantilla(aporte):
             # Dejó la plantilla («<solución>»): se repite una vez, pidiendo la respuesta de verdad.
             _avisar(debate, f"El abogado «{enfoque}» dejó la plantilla sin rellenar: le pedí que la repitiera.")
             respuesta = sesion.decir(sistema + " Escribe tu solución real con tus propias palabras; no dejes marcadores "
                                      "entre < y > ni plantillas.", f"Problema:\n{enunciado}", TOKENS_RESPUESTA, TOKENS_JUEZ)
-            aporte = limpio(respuesta)
+            aporte = sin_rotulos(limpio(respuesta))
 
             if es_plantilla(aporte):
                 aporte, respuesta = "", None
