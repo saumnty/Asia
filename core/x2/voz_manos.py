@@ -31,11 +31,15 @@ CADA_S = 0.05
 SIN_TECLA = f'La tecla de "{TECLA}" no vale: usa "ctrl+espacio", "F8" (de F1 a F12) o "ctrl+f8".'
 
 
+PREGUNTAS = {"pulsar-y-hablar": "¿Enciendo la tecla para hablar en esta sesión?",
+             "conversación seguida": "¿Dejo el micrófono abierto unos segundos después de cada respuesta, en esta sesión?"}
+
+
 def activar(que: str, settings, engine, ask=None):
     """La puerta (flag y tu «sí») para "pulsar-y-hablar" o "conversación seguida"."""
     return puerta(settings, engine, Request(
         "voz", "ejecutar", que, nivel=EJECUTAR, origen="voz_manos",
-        pregunta=f"¿Activo {que}? Usa tu micrófono.", detalle="El audio no se guarda en disco."), ask)
+        pregunta=PREGUNTAS.get(que, f"¿Activo {que} en esta sesión?"), detalle="Usa tu micrófono. El audio no se guarda en disco."), ask)
 
 
 @contextmanager

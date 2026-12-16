@@ -182,3 +182,18 @@ def test_tras_hablar_con_la_tecla_se_vacia_el_teclado(monkeypatch):
 
     assert correr(brain, voz("qué hora es"), [launcher.TALK_LINE]) == ["qué hora es"]
     assert vaciadas == [1]
+
+
+@pytest.mark.parametrize("que,esperada", [("pulsar-y-hablar", "¿Enciendo la tecla para hablar en esta sesión?"),
+                                          ("conversación seguida", None)])
+def test_la_pregunta_de_encender_el_microfono_es_clara(tmp_path, que, esperada):
+    engine = PermissionEngine(folders=[tmp_path])
+    preguntas = []
+    SettingsManager.set_overrides({"asia_2_x": True})
+
+    puerta = voz_manos.activar(que, SettingsManager(), engine, lambda p, d: preguntas.append(p) or ("sí", "texto"))
+
+    assert puerta.permitido and len(preguntas) == 1
+    texto = preguntas[0]
+    assert "deshacer" not in texto and "código" not in texto and "voz_manos" not in texto
+    assert texto == esperada if esperada else texto.startswith("¿Dejo el micrófono abierto")

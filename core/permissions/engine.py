@@ -1138,6 +1138,12 @@ class PermissionEngine:
                                  or request.accion == "aprobar") and decision.nivel != LEER                 and decision.regla != "codigo-de-agente":
             text = request.pregunta
 
+        # Encender el micrófono (/pulsar, /conversacion) no corre código de nadie ni deja nada que deshacer: la frase
+        # es la de quien llama, sin «voz_manos pide» ni el aviso de irreversible. Solo cambia el texto: la decisión
+        # (la regla, el nivel y la bitácora) sigue siendo la de siempre.
+        if request.herramienta == "voz" and request.accion == "ejecutar" and request.pregunta:
+            return request.pregunta
+
         if request.origen != "asia" and decision.nivel != LEER:
             text = f"{request.origen} pide: {text}"
 
