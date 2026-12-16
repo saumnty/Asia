@@ -197,3 +197,29 @@ def test_la_pregunta_de_encender_el_microfono_es_clara(tmp_path, que, esperada):
     texto = preguntas[0]
     assert "deshacer" not in texto and "código" not in texto and "voz_manos" not in texto
     assert texto == esperada if esperada else texto.startswith("¿Dejo el micrófono abierto")
+
+
+def test_pulsar_prueba_enciende_el_modo_y_off_lo_apaga(tmp_path):
+    engine = PermissionEngine(folders=[tmp_path])
+    brain = SimpleNamespace(settings=SettingsManager(), sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
+                            correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("sí", "texto")))
+    SettingsManager.set_overrides({"asia_2_x": True})
+
+    assert voz_manos.PRUEBA_TEXTO == cableado.comando(brain, "/pulsar prueba")
+    assert brain.settings.get(voz_manos.PULSAR) is True and brain.settings.get(voz_manos.PRUEBA) is True
+    assert "prueba" in cableado.comando(brain, "/pulsar prueba off") and not brain.settings.get(voz_manos.PRUEBA)
+    assert brain.settings.get(voz_manos.PULSAR) is True                       # sigue encendido, solo sale de la prueba
+    cableado.comando(brain, "/pulsar prueba")
+    cableado.comando(brain, "/pulsar off")
+    assert not brain.settings.get(voz_manos.PULSAR) and not brain.settings.get(voz_manos.PRUEBA)
+    assert cableado.comando(brain, "/pulsar prueba otra").startswith("Uso:")
+
+
+def test_pulsar_prueba_sin_tu_si_no_enciende_nada(tmp_path):
+    engine = PermissionEngine(folders=[tmp_path])
+    brain = SimpleNamespace(settings=SettingsManager(), sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
+                            correr_con_permisos=lambda nombre, fn: fn(None))
+    SettingsManager.set_overrides({"asia_2_x": True})
+
+    assert cableado.comando(brain, "/pulsar prueba") != voz_manos.PRUEBA_TEXTO
+    assert not brain.settings.get(voz_manos.PULSAR) and not brain.settings.get(voz_manos.PRUEBA)

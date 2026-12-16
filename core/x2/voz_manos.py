@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 
 from core.permissions import EJECUTAR, Request
 from core.x2.comun import puerta
@@ -24,6 +25,7 @@ SIN_FIN_MS = 10 ** 9        # con la tecla pulsada, una pausa no corta la frase
 DESPEDIDAS = frozenset({"ya", "gracias", "nada mas", "nada más", "para", "silencio", "adios", "adiós"})
 CONVERSACION = "conversacion_seguida_2x"      # valores de sesión
 PULSAR = "pulsar_hablar_2x"
+PRUEBA = "pulsar_prueba_2x"                   # valor de sesión: cada pulsación muestra el diagnóstico en vez de enviar
 TECLA = "tecla_hablar_2x"                     # de tu settings.json
 TECLA_DEFECTO = "ctrl+espacio"
 VENTANA = "ventana_hablar_2x"                 # valor de sesión: la ventana donde encendiste /pulsar
@@ -87,6 +89,141 @@ def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=tim
 
     with _config(session, silence_ms=SIN_FIN_MS):
         return session.listen(stop_requested=soltada(pulsada))
+
+
+def info_entrada(sd=None) -> list:
+    """Las líneas sobre el micrófono: dispositivo de entrada, canales, frecuencia propia y si acepta la de Asia (16 kHz).
+    Sin sounddevice o sin dispositivo lo dice; nunca lanza."""
+    from core.voice.audio import SAMPLE_RATE
+
+    try:
+        if sd is None:
+            import sounddevice as sd
+
+        dispositivo = sd.query_devices(kind="input")
+        indice = dispositivo.get("index", "?")
+        lineas = [f"Dispositivo de entrada: [{indice}] {dispositivo.get('name')} (canales {dispositivo.get('max_input_channels')})",
+                  f"Frecuencia propia del dispositivo: {int(dispositivo.get('default_samplerate') or 0)} Hz · Asia graba a "
+                  f"{SAMPLE_RATE} Hz"]
+
+        try:
+            sd.check_input_settings(device=dispositivo.get("index"), samplerate=SAMPLE_RATE, channels=1, dtype="float32")
+            lineas.append(f"El dispositivo acepta {SAMPLE_RATE} Hz mono: sí")
+        except Exception as error:
+            lineas.append(f"El dispositivo acepta {SAMPLE_RATE} Hz mono: NO ({type(error).__name__}: {error})")
+
+        return lineas
+    except Exception as error:
+        return [f"No pude consultar el micrófono ({type(error).__name__}: {error})"]
+
+
+@dataclass
+class Prueba:
+    """Lo medido en una pulsación de /pulsar prueba."""
+    espera_ms: int = 0              # hasta ver la tecla (None-ish: vista=False)
+    vista: bool = False
+    sondeos: int = 0                # cuántas veces se miró la tecla mientras se grababa
+    sondeos_pulsada: int = 0
+    primer_suelta: int = 0          # sondeo en que se dio por soltada (0: no se soltó antes de acabar la grabación)
+    tramos: int = 0                 # tramos grabados (32 ms cada uno)
+    pico: float = 0.0               # nivel máximo de la señal, de 0 a 1
+    rms_max: float = 0.0
+    motivo: str = ""
+    texto: str = ""
+    error: str = ""
+    en_foco: bool | None = None
+    bajada: bool | None = None
+
+
+def _db(nivel: float) -> str:
+    import math
+
+    return f"{20 * math.log10(nivel):.0f} dBFS" if nivel > 0 else "-inf dBFS (silencio absoluto)"
+
+
+def prueba_pulsar(session, pulsada, bajada=None, foco=None, espera: float = ESPERA_TECLA_S, dormir=time.sleep) -> Prueba:
+    """Lo mismo que pulsar_y_hablar, pero midiendo: cuánto tardó en verse la tecla, cuántos sondeos la vieron, cuántos
+    tramos se grabaron, el nivel máximo del audio y por qué paró. `bajada()` es la tecla sin mirar la ventana y `foco()`
+    si Asia está delante: así se ve si falla la tecla, la ventana o el audio. No guarda audio."""
+    datos = Prueba()
+    inicio = time.monotonic()
+    limite = inicio + espera
+
+    def instantanea():
+        datos.bajada = bool(bajada()) if bajada else None
+        datos.en_foco = bool(foco()) if foco else None
+
+    while not pulsada():
+        if time.monotonic() >= limite:
+            datos.espera_ms = int((time.monotonic() - inicio) * 1000)
+            instantanea()
+            return datos
+
+        dormir(CADA_S / 2)
+
+    datos.vista, datos.espera_ms = True, int((time.monotonic() - inicio) * 1000)
+    def mirada() -> bool:                    # una sola mirada por sondeo, como en la escucha real
+        hay = bool(pulsada())
+        datos.sondeos += 1
+        datos.sondeos_pulsada += hay
+        return hay
+
+    parar = soltada(mirada)
+
+    def contar() -> bool:
+        fin = parar()
+
+        if fin and not datos.primer_suelta:
+            datos.primer_suelta = datos.sondeos
+
+        return fin
+
+    def nivel(tramo):
+        import numpy as np
+
+        datos.tramos += 1
+        absoluto = np.abs(np.asarray(tramo, dtype=np.float32))
+
+        if len(absoluto):
+            datos.pico = max(datos.pico, float(absoluto.max()))
+            datos.rms_max = max(datos.rms_max, float(np.sqrt(np.mean(np.square(absoluto)))))
+
+    try:
+        with _config(session, silence_ms=SIN_FIN_MS):
+            oido = session.listen(stop_requested=contar, on_level=nivel)
+
+        datos.motivo, datos.texto = str(getattr(oido, "reason", "") or ""), str(getattr(oido, "text", "") or "")
+    except Exception as error:
+        datos.error = f"{type(error).__name__}: {error}"
+
+    instantanea()
+    return datos
+
+
+def informe_prueba(datos: Prueba, entrada=()) -> str:
+    """El diagnóstico de una pulsación, en líneas cortas; con la causa probable solo cuando los datos la dicen."""
+    from core.voice.audio import FRAME, SAMPLE_RATE
+
+    ms = int(datos.tramos * FRAME / SAMPLE_RATE * 1000)
+    lineas = ["── /pulsar prueba ──", *entrada,
+              f"Tecla: {'vista' if datos.vista else 'NO vista'} tras {datos.espera_ms} ms (tope {int(ESPERA_TECLA_S * 1000)} ms)"
+              f" · tecla bajada (sin mirar la ventana): {_si_no(datos.bajada)} · Asia delante: {_si_no(datos.en_foco)}"]
+
+    if datos.vista:
+        lineas.append(f"Sondeos de la tecla: {datos.sondeos} ({datos.sondeos_pulsada} con la tecla bajada)"
+                      + (f" · la dio por soltada en el sondeo {datos.primer_suelta}" if datos.primer_suelta else ""))
+        lineas.append(f"Grabó: {ms} ms ({datos.tramos} tramos de 32 ms) · nivel máximo: {datos.pico:.4f} ({_db(datos.pico)})"
+                      f" · RMS máximo: {datos.rms_max:.4f} ({_db(datos.rms_max)})")
+        lineas.append(f"Motivo de fin: {datos.motivo or '(ninguno)'} · texto: «{datos.texto}»")
+
+    if datos.error:
+        lineas.append(f"Error al escuchar: {datos.error}")
+
+    return "\n".join(lineas)
+
+
+def _si_no(valor) -> str:
+    return "?" if valor is None else "sí" if valor else "no"
 
 
 def vaciar_teclado():
@@ -304,6 +441,33 @@ def tecla_pulsada(nombre, ventana=None):
     return lambda: all(_abajo(c) for c in codigos) and en_foco(ventana)
 
 
+def info_ventana(ventana=None) -> str:
+    """La ventana que tiene el foco y por qué cuenta (o no) como de Asia; para el diagnóstico. Nunca lanza."""
+    try:
+        activa = _primer_plano()
+        pid = _pid_de(activa)
+        nombre = (_procesos().get(pid) or (0, "?"))[1]
+        return (f"Ventana activa: {activa} (pid {pid}, {nombre}) · ventana de /pulsar on: {ventana or '?'} · "
+                f"consola de Asia: {_consola()} · pids de Asia y su terminal: {sorted(_propios())}")
+    except Exception as error:
+        return f"No pude ver la ventana activa ({type(error).__name__})"
+
+
+def prueba_de_pulsacion(session, brain) -> str:
+    """/pulsar prueba: una pulsación medida de punta a punta (la misma tecla y el mismo micrófono que /pulsar); el informe."""
+    ventana = brain.settings.get(VENTANA)
+    nombre = brain.settings.get(TECLA)
+    codigos = codigos_de(nombre)
+    pulsada = getattr(brain, "tecla_2x", None) or tecla_pulsada(nombre, ventana)
+
+    if pulsada is None:
+        return "Esta prueba necesita Windows y una tecla válida."
+
+    bajada = (lambda: all(_abajo(c) for c in codigos)) if codigos and sys.platform == "win32" else None
+    datos = prueba_pulsar(session, pulsada, bajada, lambda: en_foco(ventana))
+    return informe_prueba(datos, [*info_entrada(), info_ventana(ventana)])
+
+
 class VigiaTecla:
     """Mientras se espera el mensaje, mira la tecla y avisa una vez al pulsarla."""
 
@@ -373,7 +537,7 @@ def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> s
     accion = str(resto or "").strip().lower()
 
     if accion == "off":
-        set_session(**{clave: None})
+        set_session(**{clave: None, **({PRUEBA: None} if clave == PULSAR else {})})
         return f"Apagado: {que}."
 
     if accion != "on":
@@ -399,5 +563,31 @@ def comando_conversacion(brain, resto, engine, ask) -> str:
     return _interruptor(brain, resto, engine, ask, "conversación seguida", CONVERSACION, "Uso: /conversacion on|off")
 
 
+PRUEBA_TEXTO = ("Modo prueba: con /voz, mantén la tecla, habla y suéltala. En vez de enviar lo que digas, te muestro el micrófono, "
+                "la frecuencia, cuántos ms grabó y el nivel máximo. «/pulsar prueba off» sale; no se guarda audio.")
+
+
 def comando_pulsar(brain, resto, engine, ask) -> str:
-    return _interruptor(brain, resto, engine, ask, "pulsar-y-hablar", PULSAR, "Uso: /pulsar on|off")
+    uso = "Uso: /pulsar on|off|prueba"
+    partes = str(resto or "").strip().lower().split()
+
+    if partes[:1] == ["prueba"] and len(partes) <= 2:
+        from core.actions.models import set_session
+
+        if partes[1:] == ["off"]:
+            set_session(**{PRUEBA: None})
+            return "Salí del modo prueba de /pulsar."
+
+        if partes[1:]:
+            return uso
+
+        if not brain.settings.get(PULSAR):
+            respuesta = _interruptor(brain, "on", engine, ask, "pulsar-y-hablar", PULSAR, uso)
+
+            if not brain.settings.get(PULSAR):
+                return respuesta
+
+        set_session(**{PRUEBA: True})
+        return PRUEBA_TEXTO
+
+    return _interruptor(brain, resto, engine, ask, "pulsar-y-hablar", PULSAR, uso)

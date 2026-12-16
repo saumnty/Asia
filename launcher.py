@@ -1580,6 +1580,17 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
 
+                if brain.settings.get(voz_manos.PRUEBA):
+                    # /pulsar prueba: se mide la pulsación y se muestra, sin enviar nada al cerebro.
+                    try:
+                        print(voz_manos.prueba_de_pulsacion(voice, brain), file=sys.stderr)
+                    except Exception as e:
+                        print(f"No pude hacer la prueba: {type(e).__name__}: {e}", file=sys.stderr)
+                    finally:
+                        voz_manos.vaciar_teclado()
+
+                    continue
+
                 heard, failed = None, False
 
                 try:

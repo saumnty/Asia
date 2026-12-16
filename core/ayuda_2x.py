@@ -40,7 +40,7 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
          ("/animo", "tu registro de ánimo local (apagado hasta /animo on); sin frases y nunca sale", "/animo 2026-12"),
          ("/conversacion", "tras responder por voz, sigue escuchando unos segundos (sin probar con micrófono)",
           "/conversacion on"),
-         ("/pulsar", "pulsar-y-hablar con Ctrl+Espacio (o la tecla que pongas en tecla_hablar_2x); solo con Asia delante (sin probar con micrófono)", "/pulsar on"),
+         ("/pulsar", "pulsar-y-hablar con Ctrl+Espacio (o la tecla que pongas en tecla_hablar_2x); solo con Asia delante; «/pulsar prueba» mide la pulsación y el micrófono", "/pulsar on"),
          ("/buscar --web", "busca en la web y dice si lo respaldan 2 sitios distintos", "/buscar --web quién fue Hermite"),
          ("/reversa", "ingeniería inversa de algo tuyo o con permiso escrito (sin sandbox, solo dice qué correría)",
           "/reversa C:\\ruta\\mi.exe"),

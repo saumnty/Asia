@@ -1,4 +1,4 @@
-# Contexto de Asia · 15-dic-2026
+# Contexto de Asia · 16-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 16-dic (tus pruebas del lote 15-dic con asia_2_x: Excel, debate, /programar y resumen ✅), rama `2x-maraton`, sin push, tres arreglos: (1) «crea un Word…»: el nombre del archivo sale del pedido (`parrafo_sobre_asia.docx`), se quitan los encabezados de plantilla («Título») y el modelo recibe que Asia es tu asistente, no el continente. (2) `/debate`: se quitan rótulos de plantilla («**Propuesta de solución:**», «**Solución:**») al inicio de las propuestas. (3) `/pulsar prueba`: diagnóstico (micrófono de entrada, frecuencia, ms grabados, nivel máximo, tecla vista, ventana delante, por qué paró); **sin arreglo adivinado**: falta que lo corras en tu PC y me pases lo que muestre.
 - 15-dic (lote de tus pruebas con asia_2_x, noche), rama `2x-maraton`, sin push: seis arreglos, uno por commit. (1) `/pulsar`:
   con consola real, VAD y Whisper reales y micrófono simulado el camino grababa bien; lo que fallaba en silencio era el primer
   sondeo de la tecla (devolvía None sin grabar), un hueco de un sondeo que cortaba la escucha y la repetición de Ctrl+Espacio
@@ -627,6 +628,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Correr `/voz`, `/pulsar prueba`, mantener Ctrl+Espacio, hablar y soltar (varias veces, también en silencio y sin hablar) y pasar lo que imprime: con eso se arregla `/pulsar` en PowerShell/Windows Terminal.
 - Volver a probar a mano el lote del 15-dic (noche): `/pulsar`, «crea un Excel…», `/debate`, aviso de `/programar` y resumen de sesión (docs/planes/FALTA_SANTIAGO.md, «Volver a probar a mano»).
 - Leer docs/planes/FALTA_SANTIAGO.md (qué instalar, ajustes y pruebas a mano del maratón 15-dic).
 - Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (14-dic): alcance de la
