@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core import flag_2x, paths
-from core.x2 import escritores
+from core.x2 import comun, escritores
 
 CARPETA = paths.DATA_DIR / "documentos"
 MAX_INTENTOS_NOMBRE = 99
@@ -37,22 +37,17 @@ FORMATOS = (
 EXTENSION = {"xlsx": ".xlsx", "docx": ".docx", "csv": ".csv", "markdown": ".md"}
 NOMBRE_FORMATO = {"xlsx": "Excel", "docx": "Word", "csv": "CSV", "markdown": "Markdown"}
 
-ESQUEMA = {
-    "xlsx": 'Responde SOLO un objeto JSON: {"nombre": "frutas_y_precios", "filas": [["Fruta", "Precio"], ["Manzana", 25]]}. '
-            "La primera fila son los encabezados; los números van como números, sin signo de moneda. "
-            "«nombre» son pocas palabras en minúsculas sin acentos, con guiones bajos.",
-    "csv": 'Responde SOLO un objeto JSON: {"nombre": "frutas_y_precios", "filas": [["Fruta", "Precio"], ["Manzana", 25]]}. '
-           "La primera fila son los encabezados; los números van como números. «nombre» son pocas palabras en "
-           "minúsculas sin acentos, con guiones bajos.",
-    "docx": 'Responde SOLO un objeto JSON: {"nombre": "carta_de_aviso", "bloques": [["titulo", 1, "Título"], '
-            '["parrafo", "Texto."], ["lista", ["uno", "dos"]], ["tabla", [["Columna A", "Columna B"], ["a", "b"]]]]}. '
-            "Tipos de bloque: titulo (nivel 1 a 3), parrafo, lista y tabla. «nombre» son pocas palabras en minúsculas "
-            "sin acentos, con guiones bajos.",
-    "markdown": 'Responde SOLO un objeto JSON: {"nombre": "notas_de_clase", "bloques": [["titulo", 1, "Título"], '
-                '["parrafo", "Texto."], ["lista", ["uno", "dos"]], ["tabla", [["Columna A", "Columna B"], ["a", "b"]]]]}. '
-                "Tipos de bloque: titulo (nivel 1 a 3), parrafo, lista y tabla. «nombre» son pocas palabras en "
-                "minúsculas sin acentos, con guiones bajos.",
-}
+FORMA_FILAS = ('Responde SOLO un objeto JSON con esta forma: {"filas": [["Fruta", "Precio"], ["Manzana", 25]]}. '
+               "Ese ejemplo es solo de forma: escribe lo que pide el usuario. La primera fila son los encabezados; los "
+               "números van como números, sin signo de moneda.")
+FORMA_BLOQUES = ('Responde SOLO un objeto JSON con esta forma: {"bloques": [["parrafo", "Texto."], ["lista", ["uno", "dos"]], '
+                 '["tabla", [["Fruta", "Precio"], ["Manzana", "25"]]]]}. Ese ejemplo es solo de forma: escribe lo que pide '
+                 "el usuario, nada más (si pide un párrafo, un solo bloque «parrafo»; sin listas ni tablas que no pida). "
+                 "Tipos de bloque: titulo (así: [\"titulo\", 1, \"texto\"], nivel 1 a 3), parrafo, lista y tabla. Pon un título "
+                 "solo si el usuario lo pide o el documento es largo, y nunca un encabezado genérico como «Título».")
+ESQUEMA = {"xlsx": FORMA_FILAS, "csv": FORMA_FILAS, "docx": FORMA_BLOQUES, "markdown": FORMA_BLOQUES}
+# Encabezados de plantilla que un modelo pequeño deja tal cual (se quitan; no son contenido).
+TITULOS_GENERICOS = frozenset({"titulo", "titulo del documento", "titulo aqui", "encabezado", "title", "heading", "subtitulo"})
 SIN_MODELO = "No pude escribir el contenido con el modelo local ({motivo}). No creé nada."
 CONTENIDO_MALO = "El modelo local no devolvió algo que pueda guardar como {formato}. No creé nada; prueba de nuevo."
 
@@ -61,6 +56,7 @@ CONTENIDO_MALO = "El modelo local no devolvió algo que pueda guardar como {form
 class Pedido:
     formato: str
     texto: str
+    nombre: str = ""          # sacado del pedido, no del modelo (un modelo pequeño copia el nombre del ejemplo)
 
 
 def entender(texto) -> Pedido | None:
@@ -76,9 +72,18 @@ def entender(texto) -> Pedido | None:
         union = re.search(VERBO.pattern + r"((?:\s+[\wáéíóúñü]+){0,4}?)\s+" + patron.pattern, plano, re.IGNORECASE)
 
         if union and not BLOQUEA.search(union[1]):
-            return Pedido(formato, plano)
+            return Pedido(formato, plano, nombre_del_pedido(plano[union.end():]))
 
     return None
+
+
+PALABRAS_VACIAS = frozenset({"un", "una", "unos", "unas", "el", "la", "los", "las", "con", "que", "tenga", "diga", "me"})
+
+
+def nombre_del_pedido(resto: str) -> str:
+    """Un nombre de archivo con lo que sigue al formato («un párrafo sobre Asia» → parrafo_sobre_asia); "" si no queda nada."""
+    palabras = [w for w in re.findall(r"[\wáéíóúñü]+", resto.lower()) if w not in PALABRAS_VACIAS]
+    return nombre_seguro("_".join(palabras[:6]), "")
 
 
 def _sin_acentos(texto: str) -> str:
@@ -114,6 +119,14 @@ def _json(texto):
     return dato if isinstance(dato, dict) else None
 
 
+def _titulo_generico(bloque) -> bool:
+    """Un bloque «titulo» cuyo texto es un rótulo de plantilla («Título»): no se escribe."""
+    if not isinstance(bloque, (list, tuple)) or len(bloque) != 3 or bloque[0] != "titulo" or not isinstance(bloque[2], str):
+        return False
+
+    return _sin_acentos(" ".join(bloque[2].split()).strip(" :*#.").lower()) in TITULOS_GENERICOS
+
+
 def contenido_de(formato: str, dato):
     """El contenido para el escritor, de lo que contestó el modelo; lanza ErrorEscritor si no sirve.
     La validez la dicen los propios escritores (los mismos que usaría cualquier otra parte)."""
@@ -126,6 +139,9 @@ def contenido_de(formato: str, dato):
     if not isinstance(contenido, list):        # Markdown aceptaría un texto suelto: el del modelo no entra sin bloques
         raise escritores.ErrorEscritor("Falta la lista.")
 
+    if clave == "bloques":
+        contenido = [b for b in contenido if not _titulo_generico(b)]
+
     escritores.ESCRITORES[formato](contenido)              # valida (y comprueba que la librería esté instalada)
     return contenido
 
@@ -133,16 +149,17 @@ def contenido_de(formato: str, dato):
 def pedir_contenido(chat, pedido: Pedido):
     """Lo que escribe el modelo, ya validado: (nombre, contenido). Un reintento si no sirvió. Lanza ErrorEscritor si
     falta una librería, y ValueError con el motivo si el modelo no dio nada útil."""
-    instruccion = (f"Eres Asia, la asistente del usuario. Te pide un archivo {NOMBRE_FORMATO[pedido.formato]}. "
-                   f"{ESQUEMA[pedido.formato]} Nada de texto fuera del JSON. Usa datos plausibles y breves si el "
-                   f"usuario no da los suyos.\n\nPedido del usuario:\n{pedido.texto}")
+    instruccion = (f"Eres Asia, la asistente del usuario. {comun.CONTEXTO_ASIA} Te pide un archivo "
+                   f"{NOMBRE_FORMATO[pedido.formato]}. {ESQUEMA[pedido.formato]} Nada de texto fuera del JSON. Usa datos "
+                   f"plausibles y breves si el usuario no da los suyos.\n\nPedido del usuario:\n{pedido.texto}")
     aviso = ""
 
     for _ in range(2):
         dato = _json(chat(instruccion + aviso))
 
         try:
-            return nombre_seguro((dato or {}).get("nombre"), "documento"), contenido_de(pedido.formato, dato)
+            contenido = contenido_de(pedido.formato, dato)
+            return pedido.nombre or nombre_seguro((dato or {}).get("nombre"), "documento"), contenido
         except escritores.ErrorEscritor as error:
             if "instalar" in str(error):                    # falta openpyxl o python-docx: reintentar no lo arregla
                 raise

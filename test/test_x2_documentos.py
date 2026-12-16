@@ -75,8 +75,8 @@ def test_crea_el_excel_en_la_carpeta_y_dice_donde(tmp_path):
     modelo = Modelo(FRUTAS)
     respuesta = cableado.documento(cerebro(tmp_path, modelo), "crea un Excel con 3 frutas y sus precios")
 
-    archivo = tmp_path / "documentos" / "frutas_y_precios.xlsx"
-    assert "Listo" in respuesta and "frutas_y_precios.xlsx" in respuesta and archivo.exists()
+    archivo = tmp_path / "documentos" / "3_frutas_y_sus_precios.xlsx"
+    assert "Listo" in respuesta and "3_frutas_y_sus_precios.xlsx" in respuesta and archivo.exists()
     hoja = openpyxl.load_workbook(archivo).active
     assert [[c.value for c in f] for f in hoja.iter_rows()] == FRUTAS["filas"]
     assert "3 frutas" in modelo.prompts[0]                       # el modelo ve el pedido
@@ -97,26 +97,26 @@ def test_csv_y_markdown(tmp_path):
     cableado.documento(cerebro(tmp_path, Modelo(FRUTAS)), "genera un csv con frutas")
     cableado.documento(cerebro(tmp_path, Modelo(CARTA)), "crea un documento en markdown con un aviso")
 
-    assert "Manzana" in (tmp_path / "documentos" / "frutas_y_precios.csv").read_text(encoding="utf-8-sig")
-    assert "# Aviso" in (tmp_path / "documentos" / "carta_de_aviso.md").read_text(encoding="utf-8")
+    assert "Manzana" in (tmp_path / "documentos" / "frutas.csv").read_text(encoding="utf-8-sig")
+    assert "# Aviso" in (tmp_path / "documentos" / "aviso.md").read_text(encoding="utf-8")
 
 
 def test_nunca_pisa_lo_que_ya_hay(tmp_path):
     carpeta = tmp_path / "documentos"
     carpeta.mkdir()
-    (carpeta / "frutas_y_precios.csv").write_text("MIO", encoding="utf-8")
-    (carpeta / "frutas_y_precios_2.csv").write_text("MIO2", encoding="utf-8")
+    (carpeta / "frutas.csv").write_text("MIO", encoding="utf-8")
+    (carpeta / "frutas_2.csv").write_text("MIO2", encoding="utf-8")
 
     respuesta = cableado.documento(cerebro(tmp_path, Modelo(FRUTAS)), "genera un csv con frutas")
 
-    assert (carpeta / "frutas_y_precios.csv").read_text(encoding="utf-8") == "MIO"
-    assert (carpeta / "frutas_y_precios_2.csv").read_text(encoding="utf-8") == "MIO2"
-    assert (carpeta / "frutas_y_precios_3.csv").exists() and "frutas_y_precios_3.csv" in respuesta
+    assert (carpeta / "frutas.csv").read_text(encoding="utf-8") == "MIO"
+    assert (carpeta / "frutas_2.csv").read_text(encoding="utf-8") == "MIO2"
+    assert (carpeta / "frutas_3.csv").exists() and "frutas_3.csv" in respuesta
 
 
 def test_el_modelo_no_elige_la_carpeta(tmp_path):
     mal = {**FRUTAS, "nombre": "../../fuera", "ruta": str(tmp_path / "otra" / "x.csv")}
-    cableado.documento(cerebro(tmp_path, Modelo(mal)), "genera un csv con frutas")
+    cableado.documento(cerebro(tmp_path, Modelo(mal)), "genera un csv")
 
     assert [p.name for p in (tmp_path / "documentos").iterdir()] == ["fuera.csv"]
     assert not (tmp_path / "otra").exists() and not (tmp_path.parent / "fuera.csv").exists()
@@ -124,7 +124,7 @@ def test_el_modelo_no_elige_la_carpeta(tmp_path):
 
 def test_una_formula_sale_como_texto(tmp_path):
     peligro = {"nombre": "x", "filas": [["a"], ["=HYPERLINK(\"http://malo\",\"clic\")"]]}
-    cableado.documento(cerebro(tmp_path, Modelo(peligro)), "genera un csv con frutas")
+    cableado.documento(cerebro(tmp_path, Modelo(peligro)), "genera un csv")
 
     assert "'=HYPERLINK" in (tmp_path / "documentos" / "x.csv").read_text(encoding="utf-8-sig")
 
@@ -189,12 +189,12 @@ def test_desde_brain_la_charla_ya_no_dice_que_no_puede(tmp_path):
     b.permisos_interactivos = True
     respuesta = b.process("crea un csv con 3 frutas y sus precios")
 
-    assert respuesta == "¿Creo frutas_y_precios.csv? s/N"          # pide tu permiso de escritura; aún no hay archivo
+    assert respuesta == "¿Creo 3_frutas_y_sus_precios.csv? s/N"          # pide tu permiso de escritura; aún no hay archivo
     assert not (tmp_path / "documentos").exists() or not list((tmp_path / "documentos").iterdir())
     respuesta = b.process("sí")
 
-    assert respuesta.startswith("Listo: creé frutas_y_precios.csv")
-    assert "Manzana" in (tmp_path / "documentos" / "frutas_y_precios.csv").read_text(encoding="utf-8-sig")
+    assert respuesta.startswith("Listo: creé 3_frutas_y_sus_precios.csv")
+    assert "Manzana" in (tmp_path / "documentos" / "3_frutas_y_sus_precios.csv").read_text(encoding="utf-8-sig")
 
 
 @pytest.mark.parametrize("texto", ["¿Cómo creo un Excel con macros?", "dime cómo crear un csv en python",
@@ -212,3 +212,32 @@ def test_markdown_exige_lista_y_los_nombres_reservados_se_cambian():
         documentos.contenido_de("markdown", {"bloques": "![](http://malo/x.png)"})
 
     assert documentos.nombre_seguro("nul", "documento") == "documento" == documentos.nombre_seguro("COM1", "documento")
+
+
+@pytest.mark.skipif(not hay("docx"), reason="sin python-docx")
+def test_word_con_el_nombre_del_pedido_sin_titulo_de_plantilla_y_con_el_contexto_de_asia(tmp_path):
+    import docx
+
+    # Lo que hizo el modelo en la prueba real: copió el nombre del ejemplo y dejó «Título» tal cual.
+    mal = {"nombre": "carta_de_aviso", "bloques": [["titulo", 1, "Título"], ["parrafo", "Asia es mi asistente local."]]}
+    modelo = Modelo(mal)
+    respuesta = cableado.documento(cerebro(tmp_path, modelo), "crea un Word con un párrafo sobre Asia")
+
+    documento = docx.Document(tmp_path / "documentos" / "parrafo_sobre_asia.docx")
+    assert "parrafo_sobre_asia.docx" in respuesta and not (tmp_path / "documentos" / "carta_de_aviso.docx").exists()
+    assert [p.text for p in documento.paragraphs if p.text] == ["Asia es mi asistente local."]
+    assert "No es el continente" in modelo.prompts[0]
+    assert "carta_de_aviso" not in modelo.prompts[0] and '"Título"' not in modelo.prompts[0]
+
+
+def test_titulos_genericos_se_quitan_pero_uno_real_se_queda():
+    bloques = [["titulo", 1, "Título"], ["titulo", 2, " titulo: "], ["titulo", 1, "Riego"], ["parrafo", "Título"]]
+
+    assert documentos.contenido_de("markdown", {"bloques": bloques}) == [["titulo", 1, "Riego"], ["parrafo", "Título"]]
+
+
+@pytest.mark.parametrize("texto,nombre", [("crea un Word con un párrafo sobre Asia", "parrafo_sobre_asia"),
+                                          ("hazme una hoja de cálculo con mis gastos", "mis_gastos"),
+                                          ("crea un Word", "")])
+def test_el_nombre_sale_del_pedido(texto, nombre):
+    assert documentos.entender(texto).nombre == nombre

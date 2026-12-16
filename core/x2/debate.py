@@ -46,9 +46,7 @@ TOKENS_JUEZ = 700
 MAX_PROBLEMA = 4000
 MAX_APORTE = 1500
 
-# Sin esto, un modelo pequeño toma «Asia» por el continente y el debate se va a Oriente Medio.
-CONTEXTO = ("Contexto: «Asia» (A.S.I.A.) es el asistente de IA local del usuario, un proyecto de software en Python que "
-            "corre en su computadora. No es el continente ni un lugar: si el problema la menciona, habla de ese programa.")
+CONTEXTO = comun.CONTEXTO_ASIA
 PLANTILLA = re.compile(r"<[^<>\n]{1,40}>")
 MARCADORES = frozenset({"solución", "solucion", "debilidad", "propuesta", "texto", "tu solución", "tu solucion", "aquí",
                         "aqui", "fallo", "ataque", "motivo", "respuesta", "...", "…"})
