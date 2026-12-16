@@ -145,6 +145,19 @@ def avisos_tick(brain) -> list:
     return duet.tick()
 
 
+def documento(brain, text) -> str | None:
+    """«Crea un Excel con…»: un archivo nuevo en data/documentos/ con los escritores de 2.x (core/x2/documentos.py).
+    None si el mensaje no lo pide o el flag está apagado."""
+    from core.x2 import documentos
+
+    pedido = documentos.entender(text) if flag_2x.activo(getattr(brain, "settings", None)) else None
+
+    if pedido is None:
+        return None
+
+    return _con_motor(brain, "documento", lambda engine, ask: documentos.crear(brain, pedido, engine, ask))
+
+
 def comando(brain, text) -> str | None:
     """Los "/" de 2.x, solo con asia_2_x; None si el texto no es de aquí."""
     palabras = str(text or "").strip().split(maxsplit=1)
