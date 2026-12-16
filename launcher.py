@@ -1580,17 +1580,20 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
 
-                heard = None
+                heard, failed = None, False
 
                 try:
                     heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain))
                 except Exception as e:
+                    failed = True
                     print(f"No pude escuchar: {e}", file=sys.stderr)
                 finally:
                     voz_manos.vaciar_teclado()      # la repetición de Ctrl+Espacio no debe llegar al siguiente mensaje
 
                 if heard is None or not heard.text:
-                    print(TALK_NOTHING, file=sys.stderr)
+                    if not failed:
+                        print(TALK_NOTHING, file=sys.stderr)
+
                     continue
 
                 if awaiting_confirmation(brain):        # algo quedó pendiente mientras se escuchaba: no es un «sí»

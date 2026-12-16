@@ -195,3 +195,20 @@ def test_desde_brain_la_charla_ya_no_dice_que_no_puede(tmp_path):
 
     assert respuesta.startswith("Listo: creé frutas_y_precios.csv")
     assert "Manzana" in (tmp_path / "documentos" / "frutas_y_precios.csv").read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.parametrize("texto", ["¿Cómo creo un Excel con macros?", "dime cómo crear un csv en python",
+                                   "haz que el excel se abra", "escribe en el Word del informe que ya tengo"])
+def test_preguntas_y_ordenes_sobre_archivos_existentes_no_crean_nada(texto):
+    assert documentos.entender(texto) is None
+
+
+def test_crea_un_excel_con_gastos_del_mes_si_es_un_pedido():
+    assert documentos.entender("crea un Excel con mis gastos del mes").formato == "xlsx"
+
+
+def test_markdown_exige_lista_y_los_nombres_reservados_se_cambian():
+    with pytest.raises(documentos.escritores.ErrorEscritor):
+        documentos.contenido_de("markdown", {"bloques": "![](http://malo/x.png)"})
+
+    assert documentos.nombre_seguro("nul", "documento") == "documento" == documentos.nombre_seguro("COM1", "documento")

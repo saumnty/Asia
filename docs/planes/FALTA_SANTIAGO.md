@@ -30,6 +30,18 @@ Rama `2x-maraton` (sin push, sin etiquetas). Todo lo nuevo va detrás de `asia_2
 7. `/imagen foto.png ruido`.
 8. `/saber buscar …` con el híbrido encendido.
 
+## Volver a probar a mano (lote del 15-dic, noche)
+
+1. `/voz`, `/pulsar on` (la pregunta ahora dice «¿Enciendo la tecla para hablar en esta sesión?»): mantén Ctrl+Espacio, habla, suelta.
+   Debe transcribir; si no oye nada, ahora dice «(No te oí…)». Luego Enter en vacío: la voz con Enter debe seguir andando.
+   Si falla, dime qué sale en pantalla (el error exacto) y si usas Windows Terminal o la terminal de VS Code.
+2. `crea un Excel con 3 frutas y sus precios` y `crea un Word con una carta de aviso`: te pregunta «¿Creo …?», dices sí y el
+   archivo queda en `data/documentos/`. Repite el pedido: no pisa, crea `_2`.
+3. `/debate ¿cómo respaldo Asia?`: ningún abogado habla del continente; no debe salir `<solución>`.
+4. `/programar en 1 minuto: probar` y quédate en el prompt: el aviso sale por encima y sigue en el historial tras Enter.
+5. Cierra una sesión corta y mira el resumen de la siguiente: solo debe nombrar lo que hiciste (si el modelo inventa algo, queda
+   el resumen simple «Sesión de N mensajes…»).
+
 ## Conocido y sin arreglar
 
 - «Asia delante» ya compara el PID (Asia y la cadena de intérpretes y terminales que la lanzó) además de la ventana donde dijiste `/pulsar on`; en Windows Terminal sigue valiendo cualquier pestaña de esa ventana. Sin probar a mano.

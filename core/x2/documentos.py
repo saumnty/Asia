@@ -25,7 +25,9 @@ VERBO = re.compile(r"\b(?:cre[ao]r?|haz(?:me)?|genera(?:me|r)?|prepara(?:me|r)?|
                    r"redacta(?:me|r)?|elabora(?:me|r)?)\b", re.IGNORECASE)
 # «haz un resumen del Word», «corrige el Word»: se habla de un archivo que ya existe, no se pide uno nuevo.
 BLOQUEA = re.compile(r"\b(?:resum\w*|del|desde|sobre|traduc\w*|corrig\w*|revis\w*|lee|abre|abrir|explic\w*|"
-                     r"cuenta|dime)\b", re.IGNORECASE)
+                     r"cuenta|dime|que|en\s+(?:el|la|mi|tu))\b", re.IGNORECASE)
+# Preguntas («¿cómo creo un Excel?») y órdenes que no piden un archivo nuevo («haz que el Excel se abra»).
+PREGUNTA = re.compile(r"[¿?]|\bc[oó]mo\b|\ben\s+(?:python|java\w*|c\+\+|vba)\b|\bmacros?\b", re.IGNORECASE)
 FORMATOS = (
     ("xlsx", re.compile(r"\b(?:excel|xlsx|hoja\s+de\s+c[aá]lculo|hoja\s+de\s+excel)\b", re.IGNORECASE)),
     ("docx", re.compile(r"\b(?:word|docx|documento\s+de\s+word)\b", re.IGNORECASE)),
@@ -66,7 +68,7 @@ def entender(texto) -> Pedido | None:
     Excel» o «¿qué es un CSV?» no cuentan: hace falta el verbo de crear."""
     plano = " ".join(str(texto or "").split())
 
-    if not plano or len(plano) > MAX_PEDIDO or plano.startswith("/") or not VERBO.search(plano):
+    if not plano or len(plano) > MAX_PEDIDO or plano.startswith("/") or not VERBO.search(plano) or PREGUNTA.search(plano):
         return None
 
     for formato, patron in FORMATOS:
@@ -86,7 +88,7 @@ def _sin_acentos(texto: str) -> str:
 def nombre_seguro(nombre, defecto: str) -> str:
     """Un nombre de archivo corriente: letras ASCII, números y guiones bajos, hasta 40. El modelo no escribe rutas."""
     limpio = re.sub(r"[^a-z0-9]+", "_", _sin_acentos(str(nombre or "")).lower()).strip("_")[:40].strip("_")
-    return limpio or defecto
+    return defecto if limpio.upper() in escritores.RESERVADOS else limpio or defecto
 
 
 def ruta_libre(carpeta: Path, base: str, extension: str) -> Path | None:
@@ -120,6 +122,10 @@ def contenido_de(formato: str, dato):
 
     clave = "filas" if formato in ("xlsx", "csv") else "bloques"
     contenido = dato.get(clave)
+
+    if not isinstance(contenido, list):        # Markdown aceptaría un texto suelto: el del modelo no entra sin bloques
+        raise escritores.ErrorEscritor("Falta la lista.")
+
     escritores.ESCRITORES[formato](contenido)              # valida (y comprueba que la librería esté instalada)
     return contenido
 

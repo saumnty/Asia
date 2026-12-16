@@ -52,6 +52,14 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 15-dic (lote de tus pruebas con asia_2_x, noche), rama `2x-maraton`, sin push: seis arreglos, uno por commit. (1) `/pulsar`:
+  con consola real, VAD y Whisper reales y micrófono simulado el camino grababa bien; lo que fallaba en silencio era el primer
+  sondeo de la tecla (devolvía None sin grabar), un hueco de un sondeo que cortaba la escucha y la repetición de Ctrl+Espacio
+  acumulada en la consola; ahora hay gracia y debounce, se vacía el teclado y avisa «(No te oí…)». **La causa exacta en tu
+  máquina no se reprodujo**: pruébalo a mano. (2) la pregunta de `/pulsar` y `/conversacion` es clara. (3) «crea un Excel/Word/
+  CSV/Markdown con…» escribe en `data/documentos/` (core/x2/documentos.py), con permiso y sin pisar. (4) `/debate`: «Asia» es tu
+  asistente y no el continente; una plantilla sin rellenar se repite o se descarta. (5) los avisos de `/programar` salen por
+  encima del prompt y quedan en el historial. (6) el resumen de sesión se descarta si trae palabras que no salen de la sesión.
 - 15-dic (maratón 2.x), rama `2x-maraton`, sin push: fusionados `main` y `secretos-ou`; nivel 2 de proveedores en Brain (nombre tapado), guardia de bucles en `/m`, criterios del debate, Ctrl+Espacio, dispositivos reales (ARP), recordatorios punta a punta, escritores XLSX/DOCX, Z5 en el launcher, Duet con SearXNG simulado, `/imagen ruido`. Pytest completo sin flag: 8063 pasan, rc=0 Cierre de la tarde (sin push): openpyxl 3.1.5 y python-docx 1.2.0 fijados, «Asia delante» por PID, hash de la bitácora tras tapar nombre y secretos, fugas del filtro, revisión Opus; pytest completo sin flag, `--asia-2-0` y `--asia-2-x`: 8093 pasan, 2 saltadas, rc=0 los tres. Detalle en docs/planes/RESUMEN_NOCHE.md; lo tuyo en FALTA_SANTIAGO.md.
 - 15-dic (ASIA 2.0 ✅, etiqueta `v2.0` en `ec37d25`, push hecho): B4 ✅ (`check_aprender --real`: Hermite con cita, 0 fugas), B8 ✅, flag ✅ (`asia_2_0: true` en defaults, `de32b98`), ensayo de vuelta atrás ✅ (6 comprobaciones con `asia_2_0` false; settings.json limpio), V1c ✅ y V2a ✅ a oído (el cuelgue de «Te amo» ya no está abierto). `check_rag --wikipedia` 11/12 aceptado (modo offline); `check_m_agente` se corre aparte. `aprendizaje.activo` sigue APAGADO (decisión de Santiago). `2x-maraton` fusionó `main` (`fe00e14`).
 - 15-dic (cierre B8, parte 2), sin push: `b8-flag` fusionada en `main` (`de32b98`, `asia_2_0: true` en defaults); pytest completo sin flag y con `--asia-2-0`: 7786 pasan, 2 saltadas, rc=0. Sección 6 de 2_0_PLAN.md: 10 casillas cumplidas con evidencia; abiertas `check_aprender --real`, «ningún check baja», ensayo de vuelta atrás y etiqueta `v2.0` (de Santiago). Pendientes tuyos: V1c, V2a, ensayo de vuelta atrás (`ensayar_vuelta_atras.ps1`), `check_aprender --real`, `etiquetar_v2_0.ps1`.
@@ -522,6 +530,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   de la TV, Wake-on-LAN; diseño en 2x_DISENO.md, sección 14. Sin código ni dependencias.
 
 ### HECHO
+- ✅ 15-dic (noche): seis arreglos de tus pruebas con asia_2_x (pulsar, pregunta de permiso, documentos desde la charla, debate, aviso de /programar, resumen de sesión); falta tu prueba a mano.
 - ✅ Cimientos, modelos por dominio, G (confidencialidad), velocidad,
   comandos con "/", I (asia.exe), R (pendientes y resúmenes), GPU y
   estrategia B, H (biblioteca offline), afecto v0, OCR.
@@ -618,6 +627,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Volver a probar a mano el lote del 15-dic (noche): `/pulsar`, «crea un Excel…», `/debate`, aviso de `/programar` y resumen de sesión (docs/planes/FALTA_SANTIAGO.md, «Volver a probar a mano»).
 - Leer docs/planes/FALTA_SANTIAGO.md (qué instalar, ajustes y pruebas a mano del maratón 15-dic).
 - Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (14-dic): alcance de la
   conversación seguida, criterios del debate, tecla de hablar, texto de riesgo del afecto.
