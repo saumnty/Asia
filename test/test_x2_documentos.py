@@ -241,3 +241,10 @@ def test_titulos_genericos_se_quitan_pero_uno_real_se_queda():
                                           ("crea un Word", "")])
 def test_el_nombre_sale_del_pedido(texto, nombre):
     assert documentos.entender(texto).nombre == nombre
+
+
+def test_la_carpeta_de_documentos_creados_esta_en_gitignore():
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    assert "data/documentos/" in (raiz / ".gitignore").read_text(encoding="utf-8").splitlines()

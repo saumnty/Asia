@@ -79,3 +79,6 @@ data/imagenes/
 # 2.x: correcciones del maestro y registro de ánimo: datos tuyos, nunca a git.
 data/maestro/
 data/afecto/
+
+# Archivos que Asia crea desde la charla (core/x2/documentos.py): son tuyos, no del repositorio.
+data/documentos/
