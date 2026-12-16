@@ -279,3 +279,12 @@ def test_los_rotulos_de_plantilla_se_quitan_de_las_propuestas(tmp_path):
 def test_sin_rotulos_no_toca_el_texto_que_solo_menciona_la_palabra():
     assert d.sin_rotulos("La solución más simple es copiar.\nLa propuesta de A es mala.") == \
         "La solución más simple es copiar.\nLa propuesta de A es mala."
+
+
+def test_rotulo_en_negrita_sin_dos_puntos_no_se_borra_y_un_rotulo_solo_se_avisa(tmp_path):
+    assert d.sin_rotulos("**Solución** es usar caché") == "**Solución** es usar caché"
+    assert d.sin_rotulos("**Solución**: usar caché") == "usar caché"
+    guion = Guion(TODAS, propuestas={"costo": "**Solución:**"})
+    hecho = d.debatir(ON, montar(tmp_path, guion), "¿Dónde guardo las copias?")
+
+    assert any("solo traía el rótulo" in a for a in hecho.avisos)

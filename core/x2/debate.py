@@ -98,7 +98,7 @@ def limpio(texto, tope=MAX_APORTE) -> str:
 
 
 _ROTULO = r"(?:propuesta(?:\s+de\s+(?:la\s+)?soluci[oó]n)?|(?:tu|mi)\s+(?:soluci[oó]n|propuesta)|soluci[oó]n(?:\s+propuesta)?|respuesta)"
-ROTULOS = re.compile(rf"^[ \t]*(?:#+[ \t]*)?(?:(?:\*\*|__){_ROTULO}[ \t]*:?[ \t]*(?:\*\*|__)[ \t]*:?|{_ROTULO}[ \t]*:)[ \t]*"
+ROTULOS = re.compile(rf"^[ \t]*(?:#+[ \t]*)?(?:(?:\*\*|__){_ROTULO}[ \t]*:[ \t]*(?:\*\*|__)[ \t]*:?|(?:\*\*|__){_ROTULO}[ \t]*(?:\*\*|__)[ \t]*:|{_ROTULO}[ \t]*:)[ \t]*"
                      rf"|^[ \t]*#+[ \t]*{_ROTULO}[ \t]*:?[ \t]*$\n?",
                      re.IGNORECASE | re.MULTILINE)
 
@@ -239,6 +239,8 @@ def debatir(settings, completador, problema, *, enfoques=None, rondas=RONDAS, to
 
         if aporte:
             debate.propuestas.append(Propuesta("ABCD"[len(debate.propuestas)], enfoque, aporte))
+        elif respuesta and limpio(respuesta):
+            _avisar(debate, f"La propuesta de «{enfoque}» solo traía el rótulo, sin solución: la descarté.")
         elif respuesta:
             _avisar(debate, f"La propuesta de «{enfoque}» parecía una orden para un asistente: la descarté.")
 

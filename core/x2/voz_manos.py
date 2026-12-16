@@ -120,7 +120,7 @@ def info_entrada(sd=None) -> list:
 @dataclass
 class Prueba:
     """Lo medido en una pulsación de /pulsar prueba."""
-    espera_ms: int = 0              # hasta ver la tecla (None-ish: vista=False)
+    espera_ms: int = 0              # lo que tardó en verse la tecla (o lo esperado si no se vio)
     vista: bool = False
     sondeos: int = 0                # cuántas veces se miró la tecla mientras se grababa
     sondeos_pulsada: int = 0
