@@ -304,7 +304,7 @@ def test_la_pregunta_de_claude_no_habla_de_pagar_ni_de_deshacer(tmp_path, sesion
     ask = Preguntas("sí")
     assert e.responder("codigo", "explícame un decorador", ask=ask, lo_pido=True).nivel == 3
     pregunta = ask.hechas[0][0]
-    assert pregunta == niveles.PREGUNTA_CLAUDE == "¿Lo consulto con Claude Code? Usa tu plan, sin costo extra. s/N"
+    assert pregunta == niveles.PREGUNTA_CLAUDE == "¿Lo consulto con Claude Code? Sale de tu equipo; usa tu plan, sin costo extra. s/N"
     assert "Pago" not in pregunta and "deshacer" not in pregunta and "USD" not in pregunta
 
 
@@ -338,3 +338,14 @@ def test_si_no_se_guarda_el_ejemplo_se_dice_por_que(tmp_path, sesion):
                           RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")), ejemplos=Ejemplos(base=tmp_path / "maestro"))
     r = e.responder("codigo", "explícame qué hace un decorador en python", ask=Preguntas("sí"), lo_pido=True)
     assert r.nivel == 3 and "No lo guardé como ejemplo: suena a una orden" in r.motivo
+
+
+def test_la_frase_propia_solo_vale_para_el_origen_asia_sin_etiqueta_sensible(tmp_path):
+    from core.permissions import Request
+
+    engine = PermissionEngine(folders=[tmp_path])
+    for kw in ({"origen": "M"}, {"etiquetas": frozenset({"sensible", "usuario"})}):
+        textos = []
+        engine.authorize(Request("proveedor", "enviar", "claude-code", importe=0.01, pregunta="¿Lo consulto? gratis", **kw),
+                         lambda p, d: textos.append(p) or ("no", "texto"))
+        assert textos and "¿Pago 0.01 USD" in textos[0] and "gratis" not in textos[0]
