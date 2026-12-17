@@ -101,6 +101,10 @@ def level_of(tool: str, action: str, level=None) -> str:
     if (tool.split(":", 1)[0], action) in (("skill", "aprobar"), ("mcp", "autorizar")):
         return EJECUTAR
 
+    # 2.x: cifrar y descifrar escriben un archivo nuevo al lado (no salen a la red).
+    if tool == "x2-llavero" or tool == "archivo" and action in ("cifrar", "descifrar"):
+        return ESCRIBIR
+
     # Lo desconocido se trata como lo más delicado que no cuesta dinero.
     return RED
 

@@ -296,6 +296,9 @@ def hide_windows_target(objetivo: str) -> str:
     return f"{n} {'ventana' if n == 1 else 'ventanas'} de tu lista"
 
 DEFAULT_RULES = ()
+# 2.x, cifrado de archivos (core/x2/cifrado_cmd.py): solo lo pide el usuario, siempre pregunta y ningún permiso dado lo abre.
+CIFRADO_ACCIONES = ("cifrar", "descifrar")
+LLAVERO_TOOL = "x2-llavero"
 
 
 @dataclass(frozen=True)
@@ -727,6 +730,10 @@ class PermissionEngine:
             return make(PREGUNTAR, "codigo-de-agente",
                         f"ejecuta código que escribió {self._agent(request)}: se pregunta cada vez")
 
+        if effect == LIBRE and self._es_cifrado(request):
+            effect = PREGUNTAR
+            rules = [Rule("cifrado-pregunta", PREGUNTAR, motivo="cifrar o descifrar pregunta siempre")]
+
         if effect == LIBRE and request.herramienta == "delegado" and level == RED:
             # Cada delegación a un externo se pregunta (DISENO 9.7): ninguna regla libre la abre.
             effect = PREGUNTAR
@@ -813,6 +820,11 @@ class PermissionEngine:
         if level == DINERO and request.importe is None:
             return "sin-importe", "un pago sin importe no se aprueba"
 
+        if self._es_cifrado(request) and (str(request.origen or "").strip().lower() != "asia"
+                                          or str(self.origin or "").strip().lower() != "asia"):
+            return "cifrado-solo-usuario", ("cifrar y descifrar solo lo pide el usuario desde Asia: "
+                                            f"{self._agent(request) or request.origen or '?'} no puede")
+
         if not self._is_path(request):
             return None
 
@@ -835,7 +847,10 @@ class PermissionEngine:
         name = path.name.lower()
         lowered = [p.lower() for p in path.parts]
 
-        if any(glob(pattern, name) for pattern in SECRET_NAMES) or ".ssh" in lowered:
+        # Cifrar una clave es justo para lo que sirve: ese caso no se niega por el nombre (descifrar sí: escribiría la clave).
+        cifrando = self._es_cifrado(request) and request.accion == "cifrar"
+
+        if not cifrando and (any(glob(pattern, name) for pattern in SECRET_NAMES) or ".ssh" in lowered):
             return "secretos", f"{path.name} puede tener claves"
 
         try:
@@ -854,7 +869,8 @@ class PermissionEngine:
             return "protegido", f"{path.name} es de la copia buena de la configuración, un archivo protegido"
         # También donde de verdad estén (core/paths.py), aunque no cuelguen de la raíz del proyecto del motor.
         if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
-                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DISPOSITIVOS_FILE)):
+                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DISPOSITIVOS_FILE, paths.LLAVERO_FILE,
+                                       paths.CONFIDENCIALES_FILE)):
             return "protegido", f"{path.name} solo lo escribe su módulo"
         if level == ESCRIBIR and self._same(path, self.config_path.resolve()):
             return "protegido", f"{path.name} son tus reglas de permisos"
@@ -1062,6 +1078,11 @@ class PermissionEngine:
         path = self._absolute(arg).resolve()
         return self._inside(path) is not None and not self._enlazado_fuera(path)
 
+    @staticmethod
+    def _es_cifrado(request: Request) -> bool:
+        """Cifrar o descifrar un archivo, o abrir o cambiar el llavero de contraseñas (core/x2/llavero.py)."""
+        return request.herramienta == LLAVERO_TOOL or (request.herramienta == "archivo" and request.accion in CIFRADO_ACCIONES)
+
     def _once_only(self, request: Request, level: str) -> bool:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
         if level in (DINERO, EJECUTAR):
@@ -1074,6 +1095,9 @@ class PermissionEngine:
             return True
         # Reemplazar un archivo con los escritores de 2.x: el sí es de ese contenido y de ninguno más.
         if request.herramienta == "x2-sobrescribir":
+            return True
+        # Cifrar o descifrar un archivo: cada vez, ni «en esta sesión» ni «siempre».
+        if self._es_cifrado(request):
             return True
         if request.herramienta == "delegado" and level == RED:
             return True     # y un "sí en esta sesión" no deja permiso

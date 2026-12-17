@@ -62,6 +62,10 @@ IMAGENES_DIR = DATA_DIR / "imagenes"
 # Dispositivos (core/x2/dispositivos.py): la lista de autorizados vive FUERA del repo, como M_WORK_DIR.
 DISPOSITIVOS_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Asia" / "dispositivos"
 DISPOSITIVOS_FILE = DISPOSITIVOS_DIR / "autorizados.json"
+# Cifrado de archivos (2.x, core/x2/cifrado_cmd.py): fuera del repo, como los dispositivos.
+CIFRADO_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Asia" / "cifrado"
+LLAVERO_FILE = CIFRADO_DIR / "llavero.asiacif"
+CONFIDENCIALES_FILE = CIFRADO_DIR / "confidenciales.json"           # huellas de rutas (no de contenido) que nunca salen
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).
@@ -92,6 +96,7 @@ SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
 PROGRAMADOS_NOTAS_FILE = DATA_DIR / "programacion" / "notas.txt"   # lo que anota un programado !nota (2.x)
 AVISOS_LOG_FILE = LOGS_DIR / "avisos.jsonl"                          # Duet: qué leyó y qué avisó, sin contenido
 IMAGEN_LOG_FILE = LOGS_DIR / "imagen.jsonl"                            # /imagen: operación y tamaños, sin nombres
+CIFRADO_LOG_FILE = LOGS_DIR / "cifrado.jsonl"                           # evento, nombre base, tamaño y ok; nunca contraseñas
 DISPOSITIVOS_LOG_FILE = LOGS_DIR / "dispositivos.jsonl"            # evento y alias; nunca MAC, IP ni nombres
 # Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
 DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
