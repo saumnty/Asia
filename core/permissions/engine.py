@@ -1151,6 +1151,11 @@ class PermissionEngine:
                 and request.origen == "voz_manos" and request.pregunta:
             return request.pregunta
 
+        # Claude Code por tu plan (core/x2/niveles.py): no se paga aparte (el importe solo hace que el motor pregunte) y no hay
+        # nada que deshacer. Solo cambia el texto: la decisión, la regla y la bitácora siguen siendo las de siempre.
+        if (request.herramienta, request.accion, request.objetivo) == ("proveedor", "enviar", "claude-code") and request.pregunta:
+            return request.pregunta
+
         if request.origen != "asia" and decision.nivel != LEER:
             text = f"{request.origen} pide: {text}"
 

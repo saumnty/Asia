@@ -45,6 +45,7 @@ IMPORTE_NIVEL_3 = 0.01                                          # usa tu plan, n
 TOPE_PREVIA = 1500
 SIN_CLIENTE_2 = "No hay cliente de nivel 2 conectado (está en simulado): no se envió nada."
 SIN_CLIENTE_3 = "Para el nivel 3 usa /delegar <tarea> (te pregunta cada vez). No se envió nada."
+PREGUNTA_CLAUDE = "¿Lo consulto con Claude Code? Usa tu plan, sin costo extra. s/N"
 SIN_PERSONA = "Sin nadie presente no subo de nivel."
 NO_SE_ENVIO = "No se envió nada."
 MUY_LARGO = f"{NO_SE_ENVIO} Pasa de {TOPE_PREVIA} caracteres y no podrías verlo entero antes de decir que sí."
@@ -224,21 +225,27 @@ class Escalador:
 
         resultado = self._nivel_3(texto, etiquetas, ask)
         resultado.motivo = (fallo + resultado.motivo).strip()
-        self._guardar_ejemplo(tipo, texto, etiquetas, resultado, comprobar)
+        no_guardado = self._guardar_ejemplo(tipo, texto, etiquetas, resultado, comprobar)
+
+        if no_guardado:                                     # que se sepa por qué /maestro ejemplos no lo muestra
+            resultado.motivo = f"{resultado.motivo} No lo guardé como ejemplo: {no_guardado}.".strip()
+
         return resultado
 
-    def _guardar_ejemplo(self, tipo, texto, etiquetas, resultado, comprobar):
-        """Maestro-alumno parte 1: una buena respuesta de Claude a algo NO sensible queda como ejemplo. Lo sensible nunca."""
+    def _guardar_ejemplo(self, tipo, texto, etiquetas, resultado, comprobar) -> str:
+        """Maestro-alumno parte 1: una buena respuesta de Claude a algo NO sensible queda como ejemplo. Lo sensible nunca.
+        Devuelve "" si se guardó (o no tocaba guardar) y, si no, por qué no."""
         if self.ejemplos is None or resultado.nivel != 3:
-            return
+            return ""
 
         try:
             buena = None if comprobar is None else bool(comprobar(resultado.texto))
             limpia = pv.sin_nombre(para_enviar(texto), self.nombres())
             devuelta = pv.sin_nombre(para_enviar(resultado.texto), self.nombres())         # sin tu nombre ni rutas en el banco
-            self.ejemplos.guardar(self.settings, limpia, devuelta, tipo=tipo, etiquetas=etiquetas, comprobo=buena)
-        except Exception:                                   # guardar es un extra: nunca rompe la respuesta
-            pass
+            guardado, motivo = self.ejemplos.guardar(self.settings, limpia, devuelta, tipo=tipo, etiquetas=etiquetas, comprobo=buena)
+            return "" if guardado else motivo
+        except Exception as error:                          # guardar es un extra: nunca rompe la respuesta
+            return f"falló al guardar ({type(error).__name__})"
 
     def _llamar_claude(self, envio, etiquetas) -> str:
         """El cliente de Claude; si sabe de etiquetas (core/x2/claude_delegado.py) las recibe para volver a comprobarlas."""
@@ -362,7 +369,7 @@ class Escalador:
         mensajes = [{"role": "user", "content": envio}]
         permiso = self.engine.authorize(
             Request("proveedor", "enviar", "claude-code", etiquetas=frozenset(etiquetas), importe=IMPORTE_NIVEL_3,
-                    sha256=prompt_hash(mensajes),
+                    sha256=prompt_hash(mensajes), pregunta=PREGUNTA_CLAUDE,
                     detalle=self._previa("Nivel 3: Claude Code por delegación (usa tu plan).", envio)), ask)
 
         if not permiso.permitido:

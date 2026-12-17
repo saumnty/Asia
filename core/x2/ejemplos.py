@@ -28,7 +28,8 @@ PUBLICAS = frozenset({"usuario", "publica"})
 TIPOS = frozenset({"conocimiento", "afirmaciones_publicas", "traduccion_publica", "debate", "codigo"})
 FUENTES = ("claude",)
 TOPE_PREGUNTA = 800
-TOPE_RESPUESTA = 1500
+TOPE_RESPUESTA = 1500                # lo que cabe en el prompt como ejemplo
+TOPE_GUARDADA = 8000                 # lo que se guarda (el tope de lo que devuelve el cliente de Claude); las largas no van al prompt
 TOPE_EJEMPLOS = 300
 MAX_EN_PROMPT = 2
 MAX_CARACTERES_PROMPT = 2400
@@ -125,9 +126,9 @@ class Ejemplos:
         if redact_messages([{"role": "user", "content": f"{pregunta} {respuesta}"}])[1]:
             return False, "trae un secreto"
 
-        q, a = limpio(pregunta, TOPE_PREGUNTA), limpio(respuesta, TOPE_RESPUESTA)
+        q, a = limpio(pregunta, TOPE_PREGUNTA), limpio(respuesta, TOPE_GUARDADA)
 
-        if not q or not a or len(respuesta) > TOPE_RESPUESTA:
+        if not q or not a or len(respuesta) > TOPE_GUARDADA:
             return False, "suena a una orden para un asistente o es demasiado larga"
 
         filas, huella = self.todos(), _huella(pregunta)
@@ -159,9 +160,9 @@ class Ejemplos:
         trozos, usados = [], 0
 
         for f in self.similares(pregunta):
-            q, a = limpio(f.get("pregunta"), TOPE_PREGUNTA), limpio(f.get("respuesta"), TOPE_RESPUESTA)
+            q, a = limpio(f.get("pregunta"), TOPE_PREGUNTA), limpio(f.get("respuesta"), TOPE_GUARDADA)
 
-            if not q or not a or sensible.motivo(f"{q} {a}"):
+            if not q or not a or len(a) > TOPE_RESPUESTA or sensible.motivo(f"{q} {a}"):      # una larga no cabe: no se recorta
                 continue
 
             if usados + len(q) + len(a) > MAX_CARACTERES_PROMPT:
