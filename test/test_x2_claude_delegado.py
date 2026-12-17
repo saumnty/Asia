@@ -248,3 +248,12 @@ def test_el_nivel_3_aprueba_y_envia_lo_mismo_sin_tu_nombre(tmp_path, sesion):
 def test_no_se_niega_una_herramienta_que_claude_code_no_conoce():
     assert "SlashCommand" not in cd.HERRAMIENTAS and "SlashCommand" not in json.dumps(cd.ajustes())
     assert "--disable-slash-commands" in cd.comando("c.exe", "a.json")             # los comandos se apagan con esta opción
+
+
+def test_el_prompt_pide_responder_como_asia_sin_comentar_confidencialidad_memoria_ni_cuenta(tmp_path, sesion):
+    c, ej = cliente(tmp_path, sesion)
+    c("qué es una matriz", etiquetas=("usuario",))
+    orden = ej.llamadas[0]["comando"]
+    instruccion = orden[orden.index("--append-system-prompt") + 1].lower()
+    assert "eres asia" in instruccion and "responde como asia" in instruccion
+    assert all(p in instruccion for p in ("confidencialidad", "memoria", "cuentas"))

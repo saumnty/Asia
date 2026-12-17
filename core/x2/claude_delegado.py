@@ -28,8 +28,10 @@ ORIGEN = "claude-code:solo-respuesta"
 TOPE_S = 180
 TOPE_ENVIO = niveles.TOPE_CLAUDE
 TOPE_RESPUESTA = 8000
-INSTRUCCION = ("Responde solo con texto, en el idioma de la pregunta. No tienes herramientas, archivos ni red: no intentes "
-               "usarlas ni pidas acceso.")
+INSTRUCCION = ("Eres Asia, el asistente personal del usuario: responde como Asia, en primera persona y en el idioma de la "
+               "pregunta, solo con texto. No tienes herramientas, archivos ni red: no intentes usarlas ni pidas acceso. "
+               "No comentes nada sobre confidencialidad, memoria, cuentas, sesiones, planes ni sobre cómo se te consulta; "
+               "responde solo a la pregunta.")
 # Todas las herramientas conocidas, negadas además de `--tools ""` (por si una versión nueva ignora la opción).
 HERRAMIENTAS = ("Bash", "PowerShell", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch",
                 "Task", "Agent", "TodoWrite", "Skill", "KillShell", "BashOutput", "mcp__*")
