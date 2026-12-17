@@ -12,6 +12,7 @@ from core import flag_2x
 from core.gastos.libro import LibroGastos
 from core.permissions import puente
 from core.session import Session
+from core.provenance import current_fragments
 from core.x2 import animo
 from core.x2 import aparatos
 from core.x2 import auditoria_cli
@@ -162,9 +163,11 @@ def etiquetas_de_accion(accion, params) -> tuple:
     if tipo == "memoria":
         return ("memoria",)
 
+    ajenas = tareas.etiquetas_de(current_fragments()) - {"usuario"}         # lo pegado, un correo o una web no son «usuario»
+
     toca_archivos = tipo in ("archivos", "resumen_propio") or (tipo == "codigo" and accion != "generate_code") \
         or any(isinstance(params, dict) and params.get(k) for k in ("file_path", "folder", "path"))
-    return ("usuario", "archivo") if toca_archivos else ("usuario",)
+    return ("usuario", *(["archivo"] if toca_archivos else []), *sorted(ajenas))
 
 
 def por_niveles(brain, accion, texto, params, ejecutar):
@@ -183,7 +186,8 @@ def por_niveles(brain, accion, texto, params, ejecutar):
     brain.plan_2x = tareas.planear(accion, etiquetas=etiquetas, texto=texto, modo=modo)
     resultado = ejecutar()
 
-    if not isinstance(resultado, str) or resultado.strip() or set(etiquetas) != {"usuario"}:
+    if not isinstance(resultado, str) or resultado.strip() or set(etiquetas) != {"usuario"} \
+            or getattr(brain, "silent", False):                     # en silencio (reunión) no sube nada
         return resultado
 
     plan = tareas.planear(accion, etiquetas=etiquetas, texto=texto, modo=modo, local_fallo=True)
@@ -201,6 +205,9 @@ def por_niveles(brain, accion, texto, params, ejecutar):
                                       nombres=lambda: pv.nombres_del_usuario(brain), ejemplos=niveles._ejemplos(brain))
         dado = escalador.responder(plan.tipo, texto, etiquetas=etiquetas, ask=ask)
         brain.ultimo_nivel_2x = dado.nivel
+        if dado.nivel == 3 and "sin preguntarte" in dado.motivo:
+            return f"{dado.texto}\n(Esto lo respondió Claude por tu decisión del 16-dic, sin preguntarte; quedó en la bitácora.)"
+
         return dado.texto if dado.nivel else (dado.motivo or resultado)
 
     return _con_motor(brain, "nivel", subir)

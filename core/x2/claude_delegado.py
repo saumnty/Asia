@@ -56,6 +56,11 @@ def comando(ejecutable, archivo_ajustes, modelo="") -> list:
     return base
 
 
+def _con_instrucciones(carpeta: Path) -> bool:
+    """Claude Code carga los CLAUDE.md de las carpetas de arriba: si hay alguno, no se envía."""
+    return any((t / n).exists() for t in [carpeta, *carpeta.parents] for n in ("CLAUDE.md", "CLAUDE.local.md"))
+
+
 def _dentro_de_repo(carpeta: Path) -> bool:
     return any((t / ".git").exists() or delegar._es_bare(t) for t in [carpeta, *carpeta.parents])
 
@@ -127,10 +132,17 @@ class ClaudeSoloRespuesta:
             self._anotar("no_listo", envio)
             raise ClaudeNoDisponible(str(error)) from None
 
-        contenedor = Path(tempfile.mkdtemp(prefix="asia-respuesta-", dir=self.base_temporal))
+        base = Path(self.base_temporal) if self.base_temporal else paths.DELEGATE_SESSION_DIR.parent / "respuestas"
+        base.mkdir(parents=True, exist_ok=True)
+        contenedor = Path(tempfile.mkdtemp(prefix="asia-respuesta-", dir=base))
 
         try:
             return self._correr(envio, contenedor, ejecutable, sesion, ejecutor)
+        except ClaudeNoDisponible:
+            raise
+        except Exception:
+            self._anotar("error", envio)
+            raise
         finally:
             shutil.rmtree(contenedor, ignore_errors=True)
 
@@ -142,6 +154,10 @@ class ClaudeSoloRespuesta:
         for carpeta in (trabajo, config, temporal):
             carpeta.mkdir(parents=True)
 
+        if _con_instrucciones(trabajo.resolve()):
+            self._anotar("no_listo", envio)
+            raise ClaudeNoDisponible("hay un CLAUDE.md en una carpeta de arriba de la temporal: no se envió nada")
+
         if _dentro_de_repo(trabajo.resolve()):
             self._anotar("no_listo", envio)
             raise ClaudeNoDisponible("la carpeta temporal queda dentro de un repositorio git: no se envió nada")
@@ -150,7 +166,7 @@ class ClaudeSoloRespuesta:
         archivo.write_text(json.dumps(ajustes(), indent=2), encoding="utf-8")
         env = minimal_env(contenedor)
         env.update(delegar.entorno_de_sesion(sesion or contenedor / "home"))
-        env.update({"TEMP": str(temporal), "TMP": str(temporal), "TMPDIR": str(temporal)})
+        env.update({"TEMP": str(temporal), "TMP": str(temporal), "TMPDIR": str(temporal), "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
         orden = [*comando(ejecutable, archivo, self.modelo), "--", envio]
         secretos, salida, codigo, resultado = [], "", None, "ok"
 

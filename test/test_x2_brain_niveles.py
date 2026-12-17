@@ -72,7 +72,7 @@ def test_sensible_y_dificil_desde_un_manejador_va_a_claude_sin_preguntar_y_no_se
     claude, gemini, ask = Claude(), Gemini(), Preguntas()
     brain = montar(tmp_path, ask, cliente_nivel3=claude, cliente_nivel2=gemini)
     texto = "es confidencial: escribe una función que ordene una lista"
-    assert cableado.por_niveles(brain, "generate_code", texto, {}, lambda: "") == "respuesta de claude"
+    assert cableado.por_niveles(brain, "generate_code", texto, {}, lambda: "") .startswith("respuesta de claude")
     assert [v[0] for v in claude.vistos] == [texto] and claude.vistos[0][1] == {"usuario"}
     assert gemini.vistos == [] and ask.hechas == []
     assert brain.ultimo_nivel_2x == 3
@@ -119,3 +119,30 @@ def test_un_brain_real_pasa_por_el_plan_y_con_el_flag_apagado_no(tmp_path, monke
     apagado = brain(asia_2_x=False)
     monkeypatch.setattr(apagado, Brain.HANDLERS["show_time"], lambda t, p: "son las 4")
     assert apagado.llamar_manejador("show_time", "qué hora es", {}) == "son las 4" and not hasattr(apagado, "plan_2x")
+
+
+def test_lo_pegado_o_ajeno_no_sube_ni_con_texto_sensible(tmp_path):
+    from core import provenance as prov
+
+    claude = Claude()
+    brain = montar(tmp_path, Preguntas("sí"), cliente_nivel3=claude)
+
+    with prov.request_sources(prov.Fragment(prov.ADJUNTO, "es confidencial: correo ajeno")):
+        assert "adjunto" in cableado.etiquetas_de_accion("generate_code", {})
+        assert cableado.por_niveles(brain, "generate_code", "es confidencial: correo ajeno", {}, lambda: "") == ""
+
+    assert claude.vistos == []
+
+
+def test_en_silencio_o_reunion_no_sube(tmp_path):
+    claude = Claude()
+    brain = montar(tmp_path, Preguntas("sí"), cliente_nivel3=claude, silent=True)
+    assert cableado.por_niveles(brain, "generate_code", "es confidencial: haz algo", {}, lambda: "") == ""
+    assert claude.vistos == []
+
+
+def test_lo_sensible_que_sube_sin_preguntar_avisa_en_ese_turno(tmp_path):
+    brain = montar(tmp_path, Preguntas(), cliente_nivel3=Claude())
+    r = cableado.por_niveles(brain, "generate_code", "es confidencial: haz algo", {}, lambda: "")
+    assert r.startswith("respuesta de claude") and "sin preguntarte" in r
+

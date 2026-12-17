@@ -32,7 +32,8 @@ def nombres_del_usuario(brain) -> list:
     except (AttributeError, OSError, ValueError, TypeError):
         propio = None
 
-    extra = (brain.settings.get("proveedores_2x") or {}).get("nombres") if isinstance(brain.settings, dict) else None
+    config = brain.settings.get("proveedores_2x") if hasattr(brain.settings, "get") else None
+    extra = config.get("nombres") if isinstance(config, dict) else None
 
     for n in [propio, *(extra if isinstance(extra, list) else [])]:
         if isinstance(n, str) and len(n.strip()) >= 2 and _plano_texto(n) not in {"usuario", "el usuario"} \

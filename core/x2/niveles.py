@@ -350,7 +350,7 @@ class Escalador:
         if self.nivel3 is None:
             return Resultado(motivo=SIN_CLIENTE_3)
 
-        envio = para_enviar(texto)
+        envio = pv.sin_nombre(para_enviar(texto), self.nombres())       # lo aprobado y su hash son lo que sale
 
         if len(envio) > TOPE_PREVIA:
             return Resultado(motivo=MUY_LARGO)
@@ -377,7 +377,7 @@ class Escalador:
                               origen=getattr(self.nivel3, "origen", None))
             registro.registrar("claude-code", estimar_tokens(envio), 0, 0.0, hash_prompt(mensajes), externo=True)
 
-        return Resultado(dada, 3) if ok else Resultado(motivo="El nivel 3 no devolvió nada.")
+        return Resultado(pv.con_nombre(dada, self.nombres()), 3) if ok else Resultado(motivo="El nivel 3 no devolvió nada.")
 
 
 USO = ("Uso: /preguntar [codigo] <pregunta> (intenta en local y, si falla, propone subir) · "

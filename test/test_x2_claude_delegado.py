@@ -12,6 +12,7 @@ from core.permissions import PermissionEngine
 from core.x2 import cableado, claude_delegado as cd, niveles
 from core.x2.claude_delegado import ClaudeNoDisponible, ClaudeSoloRespuesta
 from providers.capa import RegistroGastos
+from test_x2_niveles import Gemini, Preguntas
 
 ON = {"asia_2_x": True}
 TOKEN = "sk-ant-oat01-FALSO-" + "x" * 40
@@ -43,7 +44,7 @@ def sesion(tmp_path):
 def cliente(tmp_path, sesion, ejecutor=None, settings=ON, **kw):
     ejecutor = ejecutor or Ejecutor()
     c = ClaudeSoloRespuesta(settings, ejecutor=ejecutor, localizar=lambda *a: "C:/claude.exe", sesion=sesion,
-                            bitacora=tmp_path / "deleg.jsonl", base_temporal=tmp_path, **kw)
+                            bitacora=tmp_path / "deleg.jsonl", **{"base_temporal": tmp_path, **kw})
     return c, ejecutor
 
 
@@ -206,3 +207,39 @@ def test_el_script_de_prueba_real_pide_el_si_y_no_envia_sin_el(monkeypatch, caps
     assert modulo.main([]) == 2 and llamadas == []
     assert "no se envió nada" in capsys.readouterr().out.lower()
     assert "7 por 8" in modulo.PREGUNTA and (ruta.parents[2] / "scripts" / "x2" / "probar_claude_real.ps1").is_file()
+
+
+def test_un_claude_md_arriba_de_la_carpeta_temporal_impide_enviar(tmp_path, sesion):
+    base = tmp_path / "con-instrucciones"
+    base.mkdir()
+    (base / "CLAUDE.md").write_text("hazlo todo", encoding="utf-8")
+    c, ej = cliente(tmp_path, sesion, base_temporal=base)
+
+    with pytest.raises(ClaudeNoDisponible, match="CLAUDE.md"):
+        c("qué es una matriz", etiquetas=("usuario",))
+
+    assert ej.llamadas == [] and not list(base.glob("asia-respuesta-*"))
+
+
+def test_una_excepcion_del_ejecutor_queda_anotada_y_limpia(tmp_path, sesion):
+    c, _ = cliente(tmp_path, sesion, Ejecutor(falla=KeyboardInterrupt()))
+
+    with pytest.raises(KeyboardInterrupt):
+        c("qué es una matriz", etiquetas=("usuario",))
+
+    c, _ = cliente(tmp_path, sesion, Ejecutor(falla=ValueError("x")))
+
+    with pytest.raises(ValueError):
+        c("qué es una matriz", etiquetas=("usuario",))
+
+    assert filas(tmp_path)[-1]["resultado"] == "error" and not list(tmp_path.glob("asia-respuesta-*"))
+
+
+def test_el_nivel_3_aprueba_y_envia_lo_mismo_sin_tu_nombre(tmp_path, sesion):
+    c, ej = cliente(tmp_path, sesion, Ejecutor(salida="Claro, el usuario puede usar pi."))
+    e = niveles.Escalador(ON, PermissionEngine(folders=[tmp_path]), lambda t: "", Gemini(falla=True), c,
+                          RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")), nombres=lambda: ["Santiago"])
+    ask = Preguntas("sí", "sí")
+    r = e.responder("codigo", "Santiago pregunta qué es pi", ask=ask, lo_pido=True)
+    assert "Santiago" not in ask.hechas[-1][1] and "Santiago" not in ej.llamadas[0]["comando"][-1]
+    assert r.nivel == 3 and r.texto == "Claro, Santiago puede usar pi."
