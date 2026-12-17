@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (15-dic-2026)
+# Asia · Hoja de ruta (17-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -284,9 +284,15 @@ ASIA 2.x · después del núcleo
         ✅ 8-dic: vigía: tope de bytes y de tiempo total en el git real
  🔄 S+  16-dic (rama splus): solo análisis ESTÁTICO, nunca se ejecuta el binario. Ver docs/planes/2x_DISENO.md, «Decisiones del 16-dic».
         ✅ 16-dic: /laboratorio binario|apk|firmware|comparar (core/x2/lab/, parsers propios), informe en docs/laboratorio/
-        ✅ 16-dic: adaptadores SIMULADOS de Ghidra, Frida (apagado) y ARTEX por el motor de permisos
-        ⬜ instalar Ghidra + JDK 25, WSL2/Docker, ARTEX y el modelo sin censura: necesitan tu sí (FALTA_SANTIAGO.md)
-        ⬜ Maestro-alumno parte 1 (few-shot y pares JSONL): solo anotado
+        ✅ 16-dic: adaptadores de Frida (apagado) y ARTEX SIMULADOS, y el de Ghidra, por el motor de permisos
+        ✅ pruebas tuyas del 16-dic: pulsar (fallaba por el micrófono silenciado en Windows), Excel, debate, /programar y resumen
+        ✅ 17-dic (rama noche-17dic): Ghidra 12.2 + JDK 25 portables en C:\herramientas (sin admin, hash verificado) y runner REAL
+           (core/x2/lab/ghidra_real.py): Job Object con tope de RAM/tiempo, copia con nombre neutro, script propio de solo lectura,
+           nonce por corrida. Asia empaquetada con PyInstaller (build/, ignorada): /laboratorio binario 6 s; Ghidra 113 s, pico 1,1 GB
+        ✅ 17-dic: modelo sin censura huihui_ai/qwen2.5-coder-abliterate:7b (4,7 GB) SOLO para /laboratorio explicar (89 s con la carga,
+           RAM libre 1,6 GB); nunca charla, M, delegado ni confidencial local
+        ✅ 17-dic: comprobación de archivo cambiado mientras se lee (TOCTOU)
+        ⬜ WSL2/Docker y ARTEX: necesitan administrador (FALTA_SANTIAGO.md)
         Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),
@@ -562,7 +568,7 @@ ASIA 3.0 · ideas
 IDEAS DEL 12-dic (💡 solo anotadas; no son puntos a implementar)
  💡 Jerarquía de proveedores: ya en «Proveedores»; presupuesto de referencia
     para la API de Claude (sin precios verificados) en 2x_DISENO.md, 17.5
- 🔄 Maestro y alumno (/maestro, 14-dic, simulado, sin probar por Santiago): un Claude revisa a Ollama y Gemini; las correcciones se
+ 🔄 Maestro y alumno (17-dic: parte 1 hecha, simulada: buenas respuestas de Claude NO sensibles → ejemplos few-shot y pares JSONL para LoRA, /maestro ejemplos; sin entrenar) (/maestro, 14-dic, simulado, sin probar por Santiago): un Claude revisa a Ollama y Gemini; las correcciones se
     guardan en tu PC, sin lo emocional ni confidencial; comparte base con el
     debate de perspectivas (2x_DISENO.md, 19)
  💡 Pares de corrección en JSONL para LoRA/QLoRA en el servidor L (19.3)

@@ -111,3 +111,27 @@ comprobar el hash de la página de versiones, descomprimir en `C:\herramientas\g
 - En Windows `analyzeHeadless` es un `.bat` (pasa por cmd.exe): el runner debe copiar el archivo a un temporal con nombre neutro
   (su sha256) antes de pasarlo a Ghidra.
 - Pendiente menor: leer el archivo con un solo `open` y `fstat` sobre ese handle (hoy hay un hueco TOCTOU entre el motor y el lector).
+
+
+## Noche del 17-dic (rama `noche-17dic`): lo instalado y lo que te toca
+
+Instalado (fuentes oficiales, sin administrador, sin tocar el PATH global):
+
+| Qué | Versión · licencia | Origen y hash (SHA-256) | Dónde |
+|---|---|---|---|
+| Ghidra | 12.2 (build 20261016) · Apache-2.0 | github.com/NationalSecurityAgency/ghidra, release `Ghidra_12.2_build`; 2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67 (el de la página de la versión); 543 MB | `C:\herramientas\ghidra\ghidra_12.2_PUBLIC` |
+| JDK 25 | Eclipse Temurin 25.0.5.1+2 LTS · GPLv2 + Classpath Exception | api.adoptium.net / github.com/adoptium; 849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b (el de Adoptium); 135 MB | `C:\herramientas\jdk\jdk-25.0.5.1+2` |
+| `huihui_ai/qwen2.5-coder-abliterate:7b` | modelo de terceros en Ollama (licencia por confirmar en su ficha) · 4,7 GB | `ollama pull` (Ollama verifica su digest) | Ollama; **solo** `/laboratorio explicar` |
+| PyInstaller | 6.22.3 · GPLv2+ con excepción para programas propios | PyPI, en el `.venv` | `.venv` (no está en requirements.txt) |
+
+Los zips quedaron en `C:\herramientas\_descargas` (puedes borrarlos: ~0,7 GB). La propia página de Ghidra/Adoptium dio el hash; no lo cotejé con una segunda fuente.
+
+Para que Asia use Ghidra no hay que configurar nada (defectos `C:\herramientas\ghidra` y `\jdk`; se pueden cambiar con `laboratorio_estatico.ghidra_dir` / `.jdk_dir` en tu settings).
+
+Lo que te toca probar:
+1. `/laboratorio binario <tu .exe>` y luego `/laboratorio adaptador ghidra <tu .exe>` (pide tu sí; tarda ~2 min; mira que no deje procesos `java` colgados).
+2. `/laboratorio explicar <informe de docs/laboratorio/>` (carga el modelo sin censura: ~1 min la primera vez; `ollama ps` debe quedar vacío a los 5 min).
+3. Decisión tuya pendiente: el **cliente real de Claude** para lo sensible y difícil. Hoy está simulado (`cliente_nivel3`); reutilizar `/delegar` (tu plan) o añadir un adaptador de la API (clave en variable de entorno).
+4. Aviso: Ghidra no tiene cortafuegos del sistema (hacerlo pide administrador); Asia dice esto en cada resultado.
+5. Sigue pendiente (administrador): WSL2 + Docker + ARTEX.
+6. Si el pull de `huihui_ai` no te gusta, `ollama rm huihui_ai/qwen2.5-coder-abliterate:7b`.

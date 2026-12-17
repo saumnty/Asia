@@ -859,6 +859,11 @@ del primer envío real hay que leer si Google puede usar el contenido enviado pa
 8. Nivel 3: `core/delegar.py` existe para código en un repo (flag `asia_2_0`), falta la primera delegación real; para
    tareas muy difíciles que no sean de código no hay camino.
 
+### 17.4.A Hecho el 17-dic (simulado)
+- Decisión del 16-dic aplicada en `core/x2/niveles.py` (`ruta_claude`): lo sensible (salud, reservado, secreto) **y** difícil (el local falló dos veces o lo pides) va a Claude sin preguntar, por el motor, con filtro de secretos, sin tu nombre y con bitácora; nunca a Gemini. Nunca salen: emocional (aunque lleve un secreto al lado), reuniones, memoria, modo local, etiquetas ajenas (web, correo) ni tipos como charla o afecto. Se apaga con `proveedores_2x.claude_sensible_dificil: false`. El cliente de Claude sigue sin conectar.
+- Nivel por tipo de tarea: `core/x2/tareas.py` (acción de Brain → tipo → nivel); falta que Brain la llame en cada manejador. `test/manual/check_niveles.py` (simulado).
+- Puntos 4 (el adaptador de Gemini ya filtra secretos) y 2/3 (tabla acción→tipo, etiquetas de `Fragment`) resueltos; siguen 5, 6, 7 y 8.
+
 ### 17.5 Anotado el 12-dic (💡; no es punto a implementar)
 
 - Lo que dijiste de cada nivel: fácil = Ollama local; sencillo = Gemini gratis; muy difícil = Claude Code por delegación,
@@ -995,6 +1000,9 @@ salidas de otro proveedor, revisar sus condiciones de uso (sin verificar).
 | Fecha | Se preguntó | Error | Corrección |
 |---|---|---|---|
 | 12-dic | cómo funciona un motor de combustión | dijo que turbinas y cohetes son de «combustión externa» | las turbinas de gas y los motores cohete son de combustión **interna** (queman dentro del propio motor); externa es, por ejemplo, la máquina de vapor |
+
+### 19.5 Hecho el 17-dic (parte 1)
+`core/x2/ejemplos.py`: solo respuestas de Claude a preguntas no sensibles, públicas y comprobadas; sin tu nombre ni rutas; `data/maestro/ejemplos.jsonl` (few-shot como dato, por parecido de palabras) y `lora.jsonl` (`messages` user/assistant). `/maestro ejemplos [borrar n|todo]`. Falta: aprobación por ti (hoy los ejemplos entran como dato, no como instrucción), medir antes/después y revisar las condiciones de uso antes de entrenar.
 
 ## 20. Servidor L: qué cabe según la memoria de video (💡, 12-dic; estimaciones **sin medir**)
 
