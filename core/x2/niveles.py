@@ -7,6 +7,9 @@ Nivel 1: el modelo de tu Ollama. Nivel 2: Gemini gratis. Nivel 3: Claude Code po
 - Se sube solo si el local falla dos veces o si lo pides, **siempre con tu «sí»**, viendo lo que se enviaría. Sin
   nadie presente no se sube nunca.
 - Nivel 2: tope de 5 USD/mes y de llamadas al mes; bitácora en logs/external_audit.jsonl (sin el texto).
+- Decisión de Santiago (16-dic): lo **sensible y difícil** (salud, reservado, archivos o proyectos suyos, tras fallar el local dos
+  veces o si él lo pide) va **a Claude sin preguntarle**, nunca a Gemini gratis, con el filtro de secretos activo, por el motor
+  de permisos y con bitácora. **Nunca** sale lo emocional, las reuniones, la memoria ni el modo confidencial local.
 - Los clientes de nivel 2 y 3 los pone quien llama. Hoy Asia no conecta ninguno (solo las pruebas, con falsos):
   no sale nada a la red desde aquí.
 """
@@ -27,6 +30,12 @@ TAREAS = {                                  # tipo: (empieza, techo)
     "conocimiento": (1, 2), "afirmaciones_publicas": (1, 2), "traduccion_publica": (1, 2), "debate": (1, 2),
     "codigo": (1, 3),
 }
+SENSIBLE_A_CLAUDE = frozenset({"conocimiento", "afirmaciones_publicas", "debate", "codigo", "resumen_propio", "archivos"})
+NUNCA_SALEN = frozenset({"emocional", "reunion", "memoria", "secreto", "afecto"})           # etiquetas que ni Claude ve
+SENSIBLES_QUE_PASAN = ("de salud", "reservado", "un secreto")      # «emocional» no está: no sale jamás
+TOPE_CLAUDE = 6000                                                # sin vista previa que leer, el tope es por tamaño
+SIN_CLIENTE_CLAUDE = ("Esto es delicado y difícil: por tu decisión iría a Claude sin preguntarte, pero no hay un cliente de Claude "
+                      "conectado (está en simulado). No se envió nada; nunca va a Gemini.")
 PUBLICAS = frozenset({"usuario", "publica"})                    # lo único que puede ver el nivel 2
 DE_CODIGO = PUBLICAS | {"archivo", "proyecto"}                  # el nivel 3 trabaja sobre tu repo
 TARIFAS = {"gemini": {"entrada": 0.30, "salida": 2.50}}         # USD por millón, estimadas (core/x2/cableado.py)
@@ -71,6 +80,36 @@ def permitidos(tipo, etiquetas, texto, modo="normal") -> tuple:
         niveles.append(3)
 
     return tuple(niveles), "" if len(niveles) > 1 else "lleva contenido tuyo (" + ", ".join(sorted(etiquetas)) + ")"
+
+
+def ruta_claude(tipo, etiquetas, texto, modo="normal", dificil=False) -> tuple:
+    """(True, "") si esta pregunta es sensible Y difícil y por tu decisión va a Claude sin preguntarte; si no, (False, por qué).
+    Solo mira el tipo declarado, las etiquetas y el texto (reglas sin modelo): ni el modelo ni lo que diga una página lo cambian."""
+    etiquetas = frozenset(str(e).strip().lower() for e in etiquetas)
+
+    if modo == "local":
+        return False, "estás en modo confidencial local"
+
+    if str(tipo) not in SENSIBLE_A_CLAUDE:
+        return False, "este tipo de tarea no sale nunca de tu PC" if tipo in TAREAS else "tipo de tarea no declarado"
+
+    if etiquetas & NUNCA_SALEN:
+        return False, "lleva contenido emocional, de reunión, de memoria o secreto: no sale"
+
+    motivo = sensible.motivo(texto)
+
+    if motivo == "emocional":
+        return False, "parece emocional: eso nunca sale"
+
+    # Lo «sensible» lo dice el texto (reglas sin modelo). Contenido de archivo o proyecto sin nada delicado sigue su camino de
+    # siempre (nivel 3 con vista previa y tu «sí»): esa decisión no la amplía.
+    if motivo not in SENSIBLES_QUE_PASAN:
+        return False, "no es sensible: sigue el camino de siempre"
+
+    if not dificil:
+        return False, "no es difícil: la responde tu modelo local"
+
+    return True, ""
 
 
 def para_enviar(texto) -> str:
@@ -133,6 +172,17 @@ class Escalador:
                     return Resultado(local, 1)
 
         modo = "local" if "local" in (comun.modo(self.settings), getattr(self.engine, "mode", "normal")) else "normal"
+        directo, _ = ruta_claude(tipo, etiquetas, texto, modo, dificil=True)
+
+        if directo and self._claude_sin_preguntar():
+            if ask is None or not getattr(self.engine, "attended", True):
+                return Resultado(motivo=("" if lo_pido else "El modelo local falló dos veces. ") + SIN_PERSONA)
+
+            resultado = self._claude_directo(texto, etiquetas)
+            resultado.motivo = ("" if lo_pido else "El modelo local falló dos veces. ") + resultado.motivo
+            resultado.motivo = resultado.motivo.strip()
+            return resultado
+
         niveles, porque = permitidos(tipo, etiquetas, texto, modo)
         fallo = "" if lo_pido else "El modelo local falló dos veces. "
 
@@ -153,6 +203,11 @@ class Escalador:
         resultado = self._nivel_3(texto, etiquetas, ask)
         resultado.motivo = (fallo + resultado.motivo).strip()
         return resultado
+
+    def _claude_sin_preguntar(self) -> bool:
+        """Tu decisión del 16-dic está encendida (por defecto sí): `proveedores_2x.claude_sensible_dificil` en false la quita."""
+        config = self.settings.get("proveedores_2x") if hasattr(self.settings, "get") else None
+        return not (isinstance(config, dict) and config.get("claude_sensible_dificil") is False)
 
     def _intentar_local(self, texto, comprobar) -> str:
         try:
@@ -203,6 +258,50 @@ class Escalador:
                                      f"{NO_SE_ENVIO} ({', '.join(motivos) or 'sin candidatos'})")), salio
 
         return Resultado(pv.con_nombre(_limpio(dada.texto), self.nombres()), 2), True
+
+    def _claude_directo(self, texto, etiquetas) -> Resultado:
+        """Sensible y difícil: a Claude sin pregunta, pero por el motor (que registra y puede negarse), sin secretos ni rutas, sin
+        tu nombre, con bitácora. Gemini no se toca nunca aquí."""
+        if self.nivel3 is None:
+            return Resultado(motivo=SIN_CLIENTE_CLAUDE)
+
+        envio = pv.sin_nombre(para_enviar(texto), self.nombres())
+
+        if len(envio) > TOPE_CLAUDE:
+            return Resultado(motivo=f"{NO_SE_ENVIO} Pasa de {TOPE_CLAUDE} caracteres.")
+
+        mensajes = [{"role": "user", "content": envio}]
+        decision = []
+
+        def sin_preguntar(pregunta, detalle):               # tu decisión permanente; el motor igual lo anota y puede negarse
+            decision.append(True)
+            return "sí", "texto"
+
+        permiso = self.engine.authorize(
+            Request("proveedor", "enviar", "claude-sensible", etiquetas=frozenset(etiquetas) | {"sensible"}, importe=IMPORTE_NIVEL_3,
+                    sha256=prompt_hash(mensajes),
+                    detalle="Sensible y difícil: va a Claude sin preguntarte (decisión tuya del 16-dic). Sin secretos ni tu nombre."),
+            sin_preguntar)
+
+        if not permiso.permitido:
+            return Resultado(motivo=NO_SE_ENVIO)
+
+        registro = self.registro or RegistroGastos()
+        ok = False
+
+        try:
+            dada = _limpio(self.nivel3(envio))
+            ok = bool(dada)
+        except Exception as error:
+            return Resultado(motivo=f"Claude falló ({type(error).__name__}).")
+        finally:
+            log_external_send("claude-code", None, set(etiquetas) | {"sensible"}, mensajes, "decisión permanente", ok=ok)
+            registro.registrar("claude-code", estimar_tokens(envio), 0, 0.0, hash_prompt(mensajes), externo=True)
+
+        if not ok:
+            return Resultado(motivo="Claude no devolvió nada.")
+
+        return Resultado(pv.con_nombre(dada, self.nombres()), 3, "Fue a Claude sin preguntarte, por tu decisión: sin secretos ni tu nombre.")
 
     def _nivel_3(self, texto, etiquetas, ask) -> Resultado:
         if self.nivel3 is None:

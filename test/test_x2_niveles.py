@@ -56,9 +56,8 @@ def test_la_tabla_de_niveles():
     assert niveles.permitidos("codigo", ("usuario",), "qué es una matriz", "local")[0] == (1,)
 
 
-@pytest.mark.parametrize("texto", ["hoy me siento muy solo, ¿qué es la entropía?", "estoy triste", "tengo ansiedad",
-                                   "es confidencial: el plan", f"mi llave es {CLAVE}", "cuál es mi diagnóstico"])
-def test_lo_delicado_se_queda_en_local_sin_preguntar(tmp_path, texto):
+@pytest.mark.parametrize("texto", ["hoy me siento muy solo, ¿qué es la entropía?", "estoy triste", "tengo ansiedad"])
+def test_lo_emocional_se_queda_en_local_sin_preguntar(tmp_path, texto):
     gemini, ask = Gemini(), Preguntas("sí")
     r = montar(tmp_path, nivel2=gemini).responder("conocimiento", texto, ask=ask)
 
@@ -281,3 +280,86 @@ def test_un_nombre_que_ya_es_usuario_no_cuenta():
     brain = SimpleNamespace(settings={"proveedores_2x": {"nombres": ["Usuario", "el usuario", "x", "Rafa"]}},
                             memory=SimpleNamespace(load=lambda: {"nombre": "Santiago"}))
     assert pv.nombres_del_usuario(brain) == ["Santiago", "Rafa"]
+
+
+# ------------------------------------------------------------------ decisión del 16-dic: sensible Y difícil va a Claude, sin preguntar
+class Claude:
+    def __init__(self, texto="respuesta de claude", falla=False):
+        self.texto, self.falla, self.vistos = texto, falla, []
+
+    def __call__(self, envio):
+        self.vistos.append(envio)
+
+        if self.falla:
+            raise OSError("sin red")
+
+        return self.texto
+
+
+@pytest.mark.parametrize("texto", ["es confidencial: el plan de la reunión con la empresa", "cuál es mi diagnóstico de la receta",
+                                   f"mi llave es {CLAVE}, ¿cómo la roto?"])
+def test_sensible_y_dificil_va_a_claude_sin_preguntar_y_nunca_a_gemini(tmp_path, texto):
+    gemini, claude, ask = Gemini(), Claude(), Preguntas("no")
+    r = montar(tmp_path, nivel2=gemini, nivel3=claude).responder("conocimiento", texto, ask=ask)
+
+    assert r.nivel == 3 and r.texto == "respuesta de claude" and not ask.hechas
+    assert not gemini.vistos and len(claude.vistos) == 1
+    assert CLAVE not in claude.vistos[0]                         # el filtro de secretos sigue activo
+
+
+def test_sensible_pero_facil_se_queda_en_local(tmp_path):
+    claude = Claude()
+    r = montar(tmp_path, local=lambda t: "lo resolvió el local", nivel3=claude).responder("conocimiento", "es confidencial: dame un tip")
+    assert r.nivel == 1 and not claude.vistos
+
+
+@pytest.mark.parametrize("tipo", ["afecto", "reunion", "correo", "memoria", "charla", "inventado"])
+def test_los_tipos_que_no_salen_no_van_ni_a_claude(tmp_path, tipo):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude).responder(tipo, "es confidencial: el plan", ask=Preguntas("sí"))
+    assert r.nivel == 0 and not claude.vistos
+
+
+@pytest.mark.parametrize("etiquetas", [("emocional",), ("reunion", "usuario"), ("memoria",), ("secreto",)])
+def test_las_etiquetas_que_no_salen_no_van_a_claude(tmp_path, etiquetas):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude).responder("conocimiento", "cuál es mi diagnóstico", etiquetas=etiquetas, ask=Preguntas("sí"))
+    assert r.nivel == 0 and not claude.vistos
+
+
+def test_en_modo_local_ni_a_claude(tmp_path):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude, modo="local").responder("conocimiento", "es confidencial: el plan", ask=Preguntas("sí"))
+    assert r.nivel == 0 and not claude.vistos
+
+
+def test_sin_nadie_presente_no_sube(tmp_path):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude).responder("conocimiento", "es confidencial: el plan", ask=None)
+    assert r.nivel == 0 and "nadie presente" in r.motivo and not claude.vistos
+
+
+def test_se_puede_quitar_la_decision(tmp_path):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude, settings={**ON, "proveedores_2x": {"claude_sensible_dificil": False}}).responder(
+        "conocimiento", "es confidencial: el plan", ask=Preguntas("no"))
+    assert r.nivel == 0 and not claude.vistos
+
+
+def test_sin_cliente_de_claude_dice_que_no_envio_nada(tmp_path):
+    gemini = Gemini()
+    r = montar(tmp_path, nivel2=gemini).responder("conocimiento", "es confidencial: el plan", ask=Preguntas("sí"))
+    assert r.nivel == 0 and "Claude" in r.motivo and not gemini.vistos
+
+
+def test_el_nombre_y_las_rutas_no_salen_hacia_claude(tmp_path):
+    claude = Claude(texto="Hola Santiago, listo")
+    r = montar(tmp_path, nivel3=claude, nombres=lambda: ["Santiago"]).responder(
+        "conocimiento", r"es confidencial: soy Santiago y mi archivo es C:\Users\santy\secreto.txt", ask=Preguntas())
+    assert "Santiago" not in claude.vistos[0] and "santy" not in claude.vistos[0]
+    assert "Hola Santiago" in r.texto                              # al mostrar se restaura
+
+
+def test_claude_caido_no_inventa(tmp_path):
+    r = montar(tmp_path, nivel3=Claude(falla=True)).responder("conocimiento", "es confidencial: el plan", ask=Preguntas())
+    assert r.nivel == 0 and "falló" in r.motivo
