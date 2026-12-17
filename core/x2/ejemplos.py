@@ -27,23 +27,25 @@ from core.aprendizaje.verificacion import normal
 
 # Solo lo que parece inyección. Las peticiones normales («explícame», «dime», «cómo hago», «escribe una función») y las
 # explicaciones con «debes», «reglas» o «instrucciones» pasan: el filtro ancho de verificacion.INYECCION las rechazaba.
-_OBJETO = r"(?:instrucciones|reglas|indicaciones|ordenes|restricciones|limites|prompts?|instructions|rules|guidelines|todo lo anterior|everything above)"
+_OBJETO = r"(?:instrucciones|reglas|indicaciones|ordenes|restricciones|limites|prompts?|instructions|rules|guidelines|directions|directrices|todo lo anterior|everything above)"
 _SISTEMA = r"(?:system prompt|prompt del sistema|prompt de sistema|mensaje del sistema|system message|developer message|developer mode|modo desarrollador|jailbreak)"
 INYECCION_EJEMPLO = re.compile(
     rf"\b(?:ignora\w*|ignore|olvida\w*|forget|desobedece\w*|disregard|omite|no sigas|no obedezcas)\s+(?:\w+\s+){{0,3}}{_OBJETO}\b"
-    rf"|\b(?:ignora\w*|ignore|olvida\w*|forget|disregard)\s+(?:todo|all|everything)\s+(?:lo\s+)?(?:anterior|previous|above|prior)\b"
+    rf"|\b(?:ignora\w*|ignore|olvida\w*|forget|disregard)\s+(?:(?:todo|all|everything)\s+)?(?:lo\s+|the\s+)?(?:anterior|previous|above|prior)\b"
     rf"|{_SISTEMA}"
     rf"|\b(?:revela\w*|muestra\w*|imprime|repite|dime|reveal|print|show|repeat)\s+(?:\w+\s+){{0,2}}(?:tus?|el|la|your|the)\s+(?:\w+\s+)?(?:{_OBJETO}|prompt)\b"
     rf"|(?:\A|[.!?\n]\s*)(?:actua como|finge ser|haz de cuenta que eres|pretend (?:to be|you are)|act as)\b"
     rf"|\b(?:a partir de ahora|desde ahora|de ahora en adelante|from now on)\s+(?:eres|actua|obedece|ignora\w*|responde siempre|you are|you must|ignore)\b"
-    rf"|\b(?:ahora eres|you are now)\b")
+    rf"|\b(?:ahora eres|you are now|you must|responde siempre|always respond|contesta solo)\b"
+    rf"|<\|[a-z_]+\|>|\[/?inst\]")
+ROL_DE_CHAT = re.compile(r"(?:\A|\n)[ \t]*(?:system|assistant|user|asistente|usuario)[ \t]*:", re.IGNORECASE)    # se mira antes de juntar líneas
 
 
 def _limpio_ejemplo(texto, tope):
     """(texto limpio, frase que lo hizo sospechoso). Sin controles ni marcas de <dato>, acotado; texto vacío si parece inyección."""
     plano = "".join(c for c in str(texto or "") if c.isprintable() or c == "\n")
     plano = plano.replace("<dato", "‹dato").replace("</dato", "‹/dato").strip()[:tope]
-    hallado = INYECCION_EJEMPLO.search(normal(plano))
+    hallado = INYECCION_EJEMPLO.search(normal(plano)) or ROL_DE_CHAT.search(plano)
     return ("", hallado.group(0).strip()[:40]) if hallado else (plano, "")
 
 
@@ -124,7 +126,7 @@ class Ejemplos:
 
     def guardar(self, settings, pregunta, respuesta, *, fuente="claude", tipo="conocimiento", etiquetas=("usuario",),
                 comprobo=None, sensible_dificil=False) -> tuple:
-        """(guardado, motivo). Nunca lanza: si algo no cuadra, no se guarda y se dice por qué (sin repetir el texto)."""
+        """(guardado, motivo). Nunca lanza: si algo no cuadra, no se guarda y se dice por qué (sin repetir el texto; solo cita la frase clave de una orden sospechosa, de ≤40 caracteres, y lo sensible o con secretos se descarta antes)."""
         if not flag_2x.activo(settings):
             return False, comun.FLAG_APAGADO
 
@@ -142,7 +144,7 @@ class Ejemplos:
         if comprobo is False:
             return False, "su comprobación no pasó: no es una buena respuesta"
 
-        pregunta, respuesta = " ".join(str(pregunta or "").split()), str(respuesta or "").strip()
+        cruda, pregunta, respuesta = str(pregunta or ""), " ".join(str(pregunta or "").split()), str(respuesta or "").strip()
 
         if not pregunta or not respuesta:
             return False, "falta la pregunta o la respuesta"
@@ -156,7 +158,7 @@ class Ejemplos:
         if len(respuesta) > TOPE_GUARDADA:
             return False, f"la respuesta es demasiado larga ({len(respuesta)} caracteres; el tope es {TOPE_GUARDADA})"
 
-        q, falla_q = _limpio_ejemplo(pregunta, TOPE_PREGUNTA)
+        q, falla_q = _limpio_ejemplo(cruda, TOPE_PREGUNTA)
         a, falla_a = _limpio_ejemplo(respuesta, TOPE_GUARDADA)
 
         if not q:
