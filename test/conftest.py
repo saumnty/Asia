@@ -357,3 +357,10 @@ def sin_ghidra_real(monkeypatch):
     from core.x2.lab import ghidra_real
     monkeypatch.setattr(ghidra_real, "DEFECTO_GHIDRA", r"Z:\no_existe\ghidra")
     monkeypatch.setattr(ghidra_real, "DEFECTO_JDK", r"Z:\no_existe\jdk")
+
+
+@pytest.fixture(autouse=True)
+def ejemplos_en_tmp(tmp_path, monkeypatch):
+    """El banco de ejemplos de Claude (data/maestro/) va a una carpeta temporal: ninguna prueba escribe en data/ real."""
+    from core.x2 import ejemplos
+    monkeypatch.setattr(ejemplos, "carpeta", lambda: tmp_path / "data_maestro")

@@ -143,8 +143,9 @@ class Escalador:
     """Una pregunta por los niveles. local(texto)->str; nivel2: un Proveedor no local; nivel3(texto)->str."""
 
     def __init__(self, settings, engine, local, nivel2=None, nivel3=None, registro=None, reloj=None, config=None,
-                 nombres=None):
+                 nombres=None, ejemplos=None):
         self.settings, self.engine, self.local = settings, engine, local
+        self.ejemplos = ejemplos            # core/x2/ejemplos.Ejemplos o None: sin él no se guarda ni se usa ningún ejemplo
         self.nivel2, self.nivel3 = nivel2, nivel3
         self.nombres = nombres or (lambda: [])      # tu nombre no sale: va «el usuario» y se restaura al mostrar
         self.registro, self.reloj = registro, reloj
@@ -163,10 +164,19 @@ class Escalador:
 
         texto = str(texto or "").strip()
         local = ""
+        con_ejemplos = texto
+
+        if self.ejemplos is not None and not lo_pido:
+            try:
+                previos = self.ejemplos.para_prompt(self.settings, texto, tipo)
+            except Exception:                               # un banco roto no impide responder
+                previos = ""
+
+            con_ejemplos = f"{previos}\n\n{texto}" if previos else texto
 
         if not lo_pido:
             for _ in range(2):                              # un reintento en el mismo nivel
-                local = self._intentar_local(texto, comprobar)
+                local = self._intentar_local(con_ejemplos, comprobar)
 
                 if local:
                     return Resultado(local, 1)
@@ -202,7 +212,19 @@ class Escalador:
 
         resultado = self._nivel_3(texto, etiquetas, ask)
         resultado.motivo = (fallo + resultado.motivo).strip()
+        self._guardar_ejemplo(tipo, texto, etiquetas, resultado, comprobar)
         return resultado
+
+    def _guardar_ejemplo(self, tipo, texto, etiquetas, resultado, comprobar):
+        """Maestro-alumno parte 1: una buena respuesta de Claude a algo NO sensible queda como ejemplo. Lo sensible nunca."""
+        if self.ejemplos is None or resultado.nivel != 3:
+            return
+
+        try:
+            buena = None if comprobar is None else bool(comprobar(resultado.texto))
+            self.ejemplos.guardar(self.settings, texto, resultado.texto, tipo=tipo, etiquetas=etiquetas, comprobo=buena)
+        except Exception:                                   # guardar es un extra: nunca rompe la respuesta
+            pass
 
     def _claude_sin_preguntar(self) -> bool:
         """Tu decisión del 16-dic está encendida (por defecto sí): `proveedores_2x.claude_sensible_dificil` en false la quita."""
@@ -341,6 +363,23 @@ USO = ("Uso: /preguntar [codigo] <pregunta> (intenta en local y, si falla, propo
 NOMBRES = {1: "tu modelo local", 2: "Gemini", 3: "Claude Code"}
 
 
+def _ejemplos(brain):
+    """El banco de ejemplos de Claude: el que inyecte quien llama o el de data/maestro/ (apagable con `maestro_2x.ejemplos` en false)."""
+    puesto = getattr(brain, "ejemplos_2x", None)
+
+    if puesto is not None:
+        return puesto
+
+    config = brain.settings.get("maestro_2x") if hasattr(brain.settings, "get") else None
+
+    if isinstance(config, dict) and config.get("ejemplos") is False:
+        return None
+
+    from core.x2.ejemplos import Ejemplos
+
+    return Ejemplos()
+
+
 def _comando(brain, resto, engine, ask, lo_pido) -> str:
     palabras = resto.split(maxsplit=1)
 
@@ -364,7 +403,7 @@ def _comando(brain, resto, engine, ask, lo_pido) -> str:
 
     escalador = Escalador(brain.settings, engine, local, getattr(brain, "cliente_nivel2", None),
                           getattr(brain, "cliente_nivel3", None), getattr(brain, "registro_2x", None),
-                          nombres=lambda: pv.nombres_del_usuario(brain))
+                          nombres=lambda: pv.nombres_del_usuario(brain), ejemplos=_ejemplos(brain))
     resultado = escalador.responder(tipo, texto, ask=ask, lo_pido=lo_pido)
     partes = [resultado.motivo] if resultado.motivo else []
 

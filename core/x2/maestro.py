@@ -167,7 +167,7 @@ def revisar(settings, maestro, pregunta, respuesta, banco, *, fuente="maestro", 
 
 
 USO = ("Uso: /maestro · /maestro anotar [codigo] <error> || <corrección> || <lección> · /maestro aprobar <número> · "
-       "/maestro borrar <número>|todo")
+       "/maestro borrar <número>|todo · /maestro ejemplos [borrar <número>|todo]")
 _NUMERO = re.compile(r"\d{1,6}")
 
 
@@ -175,6 +175,9 @@ def comando_maestro(brain, resto, engine, ask) -> str:
     banco = getattr(brain, "banco_maestro", None) or Banco()
     accion, _, cola = resto.strip().partition(" ")
     accion, cola = accion.lower() or "listar", cola.strip()
+
+    if accion == "ejemplos":
+        return _ejemplos(brain, cola)
 
     if accion == "listar" and not cola:
         pares = banco.pares()
@@ -208,3 +211,25 @@ def comando_maestro(brain, resto, engine, ask) -> str:
         return f"Borradas: {cuantas}."
 
     return USO
+
+
+def _ejemplos(brain, cola) -> str:
+    """Los ejemplos que Claude dejó (core/x2/ejemplos.py): verlos y borrarlos es tuyo."""
+    from core.x2.ejemplos import Ejemplos
+
+    banco = getattr(brain, "ejemplos_2x", None) or Ejemplos()
+    accion, _, numero = cola.strip().partition(" ")
+
+    if accion.lower() == "borrar" and (numero.strip().lower() == "todo" or _NUMERO.fullmatch(numero.strip())):
+        return f"Borrados: {banco.borrar(None if numero.strip().lower() == 'todo' else int(numero))}."
+
+    if accion:
+        return USO
+
+    filas = banco.todos()
+
+    if not filas:
+        return "No hay ejemplos guardados de Claude."
+
+    return "\n".join(f"{f['id']}. [{f.get('tipo')}] {limpio(f.get('pregunta'), 100)}" for f in filas[-30:]) + \
+        f"\n({len(filas)} en data/maestro/ejemplos.jsonl; los pares del LoRA, en lora.jsonl. Borra con /maestro ejemplos borrar <n>|todo)"
