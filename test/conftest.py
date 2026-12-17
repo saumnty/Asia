@@ -349,3 +349,11 @@ def wikipedia_sin_red_ni_copia_real(monkeypatch):
     monkeypatch.setattr(wikipedia_dual, "transport", lambda brain: getattr(brain, "web_transport", None))
     monkeypatch.setattr(wikipedia_dual, "local_factory",
                         lambda brain: getattr(brain, "local_wiki_factory", None) or SinCopia)
+
+
+@pytest.fixture(autouse=True)
+def sin_ghidra_real(monkeypatch):
+    """Ninguna prueba lanza el Ghidra portable de C:\\herramientas: las carpetas por defecto no existen."""
+    from core.x2.lab import ghidra_real
+    monkeypatch.setattr(ghidra_real, "DEFECTO_GHIDRA", r"Z:\no_existe\ghidra")
+    monkeypatch.setattr(ghidra_real, "DEFECTO_JDK", r"Z:\no_existe\jdk")

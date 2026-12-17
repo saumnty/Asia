@@ -10,13 +10,16 @@ USO_ADAPTADOR = "Uso: /laboratorio adaptador <ghidra|frida> <ruta> · /laborator
 
 def manejar(brain, sub, argumento, engine, ask) -> str:
     if sub == "adaptadores":
-        return adaptadores.catalogo()
+        return adaptadores.catalogo(getattr(brain, "settings", None))
     if sub == "adaptador":
         palabras = argumento.split(maxsplit=1)
         if len(palabras) != 2 or palabras[0].lower() not in adaptadores.FICHAS:
             return USO_ADAPTADOR
         nombre, destino = palabras[0].lower(), palabras[1].strip().strip('"')
         runner = getattr(brain, f"runner_{nombre}", None)
+        if runner is None and nombre == "ghidra":
+            from core.x2.lab import ghidra_real
+            runner = ghidra_real.crear_runner(brain.settings)
         if nombre == "artex":
             return adaptadores.artex(brain, destino, engine, ask, runner)
         from core.x2.lab import comando
