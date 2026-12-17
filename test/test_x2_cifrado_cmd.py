@@ -516,4 +516,52 @@ def test_descifra_con_etiqueta_que_no_existe(tmp_path, carpeta):
     _, enc = cifrado_listo(tmp_path, carpeta)
     brain = cerebro(tmp_path, carpeta, Teclado(MAESTRA, MAESTRA))
     salida = correr(brain, f"/descifra {enc} --llavero nadie")
-    assert "no tiene la etiqueta" in salida and not (carpeta / "nota.txt").exists()
+    assert "no tiene esa etiqueta" in salida and "nadie" not in salida.split("etiqueta")[0][-6:] and not (carpeta / "nota.txt").exists()
+
+
+def test_recordar_con_valor_es_una_contrasena_pegada(tmp_path, carpeta):
+    _, enc = cifrado_listo(tmp_path, carpeta)
+    teclado = Teclado(CLAVE)
+    assert correr(cerebro(tmp_path, carpeta, teclado), f"/descifra {enc} --recordar Hunter2pass") == cmd.CONTRASENA_EN_CHAT
+    assert not teclado.mensajes
+
+
+def test_la_etiqueta_inexistente_no_se_repite_en_pantalla(tmp_path, carpeta):
+    _, enc = cifrado_listo(tmp_path, carpeta)
+    brain = cerebro(tmp_path, carpeta, Teclado(MAESTRA, MAESTRA))
+    assert "Hunter2pass" not in correr(brain, f"/descifra {enc} --llavero Hunter2pass")
+
+
+def test_una_ruta_con_la_palabra_clave_no_se_confunde_con_contrasena(tmp_path, carpeta):
+    d = carpeta / "llave de casa"
+    d.mkdir()
+    (d / "clave.txt").write_bytes(b"x")
+    brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), Si(no_a=("Borro",)))
+    assert "Listo" in correr(brain, f'/cifra "{d / "clave.txt"}"')
+
+
+def test_no_borra_el_original_si_cambio_mientras_esperaba(tmp_path, carpeta):
+    ruta = nuevo(carpeta)
+    llamadas = []
+
+    def ask(p, d=""):
+        llamadas.append(p)
+
+        if "Borro el original" in p:
+            ruta.write_bytes(b"version nueva que sigo editando")
+
+        return "sí", "texto"
+
+    salida = correr(cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), ask), f"/cifra {ruta}")
+    assert ruta.read_bytes() == b"version nueva que sigo editando" and "cambió mientras esperaba" in salida
+
+
+def test_el_nombre_de_una_cabecera_ajena_no_llega_crudo_a_la_pregunta(tmp_path, carpeta):
+    import struct
+
+    blob = bytearray(cifrado.cifrar_bytes(b"x" * 40, CLAVE, "a.txt"))
+    largo = 300
+    struct.pack_into(">H", blob, 43, largo)
+    (carpeta / "mal.asiacif").write_bytes(bytes(blob[:45]) + b"A" * largo + b"0" * 60)
+    salida = correr(cerebro(tmp_path, carpeta, Teclado(CLAVE)), f"/descifra {carpeta / 'mal.asiacif'}")
+    assert "AAAA" not in salida and "dañada" in salida

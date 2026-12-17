@@ -143,3 +143,24 @@ def test_un_asiacif_movido_y_renombrado_sigue_marcando(tmp_path):
     with provenance.request_sources(Fragment(provenance.USUARIO, "hola")):
         registro.execute("read_file", file_path=str(movido))
         assert CIFRADO in provenance.labels_of(provenance.current_fragments())
+
+
+def test_una_carpeta_con_lo_descifrado_marca_la_peticion(tmp_path):
+    from tools.tool_registry import ToolRegistry
+
+    original, _ = cifrar(tmp_path)
+    registro = ToolRegistry.__new__(ToolRegistry)
+    registro.tools = {"read_folder_context": lambda folder_path: "x"}
+
+    with provenance.request_sources(Fragment(provenance.USUARIO, "hola")):
+        registro.execute("read_folder_context", folder_path=str(tmp_path))
+        assert CIFRADO in provenance.labels_of(provenance.current_fragments())
+
+
+def test_la_biblioteca_no_indexa_lo_cifrado_ni_lo_descifrado(tmp_path):
+    from core.rag.exclusions import SourceFilter
+
+    original, destino = cifrar(tmp_path, "notas.txt")
+    (tmp_path / "otro.txt").write_text("normal")
+    filtro = SourceFilter(tmp_path, {".txt", ".asiacif"}, set())
+    assert not filtro.allows(original) and not filtro.allows(destino) and filtro.allows(tmp_path / "otro.txt")

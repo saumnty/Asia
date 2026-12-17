@@ -81,7 +81,7 @@ class ToolRegistry:
         from core.x2 import cifrado_registro
 
         for valor in kwargs.values():
-            if isinstance(valor, str) and cifrado_registro.es_confidencial(valor):
+            if isinstance(valor, str) and cifrado_registro.toca_confidencial(valor):
                 record(Fragment(CIFRADO, "archivo cifrado con Asia"))
                 return
 

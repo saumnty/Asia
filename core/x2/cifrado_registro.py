@@ -148,3 +148,31 @@ def menciona_confidencial(texto, archivo=None) -> bool:
             return True
 
     return False
+
+
+def toca_confidencial(texto, archivo=None, tope=2000) -> bool:
+    """El archivo es confidencial, o es una carpeta que contiene alguno (mira hasta `tope` archivos)."""
+    if es_confidencial(texto, archivo):
+        return True
+
+    try:
+        carpeta = Path(str(texto))
+
+        if len(str(texto)) > 400 or not carpeta.is_dir() or str(texto).startswith(("\\\\", "//")):
+            return False
+
+        vistos = 0
+
+        for raiz, _, nombres in os.walk(carpeta, followlinks=False):
+            for nombre in nombres:
+                vistos += 1
+
+                if vistos > tope:
+                    return False
+
+                if es_confidencial(Path(raiz) / nombre, archivo):
+                    return True
+    except (OSError, ValueError):
+        pass
+
+    return False

@@ -40,7 +40,7 @@ from core.commands import is_launcher_command, launcher_argument, looks_like_exi
 from core.recent_facts import is_affirmative
 from core.confidential import LOCAL_MODE, OPEN_MODE, current_mode
 from core.model_selection import model_for
-from core.provenance import ADJUNTO, USUARIO, Fragment, request_sources
+from core.provenance import ADJUNTO, CIFRADO, USUARIO, Fragment, request_sources
 from core.memory_review import find_proposals
 from core.reflection import DEFAULT_SUMMARY_IDLE, SessionLog, SessionSummarizer, close_session, local_model, opening_text
 from core.paths import PROJECT_ROOT
@@ -106,6 +106,13 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
     puente.entrada(via or ("voz" if heard is not None else "texto"))
 
     sources = [Fragment(text_label, text)] + [Fragment(ADJUNTO, a.content) for a in attachments]
+
+    # Un adjunto que cifraste o descifraste con Asia marca todo el turno como «cifrado»: no sale a ningún proveedor.
+    from core.x2 import cifrado_registro
+
+    if any(getattr(a, "path", None) and cifrado_registro.es_confidencial(a.path) for a in attachments) \
+            or cifrado_registro.menciona_confidencial(text):
+        sources.append(Fragment(CIFRADO, "adjunto cifrado con Asia"))
 
     # Con --timing o "/tiempos", una línea de tiempos al final (por stderr,
     # para no mezclarla con la respuesta si la salida va a un archivo). Si

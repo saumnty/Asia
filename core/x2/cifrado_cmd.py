@@ -91,7 +91,13 @@ def partir(resto) -> tuple:
         banderas[m.group(1)] = (m.group(2) or "").strip('"')
         return " "
 
-    return BANDERA.sub(quitar, str(resto or "")).strip(), banderas
+    texto = BANDERA.sub(quitar, str(resto or "")).strip()
+
+    if banderas.get("recordar"):                 # --recordar no lleva valor: si trae uno, es una contraseña pegada
+        banderas["recordar"] = ""
+        banderas["_pegada"] = True
+
+    return texto, banderas
 
 
 def localizar(texto, engine) -> tuple:
@@ -170,7 +176,7 @@ def comando_cifra(brain, resto, engine, ask) -> str:
     if ruta is None:
         return NO_ENCUENTRO
 
-    if sobrante or PALABRA_CLAVE.search(texto):
+    if sobrante or banderas.get("_pegada"):
         registro.anotar("cifrar", nombre=ruta, ok=False, motivo="otro")
         return CONTRASENA_EN_CHAT
 
@@ -248,6 +254,7 @@ def comando_cifra(brain, resto, engine, ask) -> str:
     registro.registrar_confidencial(ruta, hecho.destino)
     registro.anotar("cifrar", nombre=ruta, tamano=hecho.tamano, ok=True)
     aviso_llavero = ""
+    huella_original = _huella(ruta)
 
     if guardar_en:
         ll, etiqueta = guardar_en
@@ -261,10 +268,19 @@ def comando_cifra(brain, resto, engine, ask) -> str:
     clave = None
     resumen = (f"Listo: {hecho.destino.name} ({_tamano(hecho.tamano)}). Comprobé que se abre con tu contraseña.{aviso_llavero} "
                f"{AVISO_OLVIDO}")
-    return resumen + _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien)
+    return resumen + _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien, huella_original)
 
 
-def _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien) -> str:
+def _huella(ruta):
+    import hashlib
+
+    try:
+        return hashlib.sha256(ruta.read_bytes()).hexdigest() if ruta.is_file() else None
+    except OSError:
+        return None
+
+
+def _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien, huella_original=None) -> str:
     """El original se queda; solo un archivo (nunca una carpeta) se borra y solo con otro «sí» tuyo."""
     journal = _diario(brain)
 
@@ -278,6 +294,10 @@ def _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien) -> str:
         detalle="En un SSD, en OneDrive o en una copia, borrar no lo hace irrecuperable. El .asiacif se queda."))
 
     if paso:
+        if huella_original is None or _huella(ruta) != huella_original:
+            journal.record_write(journal.new_id(), hecho.destino, False, origen="asia")
+            return " El original cambió mientras esperaba tu respuesta: no lo borro (el .asiacif tiene la versión anterior)."
+
         try:
             ruta.unlink()
         except OSError as error:
@@ -310,7 +330,7 @@ def comando_descifra(brain, resto, engine, ask) -> str:
     if ruta is None:
         return NO_ENCUENTRO
 
-    if sobrante or PALABRA_CLAVE.search(texto):
+    if sobrante or banderas.get("_pegada"):
         registro.anotar("descifrar", nombre=ruta, ok=False, motivo="otro")
         return CONTRASENA_EN_CHAT
 
@@ -320,13 +340,13 @@ def comando_descifra(brain, resto, engine, ask) -> str:
         return "Eso no es un archivo cifrado por Asia (.asiacif)."
 
     try:
-        cab = cifrado.leer_cabecera(ruta.read_bytes())
+        cab = cifrado.leer_cabecera(cifrado.leer_inicio(ruta))
     except (ErrorCifrado, OSError) as error:
         return f"No lo abro: {error}"
 
     paso = _preguntar(brain, engine, ask, Request(
         "archivo", "descifrar", str(ruta), nivel=ESCRIBIR, origen="asia",
-        pregunta=f"¿Descifro {ruta.name}? Escribo {cab['nombre']} (sin cifrar) al lado; el .asiacif se queda.",
+        pregunta=f"¿Descifro {ruta.name}? Escribo {cifrado.nombre_seguro(cab['nombre'])} (sin cifrar) al lado; el .asiacif se queda.",
         detalle="Te pido la contraseña oculta. Lo descifrado queda en el disco sin protección y como confidencial: no sale a ningún proveedor."))
 
     if not paso:
@@ -388,7 +408,7 @@ def _candidatas(brain, engine, ask, banderas, ruta) -> tuple:
                     llaves = [unica] if unica else []
 
                     if not llaves:
-                        return None, f"El llavero no tiene la etiqueta «{banderas['llavero']}»."
+                        return None, "El llavero no tiene esa etiqueta."
                 else:
                     llaves = [c for _, c in ll.todas()][:LLAVERO_PRUEBAS_MAX]
             except ErrorCifrado as e:

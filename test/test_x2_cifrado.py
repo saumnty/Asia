@@ -306,3 +306,39 @@ def test_no_cifrar_un_asiacif_ni_con_otra_forma(proyecto):
 def test_no_cifrar_con_rutas_disfrazadas(proyecto):
     assert cifrado.no_cifrar(proyecto / "docs" / ".." / "config" / "settings.json", proyecto)
     assert cifrado.no_cifrar(str(proyecto / "CONFIG" / "SETTINGS.JSON"), proyecto)
+
+
+def test_parametros_maximos_mas_bajos(monkeypatch):
+    blob = bytearray(cifrado.cifrar_bytes(b"datos", CLAVE, "a.txt"))
+    struct.pack_into(">I", blob, 9, 1024 * 1024)          # 1 GiB: ya no se acepta
+    with pytest.raises(ErrorCifrado, match="fuera de lo que Asia acepta"):
+        cifrado.descifrar_bytes(bytes(blob), CLAVE)
+
+
+@pytest.mark.parametrize("nombre", ["CON .txt", "COM\u00b9", "LPT\u00b2.txt", "CONIN$", "CONOUT$", "nul ."])
+def test_nombres_reservados_extra(nombre):
+    with pytest.raises(ErrorCifrado):
+        cifrado.nombre_seguro(nombre)
+
+
+def test_leer_inicio_no_carga_todo(tmp_path):
+    (tmp_path / "g.bin").write_bytes(b"0" * 200_000)
+    assert len(cifrado.leer_inicio(tmp_path / "g.bin")) == 64 * 1024
+
+
+def test_una_junction_no_mete_lo_de_otro_sitio_en_el_zip(tmp_path):
+    import io, subprocess, zipfile
+
+    fuera = tmp_path / "fuera"
+    fuera.mkdir()
+    (fuera / "secreto.txt").write_bytes(b"NO DEBE ENTRAR")
+    carpeta = tmp_path / "datos"
+    carpeta.mkdir()
+    (carpeta / "a.txt").write_bytes(b"A")
+    hecho = subprocess.run(["cmd", "/c", "mklink", "/J", str(carpeta / "enlace"), str(fuera)], capture_output=True)
+
+    if hecho.returncode != 0:
+        pytest.skip("no se pudo crear la junction")
+
+    with zipfile.ZipFile(io.BytesIO(cifrado.empaquetar(carpeta))) as z:
+        assert z.namelist() == ["a.txt"]

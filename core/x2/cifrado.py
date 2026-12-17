@@ -50,9 +50,9 @@ class Perfil:
     maximo: Parametros
 
 
-PRODUCCION = Perfil(Parametros(64 * 1024, 3, 4), Parametros(64 * 1024, 3, 1), Parametros(1024 * 1024, 10, 16))
+PRODUCCION = Perfil(Parametros(64 * 1024, 3, 4), Parametros(64 * 1024, 3, 1), Parametros(256 * 1024, 4, 8))
 # Solo para las pruebas (monkeypatch de PERFIL): el código de producción nunca lo usa.
-RAPIDO = Perfil(Parametros(8, 1, 1), Parametros(8, 1, 1), Parametros(1024 * 1024, 10, 16))
+RAPIDO = Perfil(Parametros(8, 1, 1), Parametros(8, 1, 1), Parametros(256 * 1024, 4, 8))
 PERFIL = PRODUCCION
 
 
@@ -97,8 +97,10 @@ def nombre_seguro(nombre) -> str:
             or any(c in sin_control for c in '<>"|?*'):
         raise ErrorCifrado("El nombre del archivo no es válido para guardar.")
 
-    if sin_control.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
-                                              *(f"LPT{i}" for i in range(1, 10))}:
+    base = sin_control.split(".")[0].rstrip(" ").upper()
+
+    if base in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", *(f"COM{i}" for i in range(1, 10)),
+                *(f"LPT{i}" for i in range(1, 10)), "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"}:
         raise ErrorCifrado("El nombre del archivo es un nombre reservado de Windows.")
 
     return sin_control
@@ -132,6 +134,9 @@ def leer_cabecera(blob: bytes, *, perfil: Perfil | None = None) -> dict:
         raise ErrorCifrado("Eso no es un archivo cifrado por Asia.")
 
     magic, version, memoria, pasadas, carriles, sal, nonce, largo = _CABECERA.unpack_from(blob)
+
+    if largo > MAX_NOMBRE:
+        raise ErrorCifrado("La cabecera está dañada.")
 
     if version != VERSION:
         raise ErrorCifrado(f"Versión {version} del formato: esta Asia solo abre la {VERSION}.")
@@ -204,12 +209,26 @@ def _escribir_sin_pisar(destino: Path, datos: bytes):
             if destino.exists():
                 raise ErrorCifrado(f"Ya existe {destino.name}: no lo piso. Muévelo o bórralo tú.") from None
 
-            os.replace(temporal, destino)
+            with open(destino, "xb") as f:                 # exclusivo: falla si aparece un archivo a mitad
+                f.write(datos)
     finally:
         try:
             os.unlink(temporal)
         except OSError:
             pass
+
+
+def _es_enlace(ruta: Path) -> bool:
+    """Enlace simbólico o junction/punto de reanálisis de Windows (is_symlink no ve las junctions)."""
+    try:
+        if ruta.is_symlink():
+            return True
+
+        return bool(getattr(ruta.lstat(), "st_file_attributes", 0) & 0x400)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
 
 
 def empaquetar(carpeta: Path) -> bytes:
@@ -219,12 +238,12 @@ def empaquetar(carpeta: Path) -> bytes:
 
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for raiz, carpetas, archivos in os.walk(carpeta, followlinks=False):
-            carpetas[:] = [d for d in carpetas if not (Path(raiz) / d).is_symlink()]
+            carpetas[:] = [d for d in carpetas if not _es_enlace(Path(raiz) / d)]
 
             for nombre in archivos:
                 ruta = Path(raiz) / nombre
 
-                if ruta.is_symlink() or not ruta.is_file():
+                if _es_enlace(ruta) or not ruta.is_file() or no_cifrar(ruta):
                     continue
 
                 total += ruta.stat().st_size
@@ -249,7 +268,7 @@ def cifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Resul
     decir que está listo; si no coincide, borra lo escrito. El original se queda."""
     ruta = Path(ruta)
 
-    if ruta.is_symlink():
+    if _es_enlace(ruta):
         raise ErrorCifrado("Es un enlace: indica el archivo de verdad.")
 
     if ruta.is_dir():
@@ -332,6 +351,12 @@ def descifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Re
         raise ErrorCifrado(MALA_CLAVE)
 
     return hecho
+
+
+def leer_inicio(ruta, tope=64 * 1024) -> bytes:
+    """Solo el principio del archivo (para leer la cabecera sin cargarlo entero)."""
+    with open(ruta, "rb") as f:
+        return f.read(tope)
 
 
 def es_cifrado(ruta) -> bool:
