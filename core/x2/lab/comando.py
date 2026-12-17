@@ -15,10 +15,10 @@ from core.session import Session
 from core.x2.comun import puerta
 from core.x2.lab import apk, elf, firmware, informe, pe
 
-SUBCOMANDOS = ("binario", "apk", "firmware", "comparar", "adaptador", "adaptadores")
+SUBCOMANDOS = ("binario", "apk", "firmware", "comparar", "adaptador", "adaptadores", "explicar")
 MAX_TAMANO = 128 * 1024 * 1024          # igual que el tope del motor para el Laboratorio
 USO = ("Uso: /laboratorio binario <ruta> (PE/.exe/.dll o ELF) · /laboratorio apk <ruta> · /laboratorio firmware <ruta> · "
-       "/laboratorio comparar <a> <b> · /laboratorio adaptador <ghidra|frida|artex> <objetivo>. Solo análisis estático: "
+       "/laboratorio comparar <a> <b> · /laboratorio explicar <informe> · /laboratorio adaptador <ghidra|frida|artex> <objetivo>. Solo análisis estático: "
        "nunca ejecuto lo que analizo.")
 LECTORES = {"binario": None, "apk": apk, "firmware": firmware}
 
@@ -124,6 +124,10 @@ def manejar(brain, resto, engine, ask) -> str:
     palabras = str(resto or "").strip().split(maxsplit=1)
     sub = palabras[0].lower() if palabras else ""
     argumento = palabras[1].strip() if len(palabras) > 1 else ""
+
+    if sub == "explicar":
+        from core.x2.lab import redactor
+        return redactor.explicar(brain, argumento, engine, ask)
 
     if sub in ("comparar", "adaptador", "adaptadores"):
         from core.x2.lab import extras
