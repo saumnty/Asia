@@ -176,3 +176,26 @@ def test_por_comandos2_con_asia_2_0(tmp_path):
     assert "no está en la lista del laboratorio" in c.handle("/laboratorio C:\\algo")
     apagado = Comandos2(engine, settings={"asia_2_0": True, "laboratorio_repos": []}, ask=si)
     assert "no está en la lista del laboratorio" in apagado.handle(f"/laboratorio binario {ruta}")
+
+
+def test_comparar_dos_versiones_de_un_binario(tmp_path):
+    a = tmp_path / "v1.exe"
+    b = tmp_path / "v2.exe"
+    a.write_bytes(construir_pe(imports={"kernel32.dll": ["ExitProcess", "ReadFile"]}))
+    b.write_bytes(construir_pe([(".text", b"\x90" * 300, CODIGO | LEER | EJECUTAR), (".extra", b"x" * 600, 0x40000040)],
+                               imports={"kernel32.dll": ["ExitProcess", "WriteProcessMemory"], "ws2_32.dll": ["socket"]}))
+    brain = cerebro(tmp_path, si)
+    texto = cableado.comando(brain, f'/laboratorio comparar "{a}" "{b}"')
+    assert "mismo contenido (sha256): no" in texto and "imphash: distinto" in texto
+    assert "kernel32.dll!WriteProcessMemory" in texto and "kernel32.dll!ReadFile" in texto and ".extra" in texto
+    assert "no ejecuté nada" in texto
+
+
+def test_comparar_tipos_distintos_o_mal_uso(tmp_path):
+    a = tmp_path / "x.exe"
+    a.write_bytes(construir_pe())
+    f = tmp_path / "y.bin"
+    f.write_bytes(b"hsqs" + b"\0" * 2000)
+    brain = cerebro(tmp_path, si)
+    assert "No son del mismo tipo" in cableado.comando(brain, f'/laboratorio comparar "{a}" "{f}"')
+    assert "Uso: /laboratorio comparar" in cableado.comando(brain, f'/laboratorio comparar "{a}"')
