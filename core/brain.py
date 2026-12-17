@@ -517,7 +517,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
             if slash.command.action:
                 action, param = slash.command.action
-                return getattr(self, self.HANDLERS[action])(text, {param: slash.arg})
+                return self.llamar_manejador(action, text, {param: slash.arg})
 
             text = slash.phrase or text
 
@@ -558,7 +558,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         shortcut = SHORTCUT_ACTIONS.get(command)
 
         if shortcut:
-            return getattr(self, self.HANDLERS[shortcut])(text, {})
+            return self.llamar_manejador(shortcut, text, {})
 
         if command in RUN_CONFIRM_PHRASES:
             return self.confirm_run()
@@ -679,7 +679,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # Sin archivo, run_sandbox prueba el cambio pendiente.
         if action == "run_sandbox":
             return self.solo_llamando(action) or self.read_refused(action, params) \
-                or self.handle_run_sandbox(text, params)
+                or self.llamar_manejador(action, text, params)
 
         # Varias líneas sin ruta válida: es texto pegado para el chat, no un
         # archivo que falte.
@@ -739,6 +739,18 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         return None
 
+    def llamar_manejador(self, action, text, params):
+        """El único sitio que corre un manejador de HANDLERS. Con asia_2_x, antes elige el nivel por el tipo de tarea
+        (core/x2/tareas.py; ver cableado.por_niveles). Sin él, es la llamada de siempre."""
+        ejecutar = lambda: getattr(self, self.HANDLERS[action])(text, params)
+
+        if not flag_2x.activo(getattr(self, "settings", None)):
+            return ejecutar()
+
+        from core.x2 import cableado
+
+        return cableado.por_niveles(self, action, text, params, ejecutar)
+
     def run_file_action(self, action, text, params):
         """La acción del IntentEngine con sus parámetros: su handler o la tool directa; None es charla."""
         refused = self.solo_llamando(action) or self.read_refused(action, params)
@@ -749,7 +761,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         handler = self.HANDLERS.get(action)
 
         if handler:
-            return getattr(self, handler)(text, params)
+            return self.llamar_manejador(action, text, params)
 
         # Acciones que van directo a una tool con los parámetros del IntentEngine.
         if action in DIRECT_TOOL_ACTIONS:

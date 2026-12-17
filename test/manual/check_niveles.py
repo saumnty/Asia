@@ -1,11 +1,16 @@
-"""check_niveles (simulado): la elección de nivel por tipo de tarea. Sin Ollama, sin red, sin claves. `python test/manual/check_niveles.py`
-imprime una tabla y sale con 1 si algún caso falla. (Un check REAL con Gemini/Claude necesita tu sí y tu clave: no está aquí.)"""
+"""check_niveles (simulado): la elección de nivel por tipo de tarea y su conexión a Brain. Sin Ollama, sin red, sin claves.
+`python test/manual/check_niveles.py` imprime dos tablas (el plan por caso; y cada manejador de Brain, con un Brain falso que
+corre `cableado.por_niveles`) y sale con 1 si algo falla. (Un check REAL con Claude: scripts/x2/probar_claude_real.ps1.)"""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from core.x2 import tareas  # noqa: E402
+import tempfile  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from core.brain import Brain  # noqa: E402
+from core.x2 import cableado, tareas  # noqa: E402
 
 # La consola de Windows (cp1252) no tiene emojis ni "≤": que imprimirlos no tumbe el check.
 for _flujo in (sys.stdout, sys.stderr):
@@ -39,6 +44,47 @@ def correr() -> list:
     return filas
 
 
+class _Claude:
+    """El cliente de Claude, falso: anota lo que le llegaría."""
+    nombre, local, acepta_etiquetas = "claude-code", False, True
+
+    def __init__(self):
+        self.vistos = []
+
+    def __call__(self, texto, etiquetas=None):
+        self.vistos.append(texto)
+        return "respuesta simulada"
+
+
+def correr_brain() -> list:
+    """Cada manejador de Brain por `cableado.por_niveles` con un manejador que falla (""): quién responde. Solo lo que no toca
+    archivos, es de un tipo que puede salir y es sensible y difícil llega a Claude; lo demás se queda en tu modelo local."""
+    from core.gastos.libro import LibroGastos
+    from core.permissions import PermissionEngine
+    from providers.capa import RegistroGastos
+
+    filas = []
+
+    with tempfile.TemporaryDirectory() as tmp:
+        from pathlib import Path
+
+        from core.x2.ejemplos import Ejemplos
+
+        for accion in sorted(Brain.HANDLERS):
+            claude = _Claude()
+            engine = PermissionEngine(folders=[Path(tmp)])
+            brain = SimpleNamespace(settings={"asia_2_x": True}, sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
+                                    correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("no", "texto")), cliente_nivel3=claude,
+                                    registro_2x=RegistroGastos(libro=LibroGastos(Path(tmp) / "g.jsonl")),
+                                    ejemplos_2x=Ejemplos(base=Path(tmp) / "m"))
+            cableado.por_niveles(brain, accion, "es confidencial: haz lo que te pedí", {}, lambda: "")
+            sube = bool(claude.vistos)
+            esperado = accion == "generate_code"               # el único con tipo que sale, sin archivos
+            filas.append((sube == esperado, accion, brain.plan_2x.tipo, brain.plan_2x.niveles, sube))
+
+    return filas
+
+
 if __name__ == "__main__":
     filas = correr()
 
@@ -46,4 +92,11 @@ if __name__ == "__main__":
         print(f"{'OK  ' if ok else 'FALLA'} {origen:<18} {tipo:<16} niveles={niveles} claude_directo={directo}  «{texto}»")
 
     print(f"{sum(f[0] for f in filas)}/{len(filas)} casos")
-    sys.exit(0 if all(f[0] for f in filas) else 1)
+    print("\nManejadores de Brain (el manejador falla; texto sensible):")
+    brain_filas = correr_brain()
+
+    for ok, accion, tipo, niveles, sube in brain_filas:
+        print(f"{'OK  ' if ok else 'FALLA'} {accion:<28} {tipo:<16} niveles={niveles} llega_a_claude={sube}")
+
+    print(f"{sum(f[0] for f in brain_filas)}/{len(brain_filas)} manejadores")
+    sys.exit(0 if all(f[0] for f in filas + brain_filas) else 1)

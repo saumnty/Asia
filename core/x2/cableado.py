@@ -18,6 +18,7 @@ from core.x2 import auditoria_cli
 from core.x2 import avisos
 from core.x2 import cli_anything
 from core.x2 import comandos
+from core.x2 import comun
 from core.x2 import debate
 from core.x2 import dispositivos
 from core.x2 import imagen
@@ -27,6 +28,7 @@ from core.x2 import modelos
 from core.x2 import niveles
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
+from core.x2 import tareas
 from core.x2 import voz_manos
 
 CLAVE = "proveedores_2x"
@@ -148,6 +150,60 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
+
+
+# ------------------------------------------------------------ el nivel por tipo de tarea, desde los manejadores de Brain
+
+def etiquetas_de_accion(accion, params) -> tuple:
+    """De dónde viene lo que trabaja un manejador (las etiquetas que mira la jerarquía): lo tecleado es «usuario»; lo que toca
+    archivos o el proyecto suma «archivo»; la memoria es «memoria» (no sale nunca). Solo `generate_code` es código sin archivos."""
+    tipo = tareas.tipo_de(accion)
+
+    if tipo == "memoria":
+        return ("memoria",)
+
+    toca_archivos = tipo in ("archivos", "resumen_propio") or (tipo == "codigo" and accion != "generate_code") \
+        or any(isinstance(params, dict) and params.get(k) for k in ("file_path", "folder", "path"))
+    return ("usuario", "archivo") if toca_archivos else ("usuario",)
+
+
+def por_niveles(brain, accion, texto, params, ejecutar):
+    """Lo que Brain llama en CADA manejador (Brain.llamar_manejador). Con asia_2_x: elige el tipo y el techo con core/x2/tareas.py
+    (queda en `brain.plan_2x`) y corre el manejador de siempre en tu modelo local, que es el nivel 1. Solo si el manejador
+    devuelve una cadena VACÍA (la señal medible de fallo; `None` es «charla» y no sube) y la tarea puede salir, se pasa por
+    el Escalador de core/x2/niveles.py: Gemini/Claude con tu «sí», o Claude sin preguntar si es sensible y difícil. Nunca sale
+    contenido de archivos ni del proyecto por aquí (el manejador solo manda lo que tecleaste). Sin asia_2_x: `ejecutar()` tal cual."""
+    settings = getattr(brain, "settings", None)
+
+    if not flag_2x.activo(settings):
+        return ejecutar()
+
+    etiquetas = etiquetas_de_accion(accion, params)
+    modo = "local" if comun.modo(settings) == "local" else "normal"
+    brain.plan_2x = tareas.planear(accion, etiquetas=etiquetas, texto=texto, modo=modo)
+    resultado = ejecutar()
+
+    if not isinstance(resultado, str) or resultado.strip() or set(etiquetas) != {"usuario"}:
+        return resultado
+
+    plan = tareas.planear(accion, etiquetas=etiquetas, texto=texto, modo=modo, local_fallo=True)
+    brain.plan_2x = plan
+
+    if len(plan.niveles) == 1 and not plan.claude_directo:
+        return resultado
+
+    if getattr(brain, "cliente_nivel2", None) is None and getattr(brain, "cliente_nivel3", None) is None:
+        return resultado                                    # nadie a quien subir: como sin la jerarquía
+
+    def subir(engine, ask):
+        escalador = niveles.Escalador(settings, engine, lambda _: "", getattr(brain, "cliente_nivel2", None),
+                                      getattr(brain, "cliente_nivel3", None), getattr(brain, "registro_2x", None),
+                                      nombres=lambda: pv.nombres_del_usuario(brain), ejemplos=niveles._ejemplos(brain))
+        dado = escalador.responder(plan.tipo, texto, etiquetas=etiquetas, ask=ask)
+        brain.ultimo_nivel_2x = dado.nivel
+        return dado.texto if dado.nivel else (dado.motivo or resultado)
+
+    return _con_motor(brain, "nivel", subir)
 
 
 def avisos_tick(brain) -> list:
