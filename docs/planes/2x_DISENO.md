@@ -1070,3 +1070,20 @@ OpenUltron es Apache 2.0; se copia la idea, no su código.
 | Texto en vivo (Z5) | **Módulo simulado hecho el 12-dic (12.A).** Falta engancharlo al launcher (carga Whisper) | Retraso con audio grabado |
 | Dispositivos (💡) | **Capa 1 en simulado hecha el 12-dic (14.A).** Falta: qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
 | Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |
+
+
+---
+
+# Decisiones del 16-dic (S+ y Maestro-alumno)
+
+- **Pruebas del 16-dic ✅:** pulsar (causa: micrófono silenciado en Windows; `/pulsar prueba` queda como diagnóstico), Excel, debate,
+  `/programar` y resumen de sesión.
+- **(a) Sensible y difícil:** va a Claude **sin preguntarte**; para ti sigue respondiendo Asia; **nunca a Gemini gratis**; el filtro de
+  secretos se mantiene.
+- **(b) Maestro-alumno, parte 1 (solo anotado, no se implementa en este maratón):** guardar buenas respuestas de Claude a preguntas
+  **no sensibles** y darlas como ejemplos (few-shot) al modelo local en preguntas parecidas; juntar pares JSONL (pregunta, respuesta) para
+  un LoRA futuro.
+- **S+ del 16-dic:** el Laboratorio hace solo análisis **estático**: nunca ejecuta el binario. Objetivos de prueba: `C:\repo_juguete`,
+  binarios propios y Asia empaquetada. Instalaciones aprobadas (Ghidra + JDK, Frida, pefile/androguard o similares, ARTEX en Docker/WSL2,
+  modelo local sin censura) **solo** de fuentes oficiales, con licencia y versión verificadas antes, nada AGPL dentro de Asia, cada una anotada
+  en `docs/planes/FALTA_SANTIAGO.md`; lo que pida administrador lo haces tú con los comandos que te dejo.

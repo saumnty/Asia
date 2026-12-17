@@ -282,7 +282,8 @@ ASIA 2.x · después del núcleo
         ⬜ no conectar Obscura hasta comprobar con el binario que no puede
            saltarse el proxy
         ✅ 8-dic: vigía: tope de bytes y de tiempo total en el git real
- ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
+ 🔄 S+  16-dic (rama splus): solo análisis ESTÁTICO, nunca se ejecuta el binario. Ver docs/planes/2x_DISENO.md, «Decisiones del 16-dic».
+        Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),
            https://github.com/BaaRai/ARTEX (Go + Next.js, un binario +
