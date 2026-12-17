@@ -7,6 +7,7 @@ No se decompila el código: lo que hace el .dex no se ve aquí.
 import hashlib
 import struct
 import zipfile
+import zlib
 from pathlib import Path
 
 from core.x2.lab import comun
@@ -205,7 +206,20 @@ def analizar_archivo(ruta) -> Analisis:
     except (zipfile.BadZipFile, OSError) as error:
         a.errores.append(f"no se pudo abrir como zip ({type(error).__name__})")
         return a
-    with z:
+    try:
+        with z:
+            _analizar_zip(z, ruta, a)
+    except (RuntimeError, NotImplementedError, EOFError, zlib.error, zipfile.BadZipFile, OSError, ValueError, OverflowError) as error:
+        a.errores.append(f"el zip falló al leerse ({type(error).__name__}): entrada cifrada, compresión rara o dañada")
+    a.no_visto += ["código del .dex (qué hace de verdad): no se decompila ni se desensambla",
+                   "recursos compilados (resources.arsc) y textos de la interfaz",
+                   "validez de la firma y de quién es el certificado", "librerías nativas (.so): solo se listan"]
+    return a
+
+
+def _analizar_zip(z, ruta, a):
+    d = a.datos
+    if True:
         infos = z.infolist()
         if len(infos) > MAX_ENTRADAS:
             a.hallazgo(MEDIA, f"{len(infos)} entradas en el zip (tope {MAX_ENTRADAS}): solo miro las primeras")
@@ -266,7 +280,3 @@ def analizar_archivo(ruta) -> Analisis:
                 a.hallazgo(ALTA, "el manifiesto real pesa más de lo que declaraba: no lo leo")
             else:
                 analizar_manifiesto(crudo, a)
-    a.no_visto += ["código del .dex (qué hace de verdad): no se decompila ni se desensambla",
-                   "recursos compilados (resources.arsc) y textos de la interfaz",
-                   "validez de la firma y de quién es el certificado", "librerías nativas (.so): solo se listan"]
-    return a

@@ -283,6 +283,10 @@ ASIA 2.x · después del núcleo
            saltarse el proxy
         ✅ 8-dic: vigía: tope de bytes y de tiempo total en el git real
  🔄 S+  16-dic (rama splus): solo análisis ESTÁTICO, nunca se ejecuta el binario. Ver docs/planes/2x_DISENO.md, «Decisiones del 16-dic».
+        ✅ 16-dic: /laboratorio binario|apk|firmware|comparar (core/x2/lab/, parsers propios), informe en docs/laboratorio/
+        ✅ 16-dic: adaptadores SIMULADOS de Ghidra, Frida (apagado) y ARTEX por el motor de permisos
+        ⬜ instalar Ghidra + JDK 25, WSL2/Docker, ARTEX y el modelo sin censura: necesitan tu sí (FALTA_SANTIAGO.md)
+        ⬜ Maestro-alumno parte 1 (few-shot y pares JSONL): solo anotado
         Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
         apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),

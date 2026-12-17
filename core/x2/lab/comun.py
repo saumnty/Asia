@@ -1,5 +1,6 @@
 """Piezas comunes de los lectores estáticos: resultado, entropía, cadenas e indicadores."""
 import math
+from collections import Counter
 import re
 from dataclasses import dataclass, field
 
@@ -38,11 +39,29 @@ def entropia(datos) -> float:
     """Entropía de Shannon en bits por byte (0 a 8)."""
     if not datos:
         return 0.0
-    cuentas = [0] * 256
-    for b in datos:
-        cuentas[b] += 1
+    datos = bytes(datos)
     total = len(datos)
-    return -sum(c / total * math.log2(c / total) for c in cuentas if c) + 0.0
+    return -sum(c / total * math.log2(c / total) for c in Counter(datos).values()) + 0.0
+
+
+class PresupuestoEntropia:
+    """Tope de bytes sobre los que se calcula entropía por archivo (un archivo hostil con cientos de secciones apuntando a los
+    mismos megabytes no puede bloquear a Asia). Pasado el tope, la sección sale sin entropía y se anota."""
+
+    def __init__(self, maximo=32 * 1024 * 1024):
+        self.restante, self.agotado, self.cache = maximo, False, {}
+
+    def de(self, datos, clave=None):
+        if clave is not None and clave in self.cache:
+            return self.cache[clave]
+        if len(datos) > self.restante:
+            self.agotado = True
+            return None
+        self.restante -= len(datos)
+        valor = round(entropia(datos), 2)
+        if clave is not None:
+            self.cache[clave] = valor
+        return valor
 
 
 ASCII = re.compile(rb"[\x20-\x7e]{%d,}" % MIN_CADENA)
@@ -57,11 +76,14 @@ RUTA_WIN = re.compile(r"\b[A-Za-z]:\\[\w\\ .$-]{3,150}")
 def cadenas(datos, maximo=MAX_CADENAS):
     """Cadenas ASCII y UTF-16LE legibles (hasta `maximo`), en orden de aparición, y si se cortó la lista."""
     datos = bytes(datos[:MAX_ESCANEO])
-    halladas = [(m.start(), m.group().decode("ascii")) for m in ASCII.finditer(datos)]
-    halladas += [(m.start(), m.group().decode("utf-16le", "ignore")) for m in UTF16.finditer(datos)]
+    halladas, total = [], 0
+    for patron, codec in ((ASCII, "ascii"), (UTF16, "utf-16le")):
+        for m in patron.finditer(datos):
+            total += 1
+            if len(halladas) < maximo * 4:                 # se guarda un margen; el resto solo se cuenta
+                halladas.append((m.start(), m.group().decode(codec, "ignore")))
     halladas.sort()
-    cortado = len(halladas) > maximo
-    return [t for _, t in halladas[:maximo]], len(halladas), cortado
+    return [t for _, t in halladas[:maximo]], total, total > maximo
 
 
 def indicadores(textos) -> dict:

@@ -53,3 +53,61 @@ envía nada al asistente ni se guarda audio. `/pulsar prueba off` sale. Pásame 
 - «Asia delante» ya compara el PID (Asia y la cadena de intérpretes y terminales que la lanzó) además de la ventana donde dijiste `/pulsar on`; en Windows Terminal sigue valiendo cualquier pestaña de esa ventana. Sin probar a mano.
 - La alternancia A-B-A-B de la guardia de `/m` solo puede saltar con más de 3 intentos por paso (`reparaciones` ≥ 3).
 - Nivel 3 (Claude Code) sigue por `/delegar`; `/preguntar` no lo conecta.
+
+
+## S+ · Laboratorio estático (16-dic, rama `splus`)
+
+**Instalaciones hechas esta noche: ninguna.** Los lectores PE, APK, ELF y firmware son propios (Python estándar), así que `pefile` y
+`androguard` no hacen falta. Los adaptadores de Ghidra, Frida y ARTEX son **simulados**: no tienen runner real. Registro de lo que
+verifiqué en tu PC (solo lectura): `java` 24 instalado, `wsl` presente pero **WSL 1 no es compatible** con tu equipo y sin distribuciones,
+`docker` no está, `winget` sí, 143,7 GB libres, ~6,6 GB de RAM libre, `ollama ps` vacío. Tu sesión no es administrador.
+
+Fuentes y versiones salen de una búsqueda web (páginas de terceros): **confirma cada una en la página oficial antes de bajar**.
+
+| Qué | Versión/licencia (por confirmar) | Tamaño | Necesita admin | Estado |
+|---|---|---|---|---|
+| Ghidra | 12.2 (oct-2026), Apache-2.0; requiere **JDK 25 completo** (tu `java` 24 no sirve) | ~0,5 GB + JDK ~0,2 GB | no | sin instalar; falta tu sí a la descarga |
+| Frida | `frida` 17.26.x en PyPI, wxWindows Library Licence 3.1 | decenas de MB | no | **no se instala**: ejecuta el objetivo y el Laboratorio es solo estático |
+| pefile / androguard | — | — | no | **innecesarios** (parsers propios) |
+| WSL2 + Docker | WSL 1 no es compatible: hay que pasar a WSL2 y bajar Docker Desktop | ~0,5 GB + distro ~1 GB | **sí** | lo haces tú (comandos abajo) |
+| ARTEX | `BaaRai/ARTEX`, AGPL-3.0, mirror en `C:\archivo_repos\BaaRai__ARTEX.git` (b130cff6) | imagen: sin verificar | sí (Docker) | solo después de Docker y de medir RAM |
+| Modelo local sin censura | `huihui_ai/qwen2.5-coder-abliterate:7b` (Ollama, Q4_K_M ≈ 4,5 GB) o `Josiefied-Qwen2.5-7B-Instruct-abliterated-v2` (Apache-2.0 según su ficha) | ≈ 4,5 GB | no | sin descargar; elige cuál y verifica licencia en su ficha |
+
+### Comandos exactos para lo que pide administrador (PowerShell **como administrador**)
+
+```powershell
+# 1) Actualizar WSL y pasar a WSL2 (tu equipo dijo que WSL 1 no es compatible)
+wsl --update
+wsl --set-default-version 2
+wsl --install -d Ubuntu-24.04     # reinicia si lo pide; luego crea tu usuario Linux
+wsl -l -v                         # VERSION debe decir 2
+
+# 2) Docker Desktop (fuente oficial: docker.com; tamaño ~0,5 GB; licencia: gratis para uso personal)
+winget install -e --id Docker.DockerDesktop
+# reinicia, abre Docker Desktop una vez y acepta sus términos; verifica:
+docker version
+```
+
+Cuando lo hagas, avísame: lo siguiente (no lo hago sin tu sí) es `docker pull` de ARTEX con su tamaño y hash dichos antes, una red de
+Docker interna con salida **solo** a tus objetivos, y la medición de RAM de ARTEX + PostgreSQL + un modelo, uno a la vez.
+
+Para Ghidra (sin admin), cuando des el sí: descargar el zip y el JDK 25 de sus páginas oficiales de GitHub / del proveedor del JDK,
+comprobar el hash de la página de versiones, descomprimir en `C:\herramientas\ghidra\` y apuntar un `runner_ghidra` (sandbox sin red).
+
+### Cómo se usa lo que ya está
+
+- `/laboratorio binario <ruta>` · `/laboratorio apk <ruta>` · `/laboratorio firmware <ruta>` · `/laboratorio comparar <A> <B>`: estático,
+  informe en `docs/laboratorio/` (carpeta ignorada por git). Fuera de las carpetas permitidas pide tu sí.
+- `/laboratorio adaptadores` lista Ghidra/Frida/ARTEX y su estado (simulados).
+- Objetivos autorizados para ARTEX: crea `data/laboratorio/objetivos.json` (ignorado por git), p. ej.
+  `{"objetivos": [{"objetivo": "127.0.0.1", "permiso": "propio"}]}`. Algo público exige `"permiso": "documento"` con `documento` (ruta que
+  exista), `fecha` (AAAA-MM-DD) y, si quieres, `hasta`.
+- Frida queda apagado por política; encenderlo (`laboratorio_estatico.dinamico`) sería otra decisión tuya.
+
+### Para el runner real (de la revisión de seguridad de Opus, 16-dic)
+
+- `aislado`, `volumenes` y `red_limitada_a` hoy los **declara** el runner: el real debe sacarlos de `docker inspect`/`wsl`, nunca de
+  constantes, y fijar la IP del objetivo (sin rebinding de DNS).
+- En Windows `analyzeHeadless` es un `.bat` (pasa por cmd.exe): el runner debe copiar el archivo a un temporal con nombre neutro
+  (su sha256) antes de pasarlo a Ghidra.
+- Pendiente menor: leer el archivo con un solo `open` y `fstat` sobre ese handle (hoy hay un hueco TOCTOU entre el motor y el lector).

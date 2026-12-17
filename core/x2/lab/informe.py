@@ -19,7 +19,9 @@ QUITADAS = {"n": 0}
 
 def seguro(texto, tope=160) -> str:
     """Un texto ajeno listo para pegarse en un informe: sin controles ni comillas de código, sin secretos, acotado."""
-    texto = "".join(c if c.isprintable() else " " for c in str(texto)).replace("`", "'").replace("|", "¦")
+    texto = str(texto)[:tope * 4]                          # se recorta antes de procesar: un valor enorme no frena nada
+    texto = "".join(c if c.isprintable() else " " for c in texto).replace("`", "'").replace("|", "¦")
+    texto = re.sub(r"[\[\]<>]", lambda m: "\\" + m.group(), texto)       # sin enlaces, imágenes, HTML ni énfasis
     texto = re.sub(r"\s+", " ", texto).strip()
     texto = redact(texto)[0]
     return texto[:tope] + ("…" if len(texto) > tope else "")
@@ -102,7 +104,9 @@ def texto_informe(a, ahora=None) -> str:
     ordenadas = a.ordenados()
     if ordenadas:
         for h in ordenadas:
-            L.append(f"- **{h.nivel}**: {seguro(h.texto, 300)}")
+            visto = _dato(h.texto, 300)
+            quitadas += visto is None
+            L.append(f"- **{h.nivel}**: {visto or '(señal quitada: parecía una orden para un asistente)'}")
     else:
         L.append("- ninguna señal. Eso no prueba que sea seguro.")
     L += ["", "## Lo que NO se pudo ver", ""]
@@ -112,7 +116,7 @@ def texto_informe(a, ahora=None) -> str:
 
 
 def _pe(d):
-    if not d:
+    if not d or "formato" not in d or "secciones" not in d or "empaquetado" not in d:
         return []
     L = ["## Cabeceras", "", f"- Formato: {d['formato']} · {d['maquina']} · subsistema {d['subsistema']}" + (" · DLL" if d["dll"] else ""),
          f"- Compilado (según la cabecera, puede estar falseado): {d['compilado']}",

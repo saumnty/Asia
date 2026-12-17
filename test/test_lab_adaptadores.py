@@ -228,3 +228,11 @@ def test_asia_no_importa_ni_copia_artex():
         for linea in ruta.read_text(encoding="utf-8", errors="replace").splitlines():
             s = linea.strip().lower()
             assert not (s.startswith(("import ", "from ")) and "artex" in s), f"{ruta}: {linea}"
+
+
+def test_objetivos_autorizados_no_se_suben_a_git():
+    import pathlib
+    raiz = pathlib.Path(adaptadores.__file__).resolve().parents[3]
+    lineas = (raiz / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "data/laboratorio/" in [l.strip() for l in lineas]
+    assert "/".join(adaptadores.RUTA_OBJETIVOS).startswith("data/laboratorio/")

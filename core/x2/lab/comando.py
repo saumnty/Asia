@@ -6,6 +6,7 @@ es dato, nunca orden. `/laboratorio` a secas sigue siendo el de repos de 2.0 (co
 """
 import struct
 import zipfile
+import zlib
 from pathlib import Path
 
 from core import paths
@@ -15,7 +16,7 @@ from core.x2.comun import puerta
 from core.x2.lab import apk, elf, firmware, informe, pe
 
 SUBCOMANDOS = ("binario", "apk", "firmware", "comparar", "adaptador", "adaptadores")
-MAX_TAMANO = 1024 * 1024 * 1024         # no se lee nada de más de 1 GB
+MAX_TAMANO = 128 * 1024 * 1024          # igual que el tope del motor para el Laboratorio
 USO = ("Uso: /laboratorio binario <ruta> (PE/.exe/.dll o ELF) · /laboratorio apk <ruta> · /laboratorio firmware <ruta> · "
        "/laboratorio comparar <a> <b> · /laboratorio adaptador <ghidra|frida|artex> <objetivo>. Solo análisis estático: "
        "nunca ejecuto lo que analizo.")
@@ -57,7 +58,7 @@ def validar(ruta: Path):
         if not ruta.is_file():
             return "No es un archivo."
         if ruta.stat().st_size > MAX_TAMANO:
-            return "Pesa más de 1 GB: no lo leo entero."
+            return "Pesa más de 128 MB: no lo leo."
         if ruta.stat().st_size == 0:
             return "Está vacío."
     except OSError as error:
@@ -85,7 +86,7 @@ def guardar(brain, engine, ask, analisis, ahora=None):
     try:
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(informe.texto_informe(analisis, ahora), encoding="utf-8")
-    except OSError:
+    except (OSError, KeyError, ValueError, TypeError, IndexError):
         return None
     return destino
 
@@ -140,7 +141,8 @@ def manejar(brain, resto, engine, ask) -> str:
         return motivo
     try:
         analisis, motivo = analizar(sub, ruta)
-    except (OSError, ValueError, OverflowError, MemoryError, IndexError, KeyError, struct.error, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, OverflowError, MemoryError, IndexError, KeyError, struct.error, zipfile.BadZipFile, RuntimeError,
+            NotImplementedError, EOFError, zlib.error, RecursionError, UnicodeError) as error:
         return f"El lector falló con este archivo ({type(error).__name__}): no puedo decir nada de él."
     if motivo:
         return motivo

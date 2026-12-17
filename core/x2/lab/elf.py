@@ -79,17 +79,19 @@ def analizar_bytes(datos, ruta="", tamano_real=None) -> Analisis:
     elif phnum:
         a.hallazgo(INFO, "sin tabla de secciones (recortada a propósito o empaquetada): solo se ven los segmentos")
     nombres_base = crudas[shstrndx][3] if shstrndx < len(crudas) else None
+    presupuesto = comun.PresupuestoEntropia()
     for nom, tp, fl, off, tam, link in crudas:
         nombre = _cad(datos, nombres_base + nom) if nombres_base is not None else ""
         trozo = datos[off:off + min(tam, 1 << 22)] if tp != 8 and off < len(datos) else b""
         permisos = "R" + ("W" if fl & 1 else "") + ("X" if fl & 4 else "")
-        d["secciones"].append({"nombre": nombre, "tam": tam, "entropia": round(comun.entropia(trozo), 2) if trozo else 0.0, "permisos": permisos})
+        ent = (presupuesto.de(trozo, (off, len(trozo))) if trozo else 0.0)
+        d["secciones"].append({"nombre": nombre, "tam": tam, "entropia": ent or 0.0, "permisos": permisos})
         if tp == 2:
             d["stripped"] = False
         if fl & 1 and fl & 4:
             a.hallazgo(MEDIA, f"la sección {nombre!r} es escribible y ejecutable")
-        if len(trozo) >= 1024 and comun.entropia(trozo) >= 7.2 and fl & 4:
-            a.hallazgo(MEDIA, f"la sección de código {nombre!r} tiene entropía {comun.entropia(trozo):.2f}: puede estar empaquetada")
+        if len(trozo) >= 1024 and (ent or 0) >= 7.2 and fl & 4:
+            a.hallazgo(MEDIA, f"la sección de código {nombre!r} tiene entropía {ent:.2f}: puede estar empaquetada")
         if tp == 6 and link < len(crudas):
             base_str = crudas[link][3]
             for k in range(min(tam // (16 if x64 else 8), MAX_DINAMICO)):
@@ -101,6 +103,8 @@ def analizar_bytes(datos, ruta="", tamano_real=None) -> Analisis:
                     break
                 if tag == 1:
                     d["librerias"].append(_cad(datos, base_str + val))
+    if presupuesto.agotado:
+        a.no_visto.append("entropía de algunas secciones: no calculada (secciones que se solapan o suman demasiados datos)")
     if d["stripped"] and crudas:
         a.hallazgo(INFO, "sin tabla de símbolos (stripped): cuesta más entender qué hace cada función")
     if any(n.startswith("UPX") for n in (s["nombre"] for s in d["secciones"])) or b"UPX!" in datos[:4096]:

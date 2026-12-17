@@ -72,14 +72,21 @@ def _anfitrion(texto: str) -> str:
     return texto.strip("[]").lower()
 
 
+CASA = tuple(ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "::1/128",
+                                              "fc00::/7", "fe80::/10"))
+
+
 def es_de_casa(host: str) -> bool:
+    """Tu equipo o tu red: lista blanca explícita (ip.is_private de Python da True a rangos públicos como 2001::/32)."""
     if host == "localhost":
         return True
     try:
-        ip = ipaddress.ip_address(host)
+        red = ipaddress.ip_network(host, strict=False)           # una IP suelta o un rango
     except ValueError:
         return False
-    return ip.is_loopback or ip.is_private or ip.is_link_local
+    if red.network_address.is_unspecified:
+        return False
+    return any(red.version == c.version and red.subnet_of(c) for c in CASA)
 
 
 def ruta_objetivos(brain) -> Path:
@@ -108,8 +115,9 @@ def autorizar_objetivo(brain, objetivo: str, hoy=None) -> Objetivo:
             red = ipaddress.ip_network(host, strict=False)
         except ValueError:
             return Objetivo(False, "ese rango no es válido")
-        if red.prefixlen < MAX_PREFIJO_RED and red.version == 4:
-            return Objetivo(False, f"un rango más grande que /{MAX_PREFIJO_RED} no es un objetivo: lo prohíbo por código")
+        tope = MAX_PREFIJO_RED if red.version == 4 else 120
+        if red.prefixlen < tope or red.network_address.is_unspecified:
+            return Objetivo(False, f"un rango más grande que /{tope} no es un objetivo: lo prohíbo por código")
     elegido = None
     for e in cargar_objetivos(brain):
         if _anfitrion(e.get("objetivo", "")) == host:
@@ -119,7 +127,7 @@ def autorizar_objetivo(brain, objetivo: str, hoy=None) -> Objetivo:
         return Objetivo(False, f"«{informe.seguro(host, 60)}» no está en tu lista de objetivos autorizados ({'/'.join(RUTA_OBJETIVOS)})")
     permiso = elegido.get("permiso")
     if permiso == "propio":
-        if not es_de_casa(host.split("/")[0]):
+        if not es_de_casa(host):
             return Objetivo(False, "«propio» solo vale para tu equipo o tu red privada; algo público necesita un documento con permiso escrito")
         return Objetivo(True, "", elegido, host)
     if permiso == "documento":
@@ -247,7 +255,7 @@ def aislamiento_ok(runner, objetivo: Objetivo):
 
 def artex(brain, objetivo_texto: str, engine, ask, runner=None) -> str:
     """Pruebas contra UN objetivo autorizado. Nivel red + ejecutar, pregunta cada vez, nunca en local ni sin nadie presente."""
-    if not getattr(engine, "attended", True):
+    if not getattr(engine, "attended", False):
         return "ARTEX no corre sin nadie presente."
     permiso = autorizar_objetivo(brain, objetivo_texto)
     if not permiso.ok:

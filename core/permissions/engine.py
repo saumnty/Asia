@@ -63,6 +63,9 @@ IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
 # Excepción acotada: docx, xlsx, pptx y pdf (por extensión) suelen pesar más. El motor no abre el
 # contenido; un archivo disfrazado lo mide core/formatos.py por su tipo real.
 MAX_READ_BYTES_DOCUMENTO = MAX_BYTES_DOCUMENTO
+# S+: el Laboratorio estático lee binarios (Asia empaquetada pesa decenas de MB) con sus lectores acotados; solo la herramienta
+# «laboratorio» y solo para leer. Fuera de las carpetas permitidas sigue pidiendo «sí».
+MAX_READ_BYTES_LABORATORIO = 128 * 1024 * 1024
 DOCUMENT_SUFFIXES = frozenset("." + tipo for tipo in TIPOS_DOCUMENTO)
 WINDOWS = os.name == "nt"
 
@@ -894,6 +897,9 @@ class PermissionEngine:
             documento = path.suffix.lower() in DOCUMENT_SUFFIXES
             imagen = path.suffix.lower() in IMAGE_SUFFIXES
             tope = MAX_READ_BYTES_DOCUMENTO if documento else MAX_READ_BYTES_IMAGEN if imagen else MAX_READ_BYTES
+
+            if request.herramienta == "laboratorio" and request.accion == "leer":
+                tope = max(tope, MAX_READ_BYTES_LABORATORIO)
             if path.stat().st_size > tope:
                 return "tamano", f"{path.name} pasa de {tope // 1_000_000 if not imagen else 25} MB"
 

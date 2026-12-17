@@ -125,11 +125,11 @@ def analizar_bytes(datos, ruta="", tamano_real=None) -> Analisis:
     for o, tipo in claves:
         privada = "PRIVATE" in tipo
         a.hallazgo(ALTA if privada else INFO, f"bloque PEM «{tipo}» en {hex(o)}" + (" — una CLAVE PRIVADA dentro del firmware" if privada else ""))
-    hashes = [m.start() for m in HASH_CLAVE.finditer(datos)][:20]
+    hashes = [m.start() for m in HASH_CLAVE.finditer(datos)][:20] if b":$" in datos else []
     d["hashes_de_clave"] = hashes
     if hashes:
         a.hallazgo(ALTA, f"{len(hashes)} líneas tipo /etc/shadow (usuario:hash) en {', '.join(hex(x) for x in hashes[:3])}: contraseñas de fábrica")
-    creds = [m.start() for m in URL_CREDENCIALES.finditer(datos)][:20]
+    creds = [m.start() for m in URL_CREDENCIALES.finditer(datos)][:20] if b"://" in datos else []
     d["urls_con_credenciales"] = creds
     if creds:
         a.hallazgo(ALTA, f"{len(creds)} URL con usuario y contraseña incrustados, en {', '.join(hex(x) for x in creds[:3])}")

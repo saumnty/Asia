@@ -139,6 +139,7 @@ def analizar_bytes(datos, ruta="", tamano_real=None) -> Analisis:
     # --- secciones
     tabla = op + tam_opt
     secciones = []
+    presupuesto = comun.PresupuestoEntropia()
     for i in range(n_sec):
         o = tabla + i * 40
         if o + 40 > len(datos):
@@ -155,10 +156,12 @@ def analizar_bytes(datos, ruta="", tamano_real=None) -> Analisis:
         elif tam_raw:
             a.hallazgo(MEDIA, f"la sección {nombre!r} empieza fuera del archivo")
         secciones.append({"nombre": nombre, "rva": rva, "tam_virtual": tam_v, "ptr_raw": ptr_raw, "tam_raw": tam_raw,
-                          "caracteristicas": car, "entropia": round(comun.entropia(trozo), 2) if trozo else 0.0,
+                          "caracteristicas": car, "entropia": (presupuesto.de(trozo, (ptr_raw, tam_raw)) or 0.0) if trozo else 0.0,
                           "ejecutable": bool(car & 0x20000000), "escribible": bool(car & 0x80000000),
                           "legible": bool(car & 0x40000000), "codigo": bool(car & 0x20)})
     d["secciones"] = secciones
+    if presupuesto.agotado:
+        a.no_visto.append("entropía de algunas secciones: no calculada (secciones que se solapan o suman demasiados datos)")
     img = _Imagen(datos, secciones)
 
     # --- empaquetado: pistas independientes que se suman
