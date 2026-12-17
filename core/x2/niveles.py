@@ -210,7 +210,11 @@ class Escalador:
         if ask is None or not getattr(self.engine, "attended", True):
             return Resultado(motivo=fallo + SIN_PERSONA)
 
-        if 2 in niveles:
+        # Sin cliente de Gemini el 2 no existe: el código no delicado y solo tuyo cae a Claude, con tu «sí» y su vista previa.
+        sin_nivel_2 = self.nivel2 is None and tipo == "codigo" and 3 in niveles and self.nivel3 is not None \
+            and {str(e).strip().lower() for e in etiquetas} == {"usuario"}
+
+        if 2 in niveles and not sin_nivel_2:
             resultado, salio = self._nivel_2(tipo, texto, etiquetas, ask)
 
             # Sin tu «sí» (o sin cliente) no se propone nada más; solo tras un envío fallido se pasa al 3.

@@ -257,3 +257,43 @@ def test_el_prompt_pide_responder_como_asia_sin_comentar_confidencialidad_memori
     instruccion = orden[orden.index("--append-system-prompt") + 1].lower()
     assert "eres asia" in instruccion and "responde como asia" in instruccion
     assert all(p in instruccion for p in ("confidencialidad", "memoria", "cuentas"))
+
+
+def _esc(tmp_path, sesion, nivel2=None, **kw):
+    c, ej = cliente(tmp_path, sesion, Ejecutor(salida="Un decorador envuelve una función."))
+    e = niveles.Escalador(ON, PermissionEngine(folders=[tmp_path]), lambda t: "", nivel2, c,
+                          RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")), **kw)
+    return e, ej
+
+
+def test_sin_gemini_el_codigo_no_sensible_cae_a_claude_con_vista_previa_y_queda_de_ejemplo(tmp_path, sesion):
+    from core.x2.ejemplos import Ejemplos
+
+    e, ej = _esc(tmp_path, sesion, ejemplos=Ejemplos(base=tmp_path / "maestro"))
+    ask = Preguntas("sí")
+    r = e.responder("codigo", "explícame qué hace un decorador en python", ask=ask, lo_pido=True)
+    assert r.nivel == 3 and r.texto == "Un decorador envuelve una función." and len(ej.llamadas) == 1
+    assert "Nivel 3" in ask.hechas[0][1] and "decorador" in ask.hechas[0][1]          # vista previa
+    assert [f["fuente"] for f in Ejemplos(base=tmp_path / "maestro").todos()] == ["claude"]
+
+
+def test_sin_gemini_no_cae_a_claude_si_dices_que_no_si_no_es_codigo_ni_etiqueta_publica_ni_sin_persona(tmp_path, sesion):
+    e, ej = _esc(tmp_path, sesion)
+    assert e.responder("codigo", "explícame un decorador", ask=Preguntas("no"), lo_pido=True).nivel == 0
+    assert e.responder("conocimiento", "qué es un decorador", ask=Preguntas("sí"), lo_pido=True).nivel == 0
+    assert e.responder("codigo", "explícame un decorador", etiquetas=("publica",), ask=Preguntas("sí"), lo_pido=True).nivel == 0
+    assert e.responder("codigo", "explícame un decorador", ask=None, lo_pido=True).nivel == 0
+    assert ej.llamadas == []
+
+
+def test_sin_gemini_lo_sensible_o_emocional_de_codigo_no_pasa_por_aqui(tmp_path, sesion):
+    e, ej = _esc(tmp_path, sesion)
+    ask = Preguntas("sí")
+    assert e.responder("codigo", "me siento muy triste, explícame un decorador", ask=ask, lo_pido=True).nivel == 0
+    assert ej.llamadas == [] and ask.hechas == []
+
+
+def test_con_gemini_conectado_el_orden_no_cambia(tmp_path, sesion):
+    e, ej = _esc(tmp_path, sesion, nivel2=Gemini(texto="de gemini"))
+    r = e.responder("codigo", "explícame un decorador", ask=Preguntas("sí"), lo_pido=True)
+    assert r.nivel == 2 and ej.llamadas == []
