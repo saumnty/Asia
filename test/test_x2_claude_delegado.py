@@ -243,3 +243,8 @@ def test_el_nivel_3_aprueba_y_envia_lo_mismo_sin_tu_nombre(tmp_path, sesion):
     r = e.responder("codigo", "Santiago pregunta qué es pi", ask=ask, lo_pido=True)
     assert "Santiago" not in ask.hechas[-1][1] and "Santiago" not in ej.llamadas[0]["comando"][-1]
     assert r.nivel == 3 and r.texto == "Claro, Santiago puede usar pi."
+
+
+def test_no_se_niega_una_herramienta_que_claude_code_no_conoce():
+    assert "SlashCommand" not in cd.HERRAMIENTAS and "SlashCommand" not in json.dumps(cd.ajustes())
+    assert "--disable-slash-commands" in cd.comando("c.exe", "a.json")             # los comandos se apagan con esta opción

@@ -32,7 +32,7 @@ INSTRUCCION = ("Responde solo con texto, en el idioma de la pregunta. No tienes 
                "usarlas ni pidas acceso.")
 # Todas las herramientas conocidas, negadas además de `--tools ""` (por si una versión nueva ignora la opción).
 HERRAMIENTAS = ("Bash", "PowerShell", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch",
-                "Task", "Agent", "TodoWrite", "SlashCommand", "Skill", "KillShell", "BashOutput", "mcp__*")
+                "Task", "Agent", "TodoWrite", "Skill", "KillShell", "BashOutput", "mcp__*")
 
 
 class ClaudeNoDisponible(Exception):
