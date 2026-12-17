@@ -1,40 +1,29 @@
-# Resumen de la noche · 17-dic-2026 (rama `noche-17dic`, desde `splus`, sin push)
+# Resumen · 17-dic-2026, 2.ª parte (rama `proveedores-claude`, desde `noche-17dic`, sin push)
+El resumen anterior quedó en `RESUMEN_NOCHE_2026-12-17.md`.
 
 ## Qué hice
-| Bloque | Qué | Modelo |
+| Punto | Qué | Modelo |
 |---|---|---|
-| 1 | Runner REAL de Ghidra headless (`core/x2/lab/ghidra_real.py`), por el motor de permisos: Job Object (RAM 3 GB, 420 s, mata el árbol), copia con nombre neutro, entorno mínimo, script propio de solo lectura (`AsiaResumen.java`), nonce por corrida | Sonnet |
-| 1 | Asia empaquetada (PyInstaller 6.22.3, `build/laboratorio/`, ignorada, 51 MB el .exe, 554 MB la carpeta) analizada con `/laboratorio binario` y con Ghidra | Sonnet |
-| 1 | `/laboratorio explicar`: modelo sin censura reservado al Laboratorio (solo informes de `docs/laboratorio/`, nunca charla, M, delegado ni confidencial local) | Sonnet |
-| 1 | TOCTOU del lector: se descarta el análisis si el archivo cambia mientras se lee | Sonnet |
-| 2a | Lo sensible Y difícil → Claude sin preguntar; nunca Gemini; filtro de secretos; bitácora (`niveles.ruta_claude`) | Sonnet |
-| 2b | Nivel solo por tipo de tarea (`core/x2/tareas.py`) y `test/manual/check_niveles.py` simulado | Sonnet |
-| 2c | Maestro-alumno 1: ejemplos few-shot de Claude NO sensibles + pares JSONL para LoRA (`core/x2/ejemplos.py`, `/maestro ejemplos`) | Sonnet |
-| Revisión | Seguridad de los bloques 1-2: 1 alta, 3 medias, 4 bajas; las 8 arregladas con prueba | Opus 5.5 (revisó) · Sonnet (arregló) |
-| Pruebas | pytest completo | yo (Sonnet), en segundo plano |
+| 1 | Cliente de Claude por el runner de `/delegar`, solo respuesta (`core/x2/claude_delegado.py`): sin herramientas, sin repo, carpeta vacía, tope 180 s, sin secretos/rutas/nombre, exclusiones, origen en bitácora | Sonnet |
+| 2 | `Brain.llamar_manejador` → `cableado.por_niveles` → `tareas.py` en cada manejador; `check_niveles` recorre los 38 | Sonnet |
+| 3 | Maestro-alumno: solo respuestas de Claude a lo no sensible (probado con el cliente real y ejecutor falso) | Sonnet |
+| 4 | `scripts/x2/probar_claude_real.ps1` (una llamada real, inocua, con tu «si») | Sonnet |
+| Revisión | Seguridad: 0 altas, 2 medias, 6 bajas; arregladas 7 (la 8.ª, hash sin sal, no: no lleva contenido) | Opus 5.5 (revisó) · Sonnet (arregló) |
+| 5 | pytest completo con y sin `--asia-2-x` | Sonnet, en segundo plano |
 
-## Mediciones
-| Qué | Resultado |
-|---|---|
-| `/laboratorio binario` sobre Asia empaquetada | 6,4 s; riesgo bajo; detecta el cookie de PyInstaller |
-| Ghidra sobre ese .exe (51 MB) | 113 s, pico 1.123 MB, 1013 funciones; sobre `where.exe`: 94 s |
-| Modelo sin censura (`explicar`) | 89 s con la carga; 5,5 GB cargado (44 % CPU / 56 % GPU, `num_gpu` 16); RAM libre 1,6 GB; descargado después (`ollama ps` vacío) |
-| pytest completo con `--asia-2-x` | 8355 pasan, 2 saltadas, rc=0 (49 min) |
-| pytest completo sin flag | 8354 pasan, 1 falla (`check_niveles` sin UTF-8, arreglado y reprobado: 31 pasan en su archivo), 2 saltadas. **No repetí la corrida completa sin flag tras el arreglo.** |
-
-## Lo instalado (detalle y hashes en `FALTA_SANTIAGO.md`)
-Ghidra 12.2 y JDK 25 Temurin en `C:\herramientas` (hash coincide con el de la página oficial), `huihui_ai/qwen2.5-coder-abliterate:7b` (4,7 GB), PyInstaller en el `.venv`. Los zips siguen en `C:\herramientas\_descargas` (~0,7 GB, bórralos si quieres).
+## Pruebas
+Ver las cifras al final de este archivo (se anotan al terminar las corridas).
 
 ## Decisiones tomadas
-- Ghidra sin cortafuegos (pide administrador): `red=False` significa «no se le da red» y el resultado lo dice; no lo presento como bloqueo.
-- «Sensible» para la ruta a Claude lo define el texto (salud, reservado, secreto), no solo las etiquetas de archivo/proyecto: eso sigue por nivel 3 con vista previa. Sin nadie presente no se sube nunca, aunque la decisión sea «sin preguntar».
-- Los ejemplos de Claude entran al local como dato delimitado, no como instrucción, y sin aprobación manual (tú los ves y borras con `/maestro ejemplos`). El filtro anti-orden es estricto: una respuesta con «regla» se descarta.
-- Cliente real de Claude: **no conectado** (usaría tu plan o una clave; no pude probarlo sin gasto).
-- Bloque 3: solo el TOCTOU del lector (pendiente de la revisión de S+). Lo demás en 🔄 pide tu sí, hardware o es decisión abierta (Wake-on-LAN, detección automática de reuniones en el prompt, afecto al chat).
+- Fallo del local = cadena vacía; `None` es charla y no sube.
+- Por los manejadores solo sale lo que tecleaste: archivos y proyecto nunca; cualquier fragmento ajeno de la petición (pegado, correo, web) o el modo silencio cortan la subida.
+- Lo sensible que sube sin preguntar añade una línea de aviso en ese turno (sugerencia de Opus) y queda en la bitácora.
+- Las carpetas temporales van junto a la sesión del delegado y no se envía si hay un `CLAUDE.md` arriba.
+- Cliente solo con `"claude"` en `proveedores_2x.externos`; yo no toqué `settings.json`.
 
 ## Lo que te toca probar
-1. `/laboratorio binario <tu .exe>`, `/laboratorio adaptador ghidra <tu .exe>` y `/laboratorio explicar <informe>`.
-2. Decidir el cliente real de Claude (`/delegar` o API) para lo sensible y difícil.
-3. `/maestro ejemplos` tras algunas preguntas que lleguen a Claude.
-4. Administrador: WSL2 + Docker + ARTEX (comandos en `FALTA_SANTIAGO.md`).
+1. `.venv\Scripts\python.exe test\manual\check_delegar.py --iniciar-sesion` (si aún no tienes la sesión propia).
+2. `scripts\x2\probar_claude_real.ps1` (gasta una llamada de tu plan; debe decir `56` y `OK`). Sin verificar hasta entonces: `--tools ""`, `--output-format text` y `--append-system-prompt` con `-p`.
+3. Añadir `"claude"` a `proveedores_2x.externos` y probar `/subir codigo …` y `/maestro ejemplos`.
+4. Mirar `logs/delegaciones.jsonl` y `logs/external_audit.jsonl` (`origen: claude-code:solo-respuesta`, sin texto).
 5. Sugerencia: `/compact` antes del siguiente prompt.

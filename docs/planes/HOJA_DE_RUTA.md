@@ -230,8 +230,19 @@ ASIA 2.0 ✅ (etiqueta v2.0, ec37d25, 15-dic; push hecho)
            (nunca datos sensibles ni emocionales, solo con tu sí, con tope y
            bitácora); muy difícil = Claude Code por delegación con tu sí
            🔄 14-dic: simulado, sin probar por Santiago (2x_DISENO.md, sección 17)
-        ⬜ elegir nivel por tipo de tarea y subir si el local falla; lo que
-           falta para conectarlo a Brain está en 17.4
+        ✅ 17-dic: nivel por tipo de tarea desde CADA manejador de Brain
+           (llamar_manejador → cableado.por_niveles → core/x2/tareas.py);
+           sube solo si el manejador devuelve "" y lo tecleado es lo único
+           que sale (nunca archivos ni proyecto); simulado, check_niveles
+        🔄 17-dic (rama proveedores-claude): cliente de Claude por el runner
+           de /delegar en modo solo respuesta (core/x2/claude_delegado.py:
+           sin herramientas, sin repo, carpeta vacía, tope de tiempo, filtro
+           de secretos, origen en la bitácora); se pide con «claude» en
+           proveedores_2x.externos. Simulado: falta TU llamada real con
+           scripts\x2\probar_claude_real.ps1 (gasta tu plan)
+        ⬜ lo que falta de 17.4: 5 (gancho «la comprobación no pasó»),
+           6 (voz e historial), 7 (modo abierto del router), 8 (nivel 3 que
+           no sea código)
  🔄 Recordatorios                                                  [2.0]
         ✅ /programar, /programados, /desprogramar; el launcher lanza el tick
            cada 30 s (solo con el flag); programados.json protegido

@@ -861,8 +861,14 @@ del primer envío real hay que leer si Google puede usar el contenido enviado pa
 
 ### 17.4.A Hecho el 17-dic (simulado)
 - Decisión del 16-dic aplicada en `core/x2/niveles.py` (`ruta_claude`): lo sensible (salud, reservado, secreto) **y** difícil (el local falló dos veces o lo pides) va a Claude sin preguntar, por el motor, con filtro de secretos, sin tu nombre y con bitácora; nunca a Gemini. Nunca salen: emocional (aunque lleve un secreto al lado), reuniones, memoria, modo local, etiquetas ajenas (web, correo) ni tipos como charla o afecto. Se apaga con `proveedores_2x.claude_sensible_dificil: false`. El cliente de Claude sigue sin conectar.
-- Nivel por tipo de tarea: `core/x2/tareas.py` (acción de Brain → tipo → nivel); falta que Brain la llame en cada manejador. `test/manual/check_niveles.py` (simulado).
+- Nivel por tipo de tarea: `core/x2/tareas.py` (acción de Brain → tipo → nivel). `test/manual/check_niveles.py` (simulado).
 - Puntos 4 (el adaptador de Gemini ya filtra secretos) y 2/3 (tabla acción→tipo, etiquetas de `Fragment`) resueltos; siguen 5, 6, 7 y 8.
+
+### 17.4.B Hecho el 17-dic (2.ª parte, rama `proveedores-claude`; simulado)
+- **Cliente de Claude** (decisión tuya: tu plan por `/delegar`, no la API): `core/x2/claude_delegado.py`, `ClaudeSoloRespuesta`. Reutiliza el runner de `core/delegar.py` (sesión propia, candado, Job Object, tope de tiempo) en **modo solo respuesta**: `--tools ""` y todas las herramientas negadas en sus ajustes, sin MCP ni skills, carpeta temporal vacía y nueva (se comprueba que no esté dentro de un repo), entorno mínimo. Antes de enviar: sin secretos, rutas ni tu nombre, y vuelve a negar lo emocional, las etiquetas ajenas o desconocidas, el modo local y el flag apagado (aunque quien llame se equivoque). La respuesta vuelve como texto de Asia; si trae un token de la sesión se descarta. Bitácora: `logs/delegaciones.jsonl` y `logs/external_audit.jsonl` con `origen: claude-code:solo-respuesta`, sin contenido. Se pide con `"claude"` en `proveedores_2x.externos`.
+- **Brain**: `Brain.llamar_manejador` es el único sitio que corre un manejador; con asia_2_x llama a `cableado.por_niveles` (tipo, techo y plan en `brain.plan_2x`). El manejador corre en el local; solo si devuelve cadena vacía (`None` = charla, no sube) y lo único que lleva es lo tecleado (nunca archivos ni proyecto), pasa por el `Escalador`. Cierra el punto 2 y 3 de 17.4 en la práctica.
+- **Maestro-alumno**: solo las respuestas de Claude a lo no sensible quedan de ejemplo (probado con el cliente real y un ejecutor falso).
+- Falta: tu llamada real (`scripts\x2\probar_claude_real.ps1`) y 17.4 puntos 5 a 8.
 
 ### 17.5 Anotado el 12-dic (💡; no es punto a implementar)
 

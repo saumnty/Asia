@@ -131,7 +131,18 @@ Para que Asia use Ghidra no hay que configurar nada (defectos `C:\herramientas\g
 Lo que te toca probar:
 1. `/laboratorio binario <tu .exe>` y luego `/laboratorio adaptador ghidra <tu .exe>` (pide tu sí; tarda ~2 min; mira que no deje procesos `java` colgados).
 2. `/laboratorio explicar <informe de docs/laboratorio/>` (carga el modelo sin censura: ~1 min la primera vez; `ollama ps` debe quedar vacío a los 5 min).
-3. Decisión tuya pendiente: el **cliente real de Claude** para lo sensible y difícil. Hoy está simulado (`cliente_nivel3`); reutilizar `/delegar` (tu plan) o añadir un adaptador de la API (clave en variable de entorno).
+3. ~~Decisión del cliente real de Claude~~: decidida el 17-dic, es `/delegar` (tu plan, sin API ni claves). Ver la sección siguiente.
 4. Aviso: Ghidra no tiene cortafuegos del sistema (hacerlo pide administrador); Asia dice esto en cada resultado.
 5. Sigue pendiente (administrador): WSL2 + Docker + ARTEX.
 6. Si el pull de `huihui_ai` no te gusta, `ollama rm huihui_ai/qwen2.5-coder-abliterate:7b`.
+
+## Noche del 17-dic (2), rama `proveedores-claude`: el cliente de Claude por tu plan
+
+Hecho (simulado): `core/x2/claude_delegado.py` conecta el nivel 3 y la ruta «sensible y difícil» al runner de `/delegar` en modo **solo respuesta** (sin herramientas, sin repo, carpeta temporal vacía, tope de 180 s, sin secretos, rutas ni tu nombre; lo emocional, reuniones, memoria, modo local y etiquetas ajenas nunca salen). Nada de esto se probó con Claude Code de verdad.
+
+Lo que te toca, en orden:
+1. **Sesión propia del delegado** (una vez; si ya la iniciaste para `/delegar`, ya está): `.venv\Scripts\python.exe test\manual\check_delegar.py --iniciar-sesion`.
+2. **Una llamada real e inocua** (gasta una llamada de tu plan; pregunta fija «7 por 8»; te pide escribir «si»): `scripts\x2\probar_claude_real.ps1`. Debe imprimir `Respuesta: 56` y `OK`. Si falla, pásame el mensaje (nunca lleva contenido). Lo que no pude verificar sin gastar: que `--tools ""` llegue vacío a `claude.exe` en Windows, que `--output-format text` devuelva solo el texto y que `--append-system-prompt` se acepte con `-p`.
+3. **Encenderlo** (yo no toco tu `settings.json`): en `proveedores_2x.externos` añade `"claude"` (junto a `"gemini"` si lo usas): `"proveedores_2x": {"externos": ["claude"]}`. Sin eso no hay cliente y no sale nada. `claude_sensible_dificil: false` quita la ruta sin preguntar.
+4. Probar a mano: `/subir codigo escribe una función que ordene una lista` (te enseña la vista previa y espera tu «sí»; tras él, `/maestro ejemplos` debe mostrar el ejemplo) y, con una pregunta con «confidencial» que el local no pueda responder, que vaya a Claude sin preguntar y **no** quede de ejemplo. Mira `logs/delegaciones.jsonl` y `logs/external_audit.jsonl`: llevan `origen: claude-code:solo-respuesta` y nunca el texto.
+5. Sigue sin conectar: la respuesta a trozos (voz), el historial, el «modo abierto» del router y un nivel 3 que no sea código (2x_DISENO.md, 17.4 puntos 5 a 8).
