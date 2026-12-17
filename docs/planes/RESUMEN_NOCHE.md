@@ -12,7 +12,12 @@ El resumen anterior quedó en `RESUMEN_NOCHE_2026-12-17.md`.
 | 5 | pytest completo con y sin `--asia-2-x` | Sonnet, en segundo plano |
 
 ## Pruebas
-Ver las cifras al final de este archivo (se anotan al terminar las corridas).
+| Corrida | Resultado |
+|---|---|
+| pytest completo con `--asia-2-x` (`ollama ps` vacío antes) | 8406 pasan, 2 saltadas, rc=0 (51 min) |
+| pytest completo sin flag | 8406 pasan, 2 saltadas, rc=0 (55 min) |
+
+Las dos corridas empezaron antes de los commits posteriores (prompt «como Asia», bitácoras de `check_niveles`); esos se probaron aparte: 31 pasan en `test_x2_claude_delegado.py` y 7 en `test_x2_tareas.py`.
 
 ## Decisiones tomadas
 - Fallo del local = cadena vacía; `None` es charla y no sube.
