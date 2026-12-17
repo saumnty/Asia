@@ -191,3 +191,18 @@ def test_cableado_solo_con_claude_pedido_en_settings(tmp_path):
     apagado = SimpleNamespace(settings={"proveedores_2x": {"externos": ["claude"]}})
     assert not cableado.niveles_3(apagado)
     assert cableado.externos_pedidos(con.settings) == []          # «claude» no es un proveedor de la Capa (Gemini)
+
+
+def test_el_script_de_prueba_real_pide_el_si_y_no_envia_sin_el(monkeypatch, capsys):
+    import importlib.util
+
+    ruta = Path(__file__).parent / "manual" / "probar_claude_real.py"
+    spec = importlib.util.spec_from_file_location("probar_claude_real", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    llamadas = []
+    monkeypatch.setattr(cd.ClaudeSoloRespuesta, "__call__", lambda self, *a, **k: llamadas.append(a) or "56")
+    monkeypatch.setattr("builtins.input", lambda *_: "no")
+    assert modulo.main([]) == 2 and llamadas == []
+    assert "no se envió nada" in capsys.readouterr().out.lower()
+    assert "7 por 8" in modulo.PREGUNTA and (ruta.parents[2] / "scripts" / "x2" / "probar_claude_real.ps1").is_file()
