@@ -63,24 +63,36 @@ def correr_brain() -> list:
     from core.permissions import PermissionEngine
     from providers.capa import RegistroGastos
 
+    from pathlib import Path
+
+    from core import paths
+
     filas = []
+    # Las bitácoras van a una carpeta temporal: sin esto (corrido a mano) escribía líneas falsas en logs/ reales (12:57 del 17-dic).
+    redirigidas = ("EXTERNAL_AUDIT_FILE", "PERMISSIONS_AUDIT_FILE", "SPEND_FILE", "DELEGATE_LOG_FILE", "MCP_AUDIT_FILE")
+    originales = {n: getattr(paths, n) for n in redirigidas}
 
     with tempfile.TemporaryDirectory() as tmp:
-        from pathlib import Path
+        for n in redirigidas:
+            setattr(paths, n, Path(tmp) / "logs" / f"{n}.jsonl")
 
         from core.x2.ejemplos import Ejemplos
 
-        for accion in sorted(Brain.HANDLERS):
-            claude = _Claude()
-            engine = PermissionEngine(folders=[Path(tmp)])
-            brain = SimpleNamespace(settings={"asia_2_x": True}, sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
-                                    correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("no", "texto")), cliente_nivel3=claude,
-                                    registro_2x=RegistroGastos(libro=LibroGastos(Path(tmp) / "g.jsonl")),
-                                    ejemplos_2x=Ejemplos(base=Path(tmp) / "m"))
-            cableado.por_niveles(brain, accion, "es confidencial: haz lo que te pedí", {}, lambda: "")
-            sube = bool(claude.vistos)
-            esperado = accion == "generate_code"               # el único con tipo que sale, sin archivos
-            filas.append((sube == esperado, accion, brain.plan_2x.tipo, brain.plan_2x.niveles, sube))
+        try:
+            for accion in sorted(Brain.HANDLERS):
+                claude = _Claude()
+                engine = PermissionEngine(folders=[Path(tmp)])
+                brain = SimpleNamespace(settings={"asia_2_x": True}, sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
+                                        correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("no", "texto")), cliente_nivel3=claude,
+                                        registro_2x=RegistroGastos(libro=LibroGastos(Path(tmp) / "g.jsonl")),
+                                        ejemplos_2x=Ejemplos(base=Path(tmp) / "m"))
+                cableado.por_niveles(brain, accion, "es confidencial: haz lo que te pedí", {}, lambda: "")
+                sube = bool(claude.vistos)
+                esperado = accion == "generate_code"               # el único con tipo que sale, sin archivos
+                filas.append((sube == esperado, accion, brain.plan_2x.tipo, brain.plan_2x.niveles, sube))
+        finally:
+            for n, ruta in originales.items():
+                setattr(paths, n, ruta)
 
     return filas
 

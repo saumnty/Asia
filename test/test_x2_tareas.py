@@ -44,3 +44,26 @@ def test_check_niveles_simulado_pasa():
     spec.loader.exec_module(modulo)
     filas = modulo.correr()
     assert filas and all(f[0] for f in filas), [f for f in filas if not f[0]]
+
+
+def test_check_niveles_no_escribe_en_las_bitacoras_de_quien_lo_corre(tmp_path):
+    """Corrido a mano dejó una línea falsa de «claude-code» en logs/external_audit.jsonl real (17-dic 12:57)."""
+    from core import paths
+
+    nombres = ("EXTERNAL_AUDIT_FILE", "PERMISSIONS_AUDIT_FILE", "SPEND_FILE", "DELEGATE_LOG_FILE", "MCP_AUDIT_FILE")
+    antes = {n: getattr(paths, n) for n in nombres}
+    centinelas = {n: tmp_path / "reales" / f"{n}.jsonl" for n in nombres}
+
+    for n, ruta in centinelas.items():
+        setattr(paths, n, ruta)                 # las «reales» de quien lo corre
+
+    try:
+        spec = importlib.util.spec_from_file_location("check_niveles2", Path(__file__).parent / "manual" / "check_niveles.py")
+        modulo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modulo)
+        assert all(f[0] for f in modulo.correr_brain())
+        assert not (tmp_path / "reales").exists()                       # no se creó ninguna bitácora ahí
+        assert {n: getattr(paths, n) for n in nombres} == centinelas      # y todo quedó como estaba
+    finally:
+        for n, ruta in antes.items():
+            setattr(paths, n, ruta)
