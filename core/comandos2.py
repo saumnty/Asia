@@ -162,6 +162,12 @@ class Comandos2:
         """Analiza un repo de la lista `laboratorio_repos` (el primero si no se dice cuál). Usa un motor propio
         con ese repo como carpeta de trabajo (mismo modo, presencia, sesión y reglas): se pregunta una vez por
         la corrida y aparte lo que consulte internet."""
+        if flag_2x.activo(self.settings):           # S+ (asia_2_x): binario, apk, firmware… son análisis estático de archivos
+            from core.x2.lab import comando as estatico
+
+            if estatico.es_subcomando(repo):
+                return estatico.manejar(self, repo, self.engine, self.ask)
+
         from core.laboratorio import analizar, repo_permitido, repos_permitidos
 
         repos = repos_permitidos(self.settings)

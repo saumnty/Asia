@@ -90,3 +90,17 @@ def test_no_es_zip_y_sin_manifiesto(tmp_path):
 def test_lo_que_no_se_ve_se_dice(tmp_path):
     a = apk.analizar_archivo(construir_apk(tmp_path / "n.apk"))
     assert any(".dex" in n and "decompila" in n for n in a.no_visto)
+
+
+def test_manifiesto_mutado_nunca_lanza(tmp_path):
+    import random
+    azar = random.Random(8)
+    base = construir_axml([("manifest", {"package": "a.b"}), ("application", {"android:debuggable": ("bool", True)}),
+                           ("service", {"android:name": ".S", "android:exported": ("bool", True)}), ("/service", {}),
+                           ("/application", {}), ("/manifest", {})])
+    for _ in range(1500):
+        b = bytearray(base)
+        for _ in range(azar.randint(1, 8)):
+            b[azar.randrange(len(b))] = azar.randrange(256)
+        a = apk.Analisis("apk", "x")
+        apk.analizar_manifiesto(bytes(b), a)

@@ -21,6 +21,7 @@ from core.x2 import comandos
 from core.x2 import debate
 from core.x2 import dispositivos
 from core.x2 import imagen
+from core.x2.lab import comando as laboratorio_estatico
 from core.x2 import maestro
 from core.x2 import modelos
 from core.x2 import niveles
@@ -163,9 +164,17 @@ def comando(brain, text) -> str | None:
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 
-    if nombre not in ("/reunion", "/auditar", "/buscar", *OTROS) \
+    if nombre not in ("/reunion", "/auditar", "/buscar", "/laboratorio", *OTROS) \
             or not flag_2x.activo(getattr(brain, "settings", None)):
         return None
+
+    if nombre == "/laboratorio":            # solo binario|apk|firmware|…; lo demás es el /laboratorio de repos de 2.0
+        resto = palabras[1].strip() if len(palabras) > 1 else ""
+
+        if not laboratorio_estatico.es_subcomando(resto):
+            return None
+
+        return _con_motor(brain, "laboratorio", lambda engine, ask: laboratorio_estatico.manejar(brain, resto, engine, ask))
 
     if nombre == "/buscar":
         resto = palabras[1].split(maxsplit=1) if len(palabras) > 1 else []

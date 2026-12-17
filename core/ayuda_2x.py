@@ -44,6 +44,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
          ("/buscar --web", "busca en la web y dice si lo respaldan 2 sitios distintos", "/buscar --web quién fue Hermite"),
          ("/reversa", "ingeniería inversa de algo tuyo o con permiso escrito (sin sandbox, solo dice qué correría)",
           "/reversa C:\\ruta\\mi.exe"),
+         ("/laboratorio binario", "análisis ESTÁTICO de un .exe/.dll/ELF (también «apk» y «firmware»); nunca lo ejecuta; deja un informe en docs/laboratorio/",
+          "/laboratorio binario C:\\ruta\\mi.exe"),
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 

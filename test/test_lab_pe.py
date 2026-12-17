@@ -118,7 +118,7 @@ def test_no_es_pe():
 def test_aleatorio_nunca_lanza():
     azar = random.Random(7)
     base = construir_pe(imports={"kernel32.dll": ["ExitProcess", "GetProcAddress"]}, overlay=b"zz", firma=32)
-    for _ in range(300):
+    for _ in range(2000):
         b = bytearray(base)
         for _ in range(azar.randint(1, 12)):
             b[azar.randrange(len(b))] = azar.randrange(256)
