@@ -9,26 +9,89 @@ SAMPLE_RATE = 16000
 FRAME = 512
 
 
-class Microphone:
-    """Tramos de FRAME muestras float32 (mono, 16 kHz) mientras está abierto."""
+class Remuestreador:
+    """De la frecuencia propia del micrófono a SAMPLE_RATE, por tramos y con estado: un filtro paso bajo (FIR, con su
+    estado entre tramos) y una interpolación lineal con la fase acarreada, así no hay saltos en los empalmes."""
 
-    def __init__(self, sample_rate=SAMPLE_RATE, frame=FRAME):
+    def __init__(self, origen: int, destino: int = SAMPLE_RATE):
+        from scipy.signal import firwin
+
+        self.paso = origen / destino
+        corte = min(0.45 * destino, 0.45 * origen) / (origen / 2)       # normalizado a Nyquist del origen
+        self.b = firwin(63, corte) if origen > destino else np.array([1.0])
+        self.z = np.zeros(len(self.b) - 1)
+        self.fase = 0.0                         # posición (en muestras de origen) de la próxima muestra de salida
+        self.resto = np.zeros(1, dtype=np.float32)      # última muestra filtrada del tramo anterior
+
+    def feed(self, x: np.ndarray) -> np.ndarray:
+        from scipy.signal import lfilter
+
+        filtrado, self.z = lfilter(self.b, 1.0, np.asarray(x, dtype=np.float64), zi=self.z)
+        todo = np.concatenate([self.resto, filtrado])               # índice 0 = la última muestra del tramo anterior
+        posiciones = np.arange(self.fase, len(todo) - 1, self.paso)
+        salida = np.interp(posiciones, np.arange(len(todo)), todo).astype(np.float32)
+        self.fase = (posiciones[-1] + self.paso if len(posiciones) else self.fase) - (len(todo) - 1)
+        self.resto = todo[-1:]
+        return salida
+
+
+class Microphone:
+    """Tramos de FRAME muestras float32 (mono, 16 kHz) mientras está abierto.
+
+    Por defecto abre el dispositivo a 16 kHz (el camino de siempre, el de Enter). Con nativo=True lo abre a su frecuencia
+    propia y remuestrea a 16 kHz aquí (por si el remuestreo de Windows entrega silencio). `ruta` dice qué se abrió."""
+
+    def __init__(self, sample_rate=SAMPLE_RATE, frame=FRAME, nativo=False):
         self.sample_rate = sample_rate
         self.frame = frame
+        self.nativo = nativo
+        self.ruta = {}
 
     @contextmanager
     def open(self):
         import sounddevice as sd
 
         frames = queue.Queue()
+        tasa, bloque, remuestreo = self.sample_rate, self.frame, None
+        dispositivo = {}
+
+        try:
+            dispositivo = sd.query_devices(kind="input") or {}
+        except Exception:
+            pass
+
+        if self.nativo:
+            propia = int(dispositivo.get("default_samplerate") or 0)
+
+            if propia and propia != self.sample_rate:
+                tasa, bloque = propia, round(self.frame * propia / self.sample_rate)
+                remuestreo = Remuestreador(propia, self.sample_rate)
+
+        pendiente = np.zeros(0, dtype=np.float32)
 
         def callback(data, count, time_info, status):
-            frames.put(data[:, 0].copy())
+            nonlocal pendiente
+            mono = data[:, 0].copy()
+
+            if remuestreo is None:
+                frames.put(mono)
+                return
+
+            pendiente = np.concatenate([pendiente, remuestreo.feed(mono)])
+
+            while len(pendiente) >= self.frame:
+                frames.put(pendiente[:self.frame].copy())
+                pendiente = pendiente[self.frame:]
 
         stream = sd.InputStream(
-            samplerate=self.sample_rate, channels=1, dtype="float32",
-            blocksize=self.frame, callback=callback,
+            samplerate=tasa, channels=1, dtype="float32",
+            blocksize=bloque, callback=callback,
         )
+        self.ruta = {"dispositivo": f"[{dispositivo.get('index', '?')}] {dispositivo.get('name', 'predeterminado')}",
+                     "frecuencia": tasa, "destino": self.sample_rate, "blocksize": bloque,
+                     "latencia": getattr(stream, "latency", None), "canales": 1,
+                     "modo": "frecuencia propia + remuestreo" if remuestreo else "directo",
+                     "apertura": "al empezar a escuchar"}
 
         with stream:
             yield FrameReader(frames)

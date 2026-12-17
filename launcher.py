@@ -1594,7 +1594,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 heard, failed = None, False
 
                 try:
-                    heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain))
+                    heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain), nativo=bool(brain.settings.get(voz_manos.NATIVO)))
                 except Exception as e:
                     failed = True
                     print(f"No pude escuchar: {e}", file=sys.stderr)

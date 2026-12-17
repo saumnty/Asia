@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 16-dic (tu `/pulsar prueba`: audio en 0, pero `/voz` te oye), rama `2x-maraton`, sin push: pulsar y Enter ya compartían camino (mismo `Microphone.open()`: dispositivo predeterminado, 16 kHz, blocksize 512, `session.listen`); el diagnóstico ahora imprime «Camino del micrófono» (modo, dispositivo, frecuencia, blocksize, latencia, cuándo se abre). Nuevo `/pulsar prueba nativo`: abre el micrófono a su frecuencia propia (44100 Hz) y remuestrea a 16 kHz (FIR + interpolación, con estado entre tramos), válido también para `/pulsar` en la sesión; `off` lo quita. Si el nivel sale 0, el informe lo sugiere. Sin probar con tu micrófono real.
 - 16-dic (tus pruebas del lote 15-dic con asia_2_x: Excel, debate, /programar y resumen ✅), rama `2x-maraton`, sin push, tres arreglos: (1) «crea un Word…»: el nombre del archivo sale del pedido (`parrafo_sobre_asia.docx`), se quitan los encabezados de plantilla («Título») y el modelo recibe que Asia es tu asistente, no el continente. (2) `/debate`: se quitan rótulos de plantilla («**Propuesta de solución:**», «**Solución:**») al inicio de las propuestas. (3) `/pulsar prueba`: diagnóstico (micrófono de entrada, frecuencia, ms grabados, nivel máximo, tecla vista, ventana delante, por qué paró); **sin arreglo adivinado**: falta que lo corras en tu PC y me pases lo que muestre.
 - 15-dic (lote de tus pruebas con asia_2_x, noche), rama `2x-maraton`, sin push: seis arreglos, uno por commit. (1) `/pulsar`:
   con consola real, VAD y Whisper reales y micrófono simulado el camino grababa bien; lo que fallaba en silencio era el primer
@@ -628,6 +629,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Correr `/pulsar prueba nativo` (mantener Ctrl+Espacio, hablar, soltar) y pasar el nivel máximo y el «Camino del micrófono»: dice si el remuestreo propio arregla el audio en 0.
 - Correr `/voz`, `/pulsar prueba`, mantener Ctrl+Espacio, hablar y soltar (varias veces, también en silencio y sin hablar) y pasar lo que imprime: con eso se arregla `/pulsar` en PowerShell/Windows Terminal.
 - Volver a probar a mano el lote del 15-dic (noche): `/pulsar`, «crea un Excel…», `/debate`, aviso de `/programar` y resumen de sesión (docs/planes/FALTA_SANTIAGO.md, «Volver a probar a mano»).
 - Leer docs/planes/FALTA_SANTIAGO.md (qué instalar, ajustes y pruebas a mano del maratón 15-dic).

@@ -26,6 +26,7 @@ DESPEDIDAS = frozenset({"ya", "gracias", "nada mas", "nada más", "para", "silen
 CONVERSACION = "conversacion_seguida_2x"      # valores de sesión
 PULSAR = "pulsar_hablar_2x"
 PRUEBA = "pulsar_prueba_2x"                   # valor de sesión: cada pulsación muestra el diagnóstico en vez de enviar
+NATIVO = "pulsar_nativo_2x"                   # valor de sesión: el micrófono se abre a su frecuencia propia y se remuestrea
 TECLA = "tecla_hablar_2x"                     # de tu settings.json
 TECLA_DEFECTO = "ctrl+espacio"
 VENTANA = "ventana_hablar_2x"                 # valor de sesión: la ventana donde encendiste /pulsar
@@ -76,7 +77,37 @@ def soltada(pulsada, gracia: int = GRACIA, seguidos: int = SUELTA):
 ESPERA_TECLA_S = 0.3     # lo que se espera a ver la tecla al empezar: el vigía la vio, pero puede parpadear
 
 
-def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=time.sleep):
+@contextmanager
+def microfono_modo(session, nativo: bool):
+    """Mismo micrófono y mismo session.listen que Enter; solo cambia, si se pide, que se abra a la frecuencia propia."""
+    mic = getattr(session, "microphone", None)
+    antes = getattr(mic, "nativo", False)
+
+    if mic is not None and nativo:
+        mic.nativo = True
+
+    try:
+        yield
+    finally:
+        if mic is not None:
+            mic.nativo = antes
+
+
+def ruta_micro(session) -> str:
+    """Qué camino abrió la última escucha (dispositivo, frecuencias, blocksize, latencia, modo y cuándo se abrió)."""
+    ruta = getattr(getattr(session, "microphone", None), "ruta", None) or {}
+
+    if not ruta:
+        return "Camino del micrófono: (no se abrió)"
+
+    latencia = ruta.get("latencia")
+    return (f"Camino del micrófono: {ruta.get('modo')} · {ruta.get('dispositivo')} · abre a {ruta.get('frecuencia')} Hz"
+            f" (Asia usa {ruta.get('destino')}) · blocksize {ruta.get('blocksize')} · latencia "
+            f"{f'{latencia * 1000:.0f} ms' if isinstance(latencia, (int, float)) else '?'} · stream abierto {ruta.get('apertura')}"
+            " · el mismo session.listen que Enter")
+
+
+def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=time.sleep, nativo: bool = False):
     """Escucha mientras la tecla siga pulsada. Devuelve lo oído, o None si la tecla no se ve en `espera` segundos
     (una pulsación vieja o ajena no abre el micrófono)."""
     limite = time.monotonic() + espera
@@ -87,7 +118,7 @@ def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=tim
 
         dormir(CADA_S / 2)
 
-    with _config(session, silence_ms=SIN_FIN_MS):
+    with _config(session, silence_ms=SIN_FIN_MS), microfono_modo(session, nativo):
         return session.listen(stop_requested=soltada(pulsada))
 
 
@@ -141,7 +172,8 @@ def _db(nivel: float) -> str:
     return f"{20 * math.log10(nivel):.0f} dBFS" if nivel > 0 else "-inf dBFS (silencio absoluto)"
 
 
-def prueba_pulsar(session, pulsada, bajada=None, foco=None, espera: float = ESPERA_TECLA_S, dormir=time.sleep) -> Prueba:
+def prueba_pulsar(session, pulsada, bajada=None, foco=None, espera: float = ESPERA_TECLA_S, dormir=time.sleep,
+                  nativo: bool = False) -> Prueba:
     """Lo mismo que pulsar_y_hablar, pero midiendo: cuánto tardó en verse la tecla, cuántos sondeos la vieron, cuántos
     tramos se grabaron, el nivel máximo del audio y por qué paró. `bajada()` es la tecla sin mirar la ventana y `foco()`
     si Asia está delante: así se ve si falla la tecla, la ventana o el audio. No guarda audio."""
@@ -189,7 +221,7 @@ def prueba_pulsar(session, pulsada, bajada=None, foco=None, espera: float = ESPE
             datos.rms_max = max(datos.rms_max, float(np.sqrt(np.mean(np.square(absoluto)))))
 
     try:
-        with _config(session, silence_ms=SIN_FIN_MS):
+        with _config(session, silence_ms=SIN_FIN_MS), microfono_modo(session, nativo):
             oido = session.listen(stop_requested=contar, on_level=nivel)
 
         datos.motivo, datos.texto = str(getattr(oido, "reason", "") or ""), str(getattr(oido, "text", "") or "")
@@ -215,6 +247,10 @@ def informe_prueba(datos: Prueba, entrada=()) -> str:
         lineas.append(f"Grabó: {ms} ms ({datos.tramos} tramos de 32 ms) · nivel máximo: {datos.pico:.4f} ({_db(datos.pico)})"
                       f" · RMS máximo: {datos.rms_max:.4f} ({_db(datos.rms_max)})")
         lineas.append(f"Motivo de fin: {datos.motivo or '(ninguno)'} · texto: «{datos.texto}»")
+
+    if datos.vista and datos.tramos and datos.pico == 0:
+        lineas.append("Audio todo ceros: prueba «/pulsar prueba nativo» (abre el micrófono a su frecuencia propia y remuestrea)"
+                      " o revisa el micrófono en Windows.")
 
     if datos.error:
         lineas.append(f"Error al escuchar: {datos.error}")
@@ -464,8 +500,8 @@ def prueba_de_pulsacion(session, brain) -> str:
         return "Esta prueba necesita Windows y una tecla válida."
 
     bajada = (lambda: all(_abajo(c) for c in codigos)) if codigos and sys.platform == "win32" else None
-    datos = prueba_pulsar(session, pulsada, bajada, lambda: en_foco(ventana))
-    return informe_prueba(datos, [*info_entrada(), info_ventana(ventana)])
+    datos = prueba_pulsar(session, pulsada, bajada, lambda: en_foco(ventana), nativo=bool(brain.settings.get(NATIVO)))
+    return informe_prueba(datos, [*info_entrada(), ruta_micro(session), info_ventana(ventana)])
 
 
 class VigiaTecla:
@@ -537,7 +573,7 @@ def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> s
     accion = str(resto or "").strip().lower()
 
     if accion == "off":
-        set_session(**{clave: None, **({PRUEBA: None} if clave == PULSAR else {})})
+        set_session(**{clave: None, **({PRUEBA: None, NATIVO: None} if clave == PULSAR else {})})
         return f"Apagado: {que}."
 
     if accion != "on":
@@ -575,10 +611,10 @@ def comando_pulsar(brain, resto, engine, ask) -> str:
         from core.actions.models import set_session
 
         if partes[1:] == ["off"]:
-            set_session(**{PRUEBA: None})
+            set_session(**{PRUEBA: None, NATIVO: None})
             return "Salí del modo prueba de /pulsar."
 
-        if partes[1:]:
+        if partes[1:] and partes[1:] != ["nativo"]:
             return uso
 
         if not brain.settings.get(PULSAR):
@@ -587,7 +623,8 @@ def comando_pulsar(brain, resto, engine, ask) -> str:
             if not brain.settings.get(PULSAR):
                 return respuesta
 
-        set_session(**{PRUEBA: True})
-        return PRUEBA_TEXTO
+        set_session(**{PRUEBA: True, NATIVO: True if partes[1:] else None})
+        return PRUEBA_TEXTO + (" Micrófono a su frecuencia propia, remuestreado a 16 kHz (también vale para /pulsar en esta sesión)."
+                               if partes[1:] else "")
 
     return _interruptor(brain, resto, engine, ask, "pulsar-y-hablar", PULSAR, uso)
