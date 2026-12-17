@@ -136,6 +136,13 @@ class _SoloConSi(Proveedor):
         return self.cliente.completar(mensajes, **opciones)
 
 
+def _motivo_fallo(error) -> str:
+    """Qué decir de un fallo del cliente: su mensaje si es de los nuestros (nunca lleva contenido); si no, solo el tipo."""
+    from core.x2.claude_delegado import ClaudeNoDisponible
+
+    return str(error) if isinstance(error, ClaudeNoDisponible) else type(error).__name__
+
+
 def _limpio(texto) -> str:
     return "".join(c for c in str(texto or "") if c == "\n" or c.isprintable()).strip()
 
@@ -229,6 +236,13 @@ class Escalador:
         except Exception:                                   # guardar es un extra: nunca rompe la respuesta
             pass
 
+    def _llamar_claude(self, envio, etiquetas) -> str:
+        """El cliente de Claude; si sabe de etiquetas (core/x2/claude_delegado.py) las recibe para volver a comprobarlas."""
+        if getattr(self.nivel3, "acepta_etiquetas", False):
+            return self.nivel3(envio, etiquetas=frozenset(etiquetas) - {"sensible"})
+
+        return self.nivel3(envio)
+
     def _claude_sin_preguntar(self) -> bool:
         """Tu decisión del 16-dic está encendida (por defecto sí): `proveedores_2x.claude_sensible_dificil` en false la quita."""
         config = self.settings.get("proveedores_2x") if hasattr(self.settings, "get") else None
@@ -318,12 +332,13 @@ class Escalador:
         ok = False
 
         try:
-            dada = _limpio(self.nivel3(envio))
+            dada = _limpio(self._llamar_claude(envio, set(etiquetas) | {"sensible"}))
             ok = bool(dada)
         except Exception as error:
-            return Resultado(motivo=f"Claude falló ({type(error).__name__}).")
+            return Resultado(motivo=f"Claude falló ({_motivo_fallo(error)}).")
         finally:
-            log_external_send("claude-code", None, set(etiquetas) | {"sensible"}, mensajes, "decisión permanente", ok=ok)
+            log_external_send("claude-code", None, set(etiquetas) | {"sensible"}, mensajes, "decisión permanente", ok=ok,
+                              origen=getattr(self.nivel3, "origen", None))
             registro.registrar("claude-code", estimar_tokens(envio), 0, 0.0, hash_prompt(mensajes), externo=True)
 
         if not ok:
@@ -353,12 +368,13 @@ class Escalador:
         ok = False
 
         try:
-            dada = _limpio(self.nivel3(envio))
+            dada = _limpio(self._llamar_claude(envio, etiquetas))
             ok = bool(dada)
         except Exception as error:
-            return Resultado(motivo=f"El nivel 3 falló ({type(error).__name__}).")
+            return Resultado(motivo=f"El nivel 3 falló ({_motivo_fallo(error)}).")
         finally:
-            log_external_send("claude-code", None, set(etiquetas), mensajes, "motor de permisos", ok=ok)
+            log_external_send("claude-code", None, set(etiquetas), mensajes, "motor de permisos", ok=ok,
+                              origen=getattr(self.nivel3, "origen", None))
             registro.registrar("claude-code", estimar_tokens(envio), 0, 0.0, hash_prompt(mensajes), externo=True)
 
         return Resultado(dada, 3) if ok else Resultado(motivo="El nivel 3 no devolvió nada.")

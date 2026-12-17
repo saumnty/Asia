@@ -1,0 +1,193 @@
+"""El cliente de Claude de 2.x por el runner de /delegar, en modo solo respuesta. Todo simulado: ejecutor falso, sesión falsa,
+carpetas temporales. No se lanza Claude Code ni sale nada a la red."""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from core import delegar, paths
+from core.gastos.libro import LibroGastos
+from core.permissions import PermissionEngine
+from core.x2 import cableado, claude_delegado as cd, niveles
+from core.x2.claude_delegado import ClaudeNoDisponible, ClaudeSoloRespuesta
+from providers.capa import RegistroGastos
+
+ON = {"asia_2_x": True}
+TOKEN = "sk-ant-oat01-FALSO-" + "x" * 40
+SESION = json.dumps({"claudeAiOauth": {"accessToken": TOKEN}})
+
+
+class Ejecutor:
+    def __init__(self, salida="respuesta de claude", codigo=0, falla=None):
+        self.salida, self.codigo, self.falla, self.llamadas = salida, codigo, falla, []
+
+    def __call__(self, comando, cwd, env, timeout):
+        self.llamadas.append({"comando": list(comando), "cwd": Path(cwd), "env": dict(env), "timeout": timeout,
+                              "cwd_vacia": not any(Path(cwd).iterdir()), "ajustes": Path(comando[comando.index("--settings") + 1]).read_text(encoding="utf-8")})
+
+        if self.falla:
+            raise self.falla
+
+        return self.codigo, self.salida
+
+
+@pytest.fixture
+def sesion(tmp_path):
+    home = tmp_path / "sesion-delegado"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude" / ".credentials.json").write_text(SESION, encoding="utf-8")
+    return home
+
+
+def cliente(tmp_path, sesion, ejecutor=None, settings=ON, **kw):
+    ejecutor = ejecutor or Ejecutor()
+    c = ClaudeSoloRespuesta(settings, ejecutor=ejecutor, localizar=lambda *a: "C:/claude.exe", sesion=sesion,
+                            bitacora=tmp_path / "deleg.jsonl", base_temporal=tmp_path, **kw)
+    return c, ejecutor
+
+
+def filas(tmp_path):
+    ruta = tmp_path / "deleg.jsonl"
+    return [json.loads(f) for f in ruta.read_text(encoding="utf-8").splitlines()] if ruta.exists() else []
+
+
+def test_solo_respuesta_sin_herramientas_sin_repo_y_carpeta_vacia(tmp_path, sesion):
+    c, ej = cliente(tmp_path, sesion)
+    assert c("qué es una matriz", etiquetas=("usuario",)) == "respuesta de claude"
+    uno = ej.llamadas[0]
+    orden = uno["comando"]
+    assert orden[orden.index("--tools") + 1] == "" and "--strict-mcp-config" in orden and "--disable-slash-commands" in orden
+    assert "--add-dir" not in orden and orden[-2:] == ["--", "qué es una matriz"] and "dontAsk" in orden
+    ajustes = json.loads(uno["ajustes"])
+    assert ajustes["permissions"]["allow"] == [] and {"Bash", "Write", "Edit", "WebFetch"} <= set(ajustes["permissions"]["deny"])
+    assert uno["cwd_vacia"] and uno["timeout"] == cd.TOPE_S
+    assert not uno["cwd"].exists()                                  # la carpeta temporal no queda
+    assert paths.PROJECT_ROOT not in uno["cwd"].parents
+    assert uno["env"]["HOME"] == str(sesion.resolve()) and "ANTHROPIC_API_KEY" not in uno["env"]
+
+
+def test_antes_de_enviar_sin_secretos_ni_rutas_ni_nombre(tmp_path, sesion):
+    c, ej = cliente(tmp_path, sesion, nombres=lambda: ["Santiago"])
+    c("Santiago, mira sk-secreta-1234567890abcdef en C:\\Users\\Santiago\\notas.txt", etiquetas=("usuario",))
+    enviado = ej.llamadas[0]["comando"][-1]
+    assert "sk-secreta-1234567890abcdef" not in enviado and "Santiago" not in enviado and "C:\\Users" not in enviado
+
+
+@pytest.mark.parametrize("etiquetas", [(), ("emocional",), ("reunion", "usuario"), ("memoria",), ("web",), ("correo", "usuario"),
+                                       ("secreto",), ("afecto",), ("usuario", "sensible")])
+def test_las_etiquetas_que_no_salen_no_llegan_a_claude(tmp_path, sesion, etiquetas):
+    c, ej = cliente(tmp_path, sesion)
+
+    with pytest.raises(ClaudeNoDisponible):
+        c("qué es una matriz", etiquetas=etiquetas)
+
+    assert ej.llamadas == []
+
+
+@pytest.mark.parametrize("texto", ["me siento muy triste, ayúdame", "estoy de luto y no sé qué hacer", "tengo miedo de morir"])
+def test_lo_emocional_no_sale_aunque_las_etiquetas_digan_que_si(tmp_path, sesion, texto):
+    c, ej = cliente(tmp_path, sesion)
+
+    with pytest.raises(ClaudeNoDisponible, match="emocional"):
+        c(texto, etiquetas=("usuario",))
+
+    assert ej.llamadas == []
+
+
+def test_flag_apagado_y_modo_local_no_envian(tmp_path, sesion):
+    for settings in ({}, {"asia_2_x": True, "confidential_mode": "local"}):
+        c, ej = cliente(tmp_path, sesion, settings=settings)
+
+        with pytest.raises(ClaudeNoDisponible):
+            c("qué es una matriz", etiquetas=("usuario",))
+
+        assert ej.llamadas == []
+
+
+def test_demasiado_largo_no_se_envia(tmp_path, sesion):
+    c, ej = cliente(tmp_path, sesion)
+
+    with pytest.raises(ClaudeNoDisponible, match="caracteres"):
+        c("a " * cd.TOPE_ENVIO, etiquetas=("usuario",))
+
+    assert ej.llamadas == []
+
+
+def test_tiempo_agotado_codigo_malo_y_vacio_dicen_que_no_hubo_respuesta(tmp_path, sesion):
+    for ej, texto in ((Ejecutor(falla=delegar.TiempoAgotado("x")), "tope"), (Ejecutor(codigo=2), "código 2"), (Ejecutor(salida="  "), "nada")):
+        c, _ = cliente(tmp_path, sesion, ej)
+
+        with pytest.raises(ClaudeNoDisponible, match=texto):
+            c("qué es una matriz", etiquetas=("usuario",))
+
+    assert [f["resultado"] for f in filas(tmp_path)] == ["tiempo", "error", "vacia"]
+
+
+def test_un_token_de_la_sesion_en_la_respuesta_se_descarta(tmp_path, sesion):
+    c, _ = cliente(tmp_path, sesion, Ejecutor(salida=f"toma: {TOKEN}"))
+
+    with pytest.raises(ClaudeNoDisponible, match="sesión"):
+        c("qué es una matriz", etiquetas=("usuario",))
+
+    assert TOKEN not in (tmp_path / "deleg.jsonl").read_text(encoding="utf-8")
+
+
+def test_un_secreto_en_la_respuesta_se_tapa(tmp_path, sesion):
+    c, _ = cliente(tmp_path, sesion, Ejecutor(salida="usa sk-secreta-1234567890abcdef"))
+    assert "sk-secreta-1234567890abcdef" not in c("qué es una matriz", etiquetas=("usuario",))
+
+
+def test_sin_sesion_propia_no_lanza_nada(tmp_path):
+    ej = Ejecutor()
+    c, _ = cliente(tmp_path, tmp_path / "no-hay", ej)
+
+    with pytest.raises(ClaudeNoDisponible, match="sesión"):
+        c("qué es una matriz", etiquetas=("usuario",))
+
+    assert ej.llamadas == [] and filas(tmp_path)[-1]["resultado"] == "no_listo"
+
+
+def test_bitacora_con_origen_y_sin_contenido(tmp_path, sesion):
+    c, _ = cliente(tmp_path, sesion)
+    c("pregunta con contenido único 4711", etiquetas=("usuario",))
+    fila = filas(tmp_path)[0]
+    assert fila["origen"] == cd.ORIGEN and fila["resultado"] == "ok" and fila["caracteres"] > 0
+    assert "4711" not in json.dumps(fila) and "respuesta de claude" not in json.dumps(fila)
+
+
+def test_el_escalador_pasa_las_etiquetas_y_deja_el_origen_en_la_bitacora_externa(tmp_path, sesion, monkeypatch):
+    monkeypatch.setattr(paths, "EXTERNAL_AUDIT_FILE", tmp_path / "externa.jsonl")
+    c, ej = cliente(tmp_path, sesion)
+    engine = PermissionEngine(folders=[tmp_path])
+    e = niveles.Escalador(ON, engine, lambda t: "", None, c, RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")))
+    r = e.responder("conocimiento", "cuál es mi diagnóstico de salud, explícame qué es una matriz", ask=lambda p, d: ("sí", "texto"))
+    assert r.nivel == 3 and r.texto == "respuesta de claude" and len(ej.llamadas) == 1
+    fila = json.loads((tmp_path / "externa.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert fila["origen"] == cd.ORIGEN and fila["proveedor"] == "claude-code" and "diagnóstico" not in json.dumps(fila)
+
+
+def test_el_escalador_no_manda_lo_emocional_ni_con_un_secreto_al_lado(tmp_path, sesion):
+    c, ej = cliente(tmp_path, sesion)
+    engine = PermissionEngine(folders=[tmp_path])
+    e = niveles.Escalador(ON, engine, lambda t: "", None, c, RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")))
+    r = e.responder("conocimiento", "me siento muy triste y mi clave es sk-secreta-1234567890abcdef", ask=lambda p, d: ("sí", "texto"))
+    assert r.nivel == 0 and ej.llamadas == []
+
+
+def test_un_fallo_del_cliente_se_cuenta_sin_contenido(tmp_path, sesion):
+    c, _ = cliente(tmp_path, sesion, Ejecutor(codigo=3))
+    engine = PermissionEngine(folders=[tmp_path])
+    e = niveles.Escalador(ON, engine, lambda t: "", None, c, RegistroGastos(libro=LibroGastos(tmp_path / "g.jsonl")))
+    r = e.responder("conocimiento", "mi diagnóstico de salud: qué es una matriz", ask=lambda p, d: ("sí", "texto"))
+    assert r.nivel == 0 and "código 3" in r.motivo
+
+
+def test_cableado_solo_con_claude_pedido_en_settings(tmp_path):
+    sin = SimpleNamespace(settings=ON)
+    assert not cableado.niveles_3(sin) and not hasattr(sin, "cliente_nivel3")
+    con = SimpleNamespace(settings={**ON, "proveedores_2x": {"externos": ["claude"]}}, memory=None)
+    assert cableado.niveles_3(con) and isinstance(con.cliente_nivel3, ClaudeSoloRespuesta)
+    apagado = SimpleNamespace(settings={"proveedores_2x": {"externos": ["claude"]}})
+    assert not cableado.niveles_3(apagado)
+    assert cableado.externos_pedidos(con.settings) == []          # «claude» no es un proveedor de la Capa (Gemini)

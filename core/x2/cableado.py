@@ -96,16 +96,36 @@ def niveles_2(brain, externos=None) -> bool:
     return True
 
 
+def pide_claude(settings) -> bool:
+    """«claude» en settings["proveedores_2x"]["externos"]: tu plan de Claude Code, en modo solo respuesta (no la API)."""
+    config = settings.get(CLAVE) if flag_2x.activo(settings) else None
+    pedidos = config.get("externos") if isinstance(config, dict) else None
+    return isinstance(pedidos, list) and "claude" in pedidos
+
+
+def niveles_3(brain, cliente=None) -> bool:
+    """El cliente de Claude (nivel 3 y lo sensible y difícil): tu plan por el runner de /delegar, sin herramientas ni repo
+    (core/x2/claude_delegado.py). Solo si lo pediste con «claude» en proveedores_2x.externos. `cliente` se inyecta en las pruebas."""
+    if not pide_claude(brain.settings):
+        return False
+
+    from core.x2.claude_delegado import ClaudeSoloRespuesta
+
+    brain.cliente_nivel3 = cliente or ClaudeSoloRespuesta(brain.settings, lambda: pv.nombres_del_usuario(brain))
+    return True
+
+
 def arrancar(brain) -> str | None:
     """Lo llama el launcher al arrancar el modo interactivo (con asia_2_x). Sin proveedores pedidos no crea nada, ni
     siquiera el motor. Devuelve un aviso si no pudo; si todo va bien, None."""
-    if not externos_pedidos(brain.settings):
+    if not externos_pedidos(brain.settings) and not pide_claude(brain.settings):
         return None
 
     try:
         sesion = brain.sesion_permisos()
         proveedores(brain, sesion.motor(), sesion.ask)
         niveles_2(brain)
+        niveles_3(brain)
     except (ValueError, KeyError, TypeError, OSError) as error:
         return f"No enganché los proveedores de 2.x ({type(error).__name__}): sigue el modelo local."
 

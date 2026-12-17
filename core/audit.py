@@ -19,7 +19,7 @@ def prompt_hash(messages) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def log_external_send(provider, model, labels, messages, authorization, secrets=0, ok=True):
+def log_external_send(provider, model, labels, messages, authorization, secrets=0, ok=True, origen=None):
     entry = {
         "fecha": datetime.now().isoformat(timespec="seconds"),
         "proveedor": provider,
@@ -31,6 +31,10 @@ def log_external_send(provider, model, labels, messages, authorization, secrets=
         "secretos_redactados": secrets,
         "respuesta": "ok" if ok else "error",
     }
+
+    if origen:                      # de dónde salió la respuesta (p. ej. claude-code:solo-respuesta); nunca el contenido
+        entry["origen"] = origen
+
     path = paths.EXTERNAL_AUDIT_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
 
