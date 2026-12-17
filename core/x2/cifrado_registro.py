@@ -9,6 +9,7 @@ descifraste: lo que lleve esa etiqueta no sale a ningún proveedor (core/provena
 import hashlib
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -125,3 +126,25 @@ def es_confidencial(ruta, archivo=None) -> bool:
     from core.x2 import cifrado
 
     return cifrado.es_cifrado(texto)
+
+
+_RUTA = re.compile(r"[A-Za-z]:[\\/][^\s\"'<>|?*\r\n]+|\"[^\"\r\n]{1,300}\"|'[^'\r\n]{1,300}'|[^\s\"'<>|?*]+\.[A-Za-z0-9]{1,8}\b")
+MARCAS = ("asiacif1", ".asiacif")
+
+
+def menciona_confidencial(texto, archivo=None) -> bool:
+    """El texto nombra un .asiacif o un archivo de la lista de lo cifrado o descifrado (mira hasta 30 posibles rutas)."""
+    texto = str(texto or "")
+    bajo = texto.lower()
+
+    if any(m in bajo for m in MARCAS):
+        return True
+
+    for numero, trozo in enumerate(_RUTA.finditer(texto)):
+        if numero >= 30:
+            break
+
+        if es_confidencial(trozo.group(0).strip("\"'"), archivo):
+            return True
+
+    return False

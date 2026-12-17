@@ -31,7 +31,7 @@ TAREAS = {                                  # tipo: (empieza, techo)
     "codigo": (1, 3),
 }
 SENSIBLE_A_CLAUDE = frozenset({"conocimiento", "afirmaciones_publicas", "debate", "codigo", "resumen_propio", "archivos"})
-NUNCA_SALEN = frozenset({"emocional", "reunion", "memoria", "secreto", "afecto"})           # etiquetas que ni Claude ve
+NUNCA_SALEN = frozenset({"emocional", "reunion", "memoria", "secreto", "afecto", "cifrado"})           # etiquetas que ni Claude ve
 SENSIBLES_QUE_PASAN = ("de salud", "reservado", "un secreto")      # «emocional» no está: no sale jamás
 ETIQUETAS_CLAUDE = frozenset({"usuario", "publica", "archivo", "proyecto"})      # lista permitida: lo ajeno (web, correo) no sube nivel
 TOPE_CLAUDE = 6000                                                # sin vista previa que leer, el tope es por tamaño
@@ -99,6 +99,9 @@ def ruta_claude(tipo, etiquetas, texto, modo="normal", dificil=False) -> tuple:
         return False, "sus etiquetas no son de lo tuyo o no se conocen: no sale"
 
     motivo = sensible.motivo(texto)
+
+    if motivo == "cifrado":
+        return False, "es algo que cifraste con Asia: eso nunca sale, ni siendo sensible y difícil"
 
     if motivo == "emocional" or sensible.es_emocional(texto):
         return False, "parece emocional: eso nunca sale"

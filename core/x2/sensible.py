@@ -9,6 +9,7 @@ import unicodedata
 
 from core.rag.tokens import without_accents
 from core.secrets_filter import redact_messages
+from core.x2 import cifrado_registro
 
 EMOCIONAL = (
     r"\bme (siento|senti|sentia|quiero morir|quiero matar|da (miedo|ansiedad|verguenza|tristeza)|duele)\b",
@@ -52,7 +53,11 @@ def es_emocional(texto) -> bool:
 
 
 def motivo(texto) -> str:
-    """Por qué el texto es delicado ("emocional", "de salud", "reservado", "un secreto"), o "" si no lo parece."""
+    """Por qué el texto es delicado ("cifrado", "emocional", "de salud", "reservado", "un secreto"), o "" si no lo parece.
+    «cifrado» (un .asiacif o un archivo que cifraste o descifraste con Asia) nunca sale, y se mira antes que lo demás."""
+    if cifrado_registro.menciona_confidencial(texto):
+        return "cifrado"
+
     if redact_messages([{"role": "user", "content": str(texto or "")}])[1]:
         return "un secreto"
 

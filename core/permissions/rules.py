@@ -102,7 +102,7 @@ def level_of(tool: str, action: str, level=None) -> str:
         return EJECUTAR
 
     # 2.x: cifrar y descifrar escriben un archivo nuevo al lado (no salen a la red).
-    if tool == "x2-llavero" or tool == "archivo" and action in ("cifrar", "descifrar"):
+    if tool in ("x2-llavero", "x2-cifrado-borrar") or tool == "archivo" and action in ("cifrar", "descifrar"):
         return ESCRIBIR
 
     # Lo desconocido se trata como lo más delicado que no cuesta dinero.

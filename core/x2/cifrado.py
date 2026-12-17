@@ -152,15 +152,22 @@ def leer_cabecera(blob: bytes, *, perfil: Perfil | None = None) -> dict:
     return {"parametros": p, "sal": sal, "nonce": nonce, "nombre": nombre, "fin": fin}
 
 
+def _abrir(blob: bytes, cab: dict, contrasena: str) -> bytes | None:
+    """Los datos si esa contraseña abre el archivo; None si no (contraseña distinta o algo alterado)."""
+    try:
+        llave = _llave(contrasena, cab["sal"], cab["parametros"])
+        return AESGCM(llave).decrypt(cab["nonce"], bytes(blob[cab["fin"]:]), bytes(blob[:cab["fin"]]))
+    except InvalidTag:
+        return None
+
+
 def descifrar_bytes(blob: bytes, contrasena: str, *, perfil: Perfil | None = None) -> tuple:
     """(datos, nombre original). ErrorCifrado con un solo mensaje si la contraseña es otra o si algo se alteró."""
     cab = leer_cabecera(blob, perfil=perfil)
+    datos = _abrir(blob, cab, contrasena)
 
-    try:
-        llave = _llave(contrasena, cab["sal"], cab["parametros"])
-        datos = AESGCM(llave).decrypt(cab["nonce"], bytes(blob[cab["fin"]:]), bytes(blob[:cab["fin"]]))
-    except InvalidTag:
-        raise ErrorCifrado(MALA_CLAVE) from None
+    if datos is None:
+        raise ErrorCifrado(MALA_CLAVE)
 
     return datos, nombre_seguro(cab["nombre"])
 
@@ -290,8 +297,9 @@ def destino_libre(carpeta: Path, nombre: str) -> Path:
     raise ErrorCifrado("Hay demasiadas copias descifradas al lado: bórralas o muévelas.")
 
 
-def descifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Resultado:
-    """Descifra `archivo.asiacif` a un archivo nuevo al lado. El .asiacif se queda."""
+def descifrar_ruta_con(ruta, candidatas, *, perfil: Perfil | None = None) -> tuple:
+    """Prueba, en orden, las contraseñas de `candidatas` (un iterable que se lee de a una) hasta que una abra el archivo.
+    Devuelve (Resultado, probadas), o (None, probadas) si ninguna sirvió. Asia no inventa candidatas: solo prueba las que le dan."""
     ruta = Path(ruta)
 
     if ruta.is_symlink() or not ruta.is_file():
@@ -300,18 +308,42 @@ def descifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Re
     if ruta.stat().st_size > TOPE_BYTES + 1024:
         raise ErrorCifrado(_demasiado(ruta.stat().st_size))
 
-    datos, nombre = descifrar_bytes(ruta.read_bytes(), contrasena, perfil=perfil)
-    destino = destino_libre(ruta.parent, nombre)
-    _escribir_sin_pisar(destino, datos)
-    return Resultado(destino, len(datos), nombre)
+    blob = ruta.read_bytes()
+    cab = leer_cabecera(blob, perfil=perfil)
+    nombre, probadas = nombre_seguro(cab["nombre"]), 0
+
+    for contrasena in candidatas:
+        probadas += 1
+        datos = _abrir(blob, cab, contrasena)
+
+        if datos is not None:
+            destino = destino_libre(ruta.parent, nombre)
+            _escribir_sin_pisar(destino, datos)
+            return Resultado(destino, len(datos), nombre), probadas
+
+    return None, probadas
+
+
+def descifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Resultado:
+    """Descifra `archivo.asiacif` a un archivo nuevo al lado. El .asiacif se queda."""
+    hecho, _ = descifrar_ruta_con(ruta, [contrasena], perfil=perfil)
+
+    if hecho is None:
+        raise ErrorCifrado(MALA_CLAVE)
+
+    return hecho
 
 
 def es_cifrado(ruta) -> bool:
     """True si el archivo empieza con la marca de Asia (lee solo 8 bytes)."""
     try:
+        # Primero is_file: abrir «con.txt» o «nul» en Windows abriría el dispositivo y podría quedarse esperando.
+        if not Path(ruta).is_file():
+            return False
+
         with open(ruta, "rb") as f:
             return f.read(len(MAGIC)) == MAGIC
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 

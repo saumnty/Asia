@@ -48,7 +48,7 @@ from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, 
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
                                     Request, Rule, glob, strongest,
                                     wikipedia_exacta)
-from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
+from core.provenance import CIFRADO, DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
 # (motor, decisión) mientras authorize espera la respuesta: así core/permissions/sesion.py sabe quién pregunta.
@@ -299,6 +299,7 @@ DEFAULT_RULES = ()
 # 2.x, cifrado de archivos (core/x2/cifrado_cmd.py): solo lo pide el usuario, siempre pregunta y ningún permiso dado lo abre.
 CIFRADO_ACCIONES = ("cifrar", "descifrar")
 LLAVERO_TOOL = "x2-llavero"
+BORRAR_ORIGINAL_TOOL = "x2-cifrado-borrar"       # el sí de borrar el original tras cifrar: de ese archivo y de esa vez
 
 
 @dataclass(frozen=True)
@@ -817,6 +818,10 @@ class PermissionEngine:
                                                or request.accion == "delegar"):
             return "emocional", "lo emocional nunca sale"
 
+        if CIFRADO in request.etiquetas and (level in (RED, DINERO) or request.herramienta.startswith("mcp:")
+                                             or request.accion == "delegar"):
+            return "cifrado", "lo que cifraste nunca sale"
+
         if level == DINERO and request.importe is None:
             return "sin-importe", "un pago sin importe no se aprueba"
 
@@ -848,7 +853,7 @@ class PermissionEngine:
         lowered = [p.lower() for p in path.parts]
 
         # Cifrar una clave es justo para lo que sirve: ese caso no se niega por el nombre (descifrar sí: escribiría la clave).
-        cifrando = self._es_cifrado(request) and request.accion == "cifrar"
+        cifrando = self._es_cifrado(request) and request.accion in ("cifrar", "borrar")
 
         if not cifrando and (any(glob(pattern, name) for pattern in SECRET_NAMES) or ".ssh" in lowered):
             return "secretos", f"{path.name} puede tener claves"
@@ -1080,8 +1085,9 @@ class PermissionEngine:
 
     @staticmethod
     def _es_cifrado(request: Request) -> bool:
-        """Cifrar o descifrar un archivo, o abrir o cambiar el llavero de contraseñas (core/x2/llavero.py)."""
-        return request.herramienta == LLAVERO_TOOL or (request.herramienta == "archivo" and request.accion in CIFRADO_ACCIONES)
+        """Cifrar o descifrar un archivo, borrar su original tras cifrarlo, o abrir o cambiar el llavero (core/x2/llavero.py)."""
+        return request.herramienta in (LLAVERO_TOOL, BORRAR_ORIGINAL_TOOL) \
+            or (request.herramienta == "archivo" and request.accion in CIFRADO_ACCIONES)
 
     def _once_only(self, request: Request, level: str) -> bool:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""

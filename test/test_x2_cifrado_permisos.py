@@ -135,3 +135,22 @@ def test_nadie_escribe_el_llavero_ni_las_huellas_por_otro_camino(tmp_path):
         assert not resultado.permitido
 
     assert not hechas
+
+
+def test_borrar_el_original_tras_cifrar_es_de_esa_vez_y_solo_del_usuario(tmp_path):
+    engine = motor(tmp_path)
+    ask, hechas = preguntas("sí, siempre")
+    pedido = Request("x2-cifrado-borrar", "borrar", str(tmp_path / "a.txt"), origen="asia", existe=True)
+    assert engine.authorize(pedido, ask).permitido and engine.authorize(pedido, ask).permitido and len(hechas) == 2
+    assert not engine.always and not engine.grants
+    ajeno = Request("x2-cifrado-borrar", "borrar", str(tmp_path / "a.txt"), origen="M", existe=True)
+    assert not engine.authorize(ajeno, ask).permitido and len(hechas) == 2
+
+
+def test_borrar_el_original_de_un_env_se_pregunta_pero_no_borra_lo_protegido(tmp_path):
+    ask, hechas = preguntas("sí")
+    assert motor(tmp_path).authorize(Request("x2-cifrado-borrar", "borrar", str(tmp_path / ".env"), origen="asia"), ask).permitido
+    (tmp_path / "config").mkdir()
+    engine = PermissionEngine(folders=[tmp_path], project_root=tmp_path)
+    protegido = Request("x2-cifrado-borrar", "borrar", str(tmp_path / "config" / "settings.json"), origen="asia")
+    assert not engine.authorize(protegido, ask).permitido

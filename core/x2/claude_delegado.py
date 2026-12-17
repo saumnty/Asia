@@ -95,6 +95,9 @@ class ClaudeSoloRespuesta:
         if not etiquetas or not etiquetas <= niveles.ETIQUETAS_CLAUDE or etiquetas & niveles.NUNCA_SALEN:
             raise ClaudeNoDisponible("sus etiquetas no son de lo tuyo o no se conocen: no se envió nada")
 
+        if sensible.motivo(texto) == "cifrado":
+            raise ClaudeNoDisponible("es algo que cifraste con Asia: eso nunca sale")
+
         if sensible.es_emocional(texto) or sensible.motivo(texto) == "emocional":
             raise ClaudeNoDisponible("parece emocional: eso nunca sale")
 
