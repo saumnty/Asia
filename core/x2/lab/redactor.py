@@ -67,7 +67,7 @@ def limpiar(texto) -> str:
 def explicar(brain, argumento, engine, ask, intencion="laboratorio_explicar") -> str:
     if intencion not in INTENCIONES:
         return "Ese modelo solo se usa para explicar informes del Laboratorio."
-    if confidential.is_local_mode(brain.settings):
+    if confidential.is_local_mode(brain.settings) or getattr(engine, "mode", "normal") == "local":
         return "En modo confidencial local no uso el modelo sin censura del Laboratorio."
     if not argumento:
         return USO

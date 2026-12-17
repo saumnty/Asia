@@ -42,7 +42,13 @@ _COMPILADAS = tuple((nombre, tuple(re.compile(p) for p in patrones)) for nombre,
 def plano(texto) -> str:
     # NFKC y sin caracteres invisibles (categoría Cf): un espacio de ancho cero no esconde una palabra.
     visible = "".join(c for c in unicodedata.normalize("NFKC", str(texto or "")) if unicodedata.category(c) != "Cf")
-    return without_accents(visible).lower()
+    return re.sub(r"\s+", " ", without_accents(visible).lower())
+
+
+def es_emocional(texto) -> bool:
+    """Solo las reglas emocionales, aparte de `motivo` (que antepone «un secreto»): lo emocional no sale ni con un secreto al lado."""
+    llano = plano(texto)
+    return any(p.search(llano) for nombre, patrones in _COMPILADAS if nombre == "emocional" for p in patrones)
 
 
 def motivo(texto) -> str:

@@ -363,3 +363,35 @@ def test_el_nombre_y_las_rutas_no_salen_hacia_claude(tmp_path):
 def test_claude_caido_no_inventa(tmp_path):
     r = montar(tmp_path, nivel3=Claude(falla=True)).responder("conocimiento", "es confidencial: el plan", ask=Preguntas())
     assert r.nivel == 0 and "falló" in r.motivo
+
+
+# ------------------------------------------------------------------ arreglos de la revisión de Opus (17-dic)
+def test_lo_emocional_no_sale_ni_con_un_secreto_al_lado(tmp_path):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude).responder("conocimiento", f"me siento deprimido y mi token es {CLAVE}", ask=Preguntas())
+    assert r.nivel == 0 and not claude.vistos
+
+
+@pytest.mark.parametrize("texto", ["me  siento triste y es confidencial", "estoy\ntriste y es confidencial", "me\tsiento triste, confidencial"])
+def test_espacios_raros_no_evaden_lo_emocional(tmp_path, texto):
+    claude = Claude()
+    assert montar(tmp_path, nivel3=claude).responder("conocimiento", texto, ask=Preguntas()).nivel == 0 and not claude.vistos
+
+
+@pytest.mark.parametrize("etiquetas", [(), ("web",), ("herramienta",), ("adjunto",), ("desconocido",), ("usuario", "web")])
+def test_etiquetas_ajenas_o_vacias_no_activan_la_ruta_directa(tmp_path, etiquetas):
+    claude = Claude()
+    r = montar(tmp_path, nivel3=claude).responder("conocimiento", "es confidencial: el plan", etiquetas=etiquetas, ask=Preguntas("no"))
+    assert not claude.vistos and r.nivel == 0
+
+
+def test_el_banco_no_guarda_tu_nombre_ni_rutas(tmp_path):
+    from core.x2.ejemplos import Ejemplos
+    from test_x2_niveles import Gemini
+    b = Ejemplos(tmp_path / "m")
+    e = montar(tmp_path, nivel2=Gemini(falla=True), nivel3=Claude("Santiago, así se hace una cadena de derivadas"), ejemplos=b,
+               nombres=lambda: ["Santiago"], settings=ON)
+    e.responder("codigo", r"Santiago pregunta cómo derivar una función compuesta en C:\Users\santy\x.py", etiquetas=("usuario",),
+                ask=Preguntas("sí", "sí"))
+    guardado = (b.ruta.read_text(encoding="utf-8") if b.ruta.exists() else "") + (b.ruta_lora.read_text(encoding="utf-8") if b.ruta_lora.exists() else "")
+    assert "Santiago" not in guardado and "santy" not in guardado

@@ -200,7 +200,7 @@ def ghidra(brain, ruta: Path, engine, ask, runner=None) -> str:
     orden = orden_ghidra(Path(ruta), Path("<carpeta temporal>"))
     paso = puerta(brain.settings, engine, _pregunta("ghidra", EJECUTAR, Path(ruta).name,
                                                     f"Ghidra analiza {Path(ruta).name} en estático (no lo ejecuta), en una carpeta temporal "
-                                                    f"y sin red: {' '.join(orden[:1])} …"), ask)
+                                                    f"sin darle red (pero sin bloqueo del sistema: la JVM podría tenerla): {' '.join(orden[:1])} …"), ask)
     if not paso:
         return paso.motivo or "No dijiste que sí."
     try:

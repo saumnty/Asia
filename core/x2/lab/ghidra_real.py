@@ -14,6 +14,7 @@ import ctypes
 import hashlib
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -175,24 +176,26 @@ def _entorno(inst: Instalacion, raiz: Path) -> dict:
             "HOME": str(perfil), "MAXMEM": MAXMEM_JVM, "JAVA_TOOL_OPTIONS": f"-Duser.home={perfil}"}
 
 
-def orden_headless(inst: Instalacion, proyecto: Path, copia: Path, scripts: Path, tiempo_analisis=TIEMPO_ANALISIS_S) -> list:
+def orden_headless(inst: Instalacion, proyecto: Path, copia: Path, scripts: Path, tiempo_analisis=TIEMPO_ANALISIS_S, nonce="x") -> list:
     """Solo importa, analiza, corre NUESTRO script y borra el proyecto. Todo argumento es una ruta temporal o una constante."""
     partes = [str(inst.analizar), str(proyecto), "asia_lab", "-import", str(copia), "-scriptPath", str(scripts), "-postScript",
-              "AsiaResumen.java", "-deleteProject", "-analysisTimeoutPerFile", str(int(tiempo_analisis))]
+              "AsiaResumen.java", nonce, "-deleteProject", "-analysisTimeoutPerFile", str(int(tiempo_analisis))]
     for p in partes[1:]:
         if not RUTA_SEGURA.match(p) or any(c in p for c in '&|<>^%"!'):
             raise ValueError("un argumento trae caracteres que cmd.exe interpretaría")
     return partes
 
 
-def hallazgos_de(texto: str) -> list:
-    """Solo las líneas que escribió NUESTRO script («ASIA|clave|valor»); el resto del registro de Ghidra se descarta."""
+def hallazgos_de(texto: str, nonce: str = "") -> list:
+    """Solo las líneas que escribió NUESTRO script («<nonce>|ASIA|clave|valor»); con un nonce aleatorio por corrida, un binario que
+    imprima «ASIA|…» en sus cadenas no puede falsificar el resultado. El resto del registro de Ghidra se descarta."""
     salida = []
+    marca = f"{nonce}|ASIA|" if nonce else "ASIA|"
     for linea in texto.splitlines():
-        i = linea.find("ASIA|")
+        i = linea.find(marca)
         if i < 0:
             continue
-        partes = linea[i:].rstrip().removesuffix("(GhidraScript)").rstrip().split("|", 2)
+        partes = linea[i + len(marca) - 5:].rstrip().removesuffix("(GhidraScript)").rstrip().split("|", 2)
         if len(partes) == 3 and partes[1] != "fin":
             salida.append(f"{partes[1]}: {partes[2]}".strip())
     return salida
@@ -244,7 +247,8 @@ class GhidraRunner:
             shutil.copy2(SCRIPT, scripts / SCRIPT.name)
             proyecto = raiz / "proyecto"
             proyecto.mkdir()
-            cmd = orden_headless(self.inst, proyecto, destino, scripts)
+            nonce = secrets.token_hex(8)
+            cmd = orden_headless(self.inst, proyecto, destino, scripts, nonce=nonce)
             job = self._job(self.ram_mb)
             if not job:
                 raise OSError("no hay límites de RAM disponibles: no lanzo Ghidra sin ellos")
@@ -256,9 +260,9 @@ class GhidraRunner:
                     texto = f.read(MAX_LECTURA).decode("utf-8", "replace")
             except OSError:
                 pass
-            lineas = hallazgos_de(texto)
+            lineas = hallazgos_de(texto, nonce)
             self.ultimo = {"segundos": round(time.monotonic() - t0, 1), "codigo": codigo, "agotado": agotado,
-                           "completo": "ASIA|fin|ok" in texto, "sha256": h.hexdigest(), "pico_ram_mb": round(pico / 1048576)}
+                           "completo": f"{nonce}|ASIA|fin|ok" in texto, "sha256": h.hexdigest(), "pico_ram_mb": round(pico / 1048576)}
             if agotado:
                 lineas.append(f"aviso: Ghidra pasó el tope de {self.tiempo_s} s y se detuvo; el resultado es parcial")
             elif not self.ultimo["completo"]:

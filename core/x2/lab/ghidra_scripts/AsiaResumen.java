@@ -15,8 +15,21 @@ import java.util.Comparator;
 import java.util.List;
 
 public class AsiaResumen extends GhidraScript {
+    private String nonce = "";
+
+    private String v(Object o) {
+        return String.valueOf(o).replace("\r", " ").replace("\n", " ").replace("|", "/");
+    }
+
+    @Override
+    public void println(String s) {
+        super.println(nonce + s);
+    }
+
     @Override
     public void run() throws Exception {
+        String[] a = getScriptArgs();
+        nonce = (a != null && a.length > 0) ? a[0] + "|" : "";
         Program p = currentProgram;
         println("ASIA|formato|" + p.getExecutableFormat());
         println("ASIA|lenguaje|" + p.getLanguageID());
@@ -28,7 +41,7 @@ public class AsiaResumen extends GhidraScript {
         for (MemoryBlock b : p.getMemory().getBlocks()) {
             if (bloques++ >= 30) break;
             String perm = (b.isRead() ? "r" : "-") + (b.isWrite() ? "w" : "-") + (b.isExecute() ? "x" : "-");
-            println("ASIA|bloque|" + b.getName() + " " + perm + " " + b.getSize() + " bytes");
+            println("ASIA|bloque|" + v(b.getName()) + " " + perm + " " + b.getSize() + " bytes");
         }
 
         int n = 0;
@@ -38,7 +51,7 @@ public class AsiaResumen extends GhidraScript {
             int deLib = 0;
             while (it.hasNext() && n < 120 && deLib < 40) {
                 ExternalLocation e = it.next();
-                println("ASIA|import|" + lib + "!" + e.getLabel());
+                println("ASIA|import|" + v(lib) + "!" + v(e.getLabel()));
                 n++;
                 deLib++;
             }
@@ -53,7 +66,7 @@ public class AsiaResumen extends GhidraScript {
         todas.sort(Comparator.comparingLong((Function f) -> f.getBody().getNumAddresses()).reversed());
         for (int i = 0; i < Math.min(10, todas.size()); i++) {
             Function f = todas.get(i);
-            println("ASIA|grande|" + f.getName() + " en " + f.getEntryPoint() + " (" + f.getBody().getNumAddresses() + " bytes)");
+            println("ASIA|grande|" + v(f.getName()) + " en " + f.getEntryPoint() + " (" + f.getBody().getNumAddresses() + " bytes)");
         }
 
         int cadenas = 0;
@@ -65,7 +78,7 @@ public class AsiaResumen extends GhidraScript {
                 StringDataInstance s = StringDataInstance.getStringDataInstance(d);
                 String v = s.getStringValue();
                 if (v != null && v.length() >= 6) {
-                    println("ASIA|cadena|" + v.substring(0, Math.min(v.length(), 120)));
+                    println("ASIA|cadena|" + v(v.substring(0, Math.min(v.length(), 120))));
                     mostradas++;
                 }
             }

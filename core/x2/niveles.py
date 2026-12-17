@@ -33,6 +33,7 @@ TAREAS = {                                  # tipo: (empieza, techo)
 SENSIBLE_A_CLAUDE = frozenset({"conocimiento", "afirmaciones_publicas", "debate", "codigo", "resumen_propio", "archivos"})
 NUNCA_SALEN = frozenset({"emocional", "reunion", "memoria", "secreto", "afecto"})           # etiquetas que ni Claude ve
 SENSIBLES_QUE_PASAN = ("de salud", "reservado", "un secreto")      # «emocional» no está: no sale jamás
+ETIQUETAS_CLAUDE = frozenset({"usuario", "publica", "archivo", "proyecto"})      # lista permitida: lo ajeno (web, correo) no sube nivel
 TOPE_CLAUDE = 6000                                                # sin vista previa que leer, el tope es por tamaño
 SIN_CLIENTE_CLAUDE = ("Esto es delicado y difícil: por tu decisión iría a Claude sin preguntarte, pero no hay un cliente de Claude "
                       "conectado (está en simulado). No se envió nada; nunca va a Gemini.")
@@ -93,12 +94,12 @@ def ruta_claude(tipo, etiquetas, texto, modo="normal", dificil=False) -> tuple:
     if str(tipo) not in SENSIBLE_A_CLAUDE:
         return False, "este tipo de tarea no sale nunca de tu PC" if tipo in TAREAS else "tipo de tarea no declarado"
 
-    if etiquetas & NUNCA_SALEN:
-        return False, "lleva contenido emocional, de reunión, de memoria o secreto: no sale"
+    if not etiquetas or not etiquetas <= ETIQUETAS_CLAUDE or etiquetas & NUNCA_SALEN:
+        return False, "sus etiquetas no son de lo tuyo o no se conocen: no sale"
 
     motivo = sensible.motivo(texto)
 
-    if motivo == "emocional":
+    if motivo == "emocional" or sensible.es_emocional(texto):
         return False, "parece emocional: eso nunca sale"
 
     # Lo «sensible» lo dice el texto (reglas sin modelo). Contenido de archivo o proyecto sin nada delicado sigue su camino de
@@ -222,7 +223,9 @@ class Escalador:
 
         try:
             buena = None if comprobar is None else bool(comprobar(resultado.texto))
-            self.ejemplos.guardar(self.settings, texto, resultado.texto, tipo=tipo, etiquetas=etiquetas, comprobo=buena)
+            limpia = pv.sin_nombre(para_enviar(texto), self.nombres())
+            devuelta = pv.sin_nombre(para_enviar(resultado.texto), self.nombres())         # sin tu nombre ni rutas en el banco
+            self.ejemplos.guardar(self.settings, limpia, devuelta, tipo=tipo, etiquetas=etiquetas, comprobo=buena)
         except Exception:                                   # guardar es un extra: nunca rompe la respuesta
             pass
 
@@ -296,6 +299,9 @@ class Escalador:
         decision = []
 
         def sin_preguntar(pregunta, detalle):               # tu decisión permanente; el motor igual lo anota y puede negarse
+            if "claude-sensible" not in f"{pregunta} {detalle}":       # solo ESTA pregunta; cualquier otra del motor, no
+                return "no", "texto"
+
             decision.append(True)
             return "sí", "texto"
 

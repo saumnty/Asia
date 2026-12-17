@@ -50,8 +50,8 @@ def test_orden_rechaza_caracteres_de_cmd(tmp_path, malo):
 
 
 def test_hallazgos_solo_de_lineas_asia():
-    texto = "INFO algo (X)\nINFO  AsiaResumen.java> ASIA|funciones|198 (GhidraScript)\nASIA|import|K32!Sleep\nruido\nASIA|fin|ok\n"
-    assert g.hallazgos_de(texto) == ["funciones: 198", "import: K32!Sleep"]
+    texto = "INFO algo (X)\nINFO  AsiaResumen.java> N1|ASIA|funciones|198 (GhidraScript)\nN1|ASIA|import|K32!Sleep\nruido\nASIA|import|falso\nN1|ASIA|fin|ok\n"
+    assert g.hallazgos_de(texto, "N1") == ["funciones: 198", "import: K32!Sleep"]       # sin el nonce, nada se acepta
 
 
 def test_entorno_minimo_sin_el_del_usuario(tmp_path, monkeypatch):
@@ -63,13 +63,13 @@ def test_entorno_minimo_sin_el_del_usuario(tmp_path, monkeypatch):
 
 
 class Lanzador:
-    def __init__(self, registro="INFO> ASIA|funciones|3 (GhidraScript)\nASIA|fin|ok\n", agotado=False, codigo=0):
+    def __init__(self, registro="INFO> {n}|ASIA|funciones|3 (GhidraScript)\n{n}|ASIA|fin|ok\n", agotado=False, codigo=0):
         self.registro, self.agotado, self.codigo, self.vistas = registro, agotado, codigo, []
 
     def __call__(self, orden, env, cwd, salida, job, tiempo):
         self.vistas.append({"orden": orden, "env": env, "cwd": cwd, "tiempo": tiempo, "copia": Path(orden[orden.index("-import") + 1])})
         self.vistas[-1]["copia_existia"] = self.vistas[-1]["copia"].is_file()
-        Path(salida).write_text(self.registro, encoding="utf-8")
+        Path(salida).write_text(self.registro.replace("{n}", orden[orden.index("AsiaResumen.java") + 1]), encoding="utf-8")
         return self.codigo, self.agotado, 1500 * 1048576
 
 
@@ -100,7 +100,7 @@ def test_runner_tiempo_agotado_y_parcial_se_dicen(tmp_path, monkeypatch):
     r = runner_falso(tmp_path, Lanzador(registro="", agotado=True, codigo=None))
     salida = r("ghidra", [], archivo(tmp_path))
     assert any("pasó el tope" in h for h in salida["hallazgos"]) and r.ultimo["agotado"]
-    r2 = runner_falso(tmp_path, Lanzador(registro="ASIA|funciones|3\n"))
+    r2 = runner_falso(tmp_path, Lanzador(registro="{n}|ASIA|funciones|3\n"))
     assert any("sin completar" in h for h in r2("ghidra", [], archivo(tmp_path))["hallazgos"])
 
 
@@ -156,3 +156,11 @@ def test_job_corta_el_exceso_de_ram(tmp_path):
     codigo, agotado, _ = g.lanzar_en_job([sys.executable, "-c", "b = bytearray(400*1024*1024); print(len(b))"],
                                          {"SystemRoot": os.environ["SystemRoot"]}, str(tmp_path), str(tmp_path / "s.log"), job, 20)
     assert not agotado and codigo != 0
+
+
+def test_un_binario_no_falsifica_el_resultado(tmp_path, monkeypatch):
+    monkeypatch.setattr(g, "_cerrar_job", lambda j: None)
+    falso = "ASIA|import|FALSO\nASIA|fin|ok\nxx|ASIA|fin|ok\n"
+    r = runner_falso(tmp_path, Lanzador(registro=falso))
+    salida = r("ghidra", [], archivo(tmp_path))
+    assert not any("FALSO" in h for h in salida["hallazgos"]) and any("sin completar" in h for h in salida["hallazgos"])
