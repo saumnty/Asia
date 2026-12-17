@@ -677,6 +677,9 @@ PENDIENTES TUYOS
  ⬜ borrar asia_voz/entrada/fa_normal_22050.zip de Drive y vaciar la Papelera
  ⬜ responder las 8 preguntas de docs/NOCHE_PREGUNTAS.md
  ⬜ consentimiento escrito de quien prestó la voz
+ 🔄 17-dic, 2.x (rama cifrado, sin push): /cifra, /descifra y /llavero (AES-256-GCM + Argon2id, contraseña oculta, llavero con
+    maestra, original solo se borra con otro «sí»); lo cifrado es confidencial y nunca sale a Gemini ni a Claude.
+    Falta tu prueba a mano (PRUEBAS_SEMANA.md, «Cifrado»). Formato: docs/CIFRADO_FORMATO.md
  ⬜ revisar el orbe en el navegador
  ⬜ audios del JSON de Facebook (cuando lleguen)
  ⬜ elegir el acrónimo de A.S.I.A.

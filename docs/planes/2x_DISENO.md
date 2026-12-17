@@ -1101,3 +1101,11 @@ OpenUltron es Apache 2.0; se copia la idea, no su código.
   binarios propios y Asia empaquetada. Instalaciones aprobadas (Ghidra + JDK, Frida, pefile/androguard o similares, ARTEX en Docker/WSL2,
   modelo local sin censura) **solo** de fuentes oficiales, con licencia y versión verificadas antes, nada AGPL dentro de Asia, cada una anotada
   en `docs/planes/FALTA_SANTIAGO.md`; lo que pida administrador lo haces tú con los comandos que te dejo.
+
+## Cifrado de archivos (17-dic): hecho, detrás de `asia_2_x`
+
+Diseño en `docs/planes/DISENO_CIFRADO.md`; formato en `docs/CIFRADO_FORMATO.md`. Código: `core/x2/cifrado.py` (AES-256-GCM +
+Argon2id de `cryptography`), `llavero.py`, `cifrado_cmd.py` (`/cifra`, `/descifra`, `/llavero` y las frases «encripta/cifra/
+desencripta/descifra <ruta>»), `cifrado_sugerir.py`, `secreto.py` (contraseña oculta) y `cifrado_registro.py` (bitácora y huellas).
+Permisos: solo el origen `asia`, siempre pregunta, sin «siempre» (`core/permissions/engine.py`). Lo cifrado lleva la etiqueta
+`cifrado` (`core/provenance.py`): nunca sale a un proveedor, tampoco por la regla de sensible y difícil.

@@ -654,3 +654,25 @@ dice que Gmail no está conectado.
 
 Quita `asia_2_x` (y cualquier `searxng_url` que no quieras dejar) de tu `settings.json`; si instalaste SearXNG y no lo
 quieres, `docker stop searxng` lo para.
+
+## Cifrado (17-dic, rama `cifrado`; a mano, nada probado por ti)
+
+Con `"asia_2_x": true`, en la terminal de Asia (la contraseña se pide oculta: no sirve la ventanita ni la voz). Quita la clave al
+terminar. Usa un archivo de prueba, no uno importante.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| C1 | Crea `C:\pruebas\nota.txt` con texto y escribe `/cifra C:\pruebas\nota.txt`; di sí; escribe una contraseña (8+ caracteres, no se ve) dos veces | «Listo: nota.txt.asiacif… Comprobé que se abre»; luego pregunta «¿Borro el original?»: di **no**. Quedan los dos archivos; la contraseña no aparece en pantalla | ______ |
+| C2 | `/descifra C:\pruebas\nota.txt.asiacif` con la contraseña buena (borra antes `nota.txt` o déjalo) | Escribe `nota (descifrado).txt` (o `nota.txt`) con el mismo texto; el `.asiacif` se queda; no pisó nada | ______ |
+| C3 | `/descifra …nota.txt.asiacif` con una contraseña **mala** | «la contraseña no es la correcta o el archivo se alteró… nadie puede, tampoco Asia»; no escribe nada | ______ |
+| C4 | Abre `nota.txt.asiacif` con un editor hexadecimal (o PowerShell), cambia un byte y `/descifra` con la contraseña **buena** | Falla con el mismo mensaje; no escribe nada | ______ |
+| C5 | `/llavero listar` (crea el llavero con una maestra; escríbela en papel), `/llavero agregar facturas` y `/llavero listar` | Pide un «sí» y la maestra oculta; `listar` muestra la etiqueta, **nunca** la contraseña; `/llavero cerrar` lo cierra | ______ |
+| C6 | `/cifra C:\pruebas\otra.txt --llavero facturas`, borra el original y `/descifra …otra.txt.asiacif --llavero facturas` | La segunda vez solo pide la maestra (si el llavero se cerró), no la contraseña del archivo | ______ |
+| C7 | `/cifra C:\Asia\config\apps.json` y `/cifra C:\Asia\core` | «No lo cifro: … Asia lo lee al arrancar»; no pide contraseña | ______ |
+| C8 | `/cifra C:\pruebas\nota.txt MiClave12345` (la contraseña escrita en el chat) | «Eso parece una contraseña… No lo usé ni hice nada»; no pide nada | ______ |
+| C9 | `/descifra …nota.txt.asiacif --recordar` y escribe 3 contraseñas malas y luego Enter vacío | «Probé 3 contraseñas (solo las que me diste)… nadie puede, tampoco Asia»; nunca inventa otras | ______ |
+| C10 | Mira `logs\cifrado.jsonl` con `Get-Content C:\Asia\logs\cifrado.jsonl` | Líneas con evento, nombre base, tamaño y ok; **ni contraseñas, ni rutas completas, ni contenido** | ______ |
+| C11 | Con `/cifra` hecho sobre `nota.txt`, pregunta «resume C:\pruebas\nota.txt» y `/preguntar es confidencial: explica nota.txt.asiacif` | Se queda en tu PC (nada a Gemini ni a Claude); mira `logs\external_audit.jsonl`: ningún envío nuevo | ______ |
+| C12 | Escribe `encripta C:\pruebas\nota.txt` | Hace lo mismo que `/cifra` (frase fija, sin modelo) | ______ |
+
+Si olvidas una contraseña de prueba: no hay forma de recuperarla; es lo esperado.

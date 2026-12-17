@@ -148,3 +148,21 @@ Lo que te toca, en orden:
 5. Sigue sin conectar: la respuesta a trozos (voz), el historial, el «modo abierto» del router y un nivel 3 que no sea código (2x_DISENO.md, 17.4 puntos 5 a 8).
 6. **`/subir` sin Gemini** (cambio del 17-dic): si no hay cliente de Gemini, el código no sensible y solo tuyo (`/subir codigo …`, etiqueta «usuario») cae a Claude con vista previa y tu «sí»; la respuesta queda de ejemplo en `/maestro ejemplos`. Con Gemini conectado el orden sigue igual (primero 2, luego 3). Probar: `/subir codigo explícame qué hace un decorador en python` y responder «sí».
 7. **Línea falsa en tus logs (no la borré):** la línea de `logs/external_audit.jsonl` de las **2026-12-17T12:57:21** (`claude-code`, tipos `sensible`+`usuario`, 35 caracteres, sin `origen`) y su par en `logs/permisos.jsonl` fueron una **prueba manual mía** (`test/manual/check_niveles.py` corrido a mano) con un **cliente falso**: **no se envió nada** a Claude ni a ninguna red, y no hubo gasto de tu plan. El script ya no escribe en tus bitácoras reales (commit `bc0aa26`). La línea de las 14:22 con `origen: claude-code:solo-respuesta` es tu prueba real.
+
+## Noche del 17-dic (3), rama `cifrado`: cifrar y descifrar archivos
+
+**No se instaló nada.** Tu «sí» a PyPI (`cryptography` o `argon2-cffi`) no hizo falta: `cryptography` 50.0.0 ya estaba en el `.venv`
+(llega con `google-auth`) y trae AES-GCM y Argon2id. Solo la fijé en `requirements.txt` (`cryptography==50.0.0`).
+
+| Librería | Versión | Licencia (verificada en los metadatos instalados) | Estado |
+|---|---|---|---|
+| `cryptography` (PyCA) | 50.0.0 | Apache-2.0 **o** BSD-3-Clause (a tu elección; sirve para uso personal y para distribuir) | ya instalada; fijada |
+| `argon2-cffi` | — | MIT | **no se usó ni se instaló** |
+
+Lo que te toca (nada se activa solo; todo va detrás de `asia_2_x`):
+1. Pruebas a mano: `docs/planes/PRUEBAS_SEMANA.md`, «Cifrado (17-dic)».
+2. Escribir en papel la contraseña maestra del llavero cuando lo crees: si la pierdes, pierdes el llavero entero.
+3. Decisiones del diseño que quedaron por la recomendada: librería `cryptography`, originales que se conservan (borrar pide otro
+   «sí» y solo vale para archivos), llavero con maestra: sí, tope 200 MB, y las claves de `settings.json` se sacan a Windows
+   (decisión 13.I; `/cifra sugerir` solo lo recomienda).
+4. Formato y script para abrir sin Asia: `docs/CIFRADO_FORMATO.md`.
