@@ -5,6 +5,7 @@ Guarda etiqueta → contraseña y los nombres de los archivos que la usaron. Se 
 `cerrar()`, que llama /salir): mientras está abierto, la maestra y su contenido viven solo en la memoria de este proceso.
 `etiquetas()` nunca devuelve contraseñas. Si pierdes la maestra, pierdes el llavero entero: sin ella nadie lo abre.
 """
+import atexit
 import json
 import shutil
 import time
@@ -206,6 +207,7 @@ def sesion() -> Llavero:
     """El llavero de este proceso (el de tu carpeta de datos)."""
     if _sesion["llavero"] is None:
         _sesion["llavero"] = Llavero()
+        atexit.register(cerrar_todo)             # al salir (/salir o cerrar la terminal) la maestra se olvida
 
     return _sesion["llavero"]
 

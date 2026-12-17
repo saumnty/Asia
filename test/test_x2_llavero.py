@@ -169,3 +169,13 @@ def test_cerrar_todo_cierra_el_de_la_sesion(tmp_path, monkeypatch):
     uno.crear(MAESTRA)
     llavero.cerrar_todo()
     assert not uno.abierto
+
+
+def test_la_sesion_se_cierra_al_salir(tmp_path, monkeypatch):
+    import atexit
+
+    registradas = []
+    monkeypatch.setattr(atexit, "register", lambda f, *a, **k: registradas.append(f))
+    monkeypatch.setitem(llavero._sesion, "llavero", None)
+    uno = llavero.sesion()
+    assert llavero.sesion() is uno and registradas == [llavero.cerrar_todo]

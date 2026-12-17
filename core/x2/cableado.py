@@ -17,6 +17,7 @@ from core.x2 import animo
 from core.x2 import aparatos
 from core.x2 import auditoria_cli
 from core.x2 import avisos
+from core.x2 import cifrado_cmd
 from core.x2 import cli_anything
 from core.x2 import comandos
 from core.x2 import comun
@@ -148,7 +149,8 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate,
          "/maestro": maestro.comando_maestro, "/transmitir": aparatos.comando_transmitir,
          "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar, "/animo": animo.comando_animo,
-         "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar}
+         "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar,
+         "/cifra": cifrado_cmd.comando_cifra, "/descifra": cifrado_cmd.comando_descifra, "/llavero": cifrado_cmd.comando_llavero}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 
@@ -244,6 +246,10 @@ def documento(brain, text) -> str | None:
 
 def comando(brain, text) -> str | None:
     """Los "/" de 2.x, solo con asia_2_x; None si el texto no es de aquí."""
+    # «encripta C:\\a.txt», «descifra …»: frases fijas, sin modelo; solo con el flag (como los "/").
+    if flag_2x.activo(getattr(brain, "settings", None)) and (frase := cifrado_cmd.entender(text)) is not None:
+        text = frase
+
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 
