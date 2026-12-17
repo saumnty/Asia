@@ -199,3 +199,23 @@ def test_comparar_tipos_distintos_o_mal_uso(tmp_path):
     brain = cerebro(tmp_path, si)
     assert "No son del mismo tipo" in cableado.comando(brain, f'/laboratorio comparar "{a}" "{f}"')
     assert "Uso: /laboratorio comparar" in cableado.comando(brain, f'/laboratorio comparar "{a}"')
+
+
+def test_si_el_archivo_cambia_mientras_se_lee_no_se_confia(tmp_path, monkeypatch):
+    from core.x2.lab import comando
+    from lab_fixtures import construir_pe
+    ruta = tmp_path / "x.exe"
+    ruta.write_bytes(construir_pe())
+    original = comando.analizar
+
+    def cambia(sub, r):
+        resultado = original(sub, r)
+        r.write_bytes(construir_pe() + b"\0" * 64)
+        return resultado
+
+    monkeypatch.setattr(comando, "analizar", cambia)
+    from types import SimpleNamespace
+    from core.permissions import PermissionEngine
+    brain = SimpleNamespace(settings={"asia_2_x": True}, carpeta_laboratorio=tmp_path / "inf")
+    salida = comando.manejar(brain, f'binario "{ruta}"', PermissionEngine(folders=[tmp_path], mode="normal", attended=True), lambda p, d: ("sí", ""))
+    assert "cambió mientras lo leía" in salida

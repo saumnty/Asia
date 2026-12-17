@@ -66,6 +66,15 @@ def validar(ruta: Path):
     return None
 
 
+def _huella(ruta: Path):
+    """(dispositivo, inodo, tamaño, mtime) para notar que lo leído no es otro archivo puesto en medio (hueco TOCTOU)."""
+    try:
+        e = ruta.stat()
+        return (e.st_dev, e.st_ino, e.st_size, e.st_mtime_ns)
+    except OSError:
+        return None
+
+
 def autorizar_lectura(brain, engine, ask, ruta: Path):
     return puerta(brain.settings, engine, Request("laboratorio", "leer", str(ruta), nivel=LEER, origen="laboratorio",
                                                   detalle="Lo leo para analizarlo en estático: no lo ejecuto."), ask)
@@ -143,8 +152,11 @@ def manejar(brain, resto, engine, ask) -> str:
     motivo = validar(ruta)
     if motivo:
         return motivo
+    huella = _huella(ruta)
     try:
         analisis, motivo = analizar(sub, ruta)
+        if huella is None or _huella(ruta) != huella:
+            return "El archivo cambió mientras lo leía (o no pude verificarlo): no confío en este análisis."
     except (OSError, ValueError, OverflowError, MemoryError, IndexError, KeyError, struct.error, zipfile.BadZipFile, RuntimeError,
             NotImplementedError, EOFError, zlib.error, RecursionError, UnicodeError) as error:
         return f"El lector falló con este archivo ({type(error).__name__}): no puedo decir nada de él."
