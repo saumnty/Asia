@@ -272,18 +272,20 @@ def test_perfil_se_puede_pasar_a_mano(tmp_path):
 def proyecto(tmp_path):
     raiz = tmp_path / "Asia"
 
-    for sub in ("config", "memory", "core", ".git", "data", "docs"):
+    for sub in ("config", "memory/backups", "memory/projects", "core", ".git", "data", "docs"):
         (raiz / sub).mkdir(parents=True)
 
     for f in ("config/settings.json", "config/permisos.json", "config/apps.json", "memory/memory.json", "core/x.py",
-              "launcher.py", "docs/notas.txt", "data/dato.txt", ".git/HEAD"):
+              "launcher.py", "docs/notas.txt", "data/dato.txt", ".git/HEAD", "memory/backups/m1.json",
+              "memory/projects/p.json", "config/pronunciacion.json"):
         (raiz / f).write_text("x")
 
     return raiz
 
 
 @pytest.mark.parametrize("ruta", ["config/settings.json", "config/permisos.json", "config/apps.json", "memory/memory.json",
-                                  "memory", "core", "core/x.py", ".git", ".git/HEAD", "launcher.py", "config"])
+                                  "memory", "memory/projects", "memory/projects/p.json", "core", "core/x.py", ".git", ".git/HEAD", "launcher.py",
+                                  "config", "config/pronunciacion.json"])
 def test_lista_no_cifrar_se_niega_con_motivo(proyecto, ruta):
     motivo = cifrado.no_cifrar(proyecto / ruta, proyecto)
     assert motivo and len(motivo) > 20
@@ -292,6 +294,8 @@ def test_lista_no_cifrar_se_niega_con_motivo(proyecto, ruta):
 def test_lo_demas_si_se_puede_cifrar(proyecto):
     assert cifrado.no_cifrar(proyecto / "docs" / "notas.txt", proyecto) == ""
     assert cifrado.no_cifrar(proyecto / "data" / "dato.txt", proyecto) == ""
+    assert cifrado.no_cifrar(proyecto / "memory" / "backups", proyecto) == ""
+    assert cifrado.no_cifrar(proyecto / "memory" / "backups" / "m1.json", proyecto) == ""
     assert cifrado.no_cifrar(proyecto.parent / "fuera.txt", proyecto) == ""
 
 

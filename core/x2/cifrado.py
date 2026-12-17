@@ -350,12 +350,18 @@ def es_cifrado(ruta) -> bool:
 # ------------------------------------------------------------ lo que no se cifra
 
 def _protegidos(raiz: Path) -> tuple:
-    """(carpetas, archivos) que Asia lee al arrancar o que son su código: cifrarlos la rompería."""
-    config, memoria = raiz / "config", raiz / "memory"
+    """(carpetas, archivos) que Asia lee al arrancar o que son su código: cifrarlos la rompería. De memory/ solo los .json en uso y
+    projects/ (las copias de memory/backups sí se pueden cifrar)."""
+    memoria = raiz / "memory"
     carpetas = [raiz / ".git", raiz / "core", raiz / "providers", raiz / "tools", raiz / "test", raiz / "scripts",
-                raiz / "skills", memoria]
-    archivos = [config / "settings.json", config / "permisos.json", config / "apps.json", config / "defaults.json",
-                config / "apps_learned.json", raiz / "launcher.py", raiz / "main.py"]
+                raiz / "skills", raiz / "config", memoria / "projects"]
+    archivos = [raiz / "launcher.py", raiz / "main.py"]
+
+    try:
+        archivos += [p for p in memoria.glob("*.json")]
+    except OSError:
+        pass
+
     return carpetas, archivos
 
 
@@ -380,6 +386,11 @@ def no_cifrar(ruta, raiz=None) -> str:
 
     if destino == raiz or raiz.is_relative_to(destino):
         return "Contiene todo Asia: cifrarla impediría que arranque."
+
+    memoria = raiz / "memory"
+
+    if destino == memoria or memoria.is_relative_to(destino):
+        return "memory/ trae la memoria que Asia lee al arrancar: cifrarla la rompería. Las copias de memory/backups sí se pueden cifrar."
 
     for carpeta in carpetas:
         if destino == carpeta or destino.is_relative_to(carpeta) or carpeta.is_relative_to(destino):
