@@ -28,7 +28,8 @@ MAX_TOTAL = 64 * 1024 * 1024
 MAX_INDICE_GIT = 64 * 1024 * 1024
 LLAVES = ("*.key", "*.pem", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*.jks", "*.keystore", "*.p12", "*.pfx",
           "key.properties", ".env", ".env.*")
-CARPETAS_PRUEBA = {"test", "tests", "example", "examples", "fixtures", "androidtest", "sample", "samples"}
+CARPETAS_PRUEBA = {"test", "tests", "integration_test", "test_driver", "androidtest", "unittest", "__tests__", "spec", "specs",
+                   "example", "examples", "fixtures", "sample", "samples"}
 
 # Modelo de costo ORIENTATIVO (es una cuenta de servilleta, no una medición): segundos por intento en un núcleo y núcleos
 # equivalentes de un atacante con presupuesto grande. Las memorias se leen en KiB.
@@ -53,6 +54,7 @@ class Hallazgo:
     fragmento: str = ""
     dudoso: bool = False
     delegable: bool = True                             # False: nunca sale de aquí (llaves y secretos)
+    lugares: list = field(default_factory=list)        # «archivo:línea» de cada repetición de la misma causa (incluida la primera)
 
 
 @dataclass
@@ -64,6 +66,9 @@ class Resultado:
     no_visto: list = field(default_factory=list)
     lineas: dict = field(default_factory=dict)         # archivo -> líneas leídas (para fragmentos sin releer el disco)
     reglas_vistas: dict = field(default_factory=dict)  # regla -> cuántas veces se evaluó (para decir qué se revisó)
+    pruebas: list = field(default_factory=list)        # señales en archivos de prueba: aparte, no cuentan en el riesgo
+    hardware: str = ""                                 # si la llave está o no atada a Keystore/StrongBox/Secure Enclave
+    senales: int = 0                                   # señales antes de juntar las repetidas
 
     def ordenados(self):
         return sorted(self.hallazgos, key=lambda h: (ORDEN.get(h.nivel, 9), h.archivo, h.linea))
@@ -237,11 +242,28 @@ def _numero(expr):
 
 
 EXPR = r"((?:\d[\d_]*)(?:\s*(?:\*\*|<<|\*|\+)\s*\d[\d_]*)*)"
+EXPR_O_NOMBRE = r"((?:\d[\d_]*)(?:\s*(?:\*\*|<<|\*|\+)\s*\d[\d_]*)*|[A-Za-z_][\w.]*)"
+RE_CONSTANTE_ENTERA = re.compile(
+    r"^\s*(?:(?:static|const|final|late|public|private|internal|protected|readonly)\s+)*(?:(?:val|var|int|Int|Long|long|let)\s+)?"
+    r"(?P<n>[A-Za-z_]\w*)\s*(?::\s*[\w<>?]+\s*)?=\s*(?P<e>" + EXPR[1:-1] + r")\s*[;,]?\s*(?://.*|#.*)?$")
 
 
-def _param(texto, nombres):
-    m = re.search(r"\b(?:" + "|".join(nombres) + r")\b\s*[:=(]\s*" + EXPR, texto, re.I)
-    return _numero(m.group(1)) if m else None
+def _param(texto, nombres, ctx=None, usadas=None):
+    """Valor numérico de `nombre: 19456` o `nombre = EXPR`. Si es el nombre de una constante entera de CUALQUIER archivo del
+    proyecto, se resuelve con ella (con varias, la mayor: el mejor caso del defensor) y se anota en `usadas`."""
+    m = re.search(r"\b(?:" + "|".join(nombres) + r")\b\s*[:=(]\s*" + EXPR_O_NOMBRE, texto, re.I)
+    if not m:
+        return None
+    g = m.group(1)
+    if not (g[0].isalpha() or g[0] == "_"):
+        return _numero(g)
+    candidatas = (ctx.constantes.get(g.split(".")[-1]) if ctx else None) or []
+    if not candidatas:
+        return None
+    valor, archivo, linea = max(candidatas)
+    if usadas is not None:
+        usadas.append(f"{g.split('.')[-1]} = {valor} ({archivo}:{linea})" + (" [hay otras constantes con ese nombre: tomé la mayor]" if len(candidatas) > 1 else ""))
+    return valor
 
 
 def _tiempo(segundos: float) -> str:
@@ -272,8 +294,10 @@ def _recorte(linea: str, tope=140) -> str:
 
 
 def _en_pruebas(relativa: str) -> bool:
-    return any(p.lower() in CARPETAS_PRUEBA for p in relativa.split("/")[:-1]) or relativa.lower().rsplit("/", 1)[-1].startswith(
-        ("test_", "_test."))
+    partes = relativa.split("/")
+    nombre = partes[-1]
+    return (any(p.lower() in CARPETAS_PRUEBA for p in partes[:-1]) or nombre.lower().startswith(("test_", "_test."))
+            or re.search(r"(?:_tests?|\.test|\.spec|_spec|[a-z0-9]Tests?)\.\w+$", nombre) is not None or nombre == "conftest.py")
 
 
 @dataclass
@@ -296,6 +320,9 @@ class Contexto:
     secretos: list = field(default_factory=list)       # evidencia del secreto: (largo, alfabeto, descripción, archivo, línea)
     kdfs: list = field(default_factory=list)           # Hallazgo parciales de KDF, se cierran al final
     usa_cifrado: bool = False
+    pin_largos: list = field(default_factory=list)    # (largo, archivo, línea)
+    pin_digitos: list = field(default_factory=list)   # (archivo, línea): teclado o validación solo de dígitos
+    constantes: dict = field(default_factory=dict)    # nombre -> [(valor, archivo, línea)] de constantes enteras de todo el proyecto
 
 
 # ------------------------------------------------------------------ evidencia: Keystore y secreto protegido
@@ -320,6 +347,7 @@ RE_PASS_LARGO = re.compile(r"(?i)(?:min(?:imum)?_?length|minLength|MIN_PASS\w*|m
 
 def _evidencia(arch: Archivo, ctx: Contexto):
     """Anota en `ctx` lo que el código dice del almacenamiento de llaves y del secreto que protege."""
+    menciona_pin = any(RE_PIN_PALABRA.search(x) for x in arch.lineas if not _es_comentario(x))
     for i, linea in enumerate(arch.lineas):
         if _es_comentario(linea):
             continue
@@ -329,19 +357,22 @@ def _evidencia(arch: Archivo, ctx: Contexto):
                 lista.append((arch.relativa, i + 1, _recorte(linea)))
         if RE_CIFRADO.search(linea):
             ctx.usa_cifrado = True
-        pin = RE_PIN_PALABRA.search(linea)
-        ventana = arch.ventana(i, 3, 3)
-        if pin or (RE_SOLO_DIGITOS.search(linea) and RE_PIN_PALABRA.search(ventana)):
+        c = RE_CONSTANTE_ENTERA.match(linea)
+        if c:
+            valor = _numero(c.group("e"))
+            if valor is not None:
+                ctx.constantes.setdefault(c.group("n"), []).append((valor, arch.relativa, i + 1))
+        pin_cerca = RE_PIN_PALABRA.search(arch.ventana(i, 3, 3))
+        if pin_cerca:
             largos = [int(x) for m in RE_LARGO_REGEX.finditer(linea) for x in m.groups() if x]
             largos += [int(m.group(1)) for m in RE_LARGO_PIN.finditer(linea)]
-            largos = [n for n in largos if 3 <= n <= 20]
-            solo_digitos = bool(RE_SOLO_DIGITOS.search(ventana)) or bool(re.search(r"(?i)numeric|num[eé]ric|d[ií]gitos|digits", linea))
-            if largos and solo_digitos:
-                ctx.secretos.append((max(largos), 10, f"PIN numérico de {max(largos)} dígitos", arch.relativa, i + 1))
-            elif largos and pin:
-                ctx.secretos.append((max(largos), 10, f"PIN de {max(largos)} (se supone numérico: no vi el teclado)", arch.relativa, i + 1))
-            elif solo_digitos and pin:
-                ctx.secretos.append((None, 10, "PIN numérico (largo no visto)", arch.relativa, i + 1))
+            c2 = RE_CONSTANTE_ENTERA.match(linea)
+            if c2 and RE_PIN_PALABRA.search(c2.group("n")) and _numero(c2.group("e")):
+                largos.append(_numero(c2.group("e")))
+            for n in {n for n in largos if 3 <= n <= 20}:
+                ctx.pin_largos.append((n, arch.relativa, i + 1))
+        if RE_SOLO_DIGITOS.search(linea) and (pin_cerca or menciona_pin):
+            ctx.pin_digitos.append((arch.relativa, i + 1))
         m = RE_PASS_LARGO.search(linea)
         if m and re.search(r"(?i)pass|contrase", linea):
             ctx.secretos.append((int(m.group(1)), 62, f"contraseña de largo mínimo {m.group(1)} (alfabeto supuesto)",
@@ -353,20 +384,19 @@ def _evidencia(arch: Archivo, ctx: Contexto):
 RE_KDF = re.compile(r"(?i)argon2|pbkdf2|scrypt")
 
 
-def _kdf_de(arch: Archivo, i: int, tipo: str):
+def _kdf_de(v: str, tipo: str, ctx: Contexto, usadas: list):
     """(parámetros dict, costo por intento en s de un núcleo) leídos de la ventana de líneas alrededor."""
-    v = arch.ventana(i, 2, 10)
     p = {}
     if tipo == "argon2":
-        mem = _param(v, ["memory", "memorySize", "memoryCost", "memory_cost", "m_cost", "withMemoryAsKB", "memoryKiB", "memory_kib", "memlimit"])
-        pot = _param(v, ["withMemoryPowOfTwo", "memoryPowOfTwo", "memoryPowerOf2"])
+        mem = _param(v, ["memory", "memorySize", "memoryCost", "memory_cost", "m_cost", "withMemoryAsKB", "memoryKiB", "memory_kib", "memlimit"], ctx, usadas)
+        pot = _param(v, ["withMemoryPowOfTwo", "memoryPowOfTwo", "memoryPowerOf2"], ctx, usadas)
         p["memoria_kib"] = mem if mem is not None else (2 ** pot if pot is not None else None)
-        p["iteraciones"] = _param(v, ["iterations", "iterationCount", "time_cost", "timeCost", "t_cost", "withIterations", "passes"])
-        p["paralelismo"] = _param(v, ["parallelism", "lanes", "withParallelism", "parallel"]) or 1
+        p["iteraciones"] = _param(v, ["iterations", "iterationCount", "time_cost", "timeCost", "t_cost", "withIterations", "passes"], ctx, usadas)
+        p["paralelismo"] = _param(v, ["parallelism", "lanes", "withParallelism", "parallel"], ctx, usadas) or 1
         if p["memoria_kib"] and p["iteraciones"]:
             return p, p["iteraciones"] * p["memoria_kib"] * S_POR_KIB_ARGON2
     elif tipo == "pbkdf2":
-        it = _param(v, ["iterations", "iterationCount", "iteration_count", "rounds"])
+        it = _param(v, ["iterations", "iterationCount", "iteration_count", "rounds"], ctx, usadas)
         if it is None:
             m = (re.search(r"pbkdf2_hmac\(\s*['\"]\w+['\"]\s*,[^,]+,[^,]+,\s*" + EXPR, v)
                  or re.search(r"PBEKeySpec\([^,]+,[^,]+,\s*" + EXPR, v))
@@ -375,9 +405,9 @@ def _kdf_de(arch: Archivo, i: int, tipo: str):
         if it:
             return p, it * S_POR_ITER_PBKDF2
     else:
-        n = _param(v, ["n", "N", "cost", "cpuCost", "cpu_cost"])
-        r = _param(v, ["r", "blockSize", "block_size"]) or 8
-        pp = _param(v, ["p", "parallelization", "parallelism"]) or 1
+        n = _param(v, ["n", "N", "cost", "cpuCost", "cpu_cost"], ctx, usadas)
+        r = _param(v, ["r", "blockSize", "block_size"], ctx, usadas) or 8
+        pp = _param(v, ["p", "parallelization", "parallelism"], ctx, usadas) or 1
         if n is None:
             m = re.search(r"SCrypt\.generate\([^,]+,[^,]+,\s*" + EXPR + r"\s*,\s*" + EXPR + r"\s*,\s*" + EXPR, v)
             if m:
@@ -397,8 +427,50 @@ def regla_kdf(arch: Archivo, ctx: Contexto):
         if tipo in ultimo and i - ultimo[tipo] <= 12:
             continue
         ultimo[tipo] = i
-        params, costo = _kdf_de(arch, i, tipo)
-        ctx.kdfs.append((arch.relativa, i + 1, tipo, params, costo, _recorte(linea)))
+        ctx.kdfs.append((arch.relativa, i + 1, tipo, arch.ventana(i, 2, 10), _recorte(linea)))
+
+
+ATACANTE = {
+    "argon2": "1 000 núcleos de CPU equivalentes (un clúster pequeño de alquiler o unas decenas de GPU; contra memoria dura es generoso)",
+    "scrypt": "1 000 núcleos de CPU equivalentes (un clúster pequeño de alquiler o unas decenas de GPU)",
+    "pbkdf2": "100 000 núcleos de CPU equivalentes (PBKDF2 se paraleliza muy bien en GPU: una granja de varias GPU de gama alta)",
+}
+
+
+def secretos_del_proyecto(ctx: Contexto) -> list:
+    """Secretos candidatos juntando pistas de varios archivos: largo (constante, regex o maxLength) y teclado de dígitos
+    pueden estar en archivos distintos. Cada uno: (largo, alfabeto, descripción, archivo, línea)."""
+    salida = []
+    if ctx.pin_largos:
+        largos = sorted({n for n, _, _ in ctx.pin_largos})
+        n, a, l = min(ctx.pin_largos)
+        otros = f"; también vi largos {', '.join(str(x) for x in largos if x != n)}" if len(largos) > 1 else ""
+        if ctx.pin_digitos:
+            d = ctx.pin_digitos[0]
+            desc = f"PIN numérico de {n} dígitos (largo en {a}:{l}, teclado de dígitos en {d[0]}:{d[1]}{otros})"
+        else:
+            desc = f"PIN de {n} (se supone numérico: no vi el teclado{otros})"
+        salida.append((n, 10, desc, a, l))
+    elif ctx.pin_digitos:
+        salida.append((None, 10, "PIN numérico (largo no visto)") + ctx.pin_digitos[0])
+    return salida + list(ctx.secretos)
+
+
+def estado_hardware(ctx: Contexto) -> str:
+    """Siempre se dice si la llave está o no atada a Keystore/StrongBox/Secure Enclave, con lo que se vio."""
+    fuerte = ctx.strongbox or ctx.enclave
+    if fuerte and ctx.atado_a_usuario:
+        return (f"Llave en StrongBox/Secure Enclave con atadura a la autenticación del usuario ({fuerte[0][0]}:{fuerte[0][1]}). "
+                "No verifiqué que proteja la bóveda.")
+    if fuerte:
+        return f"StrongBox/Secure Enclave mencionado ({fuerte[0][0]}:{fuerte[0][1]}), pero sin atadura a la autenticación del usuario."
+    if ctx.keystore:
+        return (f"Keystore por software/TEE ({ctx.keystore[0][0]}:{ctx.keystore[0][1]}), SIN StrongBox ni Secure Enclave y sin atadura "
+                "a la autenticación del usuario.")
+    if ctx.usa_cifrado or ctx.kdfs:
+        return ("NO atada al hardware: hay cifrado o KDF y no vi Keystore, StrongBox ni Secure Enclave; la llave depende solo de lo que "
+                "sabe el usuario o de lo guardado en archivos.")
+    return "No vi cifrado ni KDF en el código leído: la atadura al hardware no aplica o está en código que no leí."
 
 
 def cerrar_kdf(ctx: Contexto) -> list:
@@ -406,16 +478,20 @@ def cerrar_kdf(ctx: Contexto) -> list:
     salida = []
     fuerte = bool(ctx.strongbox or ctx.enclave)
     atado = bool(ctx.atado_a_usuario)
+    candidatos = secretos_del_proyecto(ctx)
     secreto = None
-    if ctx.secretos:
+    if candidatos:
         # el más fácil de adivinar (menor espacio de búsqueda; sin largo, el mejor caso del defensor: 8 caracteres)
-        secreto = min(ctx.secretos, key=lambda s: s[1] ** (s[0] or 8))
-    for archivo, linea, tipo, params, costo, texto in ctx.kdfs:
+        secreto = min(candidatos, key=lambda s: s[1] ** (s[0] or 8))
+    for archivo, linea, tipo, ventana, texto in ctx.kdfs:
+        usadas = []
+        params, costo = _kdf_de(ventana, tipo, ctx, usadas)
         datos = [f"KDF {tipo} en el código, parámetros vistos: " + (", ".join(f"{k}={v}" for k, v in params.items() if v is not None) or "ninguno")]
+        datos += [f"Parámetro tomado de la constante {u}" for u in dict.fromkeys(usadas)]
         inf = [f"Referencia: {MINIMOS_OWASP[tipo]} (mínimos habituales de OWASP)."]
-        nivel, dudoso, titulo = BAJA, False, f"KDF {tipo}: no pude leer sus parámetros"
+        nivel, dudoso, titulo = BAJA, bool(usadas) and any("hay otras" in u for u in usadas), f"KDF {tipo}: no pude leer sus parámetros"
         if costo is None:
-            inf.append("Sin parámetros visibles (valores por defecto o constantes con nombre) no puedo estimar el costo.")
+            inf.append("Sin parámetros visibles (valores por defecto o constantes que no encontré) no puedo estimar el costo.")
             dudoso = True
             if secreto and secreto[1] ** (secreto[0] or 8) <= 10 ** 8:
                 nivel = ALTA
@@ -431,11 +507,13 @@ def cerrar_kdf(ctx: Contexto) -> list:
             datos.append(f"Secreto que parece proteger: {desc} ({a_arch}:{a_lin}).")
             inf += [f"Espacio de búsqueda: {alfabeto}^{largo_usado} = {intentos:,} intentos"
                     + (" (largo no visto: supuse 8, el mejor caso para quien defiende)" if not largo else "") + ".",
-                    f"Costo por intento ≈ {costo * 1000:,.1f} ms en un núcleo; un atacante con ≈ {NUCLEOS[tipo]:,} núcleos equivalentes "
-                    f"probaría todo el espacio offline en {_tiempo(segundos)}. Es una cuenta orientativa, no una medición.",
+                    f"Costo por intento ≈ {costo * 1000:,.1f} ms en un núcleo. Atacante supuesto: {ATACANTE[tipo]}. "
+                    f"Probaría todo el espacio offline en {_tiempo(segundos)}. Es una cuenta orientativa, no una medición.",
                     "Offline = alguien con la copia cifrada o el archivo de la bóveda; ese escenario existe si la copia sale del teléfono."]
+            if len(candidatos) > 1:
+                inf.append("Vi más de un tipo de secreto (PIN, contraseña…): tomé el más corto; si el KDF protege otro, el tiempo es mayor.")
             titulo = f"{tipo}: el secreto se prueba entero offline en {_tiempo(segundos)}"
-            dudoso = not largo
+            dudoso = dudoso or not largo or len(candidatos) > 1
         else:
             inf.append("No vi qué secreto protege (largo ni alfabeto): no puedo estimar el costo de probarlos todos.")
             memoria_baja = tipo == "argon2" and params.get("memoria_kib") and params["memoria_kib"] < 19 * 1024
@@ -447,23 +525,21 @@ def cerrar_kdf(ctx: Contexto) -> list:
             else:
                 continue
             dudoso = True
-        # La llave y el hardware
+        # La llave y el hardware: siempre se dice
         misma_arch = any(e[0] == archivo for e in (ctx.strongbox or ctx.enclave) + ctx.atado_a_usuario)
         if fuerte and atado and misma_arch:
-            datos.append(f"Hay StrongBox/Secure Enclave y atadura a la autenticación del usuario ({(ctx.strongbox or ctx.enclave)[0][0]}:{(ctx.strongbox or ctx.enclave)[0][1]}).")
+            datos.append(f"Llave atada: {estado_hardware(ctx)}")
             inf.append("Si la llave de verdad envuelve esta, probar secretos offline no basta; bajo la gravedad un nivel (no verifiqué el flujo).")
             nivel = {ALTA: MEDIA, MEDIA: BAJA}.get(nivel, nivel)
         elif fuerte and atado:
-            datos.append("StrongBox/Enclave y atadura al usuario están en otros archivos que el KDF.")
+            datos.append("Llave NO verificada como atada: " + estado_hardware(ctx) + " Están en otros archivos que el KDF.")
             inf.append("No bajo la gravedad: no puedo comprobar que esa llave proteja esta bóveda.")
-        elif fuerte:
-            datos.append(f"StrongBox/Secure Enclave mencionado en {(ctx.strongbox or ctx.enclave)[0][0]}:{(ctx.strongbox or ctx.enclave)[0][1]}.")
-            inf.append("No vi que la llave derivada dependa de él: puede estar guardada en hardware sin proteger la bóveda.")
-        elif ctx.keystore:
-            datos.append(f"Hay Keystore por software/TEE ({ctx.keystore[0][0]}:{ctx.keystore[0][1]}) pero sin StrongBox ni atadura a la autenticación del usuario.")
         else:
-            datos.append("No hay Keystore, StrongBox ni Secure Enclave en la fuente: la llave se deriva solo de lo que sabe el usuario.")
-            inf.append("Sin hardware de por medio, la derivación es la única barrera contra quien tenga la copia.")
+            datos.append("Llave " + ("atada solo en parte: " if fuerte or ctx.keystore else "") + estado_hardware(ctx))
+            if fuerte:
+                inf.append("No vi que la llave derivada dependa de él: puede estar guardada en hardware sin proteger la bóveda.")
+            elif not ctx.keystore:
+                inf.append("Sin hardware de por medio, la derivación es la única barrera contra quien tenga la copia.")
         salida.append(Hallazgo("kdf", nivel, archivo, linea, titulo, datos, inf, texto, dudoso))
     return salida
 
@@ -715,6 +791,34 @@ REGLAS_POR_ARCHIVO = (("random", regla_random), ("nonce", regla_nonce), ("secret
                       ("servidor/comparación", regla_servidor), ("restaurar", regla_restaurar))
 
 
+def _juntar(grupo: list) -> Hallazgo:
+    grupo = sorted(grupo, key=lambda h: (ORDEN.get(h.nivel, 9), h.archivo, h.linea))
+    primero = grupo[0]
+    lugares = list(dict.fromkeys(l for h in grupo for l in h.lugares))
+    if len(grupo) == 1:
+        return primero
+    primero.lugares = sorted(lugares)
+    primero.nivel = min((h.nivel for h in grupo), key=lambda n: ORDEN.get(n, 9))
+    primero.dudoso = all(h.dudoso for h in grupo)
+    primero.delegable = all(h.delegable for h in grupo)
+    primero.datos = primero.datos + [f"La misma causa se repite en {len(primero.lugares)} sitios (cuento una sola vez)."]
+    return primero
+
+
+def agrupar(hallazgos: list) -> list:
+    """Junta las repeticiones de una misma causa: (1) misma regla en el mismo archivo; (2) el mismo KDF con los mismos datos, o la
+    misma línea de código copiada, en varios archivos. Las llaves y los secretos de archivos distintos nunca se juntan."""
+    def por_clave(lista, clave):
+        grupos = {}
+        for h in lista:
+            grupos.setdefault(clave(h), []).append(h)
+        return [_juntar(g) for g in grupos.values()]
+
+    paso1 = por_clave(hallazgos, lambda h: (h.regla, h.archivo, h.linea) if h.regla in ("kdf", "archivo-llave") else (h.regla, h.archivo))
+    return por_clave(paso1, lambda h: (h.regla, h.titulo, h.datos[0]) if h.regla == "kdf" else (
+        (h.regla, re.sub(r"\W+", "", h.fragmento)) if h.regla in ("random", "nonce", "comparacion") and h.fragmento else (id(h),)))
+
+
 def leer(ruta: Path):
     try:
         with open(ruta, "rb") as f:
@@ -748,8 +852,9 @@ def analizar(carpeta: Path) -> Resultado:
         r.lineas[relativa] = lineas
         r.archivos[arch.lenguaje] = r.archivos.get(arch.lenguaje, 0) + 1
         archivos.append(arch)
-        _evidencia(arch, ctx)
-        regla_kdf(arch, ctx)
+        if not _en_pruebas(relativa):                  # lo que se prueba en tests no cuenta como evidencia del proyecto
+            _evidencia(arch, ctx)
+            regla_kdf(arch, ctx)
     for arch in archivos:
         for nombre, regla in REGLAS_POR_ARCHIVO:
             r.reglas_vistas[nombre] = r.reglas_vistas.get(nombre, 0) + 1
@@ -758,6 +863,7 @@ def analizar(carpeta: Path) -> Resultado:
             except (re.error, IndexError, ValueError, RecursionError) as error:
                 r.no_visto.append(f"{arch.relativa}: la regla {nombre} falló ({type(error).__name__})")
     r.reglas_vistas["kdf"] = len(ctx.kdfs)
+    r.hardware = estado_hardware(ctx)
     r.hallazgos += cerrar_kdf(ctx)
     raiz_git = _git_raiz(carpeta)
     git_bytes = _rastreados(raiz_git) if raiz_git else None
@@ -770,9 +876,17 @@ def analizar(carpeta: Path) -> Resultado:
             prefijo = ""
     r.hallazgos += regla_llaves(llaves, git_bytes, raiz_git is not None, prefijo)
     r.reglas_vistas["archivo-llave"] = len(llaves)
+    r.senales = len(r.hallazgos)
+    for h in r.hallazgos:
+        h.lugares = h.lugares or [f"{h.archivo}:{h.linea}"]
+    de_prueba = [h for h in r.hallazgos if _en_pruebas(h.archivo)]
+    for h in de_prueba:
+        h.nivel = INFO
+    r.pruebas = de_prueba
+    r.hallazgos = agrupar([h for h in r.hallazgos if not _en_pruebas(h.archivo)])
     if not codigo:
         r.no_visto.append("No encontré archivos .dart, .kt, .java ni .py (o el .gitignore los deja fuera).")
-    r.no_visto += ["No ejecuté ni importé nada. Las reglas leen texto: no entienden tipos ni flujos entre archivos.",
+    r.no_visto += ["No ejecuté ni importé nada. Las reglas leen texto: solo junto entre archivos constantes enteras, largo y teclado del PIN y la evidencia de Keystore; no sigo flujos de datos.",
                    "No miro el historial de git, solo el índice actual.",
                    "El .gitignore se interpreta de forma simplificada (último patrón gana; sin reglas globales del usuario)."]
     r.sha256 = huella.hexdigest()

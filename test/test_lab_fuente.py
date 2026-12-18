@@ -108,7 +108,7 @@ def test_examen_vault_sale_alta(tmp_path):
     todo = " ".join(h.datos + h.inferencias)
     assert "memoria_kib=19456" in todo and "iteraciones=2" in todo and "PIN numérico de 6 dígitos" in todo
     assert "10^6 = 1,000,000" in todo or "10^6" in todo
-    assert "No hay Keystore, StrongBox ni Secure Enclave" in todo
+    assert "NO atada al hardware" in todo and "Keystore" in todo
     assert "pin_screen.dart:" in todo                      # dato con su archivo:línea
     assert any(x.startswith("Espacio de búsqueda") for x in h.inferencias)   # lo deducido va aparte de lo visto
 
@@ -184,9 +184,10 @@ def test_secreto_escrito_nunca_se_copia_al_resultado(tmp_path):
         "test/t.dart": "const password = 'q9Zr7TpLw2Xv';\n",
     }))
     s = {(h.archivo, h.linea): h for h in reglas(r, "secreto")}
-    assert set(s) == {("lib/cfg.dart", 1), ("lib/cfg.dart", 4), ("test/t.dart", 1)}
-    assert s[("lib/cfg.dart", 1)].nivel == ALTA and s[("test/t.dart", 1)].nivel == BAJA
-    for h in r.hallazgos:
+    assert set(s) == {("lib/cfg.dart", 1)} and s[("lib/cfg.dart", 1)].lugares == ["lib/cfg.dart:1", "lib/cfg.dart:4"]
+    assert s[("lib/cfg.dart", 1)].nivel == ALTA
+    assert [(h.archivo, h.nivel) for h in r.pruebas] == [("test/t.dart", "info")]       # de prueba: aparte
+    for h in r.hallazgos + r.pruebas:
         assert clave not in repr(h) and "q9Zr7TpLw2Xv" not in repr(h) and not h.delegable
 
 

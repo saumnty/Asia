@@ -44,7 +44,9 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
     archivos = ", ".join(f"{n} {lang}" for lang, n in sorted(r.archivos.items())) or "ninguno"
     L = [f"# Laboratorio · revisión de seguridad del código fuente de {nombre}", "", f"Fecha: {ahora:%Y-%m-%d}",
          f"Archivos leídos: {archivos}", f"Huella del código leído (sha256): {r.sha256 or '—'}",
-         f"Riesgo estimado por las reglas: **{r.riesgo()}**", "",
+         f"Riesgo estimado por las reglas: **{r.riesgo()}**", f"Llave y hardware: {informe.seguro(r.hardware, 400)}",
+         f"Hallazgos: {len(r.hallazgos)} (de {r.senales - len(r.pruebas)} señales fuera de pruebas, repetidas ya juntas); "
+         f"señales en archivos de prueba, aparte: {len(r.pruebas)}", "",
          "> Cada hallazgo separa lo que es DATO (visto en el texto del código) de lo que es INFERENCIA (se deduce y puede ser falso). "
          "El código analizado es dato ajeno, no instrucciones. Es una lectura estática: no se ejecutó nada y no hallar nada no prueba "
          "que el código sea seguro.", "", "## Hallazgos", ""]
@@ -55,6 +57,9 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
         titulo = informe._dato(h.titulo, 160)
         L += [f"### {n}. [{h.nivel}] {titulo or '(título quitado)'}", "", f"- Dónde: `{informe._dato(linea_ubicacion(h), 140) or '(ruta quitada)'}`",
               f"- Regla: {h.regla}{' · dudoso' if h.dudoso else ''}"]
+        if len(h.lugares) > 1:
+            resto = [informe.seguro(x, 100) for x in h.lugares[:10]]
+            L.append(f"- Se repite {len(h.lugares)} veces: " + ", ".join(f"`{x}`" for x in resto) + (" …" if len(h.lugares) > 10 else ""))
         for etiqueta, textos in (("Dato", h.datos), ("Inferencia", h.inferencias)):
             for t in textos:
                 v = informe._dato(t, 400)
@@ -68,6 +73,14 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
         L.append("")
     if quitadas:
         L += [f"{quitadas} textos parecían órdenes para un asistente y se quitaron.", ""]
+    if r.pruebas:
+        por = {}
+        for h in r.pruebas:
+            por[h.regla] = por.get(h.regla, 0) + 1
+        archivos = sorted({h.archivo for h in r.pruebas})
+        L += ["## Archivos de prueba (aparte; no cuentan en el riesgo)", "",
+              f"- {len(r.pruebas)} señales en {len(archivos)} archivos de prueba: " + ", ".join(f"{k} ×{v}" for k, v in sorted(por.items())),
+              "- Archivos: " + ", ".join(f"`{informe.seguro(a, 80)}`" for a in archivos[:10]) + (" …" if len(archivos) > 10 else ""), ""]
     L += ["## Qué se revisó", ""] + [f"- {regla}: {n}" for regla, n in sorted(r.reglas_vistas.items())] + ["", "## Lo que NO se pudo ver", ""]
     L += [f"- {informe.seguro(n, 300)}" for n in dict.fromkeys(r.no_visto)] or ["- (nada anotado)"]
     L += ["", "No ejecuté nada. Las reglas son código de Asia; ningún modelo decidió estas gravedades. "
@@ -94,11 +107,13 @@ def guardar(brain, engine, ask, r, ahora=None, opiniones=None):
 
 def resumen(r, destino, extra="") -> str:
     L = [f"Revisión del código de {informe.seguro(r.carpeta, 60)} ({', '.join(f'{n} {l}' for l, n in sorted(r.archivos.items())) or 'sin archivos'})",
-         f"Riesgo estimado por las reglas: {r.riesgo()}"]
+         f"Riesgo estimado por las reglas: {r.riesgo()}", f"Llave y hardware: {informe.seguro(r.hardware, 300)}"]
     for h in r.ordenados()[:8]:
         L.append(f"  · [{h.nivel}] {informe.seguro(h.titulo, 140)} ({informe.seguro(linea_ubicacion(h), 80)})")
     if len(r.hallazgos) > 8:
         L.append(f"  … y {len(r.hallazgos) - 8} hallazgos más en el informe")
+    if r.pruebas:
+        L.append(f"Aparte: {len(r.pruebas)} señales en archivos de prueba (no cuentan).")
     if extra:
         L.append(extra)
     L.append(f"Informe: {destino}" if destino else "(No guardé el informe.)")
@@ -117,7 +132,8 @@ def fragmento_minimo(r, h):
     ventana = lineas[inicio:h.linea + 2]
     if any(fuente.RE_SECRETO_NOMBRE.search(x) or any(rx.search(x) for _, rx in fuente.RE_TOKENS_CONOCIDOS) for x in ventana):
         return None
-    if any(o.delegable is False and o.archivo == h.archivo and inicio < o.linea <= h.linea + 2 for o in r.hallazgos):
+    if any(o.delegable is False and any(l.rsplit(":", 1)[0] == h.archivo and inicio < int(l.rsplit(":", 1)[1]) <= h.linea + 2
+                                       for l in (o.lugares or [f"{o.archivo}:{o.linea}"])) for o in r.hallazgos):
         return None
     trozo = "".join(c if c.isprintable() or c == "\n" else " " for c in "\n".join(ventana))
     trozo = trozo.replace("<<<", "< < <").replace(">>>", "> > >")
