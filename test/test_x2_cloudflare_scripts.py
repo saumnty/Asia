@@ -74,3 +74,9 @@ def test_el_worker_se_analiza_como_modulo(tmp_path):
 def test_la_plantilla_no_lleva_secretos():
     t = texto("wrangler.toml.ejemplo")
     assert "secret put" in t and "<ID-de-tu-KV>" in t and not re.search(r"token|secret\s*=", t.replace("secret put", ""), re.I)
+
+
+def test_el_worker_firma_la_ruta_no_repite_nonces_y_firma_lo_que_entrega():
+    js = texto("worker_avisos.js")
+    for pieza in ("datos.ruta !== ruta", "expirationTtl", "Number.isFinite", "x-respuesta-firma", "VENTANA_S = 60"):
+        assert pieza in js, pieza

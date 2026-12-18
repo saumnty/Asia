@@ -304,6 +304,8 @@ class IntentEngine:
             return
 
         model = self.settings.get("intent_model")
+        from providers import reservados
+        reservados.comprobar(model, self.settings)          # un modelo reservado al Laboratorio no se calienta aquí
         messages = [{"role": "system", "content": INTENT_PROMPT}, {"role": "user", "content": WARM_TEXT}]
 
         try:

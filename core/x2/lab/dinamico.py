@@ -37,7 +37,7 @@ def carpeta_paquetes(brain) -> Path:
     return Path(getattr(brain, "carpeta_dinamico", None) or paths.PROJECT_ROOT / "data" / "laboratorio" / "dinamico")
 
 
-def leer_muestra(ruta: Path):
+def leer_muestra(ruta: Path, huella=None):
     """(bytes, motivo): un solo open, con fstat sobre ese mismo manejador (sin hueco entre comprobar y leer)."""
     import os
     import stat as st
@@ -49,6 +49,8 @@ def leer_muestra(ruta: Path):
                 return None, "No es un archivo normal."
             if info.st_size == 0 or info.st_size > MAX_MUESTRA:
                 return None, "Está vacío o pesa más de 128 MB."
+            if huella is not None and huella != (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns):
+                return None, "El archivo cambió desde que lo comprobé: no lo preparo."
             datos = f.read(MAX_MUESTRA + 1)
     except OSError as error:
         return None, f"No pude leerlo ({type(error).__name__})."
@@ -73,7 +75,8 @@ def preparar(brain, argumento, engine, ask, ahora=None) -> str:
     motivo = comando.validar(ruta)
     if motivo:
         return motivo
-    datos, motivo = leer_muestra(ruta)
+    huella = comando._huella(ruta)
+    datos, motivo = leer_muestra(ruta, huella)
     if motivo:
         return motivo
 

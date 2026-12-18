@@ -69,7 +69,7 @@ def test_modo_local_corta_todo_sin_preguntar(tmp_path, modo):
     e = motor(modo)
     c = Cliente()
     assert cf.encender_tunel(s, e, sin_preguntas, c) == (False, cf.CORTADO)
-    assert cf.enviar_aviso(s, e, "hola", sin_preguntas, c) == (False, cf.CORTADO)
+    assert cf.enviar_aviso(s, e, "hola", sin_preguntas, c, ("usuario",)) == (False, cf.CORTADO)
     g = cf.AIGateway(s, LibroGastos(tmp_path / "g.jsonl"))
     assert g.consultar("hola", "debate", ("usuario",), e, sin_preguntas, c).motivo == cf.CORTADO
     assert cf.herramienta_mcp_permitida(s, e, "list_zones") == (False, cf.CORTADO)
@@ -197,7 +197,7 @@ def test_secreto_corto_o_ausente_no_arranca():
 # ------------------------------------------------------------ avisos y webhooks
 def test_aviso_sale_corto_y_con_si():
     c = Cliente()
-    assert cf.enviar_aviso(ajustes(), motor(), "Tu recordatorio: llamar al banco", si, c) == (True, "")
+    assert cf.enviar_aviso(ajustes(), motor(), "Tu recordatorio: llamar al banco", si, c, ("usuario",)) == (True, "")
     assert c.llamadas == [("aviso", "Tu recordatorio: llamar al banco")]
 
 
@@ -212,7 +212,7 @@ def test_aviso_con_datos_privados_no_sale(texto, etiquetas):
 
 def test_aviso_quita_rutas():
     c = Cliente()
-    cf.enviar_aviso(ajustes(), motor(), r"Revisa C:\Users\yo\privado\x.txt", si, c)
+    cf.enviar_aviso(ajustes(), motor(), r"Revisa C:\Users\yo\privado\x.txt", si, c, ("usuario",))
     assert "privado" not in c.llamadas[0][1]
 
 
@@ -367,3 +367,39 @@ def test_libro_por_concepto_ignora_otros_y_numeros_malos(tmp_path):
     (tmp_path / "l.jsonl").open("a").write('{"fecha":"2026-12-18T09:00:00","concepto":"cloudflare:debate","usd":"NaN"}\n')
     d = libro.por_concepto("cloudflare:")
     assert d["usd_dia"] == pytest.approx(0.1) and d["llamadas_dia"] == 1
+
+
+# ------------------------------------------------------------ arreglos de la revisión de Opus (18-dic)
+def test_ts_nan_o_infinito_no_pasa_la_ventana():
+    for ts in ("NaN", "Infinity", "-Infinity"):
+        cuerpo = ('{"accion":"estado","texto":"","ts":%s,"nonce":"%s"}' % (ts, "q" * 20)).encode()
+        assert entrada().atender(peticion(cuerpo=cuerpo)).codigo == 400
+
+
+def test_sin_dominio_configurado_no_se_atiende_ni_con_host_vacio():
+    s = ajustes()
+    s["cloudflare_2x"]["dominio"] = ""
+    assert entrada(s).atender(peticion(host="")).codigo == 403
+
+
+def test_tope_infinito_o_texto_equivale_a_sin_tope(tmp_path):
+    for malo in (float("inf"), "0.5", True, -1):
+        s = ajustes()
+        s["cloudflare_2x"]["ai_gateway"]["usd_dia"] = malo
+        g, _ = gateway(tmp_path, s)
+        assert "apagado" in g.consultar("hola", "debate", ("usuario",), motor(), sin_preguntas, Cliente()).motivo
+
+
+def test_si_el_cliente_no_dice_el_costo_cuenta_lo_estimado(tmp_path):
+    g, libro = gateway(tmp_path)
+    g.consultar("hola", "debate", ("usuario",), motor(), si, Cliente(usd=0))
+    assert libro.por_concepto("cloudflare:debate")["usd_dia"] > 0
+
+
+def test_aviso_sin_etiquetas_no_sale():
+    c = Cliente()
+    assert not cf.enviar_aviso(ajustes(), motor(), "hola", sin_preguntas, c)[0] and c.llamadas == []
+
+
+def test_query_ya_no_cuenta_como_lectura_en_el_mcp():
+    assert not cf.herramienta_mcp_permitida(ajustes(), motor(), "query_database")[0]

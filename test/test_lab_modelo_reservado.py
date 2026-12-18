@@ -134,3 +134,30 @@ def test_el_redactor_abre_el_contexto_solo_al_explicar(tmp_path):
     assert vistos == [1]
     with pytest.raises(reservados.ModeloReservado):  # y al salir se cierra
         reservados.comprobar(MODELO)
+
+
+def test_el_nombre_elegido_se_compara_sin_registro_ni_etiqueta():
+    ajustes = {"laboratorio_estatico": {"modelo": "dolphin3"}}
+    for nombre in ("dolphin3:8b", "registry.ollama.ai/library/dolphin3:8b", "DOLPHIN3:latest"):
+        assert reservados.es_reservado(nombre, ajustes), nombre
+    assert not reservados.es_reservado("dolphin4:8b", ajustes)
+
+
+def test_calentar_la_intencion_con_un_modelo_reservado_se_niega_antes_de_llamar():
+    from core.intent_engine import IntentEngine
+
+    motor = IntentEngine.__new__(IntentEngine)
+    motor.settings = {"intent_model": MODELO}
+    motor.client = Cliente()
+    motor.preload = lambda *a, **k: None
+    with pytest.raises(reservados.ModeloReservado):
+        motor.warm()
+    assert motor.client.llamadas == []
+
+
+def test_el_embedder_con_un_modelo_reservado_se_niega():
+    from core.rag.embedder import OllamaEmbedder
+
+    e = OllamaEmbedder(model=MODELO, host="http://127.0.0.1:11434", timeout=1)
+    with pytest.raises(reservados.ModeloReservado):
+        e.embed_many(["hola"])

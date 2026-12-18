@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (17-dic-2026)
+# Asia · Hoja de ruta (18-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -304,8 +304,11 @@ ASIA 2.x · después del núcleo
            RAM libre 1,6 GB); nunca charla, M, delegado ni confidencial local
         ✅ 17-dic: comprobación de archivo cambiado mientras se lee (TOCTOU)
         ⬜ WSL2/Docker y ARTEX: necesitan administrador (FALTA_SANTIAGO.md)
-        Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
-        apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
+        🔄 18-dic (rama laboratorio-plus, simulado): Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada), apps, firmware,
+           Android; Ghidra (real) y Frida; motor de permisos + sandbox. `/laboratorio dinamico <ruta>` PREPARA un paquete (copia con
+           nombre neutro + manifiesto) y NO ejecuta nada; Frida corre solo en una VM/emulador sin red con
+           scripts/x2/lab/frida_en_vm.ps1; instalar_re.ps1 (simulacro por defecto). 📄 2x_DISENO.md, sección 24
+           ⬜ pide tu "sí": instalar Frida (en la VM), elegir la VM/emulador, anotar objetivos en reversa.objetivos
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),
            https://github.com/BaaRai/ARTEX (Go + Next.js, un binario +
            PostgreSQL; con API de Anthropic/OpenAI, o con Ollama local sin
@@ -325,25 +328,30 @@ ASIA 2.x · después del núcleo
            pide tu "sí": Docker/WSL2 o VM, la imagen de ARTEX, los
            objetivos autorizados, API externa o solo local y la primera
            corrida
-        📄 Shannon (KeygraphHQ, AGPL-3.0), pentester autónomo de apps web:
+        📄 Shannon (KeygraphHQ, AGPL-3.0), pentester autónomo de apps web (verificado el 18-dic: mirror en ccd96a2, nada suyo en el repo,
+           prueba que lo vigila):
            mirror de solo lectura; no se ejecuta. Requisitos, licencia y
            cómo convivir con ARTEX: SHANNON_NOTA.md. No es un punto a
            implementar
+        🔄 18-dic: el modelo sin censura queda RESERVADO POR CÓDIGO a /laboratorio explicar (providers/reservados.py; guardia en
+           unload_others; prueba de que ningún otro módulo lo nombra). 📄 2x_DISENO.md, sección 25
         💡 Modelo local sin censura (tipo abliterated) para el
            Laboratorio, para que no se niegue a tareas legítimas de
            seguridad; no cambia el "sí" ni el sandbox que protegen la PC
            📄 diseño: 2x_DISENO.md
            pide tu "sí": cuál modelo y su peso, la descarga, reservarlo
            para el Laboratorio y medir RAM y tiempos
-        💡 Ingeniería inversa y análisis de binarios (Ghidra, Frida…),
-           por el motor de permisos y en sandbox
-           📄 diseño: 2x_DISENO.md (sin sección propia de ingeniería inversa)
-           pide tu "sí": instalar las herramientas de ingeniería inversa
+        🔄 Ingeniería inversa y análisis de binarios (Ghidra, Frida…), por el motor de permisos y en sandbox
+           📄 diseño: 2x_DISENO.md, sección 24 (18-dic)
+           pide tu "sí": instalar Frida en la VM y elegir la VM o el emulador
         📄 rea y replica-skill (solo lectura): S_PLUS_REPLICA.md. No usar el
            fork Replica-Dev-1 (añade una app cripto); solo apps propias o
            con permiso. morluto/rea clonado y auditado (solo lectura); nada
            instalado
- 💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
+ 🔄 T   18-dic (simulado, rama laboratorio-plus): core/x2/cloudflare.py (entrada remota firmada, avisos, webhooks recogidos, AI Gateway con
+        topes por función, Workers AI de respaldo, MCP solo lectura; el modo local lo corta todo) y scripts/x2/cloudflare/ para que los
+        corras tú. Falta: servidor HTTP de la entrada, JWT de Access real, clientes reales. 📄 2x_DISENO.md, sección 26
+        Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);
         Workers AI como respaldo; el modo confidencial corta todo

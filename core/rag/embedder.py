@@ -38,6 +38,8 @@ class OllamaEmbedder:
         self.external = ollama_is_external(_HostSettings(host, settings.get("trusted_local_hosts")))
 
     def check_allowed(self):
+        from providers import reservados
+        reservados.comprobar(self.model, SettingsManager())
         # En modo abierto el contenido puede salir (fase G).
         if self.external and not is_open_mode(SettingsManager()):
             raise ExternalEmbeddingBlocked(

@@ -20,6 +20,12 @@ def _nombre(texto) -> str:
     return str(texto or "").strip().lower().removesuffix(":latest")
 
 
+def _base(nombre: str) -> str:
+    """Sin registro ni etiqueta: «registry.ollama.ai/library/dolphin3:8b» y «dolphin3» son el mismo."""
+    nombre = nombre.rsplit("/", 1)[-1] if nombre.startswith(("registry.", "hf.co/")) or nombre.count("/") > 1 else nombre
+    return nombre.split(":", 1)[0]
+
+
 def es_reservado(modelo, settings=None) -> bool:
     nombre = _nombre(modelo)
     if not nombre:
@@ -28,7 +34,7 @@ def es_reservado(modelo, settings=None) -> bool:
         return True
     config = settings.get("laboratorio_estatico") if hasattr(settings, "get") else None
     elegido = _nombre(config.get("modelo")) if isinstance(config, dict) else ""
-    return bool(elegido) and nombre == elegido
+    return bool(elegido) and _base(nombre) == _base(elegido)
 
 
 @contextlib.contextmanager

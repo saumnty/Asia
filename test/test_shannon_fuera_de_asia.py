@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+PROPIOS = {"docs/planes/SHANNON_NOTA.md", "test/test_shannon_fuera_de_asia.py"}
 NOTA = RAIZ / "docs" / "planes" / "SHANNON_NOTA.md"
 
 
@@ -14,7 +15,7 @@ def archivos_versionados():
 
 def test_ningun_archivo_versionado_es_de_shannon():
     for ruta in archivos_versionados():
-        assert "shannon" not in ruta.as_posix().lower() or ruta.as_posix() == "docs/planes/SHANNON_NOTA.md", ruta
+        assert "shannon" not in ruta.as_posix().lower() or ruta.as_posix() in PROPIOS, ruta
 
 
 def test_el_codigo_no_lo_importa_ni_lo_invoca():

@@ -155,3 +155,18 @@ def test_los_js_solo_observan():
         js = (SCRIPTS / nombre).read_text(encoding="utf-8")
         assert "MAX_EVENTOS" in js and "ASIA|" in js
         assert not re.search(r"retval\.replace|Memory\.protect|NativeFunction|\.write[A-Z]", js)
+
+
+def test_si_el_archivo_cambia_tras_comprobarlo_no_se_prepara(tmp_path):
+    ruta = muestra(tmp_path)
+    huella = comando._huella(ruta)
+    ruta.write_bytes(construir_pe() + b"X")            # otro tamaño y otra marca de tiempo
+    datos, motivo = dinamico.leer_muestra(ruta, huella)
+    assert datos is None and "cambió" in motivo
+
+
+def test_el_script_de_la_vm_cierra_los_huecos_de_la_revision():
+    vm = (SCRIPTS / "frida_en_vm.ps1").read_text(encoding="utf-8")
+    for pieza in ("'::/0'", "Get-NetAdapter", "adb -s $serie", "'-D', $serie", "$LASTEXITCODE", "[math]::Max(1,", "SetLength(1MB)"):
+        assert pieza in vm, pieza
+    assert "'-U'" not in vm

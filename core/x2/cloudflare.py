@@ -18,6 +18,7 @@ Los tokens nunca viajan por aquí: solo variables de entorno del servicio que lo
 import hashlib
 import hmac
 import json
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -167,7 +168,7 @@ class EntradaRemota:
             return Respuesta(429, {"error": "demasiados intentos; espera"})
         if (p.metodo, p.ruta) != ("POST", "/remoto"):
             return Respuesta(404, {"error": "no existe"})
-        if cab.get("host", "").lower() != dominio(self.settings):
+        if not dominio(self.settings) or cab.get("host", "").lower() != dominio(self.settings):
             return Respuesta(403, {"error": "Host no permitido"})
         if "origin" in cab:
             return Respuesta(403, {"error": "no se atiende a navegadores"})
@@ -193,7 +194,8 @@ class EntradaRemota:
         except (ValueError, KeyError, TypeError, RecursionError, UnicodeError):
             return Respuesta(400, {"error": "formato no válido"})
         if not (isinstance(datos, dict) and isinstance(accion, str) and isinstance(texto, str) and len(texto) <= MAX_TEXTO
-                and isinstance(ts, (int, float)) and not isinstance(ts, bool) and isinstance(nonce, str) and NONCE.match(nonce)):
+                and isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts) and isinstance(nonce, str)
+                and NONCE.match(nonce)):
             return Respuesta(400, {"error": "formato no válido"})
         if abs(ahora - ts) > VENTANA_S:
             return Respuesta(400, {"error": "petición vencida"})
@@ -228,9 +230,9 @@ class EntradaRemota:
 
 
 # ------------------------------------------------------------------ Workers: avisos salientes y webhooks entrantes
-def preparar_aviso(texto, etiquetas=()):
+def preparar_aviso(texto, etiquetas=()):   # sin etiquetas no se sabe de quién es el texto: no sale
     """(texto, "") listo para salir, o (None, motivo). Solo texto corto sin datos privados."""
-    if not set(etiquetas) <= PUBLICAS or set(etiquetas) & NUNCA_SALEN:
+    if not etiquetas or not set(etiquetas) <= PUBLICAS or set(etiquetas) & NUNCA_SALEN:
         return None, "Lo que lleva etiquetas privadas no sale en un aviso."
     if sensible.motivo(texto):
         return None, "Suena a algo delicado: no lo mando en un aviso."
@@ -242,7 +244,7 @@ def preparar_aviso(texto, etiquetas=()):
     return limpio, ""
 
 
-def enviar_aviso(settings, engine, texto, ask=None, cliente=None, etiquetas=("usuario",)):
+def enviar_aviso(settings, engine, texto, ask=None, cliente=None, etiquetas=()):
     motivo = corte(settings, engine)
     if motivo:
         return False, motivo
@@ -281,7 +283,7 @@ def recibir_webhook(cuerpo: bytes, firma: str, secreto: bytes, reloj=time.time, 
     except (ValueError, KeyError, TypeError, RecursionError, UnicodeError):
         return None
     if not (isinstance(texto, str) and isinstance(ident, str) and NONCE.match(ident) and isinstance(ts, (int, float))
-            and not isinstance(ts, bool)) or abs(reloj() - ts) > VENTANA_S * 5:
+            and not isinstance(ts, bool) and math.isfinite(ts)) or abs(reloj() - ts) > VENTANA_S * 5:
         return None
     if vistos is not None:
         if ident in vistos:
@@ -301,7 +303,7 @@ class Resultado:
 
 
 def _numero(valor):
-    return float(valor) if isinstance(valor, (int, float)) and not isinstance(valor, bool) and valor > 0 and valor == valor else None
+    return float(valor) if isinstance(valor, (int, float)) and not isinstance(valor, bool) and 0 < valor < math.inf else None
 
 
 class AIGateway:
@@ -373,7 +375,7 @@ class AIGateway:
             return Resultado(motivo=f"Cloudflare falló ({type(error).__name__}).")
         if not isinstance(salida, dict):
             return Resultado(motivo="Cloudflare devolvió algo que no entiendo.")
-        usd = _numero(salida.get("usd")) or 0.0
+        usd = max(_numero(salida.get("usd")) or 0.0, usd_estimado)     # sin cifra del cliente, cuenta lo estimado: los topes saltan
         self.libro.registrar(f"cloudflare:{funcion}", usd)
         respuesta = _limpio(salida.get("texto", ""), MAX_RESPUESTA)
         if respuesta and not es_inyeccion(respuesta):
@@ -395,7 +397,7 @@ class AIGateway:
 
 
 # ------------------------------------------------------------------ MCP oficial de Cloudflare
-LECTURA_MCP = frozenset({"list", "get", "search", "read", "query", "describe", "fetch", "docs", "show", "find", "status"})
+LECTURA_MCP = frozenset({"list", "get", "search", "read", "describe", "fetch", "docs", "show", "find", "status"})     # «query» fuera: en D1 y similares escribe
 ESCRITURA_MCP = frozenset({"create", "update", "delete", "deploy", "purge", "write", "put", "post", "patch", "set", "edit", "remove",
                            "apply", "publish", "rollback", "execute", "run", "invoke", "add", "attach", "detach", "upload", "revoke",
                            "rotate", "enable", "disable", "start", "stop", "kill", "destroy", "import", "migrate", "move", "rename"})
