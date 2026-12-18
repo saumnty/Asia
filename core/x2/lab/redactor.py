@@ -97,8 +97,10 @@ def explicar(brain, argumento, engine, ask, intencion="laboratorio_explicar") ->
         except ModeloNoLocal as error:
             return str(error)
     prompt = f"{INSTRUCCION}\n\n<<<DATOS\n{informe.seguro(texto, MAX_PROMPT)}\nDATOS>>>\n\nExplicación:"
+    from providers import reservados
     try:
-        respuesta = chat(prompt)
+        with reservados.para_laboratorio():          # la única puerta por la que este modelo se carga
+            respuesta = chat(prompt)
     except Exception as error:
         return f"El modelo del Laboratorio falló ({type(error).__name__}): no hay explicación."
     limpia = limpiar(respuesta)
