@@ -1,5 +1,8 @@
 """/laboratorio fuente <carpeta> [--delegar]: permisos, informe y (si dices que sí) segunda opinión de un delegado.
 
+`/laboratorio explicar <informe>` razona sobre el informe con el modelo local (solo lo explica). `--delegar` sigue siendo solo para dudas altas
+(gravedad alta, o media con duda), con tu «sí» y un tope; las de gravedad baja nunca salen.
+
 Flujo: el motor autoriza LEER la carpeta y ESCRIBIR el informe; `fuente.analizar` aplica las reglas (código, sin modelos); el
 informe lo escribe el código. El modelo local solo redacta una explicación, con `/laboratorio explicar <informe>`.
 `--delegar` es opcional: solo-respuesta, solo hallazgos de gravedad alta o dudosos, con tu «sí» y un tope por corrida; manda
@@ -13,7 +16,7 @@ from core.permissions import LEER, RED, Request
 from core.secrets_filter import redact
 from core.x2.comun import puerta
 from core.x2.lab import comando, fuente, informe
-from core.x2.lab.comun import ALTA, ORDEN
+from core.x2.lab.comun import ALTA, MEDIA, ORDEN
 
 USO = "Uso: /laboratorio fuente <carpeta> [--delegar]. Lee Dart, Kotlin, Java y Python como texto; no ejecuto nada."
 TOPE_DELEGAR = 3                 # fragmentos por corrida (se puede bajar en laboratorio_estatico.delegar_tope, nunca pasar de 5)
@@ -196,7 +199,7 @@ def fragmento_minimo(r, h):
 def candidatos(r, tope: int) -> list:
     """(índice en el informe, hallazgo): solo gravedad alta o dudosos, nunca secretos ni llaves; hasta el tope."""
     ordenados = r.ordenados()
-    return [(i, h) for i, h in enumerate(ordenados) if h.delegable and (h.nivel == ALTA or h.dudoso)][:tope]
+    return [(i, h) for i, h in enumerate(ordenados) if h.delegable and h.nivel in (ALTA, MEDIA) and (h.nivel == ALTA or h.dudoso)][:tope]
 
 
 def delegar(brain, engine, ask, r):
