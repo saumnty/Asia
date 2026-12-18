@@ -369,3 +369,37 @@ def test_una_regex_escrita_en_el_codigo_no_es_el_fallo(tmp_path):
 def test_ssrf_no_marca_un_cliente_http_que_usa_la_palabra_request(tmp_path):
     texto = ("import requests\ndef pedir(url_base, request_id):\n    return requests.post(url_base + '/api', json={'id': request_id})\n")
     assert "ssrf-py" not in reglas(fuente.analizar(escribir(tmp_path, {"app/cliente.py": texto})))
+
+
+# ---------------------------------------------------------------- dependencias (tabla pequeña, sin red)
+def test_dependencias_vulnerables_en_cuatro_ecosistemas(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "requirements.txt": "flask==2.2.0\nPyYAML==5.3.1\nrequests==2.32.0\n# comentario\nnumpy\n",
+        "package.json": '{\n  "dependencies": {\n    "lodash": "4.17.20",\n    "express": "^4.18.2",\n    "ejs": "^3.1.5"\n  }\n}\n',
+        "pom.xml": "<project><dependencies><dependency>\n<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.14.1</version>\n</dependency></dependencies></project>\n",
+        "android/app/build.gradle": "dependencies {\n  implementation 'com.google.code.gson:gson:2.8.5'\n  implementation(\"androidx.core:core-ktx:1.9.0\")\n}\n",
+    }))
+    deps = {h.titulo.split(" ")[0]: h for h in r.hallazgos if h.regla == "dependencia-vulnerable"}
+    assert set(deps) == {"flask", "pyyaml", "lodash", "org.apache.logging.log4j:log4j-core", "com.google.code.gson:gson"}   # ejs ^3.1.5 es un rango: no se compara
+    assert deps["flask"].nivel == "media" and deps["pyyaml"].nivel == "alta" and deps["lodash"].nivel == "media"
+    assert all("A06:2021" in h.estandar and "CWE-1395" in h.estandar and h.enlace.startswith("https://") for h in deps.values())
+    assert "MASVS-CODE-3" in deps["com.google.code.gson:gson"].estandar and "MASVS-CODE-3" not in deps["flask"].estandar
+    assert any("no traen una versión exacta" in x for x in r.no_visto)
+
+
+def test_dependencias_corregidas_o_sin_version_no_se_marcan(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"requirements.txt": "flask==2.3.2\nPyYAML==6.0.1\nrequests>=2.0\n", "package.json": '{"dependencies": {"lodash": "4.17.21", "x": "git+https://e.test/x.git"}}'}))
+    assert not [h for h in r.hallazgos if h.regla == "dependencia-vulnerable"]
+
+
+def test_las_versiones_se_comparan_como_numeros():
+    from core.x2.lab import dependencias
+    assert dependencias.vulnerable("pypi", "flask", "2.3.1") and not dependencias.vulnerable("pypi", "flask", "2.3.2")
+    assert dependencias.vulnerable("pypi", "flask", "2.2.4") and not dependencias.vulnerable("pypi", "flask", "2.2.5")
+    assert dependencias.vulnerable("pypi", "requests", "2.9.0") and dependencias.vulnerable("pypi", "requests", "2.30.9") and not dependencias.vulnerable("pypi", "requests", "2.31.0")
+    assert dependencias.vulnerable("npm", "nada", "1.0.0") is None
+
+
+def test_package_json_roto_no_tumba_la_revision(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"package.json": '{"dependencies": {'}))
+    assert any("package.json" in x and "JSON" in x for x in r.no_visto)

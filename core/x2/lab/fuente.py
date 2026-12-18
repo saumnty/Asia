@@ -348,7 +348,8 @@ class Contexto:
     pila: dict = field(default_factory=dict)          # etiqueta de la pila (movil, web, nube…) -> [evidencia «archivo:línea»]
     rutas: list = field(default_factory=list)         # (archivo, línea): rutas web que cambian estado
     auth: bool = False                                # el proyecto menciona autenticación en algún sitio (fuera de pruebas)
-    deps: list = field(default_factory=list)          # (ecosistema, paquete, versión, archivo, línea)
+    deps: list = field(default_factory=list)          # (ecosistema, paquete, versión, archivo, línea, exacta)
+    deps_avisos: list = field(default_factory=list)   # archivos de dependencias que no se pudieron leer del todo
     aux_azar: dict = field(default_factory=dict)      # función auxiliar de azar: nombre -> {"param": acepta generador, "seguro": usa uno seguro, "exige": exige SecureRandom}
 
 
@@ -1106,7 +1107,7 @@ def agrupar(hallazgos: list) -> list:
             grupos.setdefault(clave(h), []).append(h)
         return [_juntar(g) for g in grupos.values()]
 
-    paso1 = por_clave(hallazgos, lambda h: (h.regla, h.archivo, h.linea) if h.regla in ("kdf", "archivo-llave") else (h.regla, h.archivo))
+    paso1 = por_clave(hallazgos, lambda h: (h.regla, h.archivo, h.linea) if h.regla in ("kdf", "archivo-llave", "dependencia-vulnerable") else (h.regla, h.archivo))
     return por_clave(paso1, lambda h: (h.regla, h.titulo, h.datos[0]) if h.regla == "kdf" else (
         (h.regla, re.sub(r"\W+", "", h.fragmento)) if h.regla in ("random", "nonce", "comparacion") and h.fragmento else (
             (h.regla, h.titulo) if h.regla == "restaurar" else (id(h),))))

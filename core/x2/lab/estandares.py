@@ -5,7 +5,7 @@ Cada hallazgo trae: qué falla (dato), qué podría hacer un atacante (solo la i
 """
 import re
 
-from core.x2.lab import catalogo, fuente
+from core.x2.lab import catalogo, dependencias, fuente
 from core.x2.lab.catalogo import CATEGORIAS, CONFIG, Regla
 from core.x2.lab.comun import ALTA, BAJA, MEDIA
 
@@ -339,6 +339,10 @@ def detectar_pila(arch, ctx):
 def cerrar(ctx, resultado) -> list:
     """Hallazgos que solo se ven mirando todo el proyecto."""
     salida = []
+    sin_version = [d for d in ctx.deps if not d[5]]
+    if sin_version:
+        resultado.no_visto.append(f"{len(sin_version)} de {len(ctx.deps)} dependencias no traen una versión exacta, así que no las pude comparar con la tabla de fallos conocidos.")
+    resultado.no_visto += ctx.deps_avisos
     if ctx.rutas and not ctx.auth:
         archivo, linea = ctx.rutas[0]
         h = fuente.Hallazgo(
@@ -389,7 +393,33 @@ def revisar(arch, ctx) -> list:
 
 
 
-EXTRAS += [regla_manifiesto, regla_idor]
+# ------------------------------------------------------------------ dependencias con fallos conocidos (tabla pequeña, sin red)
+
+def regla_dependencias(arch, ctx):
+    if arch.lenguaje != CONFIG or fuente._en_pruebas(arch.relativa):
+        return []
+    lista, aviso = dependencias.paquetes(_nombre_base(arch.relativa), arch.lineas)
+    if aviso:
+        ctx.deps_avisos.append(f"{arch.relativa}: {aviso}")
+    salida = []
+    for eco, nombre, version, exacta, i, movil in lista:
+        ctx.deps.append((eco, nombre, version, arch.relativa, i + 1, exacta))
+        v = dependencias.vulnerable(eco, nombre, version) if version and exacta else None      # un rango (^, ~, >=) se resuelve a otra versión: no se compara
+        if not v:
+            continue
+        cve, que, nivel = v
+        estandar = ["A06:2021", "CWE-1395", "ASVS-V14.2.1"] + (["MASVS-CODE-3"] if movil else [])
+        salida.append(_crear(
+            "dependencia-vulnerable", "dependencias", nivel, f"{nombre} {version} tiene un fallo conocido ({cve})",
+            f"{nombre} {version} (línea {i + 1} de {arch.relativa}): {que}.",
+            estandar, "Con esta versión, un atacante podría aprovechar un fallo ya publicado (" + que + "); no necesita descubrir nada nuevo, solo saber qué versión usas.",
+            f"Actualiza {nombre} a una versión corregida (mira el aviso {cve}), prueba y vuelve a revisar con pip-audit, npm audit u OWASP Dependency-Check, que cubren mucho más que esta tabla.",
+            arch, i, fragmento=f"{nombre} {version}",
+            inferencias=["La tabla es pequeña y escrita a mano: confirma el aviso en su fuente antes de actuar."]))
+    return salida
+
+
+EXTRAS += [regla_manifiesto, regla_idor, regla_dependencias]
 
 
 def anotar(hallazgos: list):
