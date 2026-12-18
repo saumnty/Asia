@@ -133,3 +133,45 @@ def test_auxiliar_que_exige_generador_seguro_no_se_marca(tmp_path):
         "app/Uso.kt": "fun usar() {\n    val nonce = Azar.bytes(12, Random(7))\n}\n",
     }))
     assert de(r, "generador") == []             # no compila con uno flojo: nada que avisar
+
+
+# ---------------------------------------------------------------- hallazgos de la revisión Opus (commit 10)
+def test_iv_en_cero_que_se_escribe_a_la_salida_sigue_marcandose(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "lib/a.dart": "Uint8List sellar(Uint8List t) {\n  final iv = Uint8List(12);\n  final out = Uint8List(40);\n  out.setRange(0, 12, iv);\n  return aesGcm(t, iv, out);\n}\n",
+        "app/B.java": "class B {\n  byte[] s(byte[] t) {\n    byte[] iv = new byte[12];\n    byte[] out = new byte[40];\n    System.arraycopy(iv, 0, out, 0, 12);\n    return gcm(t, iv, out);\n  }\n}\n",
+        "lib/c.dart": "Map sellar(Uint8List t) {\n  final iv = Uint8List(12);\n  final m = {};\n  m['iv'] = base64Encode(iv);\n  return aesGcm(m, iv);\n}\n",
+    }))
+    lugares = {l.split(":")[0] for h in de(r, "nonce") for l in h.lugares}          # la misma línea en dos archivos se junta
+    assert lugares == {"lib/a.dart", "app/B.java", "lib/c.dart"}
+
+
+def test_auxiliar_segura_que_no_llena_el_iv_no_lo_oculta(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "lib/enc.dart": "Uint8List encrypt(Uint8List key, Uint8List iv, Uint8List d) {\n  final sal = Random.secure();\n  return aes(key, iv, d, sal);\n}\n",
+        "lib/uso.dart": "Uint8List usar(Uint8List key, Uint8List d) {\n  final iv = Uint8List(12);\n  return encrypt(key, iv, d);\n}\n",
+    }))
+    assert [h.archivo for h in de(r, "nonce")] == ["lib/uso.dart"]
+
+
+def test_funcion_open_que_cifra_no_es_lectora(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "lib/v.dart": "Future<Box> openVault(Uint8List k) async {\n  final iv = Uint8List(16);\n  return encryptBytes(data, iv: IV(iv));\n}\n",
+    }))
+    assert de(r, "nonce")
+
+
+def test_valor_por_defecto_seguro_no_hace_que_la_auxiliar_exija_uno_seguro(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "app/Azar.kt": "object Azar {\n    fun randomBytes(n: Int, rng: java.util.Random = SecureRandom()): ByteArray {\n        val b = ByteArray(n)\n        rng.nextBytes(b)\n        return b\n    }\n}\n",
+        "app/Uso.kt": "fun usar() {\n    val a = Azar.randomBytes(12, java.util.Random(42))\n    val b = Azar.randomBytes(12, Random)\n}\n",
+    }))
+    assert de(r, "generador")
+
+
+def test_comprobar_nulos_bucles_y_logs_no_cuentan_como_comparar(tmp_path):
+    dart = ("Future<void> restaurarDesdeNube(String id) async {\n  final snap = await nube.descargarSnapshot(id);\n"
+            "  if (snap.version != null && snap.createdAt != null) { log('stale snapshot'); }\n"
+            "  for (var i = 0; i < formats.length; i++) { print(snap.timestamps[i]); }\n  await boveda.abrirDesdeSnapshot(snap);\n}\n")
+    r = fuente.analizar(escribir(tmp_path, {"lib/nube.dart": dart}))
+    assert len(de(r, "restaurar")) == 1

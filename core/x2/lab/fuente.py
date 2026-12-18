@@ -740,13 +740,15 @@ def _llenado_con_azar(linea: str, funcion: str) -> bool:
 RE_CLAVE_LEIDA = re.compile(r"(?:\.\s*(?:get\w*|opt\w*|remove|pop|containsKey|has)\s*\(|\[)\s*[\"'][^\"'\n]{0,40}[\"']")
 RE_NOMBRE_CLAVE = re.compile(r"[\"'][A-Za-z_]{0,16}(?:nonce|iv|vector)[A-Za-z_]{0,16}[\"']", re.I)
 RE_NOMBRE_LECTOR = re.compile(r"(?i)^(?:from[A-Z_]\w*|fromJson|fromMap|fromBytes|deseri\w*|parse\w*|decode\w*|decrypt\w*|descifr\w*|unwrap\w*|"
-                              r"unpack\w*|read\w*|load\w*|open\w*|abrir\w*|leer\w*|cargar\w*)$")
+                              r"unpack\w*)$")
+RE_CIFRA = re.compile(r"(?i)(?<![a-z])(?:encrypt|cifrar|cifra|seal)\w*")
 RE_LECTURA_ENVOLTURA = re.compile(r"sublist|getRange|copyOfRange|copyOf\s*\(|setRange|copyInto|arraycopy|readFully|\.read\w*\s*\(|b64decode|"
                                   r"base64Decode|base64\.decode|Base64\.decode|fromBase64|hex\.decode|unhexlify|fromhex|jsonDecode|"
                                   r"\[\s*[\"']\w*(?:nonce|iv)\w*[\"']\s*\]", re.I)
 RE_LLAMADA = re.compile(r"(\w{1,60})\s*\(")
+RE_NOMBRE_RELLENO = re.compile(r"(?i)random|rand|bytes|fill|llen|nonce|iv\b|gen|secure|azar|nuevo|new")
 RE_AZAR_FLOJO = re.compile(r"(?<![\w.])(?:new\s+)?(?:(?:math|random|java\.util|kotlin\.random)\.)?Random\s*\(|\bRandom\.(?:Default|Companion)\b|"
-                           r"(?<![\w.])random(?![\w.(])")
+                           r"(?<![\w.])random(?![\w.(])|(?<![\w.])Random(?![\w.(])")
 RE_PARAM_AZAR = re.compile(r"(?i)\b\w*(?:rng|prng|random|rand|generator)\w*\b")
 PALABRAS_NO_NOMBRE = {"if", "for", "while", "switch", "catch", "when", "return", "synchronized", "with", "new", "super", "this", "assert"}
 
@@ -782,7 +784,7 @@ def indexar_azar(archivos: list, ctx: Contexto):
                 continue
             previo = ctx.aux_azar.get(nombre, {"param": False, "seguro": False, "exige": False})
             ctx.aux_azar[nombre] = {"param": previo["param"] or param, "seguro": previo["seguro"] or seguro,
-                                    "exige": previo["exige"] or bool(re.search(r"SecureRandom|Random\.secure", params))}
+                                    "exige": previo["exige"] or bool(re.search(r"\bSecureRandom\s+\w+|\w+\s*:\s*SecureRandom\b(?!\s*\()", params))}
 
 
 def _generador_no_seguro(args: str, funcion, arch: Archivo) -> bool:
@@ -820,13 +822,18 @@ def _llenado_por_auxiliar(linea: str, funcion: str, ctx: Contexto, arch: Archivo
     m = re.search(r"(\w+)\s*(?::\s*[\w<>\[\]?]+\s*)?=", linea)
     if not m or not ctx.aux_azar:
         return False
-    nombre = re.compile(rf"\b{re.escape(m.group(1))}\b")
+    v = re.escape(m.group(1))
+    nombre = re.compile(rf"\b{v}\b")
+    asigna = re.compile(rf"\b{v}\b\s*(?::\s*[\w<>\[\]?]+\s*)?=(?!=)")
     for l in funcion.splitlines():
         if len(l) > 600 or not nombre.search(l):
             continue
         for llamada in RE_LLAMADA.finditer(l):
             aux = ctx.aux_azar.get(llamada.group(1))
             if not aux:
+                continue
+            # la auxiliar debe DEVOLVER o LLENAR ese valor: «iv = azar(...)» o una llamada cuyo nombre es de azar/relleno; encrypt(key, iv, d) no basta
+            if not (RE_NOMBRE_RELLENO.search(llamada.group(1)) or (asigna.search(l) and asigna.search(l).end() <= llamada.start())):
                 continue
             if aux["param"] and _generador_no_seguro(_argumentos(l, llamada.end()), funcion, arch):
                 continue
@@ -837,7 +844,7 @@ def _llenado_por_auxiliar(linea: str, funcion: str, ctx: Contexto, arch: Archivo
 def _es_lector(funcion: str) -> bool:
     primera = funcion.splitlines()[0] if funcion else ""
     nombre = _nombre_def(primera) if RE_DEF_FUNCION.match(primera) or re.match(r"\s*(?:def|fun)\b", primera) else None
-    return bool(nombre and RE_NOMBRE_LECTOR.match(nombre))
+    return bool(nombre and RE_NOMBRE_LECTOR.match(nombre) and not RE_CIFRA.search(funcion))     # un «open…» que cifra no lee nada
 
 
 def _leido_de_envoltura(linea: str, funcion: str) -> bool:
@@ -848,7 +855,12 @@ def _leido_de_envoltura(linea: str, funcion: str) -> bool:
     if not m:
         return False
     nombre = re.compile(rf"\b{re.escape(m.group(1))}\b")
-    return any(nombre.search(l) and RE_LECTURA_ENVOLTURA.search(l) and not RE_LITERAL.search(l) for l in funcion.splitlines() if len(l) <= 600)
+    v = re.escape(m.group(1))
+    # la variable debe ser el DESTINO de la lectura (iv = decode(...), iv.setRange(0, 12, datos.sublist…), arraycopy(origen, 0, iv…), readFully(iv)), no el origen
+    destino = re.compile(rf"^\s*(?:final\s+|val\s+|var\s+|[\w<>\[\]]+\s+)?{v}(?:\[[^\]]*\])?\s*=[^=]|\b{v}\.(?:setRange|setAll|addAll)\s*\(|"
+                         rf"arraycopy\s*\([^,]+,[^,]+,\s*{v}\s*,|\.copyInto\s*\(\s*{v}\b|(?:readFully|\.read)\s*\(\s*{v}\b")
+    return any(destino.search(l) and RE_LECTURA_ENVOLTURA.search(l) and not RE_LITERAL.search(l)
+               for l in funcion.splitlines() if len(l) <= 600)
 
 
 def regla_nonce(arch: Archivo, ctx: Contexto):
@@ -995,11 +1007,12 @@ def _comprobaciones(cuerpo: str):
     un operador de comparación o una función que compare/valide sobre la misma línea."""
     version = fecha = False
     for l in cuerpo.splitlines():
-        if len(l) > 400 or _es_comentario(l):
+        if len(l) > 400 or _es_comentario(l) or re.match(r"\s*(?:for|while)\b", l) or re.match(r"(?i)\s*(?:print|log\w*|debugPrint|Log\.\w+)\b", l):
             continue
-        if RE_COMPARADOR.search(l):
+        if RE_COMPARADOR.search(re.sub(r"\"[^\"\n]*\"|'[^'\n]*'", '""', l)):    # lo que dice un texto no es una comparación
             return True, True
-        if RE_OPERADOR_CMP.search(l):
+        l = re.sub(r"(?:!=|==)\s*(?:null|None|nil)\b|\b(?:null|None|nil)\s*(?:!=|==)|\bis\s+(?:not\s+)?None\b", "", l)       # comprobar nulos no compara con lo local
+        if RE_OPERADOR_CMP.search(l) and not re.search(r"\.length\b|\.size\b|\blen\s*\(|\.count\b", l):
             version |= bool(RE_VERSION.search(l))
             fecha |= bool(RE_FECHA.search(l))
         version |= bool(RE_VALIDA_VERSION.search(l))
