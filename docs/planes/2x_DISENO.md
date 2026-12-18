@@ -1154,3 +1154,27 @@ al vuelo: no se conecta sin los límites de `S_PLUS_REPLICA.md` §6.
 
 **Necesita tu «sí»:** (1) instalar Frida en la VM con `instalar_re.ps1` (versión y licencia confirmadas por ti en PyPI);
 (2) elegir y montar la VM o el emulador (sin red); (3) cada objetivo en `reversa.objetivos`; (4) primera corrida delante de ti.
+
+## 25. Modelo local sin censura · reserva por código (18-dic, rama `laboratorio-plus`)
+
+Completa la sección 4. **Reservado solo a `/laboratorio explicar`**; la charla, `/m`, el delegado, el aprendizaje, el modo
+confidencial `local`, el router por niveles y los proveedores externos nunca lo ven.
+
+**Cómo se cumple (por código, no por el prompt):**
+1. `core/x2/lab/redactor.py` es el único módulo que nombra el modelo (`huihui_ai/qwen2.5-coder-abliterate:7b`, defecto) y el único que
+   abre `providers.reservados.para_laboratorio()` (un `ContextVar`: vale en el hilo que llama y se cierra al salir).
+2. `providers/ollama_models.unload_others` — por donde pasa **toda** carga de un modelo (`complete`, `ChatLocal`, la intención, las
+   precargas) — llama a `reservados.comprobar`: un nombre con `abliterat`, `uncensor` o `huihui`, o el que pongas en
+   `laboratorio_estatico.modelo`, se **niega** fuera de ese contexto, aunque lo pongas como `ollama_model`, en `models_by_domain`,
+   en `intent_model` o con «usa el modelo …». No llega a tocar Ollama.
+3. Una prueba recorre `core/`, `providers/`, `launcher.py` y `main.py` y falla si otro archivo nombra el modelo.
+4. Solo lee informes `.md` de `docs/laboratorio/`; el informe entra como **dato** entre marcas; la respuesta se limpia (controles,
+   secretos, líneas que den órdenes a un asistente) y nunca se ejecuta. En `confidential_mode: local` se niega.
+5. Un solo modelo cargado (`unload_others` descarga el 7B antes). `ollama ps` debe quedar vacío pasados los 5 min.
+
+**Límites que quedan:** quien edite `settings.json` o el código puede saltarse la reserva (es defensa en profundidad, no un candado
+contra ti); el modelo es de un tercero y sus pesos no están auditados; «abliterated» puede alucinar más.
+
+**Necesita tu «sí»** (también en `FALTA_SANTIAGO.md`): (1) cuál modelo y peso son los definitivos (hoy `huihui_ai/…:7b`, ~4,7 GB, ya
+bajado el 17-dic; licencia por confirmar en su ficha); (2) medir RAM y tiempos con él **solo** cargado (con `ollama ps` vacío antes y
+después); (3) si lo dejas o lo borras (`ollama rm`).

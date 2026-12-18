@@ -166,3 +166,25 @@ Lo que te toca (nada se activa solo; todo va detrás de `asia_2_x`):
    «sí» y solo vale para archivos), llavero con maestra: sí, tope 200 MB, y las claves de `settings.json` se sacan a Windows
    (decisión 13.I; `/cifra sugerir` solo lo recomienda).
 4. Formato y script para abrir sin Asia: `docs/CIFRADO_FORMATO.md`.
+
+
+## Laboratorio+ (18-dic, rama `laboratorio-plus`): lo que te toca
+
+Nada se instaló ni se descargó. Todo va detrás de `asia_2_x`, simulado por defecto, sin tocar `settings.json`.
+
+### 1 · Ingeniería inversa (diseño: `2x_DISENO.md`, sección 24)
+| Tu «sí» | Cómo |
+|---|---|
+| Instalar Frida (en la VM de análisis, no en tu PC) | `scripts\x2\lab\instalar_re.ps1 -Version <x.y.z> -VersionTools <x.y.z>`: simulacro por defecto; con `-Aplicar` baja a una carpeta de espera, te enseña tamaño y SHA-256 y pide escribir `SI`. Confirma antes versión y licencia en PyPI (wxWindows 3.1 según búsqueda de terceros). |
+| Una VM o emulador **sin red** | tu Windows 11 Home no trae Hyper-V ni Windows Sandbox (sin verificar): VirtualBox, VMware Player o el emulador de Android Studio; instalarlos es tu decisión |
+| Cada objetivo | anótalo en `reversa.objetivos` de tu settings (por ruta o `sha256`, `"permiso": "propio"` o `"documento"`) |
+| Preparar el paquete | `/laboratorio dinamico C:\ruta\mi.exe` (o `.apk`): copia con nombre neutro + manifiesto en `data\laboratorio\dinamico\<sha8>\`; **no ejecuta nada** |
+| Correrlo | dentro de la VM, tras leer el script: `frida_en_vm.ps1 -Paquete <carpeta> -ConfirmoVM` (APK: `-PaqueteAndroid com.x.app`; `frida-server` lo pones tú en el emulador) |
+
+### 2 · Modelo sin censura (sección 25)
+Reservado por código a `/laboratorio explicar`. Pendiente de tu «sí»: (a) **cuál y qué peso definitivos** (hoy `huihui_ai/qwen2.5-coder-abliterate:7b`,
+~4,7 GB, que ya bajaste el 17-dic; licencia por confirmar en su ficha), (b) medir RAM y tiempos con él **solo** cargado (`ollama ps` vacío
+antes y después; no lo medí), (c) dejarlo o `ollama rm huihui_ai/qwen2.5-coder-abliterate:7b`.
+
+### 3 · Shannon (KeygraphHQ, AGPL-3.0)
+Solo mirror de lectura en `C:\archivo_repos` (verificado el 18-dic: existe, `ccd96a2…`). No se ejecuta ni es punto a implementar.
