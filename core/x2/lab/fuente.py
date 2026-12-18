@@ -677,6 +677,40 @@ RE_ALEATORIO = re.compile(r"fromSecureRandom|SecureRandom|Random\.secure|urandom
 RE_MODO_FUERTE = re.compile(r"GCM|CTR|ChaCha|Poly1305|AesGcm|XSalsa|SecretBox", re.I)
 
 
+RE_DEF_FUNCION = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:def|fun|function)\b|(?!(?:if|for|while|switch|catch|when|else|try|return|synchronized|with)\b)[\w<>\[\]?,. ]+\)\s*"
+                            r"(?:async\*?|suspend|throws[\w., ]*)?\s*(?:\{|=>)\s*$)")
+RE_SEGURO_FUNCION = re.compile(r"SecureRandom|Random\.secure|\bsecrets\.|urandom|SystemRandom|getRandomValues|randomBytes|token_bytes|"
+                               r"generateNonce|generateIv|RandomSource", re.I)
+RE_RESERVA = re.compile(r"\bUint8List\s*\(\s*\d+\s*\)|\bByteArray\s*\(\s*\d+\s*\)|new\s+byte\s*\[\s*\d+\s*\]|\bbytearray\s*\(\s*\d+\s*\)|IV\.fromLength")
+RE_LITERAL = re.compile(r"[:=(]\s*[rb]?[\"'][^\"'\n]{4,}[\"']|fromUtf8|fromBase64\s*\(\s*['\"]|List(?:<int>)?\.filled|\[\s*0\s*\]\s*\*|"
+                        r"b[\"']\\x00|byteArrayOf|\bbytes\s*\(\s*\d+\s*\)|\bbyteArray\s*=\s*\[")
+
+
+def _sangria(linea: str) -> int:
+    return len(linea.expandtabs(4)) - len(linea.expandtabs(4).lstrip())
+
+
+def alcance_funcion(arch: Archivo, i: int, tope: int = 120) -> str:
+    """Texto de la función que contiene la línea i (de su definición a su cierre, por sangría); si no la encuentro, una ventana corta."""
+    ind = _sangria(arch.lineas[i]) if arch.lineas[i].strip() else 0
+    inicio = None
+    for j in range(i, max(-1, i - tope), -1):
+        l = arch.lineas[j]
+        if l.strip() and (_sangria(l) < ind or j == i) and RE_DEF_FUNCION.match(l):
+            inicio = j
+            break
+    if inicio is None:
+        return arch.ventana(i, 15, 15)
+    base = _sangria(arch.lineas[inicio])
+    fin = min(len(arch.lineas) - 1, inicio + tope)
+    for k in range(inicio + 1, min(len(arch.lineas), inicio + tope + 1)):
+        l = arch.lineas[k]
+        if l.strip() and _sangria(l) <= base:
+            fin = k if l.lstrip().startswith(("}", ")")) else k - 1
+            break
+    return "\n".join(arch.lineas[inicio:fin + 1])
+
+
 def regla_nonce(arch: Archivo, ctx: Contexto):
     salida = []
     for i, linea in enumerate(arch.lineas):
@@ -687,6 +721,9 @@ def regla_nonce(arch: Archivo, ctx: Contexto):
             continue
         if not de_llave and RE_ALEATORIO.search(arch.ventana(i, 1, 6)):
             continue                                    # se rellena con azar o cambia en cada mensaje
+        if (not de_llave and RE_RESERVA.search(linea) and not RE_LITERAL.search(linea)
+                and RE_SEGURO_FUNCION.search(alcance_funcion(arch, i))):
+            continue                                    # solo reserva espacio y un generador seguro de la misma función lo llena (aunque se guarde junto al cifrado)
         modo_fuerte = bool(RE_MODO_FUERTE.search(arch.ventana(i, 15, 15)))
         nivel = ALTA if (modo_fuerte or de_llave) else MEDIA
         if _en_pruebas(arch.relativa):
@@ -755,22 +792,34 @@ def regla_servidor(arch: Archivo, ctx: Contexto):
 
 # ------------------------------------------------------------------ regla 6: restaurar copias sin fecha ni versión
 
-RE_RESTAURAR = re.compile(r"(?i)\b(?:def|fun|void|Future<\w*>|Future|bool|String|public|private|static|async)?\s*"
-                          r"\w*(?:restore|restaur|importBackup|import_backup|loadBackup|load_backup|fromBackup|import_vault|importVault|importar)\w*\s*\(")
+RE_RESTAURAR = re.compile(r"(?i)\b(\w*(?:restore|restaur|importBackup|import_backup|loadBackup|load_backup|fromBackup|importVault|import_vault|"
+                          r"(?:importar|import)\w*(?:copia|backup|respaldo|snapshot|vault))\w*)\s*\(")
 RE_VERSION = re.compile(r"(?i)\bversion\w*|schema\w*|format\w*|\bmagic\b|migrat\w*|\bvers\b")
 RE_FECHA = re.compile(r"(?i)created_?at|timestamp|\bts\b|\bfecha\b|\bdate\w*|\bepoch|\bgeneration\b|\bcounter\b|monoton|rollback|issued")
-RE_ES_COPIA = re.compile(r"(?i)backup|copia|vault|b[oó]veda|restore|snapshot|export")
+RE_ORIGEN_COPIA = re.compile(r"(?i)backup|copia|respaldo|snapshot|\.bak\b|\bdump\b|\barchive\b|\bvault\w*\.|b[oó]veda")
+RE_LEE_COPIA = re.compile(r"readAs(?:Bytes|String|Lines)\w*|readBytes|readText|read_bytes|read_text|\bopen\s*\(|FileInputStream|\bFile\s*\(|"
+                          r"jsonDecode|json\.load|JSON\.parse|ZipFile|ZipInputStream|ObjectInputStream|unzip|extractall|"
+                          r"openInputStream|\.read\s*\(|decrypt\w*\s*\(|\bunpack\w*\s*\(")
+RE_ESCRIBE_COPIA = re.compile(r"writeAs\w+|\.write\w*\s*\(|write_bytes|write_text|\.copy\w*\s*\(|copyTo|copyfile|shutil\.|os\.replace|"
+                              r"\.rename\w*\s*\(|Files\.(?:move|copy|write)|FileOutputStream|insert\w*\s*\(|putAll|saveAll|\.commit\s*\(|"
+                              r"\binstall\w*\s*\(|overwrite|extractall|persist\w*\s*\(|\.store\w*\s*\(|\b(?:save|guardar|apply|aplicar|escribir)\w*\s*\(|setItem|executeBatch|writeTo")
 
 
 def regla_restaurar(arch: Archivo, ctx: Contexto):
+    """Solo si la función de verdad restaura: lee una copia (copia/backup/snapshot…) y la escribe o instala. Una palabra suelta
+    (un limitador de intentos, una pantalla, una API de plataforma que se llama «restore…») no basta."""
     salida = []
     for i, linea in enumerate(arch.lineas):
-        if _es_comentario(linea) or _es_importacion(linea) or not RE_RESTAURAR.search(linea):
+        if _es_comentario(linea) or _es_importacion(linea):
+            continue
+        m = RE_RESTAURAR.search(linea)
+        if not m:
             continue
         if not re.match(r"\s*(?:@\w+\s+)*(?:def|fun|void|Future|bool|String|public|private|static|async|override|suspend|\w+(?:<[\w<>, ?]+>)?\s+\w+\s*\()", linea):
             continue                                                   # una llamada, no la definición
-        cuerpo = arch.ventana(i, 0, 40)
-        if not re.search(RE_ES_COPIA, linea + cuerpo[:200]):
+        cuerpo = alcance_funcion(arch, i)
+        origen = m.group(1) + "\n" + cuerpo
+        if not (RE_ORIGEN_COPIA.search(origen) and RE_LEE_COPIA.search(cuerpo) and RE_ESCRIBE_COPIA.search(cuerpo)):
             continue
         version, fecha = bool(RE_VERSION.search(cuerpo)), bool(RE_FECHA.search(cuerpo))
         if version and fecha:
@@ -779,7 +828,7 @@ def regla_restaurar(arch: Archivo, ctx: Contexto):
         falta = "ni versión ni fecha" if nivel == MEDIA else ("versión" if not version else "fecha")
         salida.append(Hallazgo(
             "restaurar", BAJA if _en_pruebas(arch.relativa) else nivel, arch.relativa, i + 1, f"Restaura copias sin comprobar {falta}",
-            [f"La función de {arch.relativa}:{i + 1} restaura una copia y en sus siguientes 40 líneas no vi comprobación de {falta}."],
+            [f"La función de {arch.relativa}:{i + 1} lee una copia y la escribe o instala, y en su cuerpo no vi comprobación de {falta}."],
             ["Sin versión o fecha se puede restaurar una copia vieja (revertir un cambio de PIN, de parámetros del KDF o de datos borrados) "
              "o una de otro formato sin notarlo.", "La comprobación podría estar en quien la llama; no la vi."], _recorte(linea), dudoso=True))
     return salida
@@ -816,7 +865,8 @@ def agrupar(hallazgos: list) -> list:
 
     paso1 = por_clave(hallazgos, lambda h: (h.regla, h.archivo, h.linea) if h.regla in ("kdf", "archivo-llave") else (h.regla, h.archivo))
     return por_clave(paso1, lambda h: (h.regla, h.titulo, h.datos[0]) if h.regla == "kdf" else (
-        (h.regla, re.sub(r"\W+", "", h.fragmento)) if h.regla in ("random", "nonce", "comparacion") and h.fragmento else (id(h),)))
+        (h.regla, re.sub(r"\W+", "", h.fragmento)) if h.regla in ("random", "nonce", "comparacion") and h.fragmento else (
+            (h.regla, h.titulo) if h.regla == "restaurar" else (id(h),))))
 
 
 def leer(ruta: Path):
