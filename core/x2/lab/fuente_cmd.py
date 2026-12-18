@@ -38,6 +38,20 @@ def linea_ubicacion(h) -> str:
     return f"{h.archivo}:{h.linea}"
 
 
+def _lineas_estandar(h) -> list:
+    """Estándar, qué podría hacer un atacante (solo la idea), cómo arreglarlo y dónde investigar. Texto del catálogo de Asia."""
+    if not h.estandar:
+        return []
+    L = [f"- **Estándar**: {' · '.join(informe.seguro(x, 30) for x in h.estandar[:8])}"]
+    if h.ataque:
+        L.append(f"- **Qué podría hacer un atacante** (la idea, sin pasos): {informe.seguro(h.ataque, 400)}")
+    if h.solucion:
+        L.append(f"- **Cómo arreglarlo**: {informe.seguro(h.solucion, 400)}")
+    if h.enlace.startswith("https://"):
+        L.append(f"- Para investigar: {informe.seguro(h.enlace, 160)}")
+    return L
+
+
 def texto_informe(r, ahora=None, opiniones=None) -> str:
     ahora = ahora or datetime.now()
     nombre = informe.seguro(r.carpeta, 80)
@@ -65,6 +79,7 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
                 v = informe._dato(t, 400)
                 quitadas += v is None
                 L.append(f"- **{etiqueta}**: {v or '(quitado: parecía una orden para un asistente)'}")
+        L += _lineas_estandar(h)
         frag = informe._dato(h.fragmento, 140) if h.fragmento else None
         if h.fragmento and frag:
             L.append(f"- Línea: `{frag}`")

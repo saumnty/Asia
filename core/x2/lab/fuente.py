@@ -18,7 +18,20 @@ from pathlib import Path
 
 from core.x2.lab.comun import ALTA, BAJA, INFO, MEDIA, ORDEN
 
-LENGUAJES = {".dart": "dart", ".kt": "kotlin", ".java": "java", ".py": "python"}
+LENGUAJES_BASE = {"dart", "kotlin", "java", "python"}              # los de las reglas de cripto, llaves, servidor y restaurar
+LENGUAJES = {".dart": "dart", ".kt": "kotlin", ".java": "java", ".py": "python", ".js": "javascript", ".mjs": "javascript",
+             ".cjs": "javascript", ".jsx": "javascript", ".ts": "javascript", ".tsx": "javascript"}
+CONFIG_NOMBRES = ("androidmanifest.xml", "network_security_config.xml", "info.plist", "application*.properties", "application*.yml",
+                  "application*.yaml", "bootstrap*.yml", "web.xml", "package.json", "requirements*.txt", "pubspec.yaml", "pubspec.lock",
+                  "pom.xml", "build.gradle", "build.gradle.kts")
+
+
+def lenguaje_de(ruta) -> str:
+    """Lenguaje de un archivo por su extensión, o «config» si es un archivo de configuración o de dependencias conocido."""
+    if ruta.suffix.lower() in LENGUAJES:
+        return LENGUAJES[ruta.suffix.lower()]
+    nombre = ruta.name.lower()
+    return "config" if any(fnmatch.fnmatchcase(nombre, p) for p in CONFIG_NOMBRES) else ""
 CARPETAS_FUERA = {".git", "node_modules", "build", ".dart_tool", ".gradle", ".idea", "__pycache__", ".venv", "venv", "env",
                   "data", "memory", "logs", ".pub-cache", ".mypy_cache", ".pytest_cache"}
 MAX_ARCHIVO = 1024 * 1024
@@ -55,6 +68,11 @@ class Hallazgo:
     dudoso: bool = False
     delegable: bool = True                             # False: nunca sale de aquí (llaves y secretos)
     lugares: list = field(default_factory=list)        # «archivo:línea» de cada repetición de la misma causa (incluida la primera)
+    categoria: str = ""                                # categoría del catálogo de estándares (ver catalogo.CATEGORIAS)
+    estandar: list = field(default_factory=list)       # IDs: MASVS-…, A03:2021, CWE-…, ASVS-V…
+    ataque: str = ""                                   # qué podría hacer un atacante (solo la idea, nunca pasos ni código)
+    solucion: str = ""                                 # cómo arreglarlo
+    enlace: str = ""                                   # para investigar (no se visita)
 
 
 @dataclass
@@ -69,6 +87,9 @@ class Resultado:
     pruebas: list = field(default_factory=list)        # señales en archivos de prueba: aparte, no cuentan en el riesgo
     hardware: str = ""                                 # si la llave está o no atada a Keystore/StrongBox/Secure Enclave
     senales: int = 0                                   # señales antes de juntar las repetidas
+    cobertura: list = field(default_factory=list)      # por categoría: estado («con hallazgos», «revisado sin hallazgos», «no revisado»)
+    amenazas: list = field(default_factory=list)       # modelo de amenazas del proyecto (quién podría atacar y qué le sirve)
+    pila: dict = field(default_factory=dict)           # lo detectado del proyecto: móvil, web, nube… -> evidencia
 
     def ordenados(self):
         return sorted(self.hallazgos, key=lambda h: (ORDEN.get(h.nivel, 9), h.archivo, h.linea))
@@ -185,7 +206,7 @@ def recorrer(carpeta: Path):
             if _es_llave(nombre):
                 llaves.append((relativa, ignorado(rel_dir + (nombre,), False, reglas)))
                 continue
-            if ruta.suffix.lower() not in LENGUAJES or ignorado(rel_dir + (nombre,), False, reglas):
+            if not lenguaje_de(ruta) or ignorado(rel_dir + (nombre,), False, reglas):
                 continue
             try:
                 tam = ruta.stat().st_size
@@ -323,6 +344,11 @@ class Contexto:
     pin_largos: list = field(default_factory=list)    # (largo, archivo, línea)
     pin_digitos: list = field(default_factory=list)   # (archivo, línea): teclado o validación solo de dígitos
     constantes: dict = field(default_factory=dict)    # nombre -> [(valor, archivo, línea)] de constantes enteras de todo el proyecto
+    vistos: dict = field(default_factory=dict)        # categoría de estándares -> archivos revisados
+    pila: dict = field(default_factory=dict)          # etiqueta de la pila (movil, web, nube…) -> [evidencia «archivo:línea»]
+    rutas: list = field(default_factory=list)         # (archivo, línea): rutas web que cambian estado
+    auth: bool = False                                # el proyecto menciona autenticación en algún sitio (fuera de pruebas)
+    deps: list = field(default_factory=list)          # (ecosistema, paquete, versión, archivo, línea)
     aux_azar: dict = field(default_factory=dict)      # función auxiliar de azar: nombre -> {"param": acepta generador, "seguro": usa uno seguro, "exige": exige SecureRandom}
 
 
@@ -1115,21 +1141,27 @@ def analizar(carpeta: Path) -> Resultado:
         if any(len(x) > MAX_LINEA for x in lineas):
             r.no_visto.append(f"{relativa}: hay líneas de más de {MAX_LINEA} caracteres; las recorté para el análisis")
             lineas = [x[:MAX_LINEA] for x in lineas]
-        arch = Archivo(relativa, LENGUAJES[ruta.suffix.lower()], lineas)
+        arch = Archivo(relativa, lenguaje_de(ruta), lineas)
         r.lineas[relativa] = lineas
         r.archivos[arch.lenguaje] = r.archivos.get(arch.lenguaje, 0) + 1
         archivos.append(arch)
-        if not _en_pruebas(relativa):                  # lo que se prueba en tests no cuenta como evidencia del proyecto
+        if not _en_pruebas(relativa) and arch.lenguaje in LENGUAJES_BASE:     # lo que se prueba en tests no cuenta como evidencia
             _evidencia(arch, ctx)
             regla_kdf(arch, ctx)
-    indexar_azar(archivos, ctx)
+    indexar_azar([a for a in archivos if a.lenguaje in LENGUAJES_BASE], ctx)
+    from core.x2.lab import estandares
     for arch in archivos:
-        for nombre, regla in REGLAS_POR_ARCHIVO:
-            r.reglas_vistas[nombre] = r.reglas_vistas.get(nombre, 0) + 1
-            try:
-                r.hallazgos += regla(arch, ctx)
-            except (re.error, IndexError, ValueError, RecursionError) as error:
-                r.no_visto.append(f"{arch.relativa}: la regla {nombre} falló ({type(error).__name__})")
+        if arch.lenguaje in LENGUAJES_BASE:
+            for nombre, regla in REGLAS_POR_ARCHIVO:
+                r.reglas_vistas[nombre] = r.reglas_vistas.get(nombre, 0) + 1
+                try:
+                    r.hallazgos += regla(arch, ctx)
+                except (re.error, IndexError, ValueError, RecursionError) as error:
+                    r.no_visto.append(f"{arch.relativa}: la regla {nombre} falló ({type(error).__name__})")
+        try:
+            r.hallazgos += estandares.revisar(arch, ctx)
+        except (re.error, IndexError, ValueError, RecursionError) as error:
+            r.no_visto.append(f"{arch.relativa}: las reglas por estándar fallaron ({type(error).__name__})")
     r.reglas_vistas["kdf"] = len(ctx.kdfs)
     r.hardware = estado_hardware(ctx)
     r.hallazgos += cerrar_kdf(ctx)
@@ -1144,6 +1176,7 @@ def analizar(carpeta: Path) -> Resultado:
             prefijo = ""
     r.hallazgos += regla_llaves(llaves, git_bytes, raiz_git is not None, prefijo)
     r.reglas_vistas["archivo-llave"] = len(llaves)
+    estandares.anotar(r.hallazgos)
     r.senales = len(r.hallazgos)
     for h in r.hallazgos:
         h.lugares = h.lugares or [f"{h.archivo}:{h.linea}"]
@@ -1153,7 +1186,7 @@ def analizar(carpeta: Path) -> Resultado:
     r.pruebas = de_prueba
     r.hallazgos = agrupar([h for h in r.hallazgos if not _en_pruebas(h.archivo)])
     if not codigo:
-        r.no_visto.append("No encontré archivos .dart, .kt, .java ni .py (o el .gitignore los deja fuera).")
+        r.no_visto.append("No encontré archivos de código (.dart, .kt, .java, .py, .js, .ts) ni de configuración conocidos (o el .gitignore los deja fuera).")
     r.no_visto += ["No ejecuté ni importé nada. Las reglas leen texto: solo junto entre archivos constantes enteras, largo y teclado del PIN y la evidencia de Keystore; no sigo flujos de datos.",
                    "No miro el historial de git, solo el índice actual.",
                    "El .gitignore se interpreta de forma simplificada (último patrón gana; sin reglas globales del usuario)."]
