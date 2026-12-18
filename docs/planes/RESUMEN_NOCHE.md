@@ -1,46 +1,40 @@
-# Resumen de la noche (17-dic, rama `cifrado`)
+# Resumen de la noche (18-dic, rama `laboratorio-plus`, desde `cifrado`)
 
-Sin push. `config/settings.json` sin tocar. Todo tras `asia_2_x`.
+Sin push. `config/settings.json` sin tocar. Nada instalado ni descargado. Todo tras `asia_2_x`, simulado.
 
-## Punto 0: base (0f9cc2a, proveedores-claude), `ollama ps` vacío
+## Qué se hizo (un commit por punto, con su prueba)
+| # | Punto | Resultado |
+|---|---|---|
+| 1 | Laboratorio / ingeniería inversa | `/laboratorio dinamico <ruta>` **prepara** un paquete (copia con nombre neutro + manifiesto) y no ejecuta nada; `scripts/x2/lab/frida_en_vm.ps1` (solo VM/emulador sin red), `frida_trace_*.js` (solo observan), `instalar_re.ps1` (simulacro por defecto). 2x_DISENO §24 |
+| 2 | Modelo sin censura | reservado **por código** a `/laboratorio explicar`: `providers/reservados.py` + guardia en `unload_others`, `warm()` y embedder; prueba de que ningún otro módulo lo nombra. §25 |
+| 3 | Shannon | mirror verificado (`ccd96a2`, AGPL-3.0); la nota cubre requisitos, licencia y convivencia; prueba de que nada suyo entra en el repo |
+| 4 | Cloudflare | `core/x2/cloudflare.py` simulado (entrada remota firmada, avisos, webhooks recogidos, AI Gateway con topes por función, Workers AI de respaldo, MCP solo lectura; el modo local lo corta todo) + `scripts/x2/cloudflare/`. §26 |
+| 5 | Revisión y pruebas | Opus 5.5: 0 altas, 5 medias, 9 bajas; arregladas (abajo) |
+
+## Revisión de seguridad (Opus 5.5, solo lectura)
+Medias arregladas: «sin red» de la VM (IPv6, adaptadores solo-anfitrión), un único emulador con `adb -s`/`frida -D`, guardia del modelo reservado en `warm()` y en el embedder, worker con ruta firmada + nonce en KV + ventana de 60 s, prueba de Shannon que fallaba con su propio archivo. Bajas arregladas: `ts` NaN, dominio vacío, topes infinitos, costo no informado, avisos sin etiquetas, `query` fuera de lectura, huella del archivo al preparar, hash de la copia de trabajo, tope del log, nombre del modelo por base.
+Sin arreglar (diseño pendiente): la cola del Worker no guarda cuerpo/firma original (la respuesta de `/recoger` va firmada; el cliente que la verifique no existe aún).
+
+## pytest completo (`ollama ps` vacío antes)
 | Corrida | Resultado |
 |---|---|
-| con `--asia-2-x` | 8440 passed, 3 skipped, rc=0 (59 min) |
-| sin la bandera | 8440 passed, 3 skipped, rc=0 (56 min) |
-
-Los últimos commits de proveedores-claude (7514bf4..0f9cc2a) pasan completos.
-
-## Rama `cifrado` (final)
-| Corrida | Resultado |
-|---|---|
-| con `--asia-2-x` | 8756 passed, 2 skipped, 1 failed (rc=1) |
-| sin la bandera | 8756 passed, 2 skipped, 1 failed (rc=1) |
-
-El fallo era `test_permisos_matriz::test_la_matriz_cubre_todo`: esperaba 12 etiquetas y ahora hay 13 (`cifrado`). Corregido a 13 en un commit aparte; el test pasa solo. Las demás 8756 pasan.
+| con `--asia-2-x` | 8896 passed, 2 skipped, rc=0 (43 min) |
+| sin la bandera | 8896 passed, 2 skipped, rc=0 (45 min) |
 
 ## Partes y modelos
 | Parte | Modelo |
 |---|---|
-| Implementación (cifrado, permisos, llavero, comandos, sugerir, docs) y pruebas | Sonnet 5.5 |
-| Revisión de seguridad (2 altas, 6 medias, 5 bajas) | Opus 5.5 (solo lectura) |
-| Arreglos de la revisión | Sonnet 5.5 |
+| Diseño, implementación, pruebas, arreglos, docs | Sonnet 5.5 |
+| Revisión de seguridad | Opus 5.5 (subagente, solo lectura) |
 
 ## Decisiones tomadas
-- Las frases «encripta/cifra/desencripta/descifra <ruta>» se tratan en `cableado.comando` (tras la bandera), no en intents fijos.
-- La contraseña se pide oculta; sin terminal, se rechaza. Mínimo 8 caracteres.
-- Carpetas → `.zip.asiacif` en memoria; nunca se extraen ni se borran.
-- Borrar el original solo se ofrece para archivos, con un «sí» aparte y de una sola vez; no entra en /deshacer.
-- `/cifra marcar` no se implementó.
-- `/cifra sugerir` usa su propio recorrido (la exclusión de la Biblioteca ocultaría `.env`/settings).
-- Se puede cifrar un archivo con nombre de secreto (`.env`); descifrarlo queda denegado.
-- El llavero mantiene la maestra en memoria 10 min.
-- `cryptography` 50.0.0 (Apache-2.0 o BSD-3) ya estaba instalada; solo se fijó en requirements.
-
-## Pendiente (BAJAS sin arreglar)
-- `menciona_confidencial` no detecta rutas con espacios sin comillas en algunos casos.
-- El `.bak` del llavero conserva etiquetas olvidadas (misma maestra).
-- Sin prueba automática del marcado de adjuntos en `launcher.py`.
+- Lo dinámico no corre en la PC: Asia solo prepara el paquete (un Job Object no aísla archivos ni red).
+- Frida y `cloudflared` no se instalan desde Asia; scripts en simulacro por defecto que piden `SI`.
+- Un texto con una clave dentro cuenta como «reservado» y no sale a AI Gateway (más estricto que solo redactar).
+- El modelo reservado se protege en `unload_others` (toda carga pasa por ahí), no solo en el redactor.
+- ARTEX sigue solo en papel (§3); no se tocó.
 
 ## Para Santiago
-- Correr PRUEBAS_SEMANA «Cifrado» C1–C12 y anotar la contraseña maestra en papel.
+- Tus «sí» están en `FALTA_SANTIAGO.md` («Laboratorio+»): Frida en una VM, VM/emulador, objetivos, modelo definitivo y su medición, Cloudflare (cuenta, `cloudflared`, túnel, Access, acciones, tope de AI Gateway).
+- Cloudflare **no funciona de punta a punta**: falta el servidor HTTP de la entrada, el JWT de Access real y los clientes.
 - Sugerencia: `/compact` antes del siguiente prompt.
