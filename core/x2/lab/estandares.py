@@ -452,6 +452,12 @@ def regla_dependencias(arch, ctx):
 EXTRAS += [regla_manifiesto, regla_idor, regla_dependencias]
 
 
+def quitar_duplicados(hallazgos: list) -> list:
+    """Una contraseña comparada con un texto fijo ya sale como «clave en el código»: no se cuenta además como «comparación con ==» en la misma línea."""
+    claves = {(h.archivo, h.linea) for h in hallazgos if h.regla == "auth-clave-en-codigo"}
+    return [h for h in hallazgos if not (h.regla == "comparacion" and (h.archivo, h.linea) in claves)]
+
+
 def anotar(hallazgos: list):
     """Pone categoría, estándar, ataque, solución y enlace a los hallazgos de las reglas de antes (kdf, random, nonce…)."""
     for h in hallazgos:

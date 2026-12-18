@@ -964,7 +964,7 @@ RE_SERVIDOR = {
 }
 RE_ABIERTO = re.compile(r"0\.0\.0\.0|anyIPv4|anyIPv6|InetAddress\.anyIPv|\"::\"|'::'|InetSocketAddress\s*\(\s*\d+\s*\)|host\s*=\s*['\"]{2}")
 RE_AUTENTICACION = re.compile(r"(?i)authorization|bearer|x-[\w-]*(?:token|key|auth)|api[_-]?key|hmac|auth_token|access_token|\btoken\b|"
-                              r"checkToken|verify_token|session_secret")
+                              r"checkToken|verify_token|session_secret|login_required|flask_login|flask_jwt|jwt_required|HTTPBasicAuth|PreAuthorize|passport|express-session")
 RE_COMPARA = re.compile(r"(?i)(?:\b\w*(?:token|secret|signature|hmac|digest|apikey|api_key|authkey|password|passwd)\w*)\s*(?:==|!=|===|!==)\s*(?!null\b|None\b|nil\b|['\"]{2}|\"\"|''|0\b)"
                         r"|(?:==|!=)\s*\w*(?:token|secret|signature|hmac|digest)\w*(?!\s*(?:null|None))"
                         r"|\b\w*(?:token|secret|signature|hmac|digest|apikey|password)\w*\.equals\s*\(|\.equals\s*\(\s*\w*(?:token|secret|signature|hmac|digest)")
@@ -1178,6 +1178,7 @@ def analizar(carpeta: Path) -> Resultado:
     r.hallazgos += regla_llaves(llaves, git_bytes, raiz_git is not None, prefijo)
     r.reglas_vistas["archivo-llave"] = len(llaves)
     r.hallazgos += estandares.cerrar(ctx, r)
+    r.hallazgos = estandares.quitar_duplicados(r.hallazgos)
     estandares.anotar(r.hallazgos)
     r.senales = len(r.hallazgos)
     for h in r.hallazgos:
