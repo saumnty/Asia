@@ -92,6 +92,7 @@ class Regla:
     sin: re.Pattern = None           # si esto sale en la misma línea, no se marca
     y: re.Pattern = None             # además debe salir en la línea y las 3 siguientes
     archivo_tiene: re.Pattern = None  # además el archivo debe contener esto (p. ej. child_process)
+    archivo_sin: re.Pattern = None   # …y no debe contener esto (p. ej. jwt.verify)
     ambito: re.Pattern = None        # además la función que contiene la línea debe contener esto (entrada del usuario)
     sin_ambito: re.Pattern = None    # …y no debe contener esto (lista de permitidos, comprobación de dueño)
     sube: re.Pattern = None          # si sale en la línea o cerca, sube a ALTA
@@ -108,6 +109,8 @@ def _r(texto, flags=0):
 
 ENTRADA = _r(r"(?i)request\b|\breq\.|params|getParameter|@RequestParam|@PathVariable|@RequestBody|\binput\s*\(|argv|\.body\b|"
              r"\.query\b|\.args\b|\.form\b|\bcall\.|queryParameters|\$_(?:GET|POST)|\bargs\.get|\.GET\b|\.POST\b")
+ENTRADA_WEB = _r(r"(?i)request\.(?:args|form|json|values|GET|POST|data|query_params|path_params|body|headers|cookies|files)|\breq\.(?:query|body|params|headers)|getParameter|"
+                 r"@RequestParam|@PathVariable|@RequestBody|\bcall\.(?:parameters|receive)|queryParameters|\$_(?:GET|POST)|\bQuery\(|\bBody\(|\bForm\(")
 SQL = _r(r"(?i)\b(?:select|insert\s+into|update|delete\s+from|where|drop\s+table|union)\b")
 
 _SQL_ASIGNA = (r"(?i)\b(?:sql|query|consulta|stmt|statement)\w*\s*(?:=|\+=)\s*(?:f?(?:@LIT|`[^`\n]{0,300}`)\s*(?:\+|%\s*[\w(]|\.format\s*\()|"
@@ -278,7 +281,7 @@ REGLAS = [
           "Podría hacer que el servidor consulte direcciones internas (la red privada, el servicio de metadatos de la nube) y devolverle lo que halle.",
           "Valida la URL contra una lista de dominios permitidos, rechaza IPs privadas y de enlace local (también tras resolver el nombre) y no sigas redirecciones sin revisar.",
           ("A10:2021", "CWE-918", "ASVS-V12.6.1"), "Se hace una petición HTTP con una URL que no es un literal fijo, en una función que lee datos de la petición.",
-          ambito=ENTRADA, sin_ambito=_r(r"(?i)allowlist|whitelist|allowed_hosts|allowed_domains|ALLOWED_|urlparse\([^)\n]{0,60}\)\.(?:hostname|netloc)\s+in|is_private|ip_address")),
+          ambito=ENTRADA_WEB, sin_ambito=_r(r"(?i)allowlist|whitelist|allowed_hosts|allowed_domains|ALLOWED_|urlparse\([^)\n]{0,60}\)\.(?:hostname|netloc)\s+in|is_private|ip_address")),
     Regla("ssrf-js", "ssrf", (JS,),
           _r(r"\b(?:axios(?:\.\w{1,8})?|fetch|got(?:\.\w{1,8})?|needle(?:\.\w{1,8})?|request(?:\.\w{1,8})?|https?\.get|superagent\.\w{1,8})\s*\(\s*"
              r"(?:`[^`\n]{0,200}\$\{|[a-zA-Z_]\w{0,40}\s*[,)]|req\.\w+|@LIT\s*\+)"), MEDIA,
@@ -306,7 +309,7 @@ REGLAS = [
           "Podría pedir rutas con subir-carpeta (..) para leer o escribir archivos fuera de la carpeta prevista, como configuración o claves.",
           "Usa send_from_directory o resuelve la ruta y comprueba que sigue dentro de la carpeta base (Path.resolve().is_relative_to(base)); usa secure_filename para nombres.",
           ("A01:2021", "CWE-22", "ASVS-V12.3.1"), "Una ruta de archivo se arma con un valor que viene de la petición.",
-          sin=_r(r"secure_filename|send_from_directory|is_relative_to|realpath"), ambito=ENTRADA),
+          sin=_r(r"secure_filename|send_from_directory|is_relative_to|realpath"), ambito=ENTRADA_WEB),
     Regla("ruta-js", "archivos", (JS,),
           _r(r"\bres\.(?:sendFile|download)\s*\(\s*(?:req\.\w+|[^)\n]{0,60}\+\s*req\.)|\bfs\.(?:readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|unlinkSync)\s*\(\s*"
              r"(?:req\.\w+|[^)\n]{0,80}req\.(?:params|query|body)|`[^`\n]{0,100}\$\{[^}\n]{0,60}req\.)|\bpath\.join\s*\([^)\n]{0,120}req\.(?:params|query|body)"), MEDIA,
@@ -323,6 +326,249 @@ REGLAS = [
           "Normaliza la ruta y comprueba que sigue dentro de la carpeta base (toRealPath().startsWith(base)); usa solo el nombre del archivo.",
           ("A01:2021", "CWE-22", "ASVS-V12.3.1"), "Una ruta de archivo se arma con un valor que viene de la petición.",
           sin=_r(r"normalize\(\)|toRealPath|getCanonicalPath")),
+]
+
+# ---------------------------------------------------------------------- tramo 2: autenticación, acceso, configuración, móvil, transporte, cripto
+_SECRETO_FIJO = r"(?!(?:\"\"|''))@LIT"
+_NOTAS_CRIPTO = ("MASVS-CRYPTO-1", "A02:2021", "CWE-327", "ASVS-V6.2.5")
+_CREDENCIALES = _r(r"(?i)supports_credentials\s*=\s*True|allow_credentials\s*=\s*True|CORS_ALLOW_CREDENTIALS\s*=\s*True|credentials\s*:\s*true|"
+                   r"Allow-Credentials|allowCredentials\s*\(\s*true|setAllowCredentials\s*\(\s*true|allowCredentials\s*=\s*true")
+_CORS_ATAQUE = ("Una página web de cualquier sitio, abierta por un usuario con sesión iniciada, podría hacer peticiones a tu servicio y leer las respuestas "
+                "con los datos de esa persona.")
+_CORS_FIX = "Permite solo los orígenes que necesitas (lista cerrada, no «*») y no reflejes el origen que llega; no combines credenciales con comodines."
+
+REGLAS += [
+    # ---- autenticación y sesiones
+    Regla("auth-clave-en-codigo", "autenticacion-sesiones", TODOS,
+          _r(r"(?i)\b(?:password|passwd|pwd|pass|contrase\w{0,6})\w{0,10}\s*(?:==|===|!=|!==)\s*@LIT|@LIT\s*(?:==|===)\s*\w{0,20}(?:password|passwd|pwd)\w*|"
+             r"\b(?:password|passwd|pwd|pass)\w{0,10}\.equals\s*\(\s*\"[^\"\n]{3,}\""), ALTA,
+          "Contraseña comparada con un texto fijo del código",
+          "Quien lea el código o el paquete de la app (o lo descompile) vería la contraseña y entraría sin más.",
+          "Guarda un hash lento de la contraseña (Argon2id/bcrypt) en la base y compara contra eso; no pongas credenciales de acceso en el código.",
+          ("A07:2021", "CWE-798", "ASVS-V2.10.4"), "Una variable de contraseña se compara con un literal.",
+          sin=_r(r"(?i)(?:type|mode|field|label|hint|kind|input|obscure)\w{0,12}\s*(?:==|===)|(?:==|===)\s*[\"'](?:password|text|\*+)[\"']|==\s*[\"']{2}")),
+    Regla("auth-jwt-sin-verificar-py", "autenticacion-sesiones", (PYTHON,),
+          _r(r"\bjwt\.decode\s*\([^)\n]{0,250}(?:verify\s*=\s*False|verify_signature[\"']?\s*:\s*False|algorithms\s*=\s*\[\s*[\"']none)"), ALTA,
+          "JWT leído sin verificar la firma", "Podría fabricar un token con cualquier contenido (otro usuario, rol de administrador) y el servidor lo aceptaría.",
+          "Verifica siempre la firma con la llave y fija la lista de algoritmos permitidos (nunca none).",
+          ("A07:2021", "CWE-347", "ASVS-V3.5.3"), "jwt.decode se llama sin verificar la firma o aceptando el algoritmo none."),
+    Regla("auth-jwt-sin-verificar-js", "autenticacion-sesiones", (JS,),
+          _r(r"\bjwt\.decode\s*\(|\balgorithms?\s*:\s*\[?\s*[\"']none[\"']"), MEDIA,
+          "JWT leído sin verificar la firma (o con algoritmo none)", "Podría fabricar un token con cualquier contenido y el servidor lo aceptaría.",
+          "Usa jwt.verify con la llave y una lista fija de algoritmos permitidos; decode solo lee y no comprueba nada.",
+          ("A07:2021", "CWE-347", "ASVS-V3.5.3"), "jwt.decode no comprueba la firma, y en este archivo no vi jwt.verify.",
+          archivo_sin=_r(r"jwt\.verify|jsonwebtoken|passport-jwt|expressjwt|express-jwt")),
+    Regla("auth-cookie-sin-banderas", "autenticacion-sesiones", (PYTHON, JS, JAVA, KOTLIN),
+          _r(r"\bSESSION_COOKIE_(?:SECURE|HTTPONLY)\s*[=:]\s*False|\bCSRF_COOKIE_SECURE\s*=\s*False|\bset_cookie\s*\([^)\n]{0,200}(?:secure\s*=\s*False|httponly\s*=\s*False)|"
+             r"\b(?:secure|httpOnly)\s*:\s*false\b|\bsetHttpOnly\s*\(\s*false|\bsetSecure\s*\(\s*false|\bhttpOnly\s*=\s*false\b|\bsecure\s*=\s*false\b"), MEDIA,
+          "Cookie de sesión sin Secure o sin HttpOnly",
+          "Sin HttpOnly, un script inyectado en la página podría leer la cookie y robar la sesión; sin Secure, alguien en la misma red podría verla si hay una carga por http.",
+          "Marca la cookie de sesión con Secure, HttpOnly y SameSite=Lax o Strict.", ("A05:2021", "CWE-614", "CWE-1004", "ASVS-V3.4.1", "ASVS-V3.4.2"),
+          "Una cookie se configura con secure o httpOnly en falso.", archivo_tiene=_r(r"(?i)cookie|session")),
+    Regla("auth-secreto-fijo", "autenticacion-sesiones", (PYTHON, JS, JAVA, KOTLIN),
+          _r(r"(?i)\b(?:SECRET_KEY|app\.secret_key|JWT_?SECRET\w{0,12}|session_?secret\w{0,8}|jwt_?key|signing_?key)\s*[=:]\s*" + _SECRETO_FIJO +
+             r"|(?i:\bsecret\s*:\s*)" + _SECRETO_FIJO), ALTA,
+          "Llave de firma de sesiones o tokens escrita en el código",
+          "Con esa llave podría firmar sesiones o tokens propios y hacerse pasar por cualquier usuario.",
+          "Lee la llave de una variable de entorno o gestor de secretos, genérala larga y aleatoria, y rota la que ya quedó en el repositorio.",
+          ("A07:2021", "CWE-798", "ASVS-V2.10.4", "ASVS-V3.5.3"), "Una llave de sesiones o JWT se asigna a un texto fijo.",
+          sin=_r(r"(?i)os\.environ|getenv|process\.env|config\(|System\.getenv|\$\{|<%|YOUR_|CHANGE_?ME|xxx|example"),
+          archivo_tiene=_r(r"(?i)flask|django|session|jwt|jsonwebtoken|spring|cookie|token")),
+    Regla("auth-hash-debil-py", "cripto", (PYTHON,),
+          _r(r"\bhashlib\.(?:md5|sha1)\s*\("), MEDIA, "MD5 o SHA-1 usado con contraseñas",
+          "Con la base filtrada, podría descubrir contraseñas a muy alta velocidad porque estos hashes son rápidos y están en tablas ya calculadas.",
+          "Guarda las contraseñas con Argon2id, scrypt o bcrypt (con sal propia), nunca con MD5/SHA-1/SHA-256 directos.",
+          ("MASVS-CRYPTO-1", "A02:2021", "CWE-328", "CWE-916", "ASVS-V2.4.1"), "Se usa MD5/SHA-1 junto a algo llamado contraseña.",
+          y=_r(r"(?i)pass|pwd|contrase")),
+    Regla("auth-hash-debil-jvm", "cripto", JVM,
+          _r(r"\bMessageDigest\.getInstance\s*\(\s*\"(?:MD5|SHA-?1)\"\s*\)"), MEDIA, "MD5 o SHA-1 usado con contraseñas",
+          "Con la base filtrada, podría descubrir contraseñas a muy alta velocidad porque estos hashes son rápidos y están en tablas ya calculadas.",
+          "Guarda las contraseñas con Argon2id, scrypt o bcrypt (con sal propia), nunca con MD5/SHA-1/SHA-256 directos.",
+          ("MASVS-CRYPTO-1", "A02:2021", "CWE-328", "CWE-916", "ASVS-V2.4.1"), "Se usa MD5/SHA-1 junto a algo llamado contraseña.",
+          y=_r(r"(?i)pass|pwd|contrase")),
+    Regla("auth-hash-debil-js", "cripto", (JS,),
+          _r(r"\bcreateHash\s*\(\s*@LIT\s*\)"), MEDIA, "MD5 o SHA-1 usado con contraseñas",
+          "Con la base filtrada, podría descubrir contraseñas a muy alta velocidad porque estos hashes son rápidos.",
+          "Guarda las contraseñas con Argon2id, scrypt o bcrypt (con sal propia).", ("MASVS-CRYPTO-1", "A02:2021", "CWE-328", "CWE-916", "ASVS-V2.4.1"),
+          "Se usa un hash rápido junto a algo llamado contraseña.", y=_r(r"(?i)pass|pwd"), sin=_r(r"sha-?(?:256|384|512)|sha3")),
+    Regla("auth-hash-debil-dart", "cripto", (DART,),
+          _r(r"\b(?:md5|sha1)\.convert\s*\("), MEDIA, "MD5 o SHA-1 usado con contraseñas",
+          "Con la base o el archivo filtrado, podría descubrir contraseñas a muy alta velocidad porque estos hashes son rápidos.",
+          "Deriva la llave o el hash con Argon2id, scrypt o PBKDF2 con muchas iteraciones.", ("MASVS-CRYPTO-1", "A02:2021", "CWE-328", "CWE-916", "ASVS-V2.4.1"),
+          "Se usa MD5/SHA-1 junto a algo llamado contraseña.", y=_r(r"(?i)pass|pwd|contrase")),
+
+    # ---- criptografía: modos y algoritmos débiles
+    Regla("cripto-modo-debil-jvm", "cripto", JVM,
+          _r(r"\bCipher\.getInstance\s*\(\s*\"(?:AES|DES|DESede|RC4|RC2|Blowfish)(?:/ECB/\w{1,20})?\"\s*\)|\bCipher\.getInstance\s*\(\s*\"[^\"\n]{0,30}/ECB/|"
+             r"\bCipher\.getInstance\s*\(\s*\"(?:DES|DESede|RC4|RC2|Blowfish)\b"), MEDIA,
+          "Cifrado con modo ECB o algoritmo antiguo",
+          "En ECB, bloques iguales dan cifrado igual: podría ver patrones en lo cifrado, reordenar o repetir bloques; DES/RC4 se pueden romper con medios modestos.",
+          "Usa AES-GCM o ChaCha20-Poly1305 con un nonce nuevo por cada cifrado.", _NOTAS_CRIPTO, "Cipher.getInstance elige ECB (o el modo por defecto, que es ECB) o un algoritmo antiguo."),
+    Regla("cripto-modo-debil-py", "cripto", (PYTHON,),
+          _r(r"\bAES\.MODE_ECB|\bDES3?\.new\s*\(|\bARC[24]\.new\s*\(|\bBlowfish\.new\s*\(|\balgorithms\.(?:TripleDES|ARC4|Blowfish|CAST5)\b|\bmodes\.ECB\s*\("), MEDIA,
+          "Cifrado con modo ECB o algoritmo antiguo",
+          "En ECB, bloques iguales dan cifrado igual: podría ver patrones en lo cifrado, reordenar o repetir bloques; DES/RC4 se pueden romper con medios modestos.",
+          "Usa AES-GCM o ChaCha20-Poly1305 (cryptography.hazmat o Fernet) con un nonce nuevo por cada cifrado.", _NOTAS_CRIPTO,
+          "Se elige ECB o un algoritmo antiguo."),
+    Regla("cripto-modo-debil-js", "cripto", (JS,),
+          _r(r"\bcreateCipher\s*\(|\bcreateDecipher\s*\(|\bcreateCipheriv\s*\(\s*@LIT|\bAES-\d{3}-ECB\b"), MEDIA,
+          "Cifrado con modo ECB, algoritmo antiguo o createCipher (sin IV)",
+          "Sin IV propio o con ECB, lo cifrado deja ver patrones y, repetido, se puede comparar entre mensajes.",
+          "Usa createCipheriv con aes-256-gcm y un IV aleatorio nuevo por mensaje.", _NOTAS_CRIPTO, "Se usa createCipher, ECB o un algoritmo antiguo.",
+          sin=_r(r"(?i)aes-\d+-(?:gcm|ccm|ctr|cbc)|chacha20")),
+    Regla("cripto-modo-debil-dart", "cripto", (DART,),
+          _r(r"\bAESMode\.ecb\b"), MEDIA, "Cifrado con modo ECB",
+          "En ECB, bloques iguales dan cifrado igual: podría ver patrones en lo cifrado o reordenar bloques.",
+          "Usa AES-GCM (AESMode.gcm con un IV aleatorio nuevo por mensaje) o cryptography/AesGcm.", _NOTAS_CRIPTO, "Se elige el modo ECB."),
+    Regla("cripto-math-random-js", "cripto", (JS,),
+          _r(r"(?i)\b\w{0,12}(?:token|secret|password|session|nonce|otp|salt|apikey|resetcode|code)\w{0,12}\s*[=:][^\n]{0,80}\bMath\.random\s*\(\s*\)"), MEDIA,
+          "Valor de seguridad generado con Math.random",
+          "Math.random es predecible: viendo algunos valores podría deducir los siguientes y adivinar un token o código.",
+          "Usa crypto.randomBytes / crypto.randomUUID o crypto.getRandomValues.", ("MASVS-CRYPTO-1", "A02:2021", "CWE-338", "ASVS-V6.3.1"),
+          "Un valor que parece de seguridad se asigna desde Math.random."),
+
+    # ---- control de acceso
+    Regla("acceso-csrf-apagado", "control-acceso", (PYTHON, JS, JAVA, KOTLIN),
+          _r(r"\bWTF_CSRF_ENABLED\s*=\s*False|\bWTF_CSRF_CHECK_DEFAULT\s*=\s*False|@csrf_exempt\b|\bcsrf\.exempt\s*\(|\bcsrf\s*\(\s*\)\s*\.\s*disable\b|\bcsrf\s*\([^)\n]{0,80}\bdisable\b|"
+             r"\bcsrf\s*->[^\n]{0,60}\bdisable\b|\bcsrf\s*\{\s*disable\s*\(|\bcsrf\s*\(\s*AbstractHttpConfigurer::disable"), MEDIA,
+          "Protección CSRF apagada",
+          "Una página maliciosa, visitada por alguien con sesión iniciada, podría lanzar acciones en su nombre (cambiar datos, transferir) sin que se dé cuenta.",
+          "Deja activo el CSRF para sesiones con cookies (token anti-CSRF o SameSite); solo es razonable apagarlo en APIs sin cookies que usan tokens en cabeceras.",
+          ("A01:2021", "CWE-352", "ASVS-V4.2.2"), "La protección CSRF se desactiva o se exime."),
+    Regla("acceso-permitir-todo", "control-acceso", JVM,
+          _r(r"\.anyRequest\s*\(\s*\)\s*\.permitAll\s*\(|\.(?:antMatchers|requestMatchers)\s*\(\s*\"/\*\*\"\s*\)\s*\.permitAll\s*\("), MEDIA,
+          "Todas las rutas se dejan sin autenticar (permitAll)",
+          "Cualquiera que alcance el servidor podría llamar a toda la API sin identificarse.",
+          "Exige autenticación por defecto (anyRequest().authenticated()) y deja abiertas solo las rutas públicas que nombres una por una.",
+          ("A01:2021", "CWE-862", "ASVS-V4.1.1"), "La configuración de seguridad permite todas las peticiones."),
+
+    # ---- configuración
+    Regla("config-debug-py", "configuracion", (PYTHON,),
+          _r(r"\.run\s*\([^)\n]{0,150}\bdebug\s*=\s*True|^\s*(?:app\.)?debug\s*=\s*True\b|^\s*DEBUG\s*=\s*True\b|app\.config\s*\[\s*[\"']DEBUG[\"']\s*\]\s*=\s*True|"
+             r"\bFLASK_DEBUG[\"']?\s*[=:]\s*[\"']?1"), MEDIA,
+          "Modo debug encendido",
+          "El depurador interactivo o las páginas de error detalladas podrían dejar ver el código, variables, rutas internas y, en algunos servidores, ejecutar código.",
+          "Apaga el debug fuera del desarrollo: léelo de una variable de entorno y déjalo en falso por defecto.",
+          ("A05:2021", "CWE-489", "ASVS-V14.3.2"), "El modo debug está en True.", sube=_r(r"0\.0\.0\.0")),
+    Regla("config-hosts-py", "configuracion", (PYTHON,),
+          _r(r"\bALLOWED_HOSTS\s*=\s*\[\s*[\"']\*[\"']\s*\]"), MEDIA, "Django acepta cualquier Host",
+          "Podría mandar peticiones con un Host falso para envenenar enlaces (restablecer contraseña, caché) con su dominio.",
+          "Pon en ALLOWED_HOSTS solo los dominios reales del servicio.", ("A05:2021", "CWE-16", "ASVS-V14.5.3"), "ALLOWED_HOSTS es [*]."),
+    Regla("config-cors-py", "configuracion", (PYTHON,),
+          _r(r"\bCORS\s*\(\s*app\s*\)|\bCORS_ORIGIN_ALLOW_ALL\s*=\s*True|\bCORS_ALLOW_ALL_ORIGINS\s*=\s*True|\borigins\s*=\s*[\"']\*[\"']|"
+             r"\ballow_origins\s*=\s*\[\s*[\"']\*[\"']|Access-Control-Allow-Origin[\"']\s*(?:,|:|\]\s*=)\s*[\"']\*[\"']"), MEDIA,
+          "CORS abierto a cualquier origen", _CORS_ATAQUE, _CORS_FIX, ("A05:2021", "CWE-942", "ASVS-V14.5.3"),
+          "CORS se abre a todos los orígenes.", sube=_CREDENCIALES),
+    Regla("config-cors-js", "configuracion", (JS,),
+          _r(r"\bcors\s*\(\s*\)|\borigin\s*:\s*(?:true|[\"']\*[\"'])|Access-Control-Allow-Origin[\"']\s*,\s*(?:[\"']\*[\"']|req\.headers\.origin)"), MEDIA,
+          "CORS abierto a cualquier origen", _CORS_ATAQUE, _CORS_FIX, ("A05:2021", "CWE-942", "ASVS-V14.5.3"),
+          "CORS se abre a todos los orígenes.", sube=_CREDENCIALES, archivo_tiene=_r(r"cors|Access-Control")),
+    Regla("config-cors-jvm", "configuracion", JVM,
+          _r(r"@CrossOrigin(?:\s*$|\s*\(\s*\)|\s*\(\s*(?:value\s*=|origins\s*=)?\s*\{?\s*\"\*\")|\ballowedOrigins\s*\(\s*\"\*\"|\ballowedOriginPatterns\s*\(\s*\"\*\"|"
+             r"\baddAllowedOrigin\s*\(\s*\"\*\"|\banyHost\s*\(\s*\)"), MEDIA,
+          "CORS abierto a cualquier origen", _CORS_ATAQUE, _CORS_FIX, ("A05:2021", "CWE-942", "ASVS-V14.5.3"),
+          "CORS se abre a todos los orígenes.", sube=_CREDENCIALES),
+    Regla("config-stacktrace", "configuracion", (CONFIG,),
+          _r(r"^\s*server\.error\.include-(?:stacktrace|message|exception)\s*[=:]\s*(?:always|true)|^\s*spring\.h2\.console\.enabled\s*[=:]\s*true|"
+             r"^\s*management\.endpoints?\.web\.exposure\.include\s*[=:]\s*[\"']?\*|^\s*management\.endpoint\.(?:env|heapdump|shutdown)\.enabled\s*[=:]\s*true|"
+             r"^\s*debug\s*[=:]\s*true"), MEDIA,
+          "Spring expone detalles internos (stacktrace, consola H2 o endpoints de gestión)",
+          "Podría leer errores con rutas y versiones, entrar a la consola de la base o consultar endpoints que revelan configuración y memoria.",
+          "Deja los detalles de error en never/on-param, apaga la consola H2 y expón solo los endpoints de gestión necesarios, protegidos.",
+          ("A05:2021", "CWE-200", "CWE-489", "ASVS-V14.3.2"), "El archivo de configuración enciende un detalle de depuración o gestión.",
+          nombre=_r(r"^application|^bootstrap")),
+    Regla("config-cookie-spring", "autenticacion-sesiones", (CONFIG,),
+          _r(r"^\s*server\.servlet\.session\.cookie\.(?:secure|http-only)\s*[=:]\s*false"), MEDIA, "Cookie de sesión sin Secure o sin HttpOnly",
+          "Sin HttpOnly, un script inyectado podría leer la cookie; sin Secure, alguien en la red podría verla en una carga por http.",
+          "Pon secure y http-only en true.", ("A05:2021", "CWE-614", "CWE-1004", "ASVS-V3.4.1", "ASVS-V3.4.2"),
+          "La cookie de sesión se configura sin secure o http-only.", nombre=_r(r"^application|^bootstrap")),
+    Regla("config-secreto-fijo", "llaves-secretos", (CONFIG,),
+          _r(r"(?i)^\s*[\w.-]{0,60}(?:password|secret|api[_-]?key|token|private[_-]?key)[\w.-]{0,30}\s*[=:]\s*(?!\$\{|[\"']?\s*$|\*{3}|<|#)[^\s#]{4,}"), MEDIA,
+          "Credencial escrita en un archivo de configuración",
+          "Quien tenga el repositorio o el paquete (o una copia de seguridad) leería la credencial y la usaría como si fuera tuya.",
+          "Quita la credencial del archivo: usa variables de entorno o un gestor de secretos y rota la que ya se expuso.",
+          ("A07:2021", "CWE-798", "ASVS-V2.10.4"), "Una clave tipo password/secret/token trae un valor fijo en la configuración.",
+          nombre=_r(r"^application|^bootstrap"), sin=_r(r"(?i)changeme|placeholder|example|your[_-]|dummy|\$\{")),
+
+    # ---- transporte (TLS)
+    Regla("tls-apagado-py", "transporte", (PYTHON,),
+          _r(r"\bverify\s*=\s*False\b|\bssl\._create_unverified_context\b|\bCERT_NONE\b|\bcheck_hostname\s*=\s*False\b"), ALTA,
+          "Verificación de certificados TLS apagada",
+          "Alguien en la misma red (wifi pública, proxy) podría hacerse pasar por el servidor y leer o cambiar todo lo que viaja, incluidas contraseñas.",
+          "Deja la verificación activa; si el servidor usa un certificado propio, añade su CA al almacén de confianza en vez de apagar la comprobación.",
+          ("A02:2021", "CWE-295", "ASVS-V9.1.1", "MASVS-NETWORK-1"), "La verificación del certificado o del nombre del servidor está apagada.",
+          archivo_tiene=_r(r"requests|httpx|urllib|ssl|aiohttp|http\.client")),
+    Regla("tls-apagado-js", "transporte", (JS,),
+          _r(r"\brejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED[\"']?\s*\]?\s*=\s*[\"']?0|\bstrictSSL\s*:\s*false"), ALTA,
+          "Verificación de certificados TLS apagada",
+          "Alguien en la misma red (wifi pública, proxy) podría hacerse pasar por el servidor y leer o cambiar todo lo que viaja.",
+          "Deja la verificación activa; si el servidor usa un certificado propio, añade su CA en vez de apagar la comprobación.",
+          ("A02:2021", "CWE-295", "ASVS-V9.1.1", "MASVS-NETWORK-1"), "La verificación del certificado está apagada."),
+    Regla("tls-apagado-jvm", "transporte", JVM,
+          _r(r"\bNoopHostnameVerifier\b|\bALLOW_ALL_HOSTNAME_VERIFIER\b|\bTrustAllCerts\b|\btrustAllCerts\b|\bInsecureTrustManagerFactory\b|"
+             r"\bHostnameVerifier\s*\{[^}\n]{0,80}\btrue\b|\bhostnameVerifier\s*\{\s*_\s*,\s*_\s*->\s*true|\bcheckServerTrusted\s*\([^)\n]{0,100}\)\s*(?:throws[^{\n]{0,40})?\{\s*\}"), ALTA,
+          "Verificación de certificados TLS apagada",
+          "Alguien en la misma red (wifi pública, proxy) podría hacerse pasar por el servidor y leer o cambiar todo lo que viaja.",
+          "Usa el almacén de confianza del sistema; si necesitas un certificado propio, fija su huella (pinning) en lugar de aceptar todo.",
+          ("A02:2021", "CWE-295", "ASVS-V9.1.1", "MASVS-NETWORK-1"), "Se instala un verificador de certificados o de nombres que acepta todo."),
+    Regla("tls-webview-proceed", "transporte", JVM,
+          _r(r"\.proceed\s*\(\s*\)"), ALTA, "El WebView sigue adelante ante un error de certificado",
+          "Alguien en la misma red podría presentar un certificado falso y la página lo aceptaría, leyendo lo que el usuario escriba.",
+          "En onReceivedSslError llama a cancel() y muestra un aviso; no continúes.", ("A02:2021", "CWE-295", "MASVS-NETWORK-1"),
+          "onReceivedSslError llama a proceed().", ambito=_r(r"onReceivedSslError")),
+    Regla("tls-apagado-dart", "transporte", (DART,),
+          _r(r"\bbadCertificateCallback\b[^\n]{0,100}(?:=>\s*true|return\s+true)"), ALTA, "Verificación de certificados TLS apagada",
+          "Alguien en la misma red (wifi pública, proxy) podría hacerse pasar por el servidor y leer o cambiar todo lo que viaja.",
+          "Quita badCertificateCallback o decide según la huella de tu propio certificado, no aceptes todos.",
+          ("A02:2021", "CWE-295", "ASVS-V9.1.1", "MASVS-NETWORK-1"), "badCertificateCallback devuelve true siempre."),
+    Regla("http-claro", "transporte", TODOS,
+          _r(r"[\"']http://(?!localhost|127\.|10\.0\.2\.2|0\.0\.0\.0|192\.168\.|\[::1\]|www\.w3\.org|schemas\.|[\w.-]{0,40}\.(?:test|example|invalid|local)\b|example\.|"
+             r"www\.apple\.com|maven\.apache|xmlns|json-schema)[\w.-]{3,}"), BAJA,
+          "Dirección http:// sin cifrar", "Alguien en la misma red podría leer o cambiar lo que viaja por esa conexión.",
+          "Usa https:// y, en Android, no permitas tráfico en claro (cleartextTrafficPermitted en false).",
+          ("A02:2021", "CWE-319", "ASVS-V9.1.1", "MASVS-NETWORK-1"), "Hay una URL http:// que no es de la máquina local.",
+          sin=_r(r"(?i)xmlns|doctype|license|licence|apache\.org|w3\.org|namespace|<!--|@see|schema")),
+
+    # ---- almacenamiento y plataforma móvil
+    Regla("almacen-prefs-secreto-jvm", "almacenamiento", JVM,
+          _r(r"(?i)\.put(?:String)\s*\(\s*\"[^\"\n]{0,40}(?:password|passwd|pwd|pin|token|secret|api_?key|jwt|refresh|session|auth)[^\"\n]{0,40}\""), MEDIA,
+          "Un secreto se guarda en SharedPreferences sin cifrar",
+          "Con el teléfono desbloqueado, con root, o desde una copia de seguridad, podría leer el archivo de preferencias y llevarse la sesión o la contraseña.",
+          "Guarda secretos con EncryptedSharedPreferences o Android Keystore, no en preferencias normales.",
+          ("MASVS-STORAGE-1", "A02:2021", "CWE-312", "CWE-922"), "Una clave con nombre de secreto se escribe en las preferencias.",
+          archivo_tiene=_r(r"SharedPreferences|getSharedPreferences|PreferenceManager"), sin=_r(r"Encrypted")),
+    Regla("almacen-prefs-secreto-dart", "almacenamiento", (DART,),
+          _r(r"(?i)\.setString\s*\(\s*@LIT"), MEDIA, "Un secreto se guarda en shared_preferences sin cifrar",
+          "Con el teléfono desbloqueado, con root, o desde una copia de seguridad, podría leer el archivo de preferencias y llevarse la sesión o la contraseña.",
+          "Guarda secretos con flutter_secure_storage (Keystore/Keychain), no con shared_preferences.",
+          ("MASVS-STORAGE-1", "A02:2021", "CWE-312", "CWE-922"), "Una clave con nombre de secreto se escribe con shared_preferences.",
+          archivo_tiene=_r(r"shared_preferences|SharedPreferences"),
+          y=_r(r"(?i)\.setString\s*\(\s*[\"'][^\"'\n]{0,40}(?:password|passwd|pwd|pin|token|secret|api_?key|jwt|refresh|session|auth)")),
+    Regla("almacen-publico", "almacenamiento", (DART, KOTLIN, JAVA),
+          _r(r"\bMODE_WORLD_(?:READABLE|WRITEABLE)\b|\bgetExternalStoragePublicDirectory\s*\(|\bEnvironment\.getExternalStorageDirectory\s*\(|"
+             r"\bgetExternalStorageDirectory\s*\(|\bgetExternalFilesDirs?\s*\("), MEDIA,
+          "Datos en almacenamiento visible para otras apps",
+          "Otra app con permiso de almacenamiento (o alguien que conecte el teléfono a un equipo) podría leer o cambiar esos archivos.",
+          "Guarda los datos privados en el almacenamiento interno de la app (filesDir / getApplicationSupportDirectory) y cífralos si son sensibles.",
+          ("MASVS-STORAGE-2", "A02:2021", "CWE-276", "CWE-922"), "Se usa un modo o carpeta de almacenamiento accesible a otras apps."),
+    Regla("webview-js", "plataforma-movil", (DART, KOTLIN, JAVA),
+          _r(r"\bsetJavaScriptEnabled\s*\(\s*true|\bjavaScriptEnabled\s*=\s*true|\bJavaScriptMode\.unrestricted\b|\bjavascriptMode\s*:\s*JavascriptMode\.unrestricted"), BAJA,
+          "WebView con JavaScript habilitado",
+          "Si el WebView carga una página que no controlas (o con contenido inyectado), su script podría actuar dentro de la app.",
+          "Habilita JavaScript solo si hace falta, carga únicamente tus propias páginas por https y limita los puentes nativos.",
+          ("MASVS-PLATFORM-2", "A05:2021", "CWE-79"), "Se activa JavaScript en un WebView."),
+    Regla("webview-puente", "plataforma-movil", (DART, KOTLIN, JAVA),
+          _r(r"\baddJavascriptInterface\s*\(|\bsetAllowUniversalAccessFromFileURLs\s*\(\s*true|\bsetAllowFileAccessFromFileURLs\s*\(\s*true|\bsetAllowFileAccess\s*\(\s*true|"
+             r"\bJavascriptChannel\s*\("), MEDIA,
+          "WebView con puente nativo o acceso a archivos",
+          "Una página o script no confiable cargado en el WebView podría llamar a funciones de la app o leer archivos locales.",
+          "Quita el puente si no es imprescindible, exponlo solo a páginas propias, y desactiva el acceso a archivos.",
+          ("MASVS-PLATFORM-2", "A05:2021", "CWE-749"), "El WebView expone un objeto nativo o abre el acceso a archivos."),
+    Regla("webview-depuracion", "plataforma-movil", (DART, KOTLIN, JAVA),
+          _r(r"\bsetWebContentsDebuggingEnabled\s*\(\s*true"), BAJA, "Depuración remota de WebView encendida",
+          "Con un cable o un equipo conectado, podría inspeccionar el contenido del WebView y sus datos.",
+          "Enciéndela solo en compilaciones de depuración (BuildConfig.DEBUG).", ("MASVS-PLATFORM-2", "CWE-489"),
+          "Se habilita la depuración del WebView.", sin=_r(r"DEBUG|BuildConfig|isDebuggable")),
 ]
 
 # Lo que ya hacían las reglas de cripto y llaves (regla -> categoría, estándar, ataque, solución). Se les añade tras ejecutarlas.

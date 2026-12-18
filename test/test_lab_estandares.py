@@ -150,3 +150,222 @@ def test_los_textos_del_catalogo_no_traen_pasos_ni_codigo_de_ataque():
 def test_javascript_se_lee_pero_las_reglas_de_cripto_de_antes_no_se_rompen(tmp_path):
     r = fuente.analizar(escribir(tmp_path, {"src/a.js": "function f() { return 1; }\n", "app/a.py": "x = 1\n"}))
     assert r.archivos == {"javascript": 1, "python": 1} and not r.hallazgos
+
+
+# ---------------------------------------------------------------- tramo 2: autenticación, acceso, configuración, móvil, transporte, cripto
+CASOS2 = [
+    ("auth-clave-en-codigo", "app/login.py",
+     "def f(password):\n    return password == 'admin1234'\n",
+     "def f(password, guardado):\n    return verificar(password, guardado)\n"),
+    ("auth-clave-en-codigo", "lib/login.dart",
+     "bool f(String password) {\n  return password == 'secreto99';\n}\n",
+     "bool f(String password, String hash) {\n  return verificar(password, hash);\n}\n"),
+    ("auth-jwt-sin-verificar-py", "app/tok.py",
+     "import jwt\ndef f(t):\n    return jwt.decode(t, options={'verify_signature': False})\n",
+     "import jwt\ndef f(t, k):\n    return jwt.decode(t, k, algorithms=['HS256'])\n"),
+    ("auth-jwt-sin-verificar-js", "src/tok.js",
+     "const jwt = require('x');\nfunction f(t) {\n  return jwt.decode(t);\n}\n",
+     "const jwt = require('jsonwebtoken');\nfunction f(t, k) {\n  return jwt.verify(t, k);\n}\n"),
+    ("auth-cookie-sin-banderas", "src/sesion.js",
+     "app.use(session({ cookie: { secure: false, httpOnly: false } }));\n",
+     "app.use(session({ cookie: { secure: true, httpOnly: true } }));\n"),
+    ("auth-cookie-sin-banderas", "app/settings.py",
+     "SESSION_COOKIE_SECURE = False\n",
+     "SESSION_COOKIE_SECURE = True\n"),
+    ("auth-secreto-fijo", "app/settings.py",
+     "from flask import Flask\nSECRET_KEY = 'dev-123'\n",
+     "import os\nfrom flask import Flask\nSECRET_KEY = os.environ['SECRET_KEY']\n"),
+    ("auth-hash-debil-py", "app/pw.py",
+     "import hashlib\ndef f(password):\n    return hashlib.md5(password.encode()).hexdigest()\n",
+     "import hashlib\ndef f(datos):\n    return hashlib.md5(datos).hexdigest()\n"),
+    ("auth-hash-debil-jvm", "app/Pw.java",
+     'class Pw {\n  byte[] f(String password) throws Exception {\n    return MessageDigest.getInstance("MD5").digest(password.getBytes());\n  }\n}\n',
+     'class Pw {\n  byte[] f(byte[] datos) throws Exception {\n    return MessageDigest.getInstance("SHA-256").digest(datos);\n  }\n}\n'),
+    ("cripto-modo-debil-jvm", "app/Cif.java",
+     'class Cif {\n  Cipher f() throws Exception {\n    return Cipher.getInstance("AES");\n  }\n}\n',
+     'class Cif {\n  Cipher f() throws Exception {\n    return Cipher.getInstance("AES/GCM/NoPadding");\n  }\n}\n'),
+    ("cripto-modo-debil-py", "app/cif.py",
+     "from Crypto.Cipher import AES\ndef f(k):\n    return AES.new(k, AES.MODE_ECB)\n",
+     "from Crypto.Cipher import AES\ndef f(k):\n    return AES.new(k, AES.MODE_GCM)\n"),
+    ("cripto-modo-debil-js", "src/cif.js",
+     "const c = require('crypto');\nfunction f(k) {\n  return c.createCipher('aes192', k);\n}\n",
+     "const c = require('crypto');\nfunction f(k, iv) {\n  return c.createCipheriv('aes-256-gcm', k, iv);\n}\n"),
+    ("cripto-math-random-js", "src/tok.js",
+     "function f() {\n  const resetToken = Math.random().toString(36);\n  return resetToken;\n}\n",
+     "function f() {\n  const color = Math.random();\n  return color;\n}\n"),
+    ("acceso-csrf-apagado", "app/Seg.java",
+     "class Seg {\n  void f(HttpSecurity http) throws Exception {\n    http.csrf().disable();\n  }\n}\n",
+     "class Seg {\n  void f(HttpSecurity http) throws Exception {\n    http.authorizeRequests();\n  }\n}\n"),
+    ("acceso-csrf-apagado", "app/vistas.py",
+     "from django.views.decorators.csrf import csrf_exempt\n@csrf_exempt\ndef f(request):\n    return 1\n",
+     "def f(request):\n    return 1\n"),
+    ("acceso-permitir-todo", "app/Seg.java",
+     "class Seg {\n  void f(HttpSecurity http) throws Exception {\n    http.authorizeRequests().anyRequest().permitAll();\n  }\n}\n",
+     "class Seg {\n  void f(HttpSecurity http) throws Exception {\n    http.authorizeRequests().anyRequest().authenticated();\n  }\n}\n"),
+    ("config-debug-py", "app/main.py",
+     "from flask import Flask\napp = Flask(__name__)\napp.run(host='0.0.0.0', debug=True)\n",
+     "import os\nfrom flask import Flask\napp = Flask(__name__)\napp.run(debug=os.environ.get('DEBUG') == '1')\n"),
+    ("config-hosts-py", "app/settings.py",
+     "ALLOWED_HOSTS = ['*']\n", "ALLOWED_HOSTS = ['miservicio.ejemplo.test']\n"),
+    ("config-cors-py", "app/main.py",
+     "from flask import Flask\nfrom flask_cors import CORS\napp = Flask(__name__)\nCORS(app)\n",
+     "from flask import Flask\nfrom flask_cors import CORS\napp = Flask(__name__)\nCORS(app, origins=['https://miapp.ejemplo.test'])\n"),
+    ("config-cors-js", "src/srv.js",
+     "const cors = require('cors');\napp.use(cors());\n",
+     "const cors = require('cors');\napp.use(cors({ origin: 'https://miapp.ejemplo.test' }));\n"),
+    ("config-cors-jvm", "app/Ctl.java",
+     "@CrossOrigin\n@RestController\nclass Ctl {\n}\n",
+     "@CrossOrigin(origins = \"https://miapp.ejemplo.test\")\n@RestController\nclass Ctl {\n}\n"),
+    ("config-stacktrace", "src/main/resources/application.properties",
+     "server.error.include-stacktrace=always\nmanagement.endpoints.web.exposure.include=*\n",
+     "server.error.include-stacktrace=never\nmanagement.endpoints.web.exposure.include=health\n"),
+    ("config-cookie-spring", "src/main/resources/application.yml",
+     "server.servlet.session.cookie.secure: false\n", "server.servlet.session.cookie.secure: true\n"),
+    ("config-secreto-fijo", "src/main/resources/application.properties",
+     "spring.datasource.password=Hunter2xx\n", "spring.datasource.password=${DB_PASSWORD}\n"),
+    ("tls-apagado-py", "app/net.py",
+     "import requests\ndef f():\n    return requests.get('https://api.ejemplo.test', verify=False)\n",
+     "import requests\ndef f():\n    return requests.get('https://api.ejemplo.test')\n"),
+    ("tls-apagado-js", "src/net.js",
+     "const https = require('https');\nconst a = new https.Agent({ rejectUnauthorized: false });\n",
+     "const https = require('https');\nconst a = new https.Agent({ rejectUnauthorized: true });\n"),
+    ("tls-apagado-jvm", "app/Net.kt",
+     "class Net {\n  val h = NoopHostnameVerifier()\n}\n", "class Net {\n  val h = DefaultHostnameVerifier()\n}\n"),
+    ("tls-webview-proceed", "app/Web.java",
+     "class W extends WebViewClient {\n  public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) {\n    h.proceed();\n  }\n}\n",
+     "class W extends WebViewClient {\n  public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) {\n    h.cancel();\n  }\n}\n"),
+    ("tls-apagado-dart", "lib/net.dart",
+     "void f(HttpClient c) {\n  c.badCertificateCallback = (cert, host, port) => true;\n}\n",
+     "void f(HttpClient c) {\n  c.badCertificateCallback = (cert, host, port) => huellaOk(cert);\n}\n"),
+    ("http-claro", "lib/api.dart",
+     "const base = 'http://api.miapp.ejemplo-real.com/v1';\n", "const base = 'https://api.miapp.ejemplo-real.com/v1';\n"),
+    ("almacen-prefs-secreto-jvm", "app/Sesion.kt",
+     'class S {\n  fun f(ctx: Context, t: String) {\n    val p = ctx.getSharedPreferences("x", 0)\n    p.edit().putString("auth_token", t).apply()\n  }\n}\n',
+     'class S {\n  fun f(ctx: Context, t: String) {\n    val p = ctx.getSharedPreferences("x", 0)\n    p.edit().putString("tema", t).apply()\n  }\n}\n'),
+    ("almacen-prefs-secreto-dart", "lib/sesion.dart",
+     "import 'package:shared_preferences/shared_preferences.dart';\nFuture<void> f(SharedPreferences p, String t) async {\n  await p.setString('session_token', t);\n}\n",
+     "import 'package:shared_preferences/shared_preferences.dart';\nFuture<void> f(SharedPreferences p, String t) async {\n  await p.setString('tema', t);\n}\n"),
+    ("almacen-publico", "app/Arch.kt",
+     "class A {\n  fun f(c: Context) = c.getSharedPreferences(\"x\", Context.MODE_WORLD_READABLE)\n}\n",
+     "class A {\n  fun f(c: Context) = c.getSharedPreferences(\"x\", Context.MODE_PRIVATE)\n}\n"),
+    ("webview-puente", "app/Web.java",
+     "class W {\n  void f(WebView v) {\n    v.addJavascriptInterface(new Puente(), \"nativo\");\n  }\n}\n",
+     "class W {\n  void f(WebView v) {\n    v.loadUrl(\"https://miapp.ejemplo.test\");\n  }\n}\n"),
+    ("webview-js", "app/Web.kt",
+     "class W {\n  fun f(v: WebView) {\n    v.settings.setJavaScriptEnabled(true)\n  }\n}\n",
+     "class W {\n  fun f(v: WebView) {\n    v.loadUrl(\"https://miapp.ejemplo.test\")\n  }\n}\n"),
+]
+
+
+@pytest.mark.parametrize("regla,archivo,malo,bueno", CASOS2, ids=[f"{c[0]}:{c[1]}" for c in CASOS2])
+def test_tramo2_marca_lo_vulnerable_y_no_lo_seguro(tmp_path, regla, archivo, malo, bueno):
+    test_regla_marca_lo_vulnerable_y_no_lo_seguro(tmp_path, regla, archivo, malo, bueno)
+
+
+MANIFIESTO = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.ejemplo.demo">
+    <application
+        android:label="demo"
+        android:allowBackup="true"
+        android:debuggable="true"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".Entrada" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".Sync" android:exported="true"/>
+        <provider android:name=".Datos" android:authorities="demo.datos" android:exported="true"/>
+        <receiver android:name=".Seguro" android:exported="true" android:permission="demo.PERM"/>
+    </application>
+</manifest>
+"""
+
+
+def test_manifiesto_android_marca_backup_debuggable_http_y_exportados(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"android/app/src/main/AndroidManifest.xml": MANIFIESTO}))
+    ids = [h.regla for h in r.hallazgos]
+    assert {"manifiesto-debuggable", "manifiesto-backup", "manifiesto-http"} <= set(ids)
+    exportados = [h for h in r.hallazgos if h.regla == "manifiesto-exportado"]
+    assert len(exportados) == 1 and len(exportados[0].lugares) == 2           # el servicio y el provider; ni la MAIN ni la que tiene permiso
+    assert all(h.estandar and h.enlace.startswith("https://") for h in r.hallazgos)
+
+
+def test_manifiesto_sano_no_marca_nada_grave(tmp_path):
+    sano = MANIFIESTO.replace('android:allowBackup="true"', 'android:allowBackup="false"').replace('android:debuggable="true"', "").replace(
+        'android:usesCleartextTraffic="true"', "").replace('<service android:name=".Sync" android:exported="true"/>', "").replace(
+        '<provider android:name=".Datos" android:authorities="demo.datos" android:exported="true"/>', "")
+    r = fuente.analizar(escribir(tmp_path, {"AndroidManifest.xml": sano}))
+    assert not r.hallazgos
+
+
+def test_config_de_red_y_ats(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "res/xml/network_security_config.xml": '<network-security-config>\n<base-config cleartextTrafficPermitted="true">\n<trust-anchors>\n<certificates src="user"/>\n</trust-anchors>\n</base-config>\n</network-security-config>\n',
+        "ios/Runner/Info.plist": "<plist><dict>\n<key>NSAllowsArbitraryLoads</key>\n<true/>\n</dict></plist>\n"}))
+    assert {"manifiesto-http-config", "manifiesto-ca-usuario", "plist-ats"} <= reglas(r)
+
+
+IDOR_PY = """from flask import Flask
+from flask_login import login_required
+app = Flask(__name__)
+
+@app.route('/pedidos/<int:pedido_id>')
+@login_required
+def ver(pedido_id):
+    return Pedido.query.get(pedido_id).to_json()
+"""
+IDOR_PY_OK = IDOR_PY.replace("return Pedido.query.get(pedido_id).to_json()",
+                             "p = Pedido.query.get(pedido_id)\n    if p.owner_id != current_user.id:\n        abort(403)\n    return p.to_json()")
+IDOR_JS = """const express = require('express');
+const router = express.Router();
+router.get('/facturas/:id', async (req, res) => {
+  const f = await Factura.findById(req.params.id);
+  res.json(f);
+});
+"""
+IDOR_JS_OK = IDOR_JS.replace("Factura.findById(req.params.id)", "Factura.findOne({ _id: req.params.id, userId: req.user.id })")
+IDOR_JAVA = """@RestController
+class Ctl {
+  @GetMapping("/cuentas/{id}")
+  public Cuenta ver(@PathVariable Long id) {
+    return repo.findById(id).orElseThrow();
+  }
+}
+"""
+IDOR_JAVA_OK = IDOR_JAVA.replace("public Cuenta ver(@PathVariable Long id)", "public Cuenta ver(@PathVariable Long id, Principal principal)").replace(
+    "return repo.findById(id).orElseThrow();", "return repo.findByIdAndOwner(id, principal.getName()).orElseThrow();")
+
+
+@pytest.mark.parametrize("archivo,malo,bueno", [("app/rutas.py", IDOR_PY, IDOR_PY_OK), ("src/rutas.js", IDOR_JS, IDOR_JS_OK),
+                                                ("app/Ctl.java", IDOR_JAVA, IDOR_JAVA_OK)])
+def test_idor_ruta_con_id_sin_dueno(tmp_path, archivo, malo, bueno):
+    r = fuente.analizar(escribir(tmp_path / "m", {archivo: malo}))
+    h = [h for h in r.hallazgos if h.regla == "idor"]
+    assert len(h) == 1 and "CWE-639" in h[0].estandar and h[0].nivel == "media"
+    assert not [h for h in fuente.analizar(escribir(tmp_path / "b", {archivo: bueno})).hallazgos if h.regla == "idor"]
+
+
+def test_servicio_web_sin_autenticacion_en_todo_el_proyecto(tmp_path):
+    sin = "from flask import Flask\napp = Flask(__name__)\n\n@app.post('/borrar')\ndef borrar():\n    return 'ok'\n"
+    r = fuente.analizar(escribir(tmp_path / "s", {"app/main.py": sin}))
+    assert [h.regla for h in r.hallazgos if h.regla == "sin-autenticacion"] == ["sin-autenticacion"]
+    con = sin.replace("from flask import Flask", "from flask import Flask\nfrom flask_login import login_required")
+    assert "sin-autenticacion" not in reglas(fuente.analizar(escribir(tmp_path / "c", {"app/main.py": con})))
+    solo_lectura = "from flask import Flask\napp = Flask(__name__)\n\n@app.get('/x')\ndef x():\n    return 'ok'\n"
+    assert "sin-autenticacion" not in reglas(fuente.analizar(escribir(tmp_path / "l", {"app/main.py": solo_lectura})))
+
+
+def test_registros_login_y_comentarios_no_son_registro(tmp_path):
+    texto = ("def login(password):\n    return password\n\ndef log_message(self, *args):  # nada a consola: lleva el token\n    pass\n"
+             "def f(password):\n    return login(password)\n")
+    assert "registro-sensible" not in reglas(fuente.analizar(escribir(tmp_path, {"app/a.py": texto})))
+
+
+def test_una_regex_escrita_en_el_codigo_no_es_el_fallo(tmp_path):
+    texto = "import re\nRX = re.compile(r'WTF_CSRF_ENABLED\\s*=\\s*False')\n"
+    assert not fuente.analizar(escribir(tmp_path, {"app/a.py": texto})).hallazgos
+
+
+def test_ssrf_no_marca_un_cliente_http_que_usa_la_palabra_request(tmp_path):
+    texto = ("import requests\ndef pedir(url_base, request_id):\n    return requests.post(url_base + '/api', json={'id': request_id})\n")
+    assert "ssrf-py" not in reglas(fuente.analizar(escribir(tmp_path, {"app/cliente.py": texto})))

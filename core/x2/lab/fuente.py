@@ -1176,6 +1176,7 @@ def analizar(carpeta: Path) -> Resultado:
             prefijo = ""
     r.hallazgos += regla_llaves(llaves, git_bytes, raiz_git is not None, prefijo)
     r.reglas_vistas["archivo-llave"] = len(llaves)
+    r.hallazgos += estandares.cerrar(ctx, r)
     estandares.anotar(r.hallazgos)
     r.senales = len(r.hallazgos)
     for h in r.hallazgos:

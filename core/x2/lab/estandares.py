@@ -63,6 +63,11 @@ def _aplica(regla: Regla, arch, i: int, texto_archivo: list, funcion: list) -> b
             texto_archivo[0] = "\n".join(arch.lineas)
         if not regla.archivo_tiene.search(texto_archivo[0]):
             return False
+    if regla.archivo_sin is not None:
+        if texto_archivo[0] is None:
+            texto_archivo[0] = "\n".join(arch.lineas)
+        if regla.archivo_sin.search(texto_archivo[0]):
+            return False
     if regla.ambito is not None or regla.sin_ambito is not None:
         if funcion[0] is None or funcion[1] != i:
             funcion[0], funcion[1] = fuente.alcance_funcion(arch, i), i
@@ -75,8 +80,11 @@ def _aplica(regla: Regla, arch, i: int, texto_archivo: list, funcion: list) -> b
 
 # ------------------------------------------------------------------ registros con datos sensibles
 
-RE_LOG = re.compile(r"(?:\blogging\.\w{1,12}|\blogger\.\w{1,12}|\blog(?:ger)?\.\w{1,12}|\bprint(?:ln|f)?|\bpprint|\bLog\.[dviwe]|\bTimber\.\w{1,8}|"
-                    r"\bSystem\.(?:out|err)\.print\w{0,7}|\bdebugPrint|\bconsole\.\w{1,8}|\blog\w{0,10}|\bNSLog|\bLogger\.\w{1,8})\s*\(")
+RE_LOG = re.compile(r"(?:\blogging\.\w{1,12}|\blogger\.\w{1,12}|\blog\.\w{1,12}|\bprint(?:ln|f)?|\bpprint|\bLog\.[dviwe]|\bTimber\.\w{1,8}|"
+                    r"\bSystem\.(?:out|err)\.print\w{0,7}|\bdebugPrint|\bconsole\.\w{1,8}|\blog\s*|\blog(?:d|e|i|w|v|Info|Debug|Warn|Error)\s*|\bNSLog|\bLogger\.\w{1,8})\s*\(")
+RE_DEFINICION = re.compile(r"\s*(?:@\w+\s+)*(?:async\s+)?(?:def|fun|function|void|Future|override|public|private|protected|static)\b")
+RE_COMENTARIO_FINAL = re.compile(r"\s#\s.*$|\s//\s.*$")
+RE_ES_REGEX = re.compile(r"\bre\.(?:compile|search|match|sub)\(|\b_r\(|Pattern\.compile\(|\bRegex\(|new RegExp\(")
 RE_LITERAL = re.compile(r"\"(?:[^\"\\\n]|\\.){0,300}\"|'(?:[^'\\\n]|\\.){0,300}'|`(?:[^`\\\n]|\\.){0,300}`")
 RE_INTERPOLADO = re.compile(r"\$\{([^}\n]{0,100})\}|\$([A-Za-z_]\w{0,40})|(?<!\$)\{([^{}\n]{0,100})\}")
 RE_SENSIBLE = re.compile(r"(?i)[A-Za-z_]\w{0,40}")
@@ -101,12 +109,15 @@ def regla_registros(arch, ctx):
     if arch.lenguaje == CONFIG:
         return salida
     for i, linea in enumerate(arch.lineas):
-        if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea) or not RAICES_SENSIBLES.search(linea):
+        if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea) or not RAICES_SENSIBLES.search(linea) or RE_DEFINICION.match(linea):
             continue
-        m = RE_LOG.search(linea)
+        linea_codigo = RE_COMENTARIO_FINAL.sub("", linea)
+        if not RAICES_SENSIBLES.search(linea_codigo):
+            continue
+        m = RE_LOG.search(linea_codigo)
         if not m:
             continue
-        resto = _sin_literales(linea[m.end():])
+        resto = _sin_literales(linea_codigo[m.end():])
         for ident in RE_SENSIBLE.finditer(resto):
             palabra = ident.group(0)
             if not RAICES_SENSIBLES.search(palabra) or SUFIJOS_NO.search(palabra):
@@ -126,6 +137,223 @@ def regla_registros(arch, ctx):
     return salida
 
 
+# ------------------------------------------------------------------ manifiestos de Android e Info.plist (XML en varias líneas)
+
+EXTRAS = []          # reglas con lógica propia: (arch, ctx) -> [Hallazgo]
+MAX_XML = 300_000
+
+
+def _crear(id_, categoria, nivel, titulo, falla, estandar, ataque, solucion, arch, i, fragmento="", dudoso=False, inferencias=None):
+    return fuente.Hallazgo(id_, nivel, arch.relativa, i + 1, titulo, [f"En {arch.relativa}:{i + 1}: {falla}"], inferencias or [],
+                           fragmento or fuente._recorte(arch.lineas[i] if i < len(arch.lineas) else ""), dudoso=dudoso, categoria=categoria,
+                           estandar=list(estandar), ataque=ataque, solucion=solucion, enlace=catalogo.enlace(estandar))
+
+
+RE_APP = re.compile(r"<application\b([^>]{0,3000})>", re.S)
+RE_COMPONENTE = re.compile(r"<(activity|activity-alias|service|receiver|provider)\b([^>]{0,1500})>", re.S)
+
+
+def regla_manifiesto(arch, ctx):
+    if arch.lenguaje != CONFIG:
+        return []
+    nombre = _nombre_base(arch.relativa)
+    if nombre not in ("androidmanifest.xml", "network_security_config.xml", "info.plist"):
+        return []
+    texto = "\n".join(arch.lineas)[:MAX_XML]
+    texto_sin_comentarios = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), texto, flags=re.S)
+    salida = []
+
+    def linea_de(pos):
+        return texto_sin_comentarios.count("\n", 0, pos)
+
+    if nombre == "androidmanifest.xml":
+        app = RE_APP.search(texto_sin_comentarios)
+        if app:
+            etiqueta = app.group(1)
+            base = linea_de(app.start())
+            if re.search(r"android:debuggable\s*=\s*\"true\"", etiqueta):
+                salida.append(_crear("manifiesto-debuggable", "plataforma-movil", ALTA, "La app se puede depurar (debuggable)",
+                                     "android:debuggable=\"true\" en <application>.", ("MASVS-RESILIENCE-4", "A05:2021", "CWE-489"),
+                                     "Con un cable o un equipo conectado, podría conectar un depurador a la app y leer o cambiar su memoria y sus datos.",
+                                     "Quita android:debuggable (lo pone el sistema de compilación solo en depuración).", arch, base))
+            permisivo = re.search(r"android:allowBackup\s*=\s*\"true\"", etiqueta)
+            if permisivo or "android:allowBackup" not in etiqueta:
+                salida.append(_crear("manifiesto-backup", "almacenamiento", MEDIA if permisivo else BAJA,
+                                     "La app permite copias de seguridad de sus datos" if permisivo else "La app no declara allowBackup",
+                                     "allowBackup=\"true\" en <application>." if permisivo else "<application> no declara android:allowBackup (por omisión es verdadero en versiones antiguas).",
+                                     ("MASVS-STORAGE-2", "A05:2021", "CWE-530"),
+                                     "Quien tenga el teléfono (o una copia de seguridad en la nube o en un equipo) podría extraer los datos privados de la app sin root.",
+                                     "Pon android:allowBackup=\"false\" o define reglas de copia (dataExtractionRules) que excluyan lo sensible.", arch, base, dudoso=not permisivo))
+            if re.search(r"android:usesCleartextTraffic\s*=\s*\"true\"", etiqueta):
+                salida.append(_crear("manifiesto-http", "transporte", MEDIA, "La app permite tráfico http sin cifrar",
+                                     "android:usesCleartextTraffic=\"true\".", ("MASVS-NETWORK-1", "A02:2021", "CWE-319"),
+                                     "Alguien en la misma red podría leer o cambiar lo que viaja por http.",
+                                     "Quita la opción (o ponla en false) y usa https en todo.", arch, base))
+        for m in RE_COMPONENTE.finditer(texto_sin_comentarios):
+            etiqueta = m.group(2)
+            if not re.search(r"android:exported\s*=\s*\"true\"", etiqueta) or "android:permission" in etiqueta:
+                continue
+            fin = texto_sin_comentarios.find("</" + m.group(1), m.end(), m.end() + 3000)
+            cuerpo = texto_sin_comentarios[m.end():fin if fin != -1 else m.end() + 1500]
+            if "android.intent.action.MAIN" in cuerpo:
+                continue                                     # la pantalla de entrada tiene que estar exportada
+            salida.append(_crear(
+                "manifiesto-exportado", "plataforma-movil", ALTA if m.group(1) == "provider" else MEDIA,
+                f"Componente Android exportado sin permiso ({m.group(1)})", f"<{m.group(1)}> con android:exported=\"true\" y sin android:permission.",
+                ("MASVS-PLATFORM-1", "A01:2021", "CWE-926"),
+                "Otra app instalada en el mismo teléfono podría llamarlo o leer sus datos sin que el usuario lo sepa.",
+                "Pon exported=\"false\" si solo lo usa tu app; si debe ser público, exige un permiso propio y valida todo lo que reciba.",
+                arch, linea_de(m.start()), dudoso=True,
+                inferencias=["Puede ser intencionado (un enlace profundo, un servicio público); revísalo."]))
+    elif nombre == "network_security_config.xml":
+        for rx, id_, titulo, falla, ataque, fix in (
+                (r"cleartextTrafficPermitted\s*=\s*\"true\"", "manifiesto-http-config", "La configuración de red permite http sin cifrar",
+                 "cleartextTrafficPermitted=\"true\".", "Alguien en la misma red podría leer o cambiar lo que viaja por http.", "Ponlo en false salvo para dominios concretos."),
+                (r"<certificates\s+src\s*=\s*\"user\"", "manifiesto-ca-usuario", "La app confía en certificados instalados por el usuario",
+                 "<certificates src=\"user\"> en la configuración de red.", "Un certificado instalado en el teléfono (por un proxy de inspección o por malware) permitiría leer el tráfico cifrado de la app.",
+                 "Confía solo en las CA del sistema (y fija tu certificado) en producción.")):
+            for m in re.finditer(rx, texto_sin_comentarios):
+                salida.append(_crear(id_, "transporte", MEDIA, titulo, falla, ("MASVS-NETWORK-1", "A02:2021", "CWE-295" if "user" in rx else "CWE-319"),
+                                     ataque, fix, arch, linea_de(m.start()), dudoso=True))
+    else:
+        for m in re.finditer(r"<key>NSAllowsArbitraryLoads</key>\s*<true\s*/>", texto_sin_comentarios):
+            salida.append(_crear("plist-ats", "transporte", MEDIA, "iOS permite conexiones sin cifrar (ATS apagado)",
+                                 "NSAllowsArbitraryLoads es verdadero.", ("MASVS-NETWORK-1", "A02:2021", "CWE-319"),
+                                 "Alguien en la misma red podría leer o cambiar lo que viaja por http.",
+                                 "Quita la excepción global y permite http solo para dominios concretos que lo necesiten.", arch, linea_de(m.start()), dudoso=True))
+    return salida
+
+
+# ------------------------------------------------------------------ control de acceso: ruta que usa un id sin mirar de quién es
+
+RE_RUTA_PY = re.compile(r"^\s*@\w+(?:\.\w+)*\.(?:route|get|post|put|delete|patch|api_route)\s*\(")
+RE_RUTA_JS = re.compile(r"\b(?:app|router|\w{1,20}Router)\.(?:get|post|put|delete|patch)\s*\(\s*[\"'`][^\"'`\n]{0,120}:\w{0,20}[iI]d\w{0,20}")
+RE_RUTA_JVM = re.compile(r"^\s*@(?:Get|Post|Put|Delete|Patch|Request)Mapping\b")
+RE_PEDIR_PY = re.compile(r"get_or_404|first_or_404|get_object_or_404|\.get\(\s*\w{0,20}(?:_id|id|pk)\b|filter_by\(\s*\w{0,12}id\w{0,12}\s*=|"
+                         r"\.filter\(\s*(?:\w+\.)?(?:id|pk)\s*==|objects\.(?:get|filter)\(\s*(?:pk|id)\s*=|\.query\.get\(|find_one\(\s*\{\s*[\"']_id")
+RE_PEDIR_JS = re.compile(r"\.(?:findById|findByPk|findOne|findUnique|findFirst|findByIdAndUpdate|findByIdAndDelete|findByIdAndRemove|deleteOne|updateOne)\s*\(|\bSELECT\b")
+RE_PEDIR_JVM = re.compile(r"\.(?:findById|getById|getOne|getReferenceById|findByIdOrNull|selectById|selectByPrimaryKey)\s*\(")
+RE_ID_PARAM = re.compile(r"(?i)@PathVariable|@RequestParam|call\.parameters|\bpk\b|\w{0,20}(?:_id|Id|id)\b\s*[,)=:]")
+RE_DUENO = re.compile(r"(?i)current_user|request\.user|\bg\.user|get_jwt_identity|session\[|session\.get|owner|user_id|userid|\.user\b|created_by|createdby|author|tenant|org_id|"
+                      r"has_perm|permission|can_|\bcan\(|authoriz|abort\(\s*40[13]|PermissionDenied|Forbidden|HTTP_40[13]|\b40[13]\b|is_admin|isAdmin|role|principal|authentication|"
+                      r"SecurityContextHolder|getUserPrincipal|@PreAuthorize|@PostAuthorize|@Secured|@RolesAllowed|hasPermission|currentUser|req\.user|req\.session|res\.locals|"
+                      r"req\.auth|ability|accessDenied")
+RE_PRIVADO = re.compile(r"(?i)user|account|profile|order|invoice|payment|message|document|file|card|wallet|note|ticket|booking|address|setting|private|secret|device|patient|record|"
+                        r"cuenta|perfil|pedido|factura|pago|mensaje|documento|nota|reserva|direcci")
+
+
+def _bloque(arch, i, tope=60):
+    """De la línea i a su cierre por sangría (para callbacks de Express y métodos de Spring)."""
+    base = fuente._sangria(arch.lineas[i])
+    fin = min(len(arch.lineas) - 1, i + tope)
+    for k in range(i + 1, min(len(arch.lineas), i + tope + 1)):
+        l = arch.lineas[k]
+        if l.strip() and fuente._sangria(l) <= base and not l.lstrip().startswith((".", "@")):
+            fin = k
+            break
+    return "\n".join(arch.lineas[i:fin + 1])
+
+
+def regla_idor(arch, ctx):
+    if arch.lenguaje not in ("python", "javascript", "java", "kotlin"):
+        return []
+    salida = []
+    for i, linea in enumerate(arch.lineas):
+        if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea):
+            continue
+        cuerpo = firma = None
+        if arch.lenguaje == "python" and RE_RUTA_PY.match(linea):
+            j = i + 1
+            while j < min(len(arch.lineas), i + 6) and not re.match(r"\s*(?:async\s+)?def\s", arch.lineas[j]):
+                j += 1
+            if j >= len(arch.lineas) or not re.match(r"\s*(?:async\s+)?def\s", arch.lineas[j]):
+                continue
+            firma, cuerpo, pedir = arch.lineas[j], "\n".join(arch.lineas[i:j]) + "\n" + fuente.alcance_funcion(arch, j), RE_PEDIR_PY
+        elif arch.lenguaje == "javascript" and RE_RUTA_JS.search(linea):
+            firma, cuerpo, pedir = linea, _bloque(arch, i), RE_PEDIR_JS
+        elif arch.lenguaje in ("java", "kotlin") and RE_RUTA_JVM.match(linea):
+            j = i + 1
+            while j < min(len(arch.lineas), i + 6) and not re.search(r"\(", arch.lineas[j]):
+                j += 1
+            if j >= len(arch.lineas):
+                continue
+            firma, cuerpo, pedir = arch.lineas[j], linea + "\n" + _bloque(arch, j, 80), RE_PEDIR_JVM
+        else:
+            continue
+        if arch.lenguaje == "javascript" and not re.search(r"req\.params", cuerpo):
+            continue
+        if not RE_ID_PARAM.search(firma + "\n" + (cuerpo if arch.lenguaje != "python" else "")) or not pedir.search(cuerpo) or RE_DUENO.search(cuerpo):
+            continue
+        nivel = MEDIA if RE_PRIVADO.search(linea + firma + cuerpo[:600]) else BAJA
+        salida.append(_crear(
+            "idor", "control-acceso", nivel, "La ruta busca un objeto por id sin comprobar de quién es",
+            "Una ruta recibe un id y carga el objeto, y en su cuerpo no vi que mire al usuario autenticado, al dueño ni un permiso.",
+            ("A01:2021", "CWE-639", "ASVS-V4.2.1"),
+            "Cualquier usuario con cuenta podría cambiar el id y ver o modificar los datos de otros usuarios (referencia directa insegura a objetos).",
+            "Comprueba en el servidor que el objeto pertenece al usuario autenticado (o que tiene permiso) antes de devolverlo o cambiarlo, y filtra la consulta por dueño.",
+            arch, i, dudoso=True,
+            inferencias=["La comprobación podría estar en un decorador, un filtro o un middleware que no veo; si el recurso es público, no hay problema."]))
+    return salida
+
+
+# ------------------------------------------------------------------ pila del proyecto y autenticación (para el modelo de amenazas y la regla de rutas sin login)
+
+PILA = (
+    ("movil", re.compile(r"package:flutter/|\bimport\s+android\.|\bimport\s+androidx\.|\bUIKit\b|AndroidManifest|<manifest\b|NSAllowsArbitraryLoads|react-native")),
+    ("web", re.compile(r"\bfrom\s+flask\s+import|\bimport\s+flask\b|\bfrom\s+django|\bimport\s+django|\bfrom\s+fastapi|\bimport\s+fastapi|\bfrom\s+aiohttp\s+import\s+web|"
+                       r"\bimport\s+bottle|\bimport\s+tornado|org\.springframework\.web|@RestController|@Controller\b|io\.ktor\.server|javax\.servlet|jakarta\.servlet|"
+                       r"require\s*\(\s*['\"]express['\"]|from\s+['\"]express['\"]|require\s*\(\s*['\"](?:fastify|koa|@hapi/hapi)['\"]|from\s+['\"](?:fastify|koa|@nestjs/common)['\"]|\bshelf_router\b")),
+    ("nube", re.compile(r"(?i)\b(?:boto3|botocore|aws-sdk|@aws-sdk|com\.amazonaws|software\.amazon\.awssdk|google\.cloud|firebase_\w+|cloud_firestore|com\.google\.firebase|"
+                        r"firebase-admin|azure\.\w+|supabase|appwrite|s3client|gcloud)\b")),
+    ("red", re.compile(r"package:http/|package:dio/|\bimport\s+okhttp3|\bretrofit2\b|HttpURLConnection|\bimport\s+requests\b|\bimport\s+urllib|\bimport\s+httpx|"
+                       r"require\s*\(\s*['\"]axios['\"]|from\s+['\"]axios['\"]|\bfetch\s*\(|\bURLSession\b")),
+    ("local", re.compile(r"shared_preferences|SharedPreferences|sqflite|\bHive\b|\bisar\b|\bandroidx\.room\b|\bSQLiteOpenHelper\b|\bimport\s+sqlite3\b|flutter_secure_storage|"
+                         r"EncryptedSharedPreferences|\bdrift\b")),
+)
+RE_AUTH = re.compile(r"(?i)login_required|flask_login|flask_jwt|jwt_required|@PreAuthorize|@Secured|SecurityFilterChain|EnableWebSecurity|spring-boot-starter-security|"
+                     r"\bpassport\b|express-session|jsonwebtoken|express-jwt|\bauthenticate\s*\(|\bauthentication\b|\bbearer\b|isAuthenticated|before_request|HTTPBasicAuth|"
+                     r"\boauth|Depends\(\s*get_current|permission_classes|IsAuthenticated|\binstall\s*\(\s*Authentication|\bauthenticate\s*\{|\bAuthorization\b|"
+                     r"auth_required|@login|requireAuth|ensureAuth|verifyToken|checkAuth|django\.contrib\.auth|\bfirebase_auth\b|FirebaseAuth")
+RE_RUTA_ESTADO = re.compile(r"^\s*@\w+(?:\.\w+)*\.(?:post|put|delete|patch)\s*\(|route\s*\([^)\n]{0,120}methods\s*=\s*\[[^\]\n]{0,60}(?:POST|PUT|DELETE|PATCH)|"
+                            r"^\s*@(?:Post|Put|Delete|Patch)Mapping\b|\b(?:app|router|\w{1,20}Router)\.(?:post|put|delete|patch)\s*\(\s*['\"`]|"
+                            r"^\s*(?:post|put|delete|patch)\s*\(\s*\"/")
+
+
+def detectar_pila(arch, ctx):
+    """Anota en `ctx` qué clase de proyecto es (móvil, web, nube…), si menciona autenticación y dónde hay rutas que cambian estado."""
+    texto = "\n".join(l for l in arch.lineas if len(l) <= MAX_LINEA_REGLA and not _comentario(arch, l))
+    for etiqueta, rx in PILA:
+        m = rx.search(texto)
+        if m and len(ctx.pila.setdefault(etiqueta, [])) < 3:
+            ctx.pila[etiqueta].append(f"{arch.relativa}: {fuente._recorte(m.group(0), 50)}")
+    if arch.lenguaje == CONFIG and re.search(r"spring-boot-starter-security", texto):
+        ctx.auth = True
+    if arch.lenguaje != CONFIG and RE_AUTH.search(texto):
+        ctx.auth = True
+    if arch.lenguaje in ("python", "javascript", "java", "kotlin") and ctx.pila.get("web"):
+        for i, l in enumerate(arch.lineas):
+            if len(l) <= MAX_LINEA_REGLA and RE_RUTA_ESTADO.search(l) and not _comentario(arch, l) and len(ctx.rutas) < 50:
+                ctx.rutas.append((arch.relativa, i + 1))
+
+
+def cerrar(ctx, resultado) -> list:
+    """Hallazgos que solo se ven mirando todo el proyecto."""
+    salida = []
+    if ctx.rutas and not ctx.auth:
+        archivo, linea = ctx.rutas[0]
+        h = fuente.Hallazgo(
+            "sin-autenticacion", MEDIA, archivo, linea, "El servicio tiene rutas que cambian datos y no vi autenticación en ningún archivo",
+            [f"Hay {len(ctx.rutas)} ruta(s) que aceptan POST/PUT/DELETE/PATCH (la primera en {archivo}:{linea}) y en todo el proyecto no vi login, token, sesión ni control de acceso."],
+            ["La autenticación podría estar en un proxy, un API gateway o un framework que no veo; si el servicio es solo local, baja la gravedad."],
+            "", dudoso=True, categoria="control-acceso", estandar=["A01:2021", "CWE-306", "ASVS-V4.1.1"],
+            ataque="Cualquiera que alcance el servicio podría crear, cambiar o borrar datos sin identificarse.",
+            solucion="Exige autenticación en cada ruta que cambia datos (sesión o token) y comprueba permisos en el servidor, no en la pantalla.",
+            enlace=catalogo.enlace(("CWE-306",)))
+        h.lugares = [f"{a}:{n}" for a, n in ctx.rutas[:10]]
+        salida.append(h)
+    return salida
+
+
 # ------------------------------------------------------------------ motor
 
 def revisar(arch, ctx) -> list:
@@ -139,8 +367,8 @@ def revisar(arch, ctx) -> list:
     texto_archivo = [None]
     funcion = [None, -1]
     for i, linea in enumerate(arch.lineas):
-        if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea) or not linea.strip():
-            continue
+        if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea) or not linea.strip() or RE_ES_REGEX.search(linea):
+            continue                                       # una regex escrita en el código (p. ej. este catálogo) no es el fallo que describe
         for regla in reglas:
             try:
                 if not _aplica(regla, arch, i, texto_archivo, funcion):
@@ -154,10 +382,14 @@ def revisar(arch, ctx) -> list:
     salida += regla_registros(arch, ctx)
     for extra in EXTRAS:
         salida += extra(arch, ctx)
+    if not fuente._en_pruebas(arch.relativa):
+        detectar_pila(arch, ctx)
     return salida
 
 
-EXTRAS = []          # reglas con lógica propia: (arch, ctx) -> [Hallazgo]
+
+
+EXTRAS += [regla_manifiesto, regla_idor]
 
 
 def anotar(hallazgos: list):
