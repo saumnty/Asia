@@ -1109,3 +1109,48 @@ Argon2id de `cryptography`), `llavero.py`, `cifrado_cmd.py` (`/cifra`, `/descifr
 desencripta/descifra <ruta>»), `cifrado_sugerir.py`, `secreto.py` (contraseña oculta) y `cifrado_registro.py` (bitácora y huellas).
 Permisos: solo el origen `asia`, siempre pregunta, sin «siempre» (`core/permissions/engine.py`). Lo cifrado lleva la etiqueta
 `cifrado` (`core/provenance.py`): nunca sale a un proveedor, tampoco por la regla de sensible y difícil.
+
+## 24. Laboratorio · ingeniería inversa de binarios, apps, firmware y Android (18-dic, rama `laboratorio-plus`)
+
+**Qué ya existía (S+):** lectores estáticos propios (PE, ELF, APK, firmware), Ghidra real sin cabeza (`ghidra_real.py`),
+`/laboratorio comparar`, adaptadores simulados de Frida y ARTEX. Asia empaquetada con PyInstaller se reconoce por su cookie. Nada
+de esto ejecuta el objetivo.
+
+**Qué se añade (todo detrás de `asia_2_x`, simulado por defecto):**
+
+| Pieza | Qué hace | Ejecuta algo | Dónde corre |
+|---|---|---|---|
+| `/laboratorio binario\|apk\|firmware` | estático, informe en `docs/laboratorio/` | no | PC (solo lee) |
+| `/laboratorio adaptador ghidra` | Ghidra sin cabeza: copia con nombre neutro, Job Object (3 GB, 420 s), sin shell | Ghidra, no el objetivo | PC, **con tu «sí»** cada vez |
+| `/laboratorio dinamico <ruta>` (**nuevo**) | prepara un **paquete**: copia con nombre neutro + `manifest.json` | **nada** | PC (solo escribe en `data/laboratorio/dinamico/`) |
+| `scripts/x2/lab/frida_en_vm.ps1` (**nuevo**) | lanza la muestra con Frida con tope de tiempo | **sí, el objetivo** | **solo dentro de una VM o emulador sin red**, lo corres tú |
+| `scripts/x2/lab/instalar_re.ps1` (**nuevo**) | venv aparte con Frida; simulacro por defecto, hash y tamaño antes, pide «SI» | instala | tú, a mano |
+
+**Por qué lo dinámico no corre en la PC.** Un Job Object (RAM, tiempo, árbol de procesos) acota recursos, **no** archivos, registro
+ni red; sin administrador no hay cortafuegos del sistema. Ejecutar un binario ajeno ahí no es un sandbox. Por eso Asia solo
+**prepara** el paquete y el análisis dinámico se hace donde el aislamiento es real. Tu equipo es Windows 11 Home (sin Hyper-V ni
+Windows Sandbox: sin verificar); la VM sería VirtualBox/VMware Player o el emulador de Android Studio: instalarlos queda como tu «sí».
+
+**Reglas del sandbox (valen para todo lo que toque una muestra):**
+1. Objetivo anotado en `reversa.objetivos` (propio o con permiso escrito), también si es Asia empaquetada; si no, se niega.
+2. Lectura de la muestra por el motor de permisos; un solo `open` con `fstat`, tope de 128 MB, sin enlaces.
+3. Copia con nombre neutro (`m_<sha16>.bin`, sin extensión ejecutable): el nombre original no llega al paquete ni al script.
+4. El manifiesto solo lleva valores que calcula el código (hash, tipo, topes); nada que diga la muestra.
+5. El script de la VM se niega si no pones `-ConfirmoVM`, si hay ruta por defecto o si llega a internet, o si el hash no coincide;
+   tope de tiempo de 300 s (mata el árbol); salida acotada a 1 MB; no descarga ni instala nada.
+6. Los scripts de Frida **solo observan** (no cambian argumentos ni retornos, no llaman nada) y limitan a 2000 eventos.
+7. Lo que sale de la VM es **dato**: pasa por el mismo filtro de secretos y de órdenes que los informes; nunca instrucción.
+8. Con `confidential_mode: local` nada cambia (no hay red), pero el modelo sin censura no se usa (sección 25).
+
+**Android.** El APK se analiza en estático (manifiesto, permisos, componentes, dex). Para lo dinámico: emulador con Wi-Fi y datos
+apagados (`frida_en_vm.ps1` lo hace con `adb shell svc`) y `frida-server` que **tú** pones en el emulador (no se descarga desde aquí).
+Un dispositivo físico no se usa.
+
+**Firmware.** Solo estático (firmas, sistemas de archivos, entropía). Emularlo (QEMU/Firmadyne) queda fuera: sin diseño aún.
+
+**Apps (Electron, .NET, PyInstaller).** Se reconocen y se listan (PyInstaller por su cookie); extraerlas o descompilarlas usa
+herramientas aparte (sección S+, `rea`: revisado, **no instalado**). `rea` tiene MCP por HTTP sin autenticación y `npx` que descarga
+al vuelo: no se conecta sin los límites de `S_PLUS_REPLICA.md` §6.
+
+**Necesita tu «sí»:** (1) instalar Frida en la VM con `instalar_re.ps1` (versión y licencia confirmadas por ti en PyPI);
+(2) elegir y montar la VM o el emulador (sin red); (3) cada objetivo en `reversa.objetivos`; (4) primera corrida delante de ti.

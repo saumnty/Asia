@@ -52,6 +52,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/reversa C:\\ruta\\mi.exe"),
          ("/laboratorio binario", "análisis ESTÁTICO de un .exe/.dll/ELF (también «apk» y «firmware»); nunca lo ejecuta; deja un informe en docs/laboratorio/",
           "/laboratorio binario C:\\ruta\\mi.exe"),
+         ("/laboratorio dinamico", "PREPARA un paquete para analizar con Frida dentro de una VM sin red (no ejecuta nada); solo lo tuyo",
+          "/laboratorio dinamico C:\\ruta\\mi.exe"),
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 
