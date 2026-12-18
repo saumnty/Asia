@@ -43,7 +43,9 @@ def test_misma_causa_en_varios_archivos_es_un_solo_hallazgo(tmp_path):
 
 
 def test_restaurar_con_version_y_fecha_no_se_marca(tmp_path):
-    ok = RESTAURA_DART.replace("final bytes", "final version = formatoVersion; final creadoEn = DateTime.now(); final bytes")
+    ok = RESTAURA_DART.replace("final bytes = await File(ruta).readAsBytes();",
+                               "final bytes = await File(ruta).readAsBytes();\n  if (version != versionActual) throw StateError('otra versión');\n"
+                               "  if (fecha < fechaLocal) throw StateError('copia vieja');")
     r = fuente.analizar(escribir(tmp_path, {"lib/b.dart": ok}))
     assert de(r, "restaurar") == []
 

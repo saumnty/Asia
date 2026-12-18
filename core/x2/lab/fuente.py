@@ -323,6 +323,7 @@ class Contexto:
     pin_largos: list = field(default_factory=list)    # (largo, archivo, línea)
     pin_digitos: list = field(default_factory=list)   # (archivo, línea): teclado o validación solo de dígitos
     constantes: dict = field(default_factory=dict)    # nombre -> [(valor, archivo, línea)] de constantes enteras de todo el proyecto
+    aux_azar: dict = field(default_factory=dict)      # función auxiliar de azar: nombre -> {"param": acepta generador, "seguro": usa uno seguro, "exige": exige SecureRandom}
 
 
 # ------------------------------------------------------------------ evidencia: Keystore y secreto protegido
@@ -736,19 +737,140 @@ def _llenado_con_azar(linea: str, funcion: str) -> bool:
     return False
 
 
+RE_CLAVE_LEIDA = re.compile(r"(?:\.\s*(?:get\w*|opt\w*|remove|pop|containsKey|has)\s*\(|\[)\s*[\"'][^\"'\n]{0,40}[\"']")
+RE_NOMBRE_CLAVE = re.compile(r"[\"'][A-Za-z_]{0,16}(?:nonce|iv|vector)[A-Za-z_]{0,16}[\"']", re.I)
+RE_NOMBRE_LECTOR = re.compile(r"(?i)^(?:from[A-Z_]\w*|fromJson|fromMap|fromBytes|deseri\w*|parse\w*|decode\w*|decrypt\w*|descifr\w*|unwrap\w*|"
+                              r"unpack\w*|read\w*|load\w*|open\w*|abrir\w*|leer\w*|cargar\w*)$")
+RE_LECTURA_ENVOLTURA = re.compile(r"sublist|getRange|copyOfRange|copyOf\s*\(|setRange|copyInto|arraycopy|readFully|\.read\w*\s*\(|b64decode|"
+                                  r"base64Decode|base64\.decode|Base64\.decode|fromBase64|hex\.decode|unhexlify|fromhex|jsonDecode|"
+                                  r"\[\s*[\"']\w*(?:nonce|iv)\w*[\"']\s*\]", re.I)
+RE_LLAMADA = re.compile(r"(\w{1,60})\s*\(")
+RE_AZAR_FLOJO = re.compile(r"(?<![\w.])(?:new\s+)?(?:(?:math|random|java\.util|kotlin\.random)\.)?Random\s*\(|\bRandom\.(?:Default|Companion)\b|"
+                           r"(?<![\w.])random(?![\w.(])")
+RE_PARAM_AZAR = re.compile(r"(?i)\b\w*(?:rng|prng|random|rand|generator)\w*\b")
+PALABRAS_NO_NOMBRE = {"if", "for", "while", "switch", "catch", "when", "return", "synchronized", "with", "new", "super", "this", "assert"}
+
+
+def _nombre_def(linea: str):
+    m = re.search(r"\b(?:def|fun)\s+(?:<[^>]{0,40}>\s*)?(?:\w{1,40}\.)?(\w{1,60})\s*\(", linea) or re.search(r"(\w{1,60})\s*\(", linea)
+    return m.group(1) if m and m.group(1) not in PALABRAS_NO_NOMBRE else None
+
+
+def _argumentos(texto: str, pos: int) -> str:
+    prof, j = 1, pos
+    while j < len(texto) and prof:
+        prof += (texto[j] == "(") - (texto[j] == ")")
+        j += 1
+    return texto[pos:j - 1] if not prof else texto[pos:]
+
+
+def indexar_azar(archivos: list, ctx: Contexto):
+    """Funciones auxiliares de azar del proyecto (fuera de las pruebas): las que usan un generador seguro y las que aceptan un generador
+    como parámetro (rng, random…). Se cruzan luego con quien las llama."""
+    for arch in archivos:
+        if _en_pruebas(arch.relativa) or not any(re.search(r"(?i)random|urandom|secrets|\brng\b", l) for l in arch.lineas if len(l) <= 600):
+            continue
+        for i, l in enumerate(arch.lineas):
+            if len(l) > 300 or "(" not in l or _es_comentario(l) or not RE_DEF_FUNCION.match(l):
+                continue
+            nombre = _nombre_def(l)
+            if not nombre:
+                continue
+            params = l[l.find("(") + 1:l.rfind(")")] if ")" in l else l[l.find("(") + 1:]
+            param, seguro = bool(RE_PARAM_AZAR.search(params)), bool(RE_SEGURO_FUNCION.search(alcance_funcion(arch, i)))
+            if not (param or seguro):
+                continue
+            previo = ctx.aux_azar.get(nombre, {"param": False, "seguro": False, "exige": False})
+            ctx.aux_azar[nombre] = {"param": previo["param"] or param, "seguro": previo["seguro"] or seguro,
+                                    "exige": previo["exige"] or bool(re.search(r"SecureRandom|Random\.secure", params))}
+
+
+def _generador_no_seguro(args: str, funcion, arch: Archivo) -> bool:
+    """¿El generador que se pasa en `args` es PROBABLEMENTE no seguro (Random(), Random(42), una variable asignada así)? Uno seguro, uno
+    que no veo de dónde sale (un parámetro) o uno ambiguo no cuentan."""
+    if RE_AZAR_FLOJO.search(args):
+        return not RE_SEGURO_FUNCION.search(args)
+    if RE_SEGURO_FUNCION.search(args):
+        return False
+    texto_fn = funcion() if callable(funcion) else funcion
+    for nombre in dict.fromkeys(re.findall(r"[A-Za-z_]\w{0,40}", args)).keys():
+        if nombre in PALABRAS_NO_NOMBRE:
+            continue
+        asign = re.compile(rf"\b{re.escape(nombre)}\b\s*(?::\s*[\w<>?.]{{1,30}}\s*)?=(?!=)\s*(.{{0,120}})")
+        lineas_fn = texto_fn.splitlines()
+        if lineas_fn and RE_DEF_FUNCION.match(lineas_fn[0]) and re.search(rf"\b{re.escape(nombre)}\b", lineas_fn[0]):
+            continue                                    # es un parámetro de quien llama: no sé qué le pasan
+        for fuente_lineas in (lineas_fn, [x for x in arch.lineas if len(x) <= 400]):        # primero lo local, luego el archivo
+            flojo = seguro = False
+            for l in fuente_lineas:
+                m = asign.search(l)
+                if m:
+                    seguro |= bool(RE_SEGURO_FUNCION.search(m.group(1)))
+                    flojo |= bool(RE_AZAR_FLOJO.search(m.group(1))) and not RE_SEGURO_FUNCION.search(m.group(1))
+            if flojo or seguro:
+                if flojo and not seguro:
+                    return True
+                break
+    return False
+
+
+def _llenado_por_auxiliar(linea: str, funcion: str, ctx: Contexto, arch: Archivo) -> bool:
+    """¿La variable del IV/nonce la llena una función auxiliar del proyecto que usa un generador seguro (randomBytes(n, rng), rellenar(nonce))?
+    Si la auxiliar acepta un generador y aquí se le pasa uno no seguro, no cuenta."""
+    m = re.search(r"(\w+)\s*(?::\s*[\w<>\[\]?]+\s*)?=", linea)
+    if not m or not ctx.aux_azar:
+        return False
+    nombre = re.compile(rf"\b{re.escape(m.group(1))}\b")
+    for l in funcion.splitlines():
+        if len(l) > 600 or not nombre.search(l):
+            continue
+        for llamada in RE_LLAMADA.finditer(l):
+            aux = ctx.aux_azar.get(llamada.group(1))
+            if not aux:
+                continue
+            if aux["param"] and _generador_no_seguro(_argumentos(l, llamada.end()), funcion, arch):
+                continue
+            return True
+    return False
+
+
+def _es_lector(funcion: str) -> bool:
+    primera = funcion.splitlines()[0] if funcion else ""
+    nombre = _nombre_def(primera) if RE_DEF_FUNCION.match(primera) or re.match(r"\s*(?:def|fun)\b", primera) else None
+    return bool(nombre and RE_NOMBRE_LECTOR.match(nombre))
+
+
+def _leido_de_envoltura(linea: str, funcion: str) -> bool:
+    """El IV/nonce se LEE de una envoltura guardada (fromJson/decode/parse…) para descifrar: no es un valor fijo."""
+    if _es_lector(funcion):
+        return True
+    m = re.search(r"(\w+)\s*(?::\s*[\w<>\[\]?]+\s*)?=", linea)
+    if not m:
+        return False
+    nombre = re.compile(rf"\b{re.escape(m.group(1))}\b")
+    return any(nombre.search(l) and RE_LECTURA_ENVOLTURA.search(l) and not RE_LITERAL.search(l) for l in funcion.splitlines() if len(l) <= 600)
+
+
 def regla_nonce(arch: Archivo, ctx: Contexto):
     salida = []
     for i, linea in enumerate(arch.lineas):
         if _es_comentario(linea) or _es_importacion(linea) or not RE_NOMBRE_IV.search(linea):
             continue
+        valor = RE_NOMBRE_CLAVE.sub('""', RE_CLAVE_LEIDA.sub('("")', linea))    # el nombre de una clave que se lee ("nonce") no es el valor
         de_llave = bool(RE_IV_DE_LLAVE.search(linea))
-        if not (RE_FIJO.search(linea) or de_llave):
+        if not (RE_FIJO.search(valor) or de_llave):
             continue
         if not de_llave and _azar_cerca(linea, arch.ventana(i, 1, 6)):
             continue                                    # se rellena con azar o cambia en cada mensaje
-        if (not de_llave and RE_RESERVA.search(linea) and not RE_LITERAL.search(linea)
-                and _llenado_con_azar(linea, alcance_funcion(arch, i))):
-            continue                                    # solo reserva espacio y un generador seguro de la misma función lo llena (aunque se guarde junto al cifrado)
+        if not de_llave and RE_RESERVA.search(valor) and not RE_LITERAL.search(valor):
+            funcion = alcance_funcion(arch, i)
+            if (_llenado_con_azar(linea, funcion)          # un generador seguro de la misma función lo llena (aunque se guarde junto al cifrado)
+                    or _llenado_por_auxiliar(linea, funcion, ctx, arch)      # o una auxiliar del proyecto con generador seguro
+                    or _leido_de_envoltura(linea, funcion)):                 # o se lee de una envoltura guardada para descifrar
+                continue
+        elif (not de_llave and not RE_LITERAL.search(valor) and "fromLength" not in valor
+              and _es_lector(alcance_funcion(arch, i))):
+            continue
         modo_fuerte = bool(RE_MODO_FUERTE.search(arch.ventana(i, 15, 15)))
         nivel = ALTA if (modo_fuerte or de_llave) else MEDIA
         if _en_pruebas(arch.relativa):
@@ -762,6 +884,33 @@ def regla_nonce(arch: Archivo, ctx: Contexto):
              + (" Aquí el modo parece de los graves." if modo_fuerte else " No vi el modo: puede ser CBC (grave menor)."),
              "Si el valor se reemplaza en otra parte (no lo veo) este hallazgo sería falso."],
             _recorte(linea), dudoso=not modo_fuerte and not de_llave))
+    return salida
+
+
+def regla_generador(arch: Archivo, ctx: Contexto):
+    """Una auxiliar de azar que acepta un generador (randomBytes(n, rng)) y, fuera de las pruebas, se llama con uno no seguro (Random(), Random(42))."""
+    if not ctx.aux_azar or _en_pruebas(arch.relativa):
+        return []
+    salida = []
+    for i, linea in enumerate(arch.lineas):
+        if len(linea) > 600 or "(" not in linea or _es_comentario(linea) or _es_importacion(linea):
+            continue
+        if re.match(r"\s*(?:async\s+)?(?:def|fun)\b", linea) or RE_DEF_FUNCION.match(linea):
+            continue
+        for m in RE_LLAMADA.finditer(linea):
+            aux = ctx.aux_azar.get(m.group(1))
+            if not aux or not aux["param"] or aux["exige"]:
+                continue
+            if not (re.search(r"(?i)bytes|nonce|iv|salt|token|key", m.group(1)) or RE_NOMBRE_IV.search(linea)):
+                continue
+            if _generador_no_seguro(_argumentos(linea, m.end()), lambda: alcance_funcion(arch, i), arch):
+                modo_fuerte = bool(RE_MODO_FUERTE.search(arch.ventana(i, 15, 15)))
+                salida.append(Hallazgo(
+                    "generador", ALTA if modo_fuerte else MEDIA, arch.relativa, i + 1, "Nonce/IV/clave con un generador no seguro",
+                    [f"{m.group(1)}(…) acepta un generador y en {arch.relativa}:{i + 1} se le pasa uno no seguro (Random normal, no Random.secure/SecureRandom)."],
+                    ["Un generador no seguro es predecible: nonces, IV o llaves salidos de él se pueden adivinar o repetir.",
+                     "Si ese valor no es secreto ni exige unicidad, sería un falso positivo."], _recorte(linea), dudoso=False))
+                break
     return salida
 
 
@@ -824,10 +973,38 @@ RE_FECHA = re.compile(r"(?i)created_?at|timestamp|\bts\b|\bfecha\b|\bdate\w*|\be
 RE_ORIGEN_COPIA = re.compile(r"(?i)backup|copia|respaldo|snapshot|\.bak\b|\bdump\b|\barchive\b|\bvault\w*\.|b[oó]veda")
 RE_LEE_COPIA = re.compile(r"readAs(?:Bytes|String|Lines)\w*|readBytes|readText|read_bytes|read_text|\bopen\s*\(|FileInputStream|\bFile\s*\(|"
                           r"jsonDecode|json\.load|JSON\.parse|ZipFile|ZipInputStream|ObjectInputStream|unzip|extractall|"
-                          r"openInputStream|\.read\s*\(|decrypt\w*\s*\(|\bunpack\w*\s*\(")
+                          r"openInputStream|\.read\s*\(|decrypt\w*\s*\(|\bunpack\w*\s*\(|"
+                          r"(?<![A-Za-z])(?:download|fetch|pull|retrieve|descargar|obtener)\w*\s*\(|getObject|bodyBytes|readAllBytes|"
+                          r"\.get(?:Snapshot|Backup|Copia)\w{0,30}\s*\(")
+# La escritura puede ser abrir/instalar la copia descargada: «vault.open(snapshot)», «installSnapshot(snap)», «replaceVault(copia)».
 RE_ESCRIBE_COPIA = re.compile(r"writeAs\w+|\.write\w*\s*\(|write_bytes|write_text|\.copy\w*\s*\(|copyTo|copyfile|shutil\.|os\.replace|"
                               r"\.rename\w*\s*\(|Files\.(?:move|copy|write)|FileOutputStream|insert\w*\s*\(|putAll|saveAll|\.commit\s*\(|"
-                              r"\binstall\w*\s*\(|overwrite|extractall|persist\w*\s*\(|\.store\w*\s*\(|\b(?:save|guardar|apply|aplicar|escribir)\w*\s*\(|setItem|executeBatch|writeTo")
+                              r"(?<![A-Za-z])install\w*\s*\(|overwrite|extractall|persist\w*\s*\(|\.store\w*\s*\(|"
+                              r"(?<![A-Za-z])(?:save|guardar|apply|aplicar|escribir)\w*\s*\(|setItem|executeBatch|writeTo|"
+                              r"(?i:(?<![a-z])(?:open|unlock|mount|attach|load|replace|swap|adopt|import|abrir|reemplazar)\w*\s*\([^)\n]{0,80}(?:snap|backup|copia|respaldo)\w*|"
+                              r"(?<![a-z])\w{0,30}(?:open|replace|swap|adopt|mount)\w{0,30}(?:vault|snapshot|backup|copia|respaldo|database|boveda)\w{0,30}\s*\()")
+RE_OPERADOR_CMP = re.compile(r"\s(?:<=|>=|===|!==|==|!=|<|>)\s|\.(?:isBefore|isAfter|compareTo|compare)\w*\s*\(|(?<![A-Za-z])compare\w*\s*\(")
+RE_COMPARADOR = re.compile(r"(?i)(?<![a-z])is_?(?:Newer|Older|Stale|Outdated)\w*|(?<![a-z])(?:newer|older|stale|outdated|downgrade|monoton\w*|supersed\w*)(?![a-z])|"
+                           r"m[aá]s_?(?:nueva|vieja|antigua)|\bantigu\w*|\bobsolet\w*")
+RE_VALIDA_VERSION = re.compile(r"(?i)(?<![a-z])\w{0,30}(?:check|valid|verif|ensure|assert|require|comprob)\w{0,30}(?:version|schema|format)\w{0,30}\s*\(")
+RE_VALIDA_FECHA = re.compile(r"(?i)(?<![a-z])\w{0,30}(?:check|valid|verif|ensure|assert|require|comprob)\w{0,30}(?:date|fecha|time|stamp|generation|counter|fresh|nueva)\w{0,30}\s*\(")
+
+
+def _comprobaciones(cuerpo: str):
+    """(versión comparada, fecha/contador/generación comparado) con lo local. Mencionar «version» o «DateTime» no es comparar: hace falta
+    un operador de comparación o una función que compare/valide sobre la misma línea."""
+    version = fecha = False
+    for l in cuerpo.splitlines():
+        if len(l) > 400 or _es_comentario(l):
+            continue
+        if RE_COMPARADOR.search(l):
+            return True, True
+        if RE_OPERADOR_CMP.search(l):
+            version |= bool(RE_VERSION.search(l))
+            fecha |= bool(RE_FECHA.search(l))
+        version |= bool(RE_VALIDA_VERSION.search(l))
+        fecha |= bool(RE_VALIDA_FECHA.search(l))
+    return version, fecha
 
 
 def regla_restaurar(arch: Archivo, ctx: Contexto):
@@ -848,14 +1025,14 @@ def regla_restaurar(arch: Archivo, ctx: Contexto):
         origen = m.group(1) + "\n" + cuerpo
         if not (RE_ORIGEN_COPIA.search(origen) and RE_LEE_COPIA.search(cuerpo) and RE_ESCRIBE_COPIA.search(cuerpo)):
             continue
-        version, fecha = bool(RE_VERSION.search(cuerpo)), bool(RE_FECHA.search(cuerpo))
+        version, fecha = _comprobaciones(cuerpo)
         if version and fecha:
             continue
         nivel = MEDIA if not version and not fecha else BAJA
         falta = "ni versión ni fecha" if nivel == MEDIA else ("versión" if not version else "fecha")
         salida.append(Hallazgo(
             "restaurar", BAJA if _en_pruebas(arch.relativa) else nivel, arch.relativa, i + 1, f"Restaura copias sin comprobar {falta}",
-            [f"La función de {arch.relativa}:{i + 1} lee una copia y la escribe o instala, y en su cuerpo no vi comprobación de {falta}."],
+            [f"La función de {arch.relativa}:{i + 1} lee o descarga una copia y la escribe, abre o instala, y en su cuerpo no vi que compare {falta} con lo local."],
             ["Sin versión o fecha se puede restaurar una copia vieja (revertir un cambio de PIN, de parámetros del KDF o de datos borrados) "
              "o una de otro formato sin notarlo.", "La comprobación podría estar en quien la llama; no la vi."], _recorte(linea), dudoso=True))
     return salida
@@ -864,7 +1041,7 @@ def regla_restaurar(arch: Archivo, ctx: Contexto):
 # ------------------------------------------------------------------ orquestación
 
 REGLAS_POR_ARCHIVO = (("random", regla_random), ("nonce", regla_nonce), ("secreto", regla_secretos),
-                      ("servidor/comparación", regla_servidor), ("restaurar", regla_restaurar))
+                      ("servidor/comparación", regla_servidor), ("restaurar", regla_restaurar), ("generador", regla_generador))
 
 
 def _juntar(grupo: list) -> Hallazgo:
@@ -932,6 +1109,7 @@ def analizar(carpeta: Path) -> Resultado:
         if not _en_pruebas(relativa):                  # lo que se prueba en tests no cuenta como evidencia del proyecto
             _evidencia(arch, ctx)
             regla_kdf(arch, ctx)
+    indexar_azar(archivos, ctx)
     for arch in archivos:
         for nombre, regla in REGLAS_POR_ARCHIVO:
             r.reglas_vistas[nombre] = r.reglas_vistas.get(nombre, 0) + 1
