@@ -188,3 +188,17 @@ antes y después; no lo medí), (c) dejarlo o `ollama rm huihui_ai/qwen2.5-coder
 
 ### 3 · Shannon (KeygraphHQ, AGPL-3.0)
 Solo mirror de lectura en `C:\archivo_repos` (verificado el 18-dic: existe, `ccd96a2…`). No se ejecuta ni es punto a implementar.
+
+### 4 · Cloudflare (sección 26) · todo simulado; nada tocado en tu cuenta
+| Tu «sí» | Cómo |
+|---|---|
+| Cuenta de Cloudflare y dominio | tú; se dice antes si cuesta |
+| Instalar `cloudflared` | `scripts\x2\cloudflare\instalar_cloudflared.ps1` (simulacro; `-Aplicar` pide `SI`; confirma versión y tamaño en su página de releases) |
+| Túnel | `crear_tunel.ps1 -Host_ asia.tudominio.com` (simulacro; `-Aplicar` abre tu navegador para iniciar sesión **tú**) |
+| Access con MFA | `access_politica.ps1 -Host_ … -Correo …` imprime la política; `-Aplicar` usa `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` de tu entorno (nunca como argumento). Campos de la API **sin verificar** |
+| Qué acciones remotas | `"cloudflare_2x": {"activo": true, "dominio": "…", "access_correo": "…", "acciones": ["estado"]}` (lista fija: `estado`, `preguntar`, `recordatorio`) |
+| Tope de AI Gateway | `"ai_gateway": {"usd_dia": 0.5, "peticiones_dia": 20, "por_funcion": {"debate": 0.2}}`; sin esto no sale nada. Workers AI: `"workers_ai": true` |
+| MCP de Cloudflare | `"mcp": true`; solo lectura; instalar el servidor pide tu sí aparte |
+| Worker | `worker_avisos.js` + `wrangler.toml.ejemplo` (copia fuera del repo; secretos con `wrangler secret put`) |
+| Secreto de la entrada remota | variable de entorno `ASIA_REMOTO_SECRETO` (≥ 32 caracteres), nunca en settings |
+**No funciona todavía de punta a punta:** falta el servidor HTTP de la entrada remota y los clientes reales (ver sección 26).

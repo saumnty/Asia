@@ -1178,3 +1178,36 @@ contra ti); el modelo es de un tercero y sus pesos no están auditados; «ablite
 **Necesita tu «sí»** (también en `FALTA_SANTIAGO.md`): (1) cuál modelo y peso son los definitivos (hoy `huihui_ai/…:7b`, ~4,7 GB, ya
 bajado el 17-dic; licencia por confirmar en su ficha); (2) medir RAM y tiempos con él **solo** cargado (con `ollama ps` vacío antes y
 después); (3) si lo dejas o lo borras (`ollama rm`).
+
+## 26. Cloudflare (T) en detalle · túnel con Access, Workers, MCP, AI Gateway y Workers AI (18-dic, rama `laboratorio-plus`)
+
+Completa la sección 5. Hecho **simulado**: `core/x2/cloudflare.py` (política y filtros, sin sockets ni cuenta), pruebas con clientes falsos
+(`test/test_x2_cloudflare*.py`) y scripts **que corres tú** en `scripts/x2/cloudflare/` (simulacro por defecto, piden `SI`). Ajustes en
+`cloudflare_2x` de tu `settings.json` (no lo toqué): todo apagado hasta que los pongas.
+
+**Regla madre: `confidential_mode: local` lo corta todo**, antes de preguntar nada: túnel, entrada remota (responde 503), avisos, AI
+Gateway, Workers AI y MCP. También lo corta el motor en `local` y la bandera `asia_2_x` apagada.
+
+| Pieza | Qué es | Lo que Asia hace / no hace |
+|---|---|---|
+| **Tunnel + Access (MFA)** | `cloudflared` abre una conexión **saliente**; sin puertos abiertos; Access (tu correo + MFA) delante | `encender_tunel`: Red, **pregunta cada vez**, dice dominio y acciones. El túnel apunta a `127.0.0.1:<puerto>`, **no a Asia**: llega a `EntradaRemota` |
+| **Entrada remota** | JSON firmado (HMAC-SHA256, secreto en `ASIA_REMOTO_SECRETO`, ≥32 caracteres) | exige `Host` = tu dominio, sin `Origin`, identidad de Access = `access_correo`, fecha ±60 s, `nonce` único, ≤4 KB, bloqueo a los 5 fallos, lista **fija** de acciones (`estado`, `preguntar`, `recordatorio`) de la que tú solo puedes **quitar**; no ejecuta, no lee archivos, no toca permisos; el texto **no** va a `Brain.process`; bitácora sin contenido |
+| **Workers: avisos** | Worker (`worker_avisos.js`) que reenvía un aviso a tu servicio de notificaciones | texto ≤140 caracteres, solo etiquetas `usuario`/`publica`, sin lo delicado, sin enlaces, rutas ni secretos; «sí» cada vez |
+| **Workers: webhooks** | un servicio externo avisa a tu Worker | Asia **no escucha**: el Worker los guarda en una cola (KV) y Asia los **recoge** con una petición firmada saliente; cada uno entra como dato `herramienta`: firma, tamaño, fecha, id único y filtro de órdenes para un asistente |
+| **MCP oficial de Cloudflare** | herramientas de la API de Cloudflare para un asistente | `herramienta_mcp_permitida`: solo lectura, por nombre (`list/get/search/read…`); lo que crea, cambia, borra, publica o purga se niega; token de solo lectura en variable de entorno del servidor; **no** es «oficial» para `mcp_politica`: instalarlo pide tu sí |
+| **AI Gateway** | caché, topes y analítica delante de un proveedor | `AIGateway.consultar`: solo funciones que ya pueden salir (`conocimiento`, `afirmaciones_publicas`, `traduccion_publica`, `debate`, `codigo`), solo `usuario`/`publica`, sin lo delicado ni `NUNCA_SALEN`, sin secretos ni rutas; **caché** (1 h, en memoria); **topes diarios tuyos**: total (`usd_dia`), peticiones y **por función**; sin tope tuyo está **apagado**; gasto por función en el libro de gastos (`cloudflare:<función>`) bajo el tope mensual de 5 USD; «sí» cada vez |
+| **Workers AI (respaldo)** | modelo de Cloudflare cuando el local falla | mismo camino y mismos topes que AI Gateway; solo con `workers_ai: true` y como `respaldo`, nunca primera opción |
+
+**Lo que sigue pendiente de verdad (no está hecho ni probado):** el servidor HTTP de la entrada remota (hoy `EntradaRemota.atender` se llama
+directo, sin sockets: el túnel no tiene a dónde ir), la verificación real del JWT de Access (hacen falta el dominio de tu equipo y sus
+claves públicas), los clientes reales (túnel, Workers, Gateway) y la integración con el libro de gastos para el tope mensual en producción.
+Los campos de la API de Access y la plantilla del Worker **no se verificaron** contra Cloudflare.
+
+**Riesgos que quedan:** (1) una mala regla de Access = acceso a la entrada remota; la firma HMAC es la segunda llave, pero el secreto
+vive en tu PC y en el celular. (2) Cloudflare ve lo que pasa por el túnel, el Gateway y el Worker. (3) El celular es el eslabón débil:
+quien tenga el celular desbloqueado tiene Access. (4) Un Worker mal desplegado es superficie pública.
+
+**Necesita tu «sí»** (también en `FALTA_SANTIAGO.md`): (1) cuenta de Cloudflare y dominio (cuesta o no: se dice antes);
+(2) instalar `cloudflared` (`instalar_cloudflared.ps1`, con versión y tamaño antes); (3) crear el túnel y la política de Access con MFA
+(`crear_tunel.ps1`, `access_politica.ps1`); (4) qué acciones remotas (`cloudflare_2x.acciones`); (5) el **tope de AI Gateway**
+(`usd_dia`, `peticiones_dia`, `por_funcion`) y si se enciende Workers AI; (6) desplegar el Worker (`wrangler`, con sus secretos).
