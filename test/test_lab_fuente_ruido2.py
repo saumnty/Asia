@@ -77,3 +77,32 @@ def test_nonce_literal_junto_a_generador_seguro_de_otra_parte_de_la_funcion_se_m
                           + "\n" * 8 + "    byte[] iv = \"abcdefghijkl\".getBytes();\n    return gcm(t, iv);\n  }\n}\n"),
     }))
     assert de(r, "nonce")                       # literal escrito: un generador lejano no lo salva
+
+
+# ---------------------------------------------------------------- hallazgos de la revisión Opus
+def test_generador_seguro_que_llena_otra_variable_no_oculta_un_iv_en_cero(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "lib/cero.dart": ("Uint8List sellar(Uint8List t) {\n  final llave = Key.fromSecureRandom(32);\n  final iv = IV.fromLength(16);\n"
+                          "  return aesGcm(llave, iv).cifrar(t);\n}\n"),
+        "src/cero.py": "import secrets\n\ndef sellar(t):\n    llave = secrets.token_bytes(32)\n    nonce = bytearray(12)\n    return gcm(llave, nonce, t)\n",
+        "app/Cero.java": ("class Cero {\n  byte[] sellar(byte[] t) {\n    byte[] sal = new byte[16];\n    sr.nextBytes(sal);\n"
+                          "    byte[] iv = new byte[12];\n    return gcm(t, iv);\n  }\n}\n"),
+    }))
+    assert {h.archivo for h in de(r, "nonce")} == {"lib/cero.dart", "src/cero.py", "app/Cero.java"}
+
+
+def test_funciones_dart_y_java_con_parentesis_delimitan_su_alcance(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "lib/vecinas.dart": ("Future<void> otra(File f) async {\n  final rng = Random.secure();\n  rng.nextInt(9);\n}\n\n"
+                             "Future<void> cifrar(Uint8List t) async {\n  final iv = Uint8List(12);\n  return aesGcm.cifrar(t, iv);\n}\n"),
+        "app/Vecinas.java": ("class V {\n  public void a(byte[] x) {\n    new SecureRandom().nextBytes(x);\n  }\n\n"
+                             "  public byte[] b(byte[] t) {\n    byte[] iv = new byte[12];\n    return gcm(t, iv);\n  }\n}\n"),
+    }))
+    assert len(de(r, "nonce")) == 2             # el generador de la función vecina no cuenta
+
+
+def test_lineas_largas_de_restaurar_no_se_atascan(tmp_path):
+    import time
+    t0 = time.time()
+    fuente.analizar(escribir(tmp_path, {"a.py": ("def " + "importar" * 250 + "(x):\n    pass\n") * 40}))
+    assert time.time() - t0 < 5

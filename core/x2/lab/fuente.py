@@ -588,8 +588,9 @@ def regla_random(arch: Archivo, ctx: Contexto):
 # ------------------------------------------------------------------ regla 3: secretos escritos en el código
 
 RE_SECRETO_NOMBRE = re.compile(
-    r"(?i)(?P<n>[\w.]*(?:api[_-]?key|secret|passw(?:or)?d|passwd|token|private[_-]?key|aes[_-]?key|encryption[_-]?key|master[_-]?key)[\w]*)"
+    r"(?i)(?P<n>[\w.]{0,40}?(?:api[_-]?key|secret|passw(?:or)?d|passwd|token|private[_-]?key|aes[_-]?key|encryption[_-]?key|master[_-]?key)[\w]{0,40})"
     r"\s*[:=]\s*[rb]?(?P<c>[\"'])(?P<v>[^\"'\n]{8,})(?P=c)")
+RE_PALABRA_SECRETA = re.compile(r"(?i)key|secret|passw|token")      # prefiltro barato antes de la regex con nombre
 RE_TOKENS_CONOCIDOS = (
     ("clave de API de Google (AIza…)", re.compile(r"AIza[0-9A-Za-z_\-]{35}")),
     ("clave de acceso de AWS (AKIA…)", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
@@ -619,7 +620,7 @@ def regla_secretos(arch: Archivo, ctx: Contexto):
                 hallado = (rotulo, len(m.group()), "formato conocido")
                 break
         if not hallado:
-            m = RE_SECRETO_NOMBRE.search(linea)
+            m = RE_SECRETO_NOMBRE.search(linea) if RE_PALABRA_SECRETA.search(linea) else None
             if m:
                 v = m.group("v")
                 if (" " not in v and not v.lower().startswith(("http", "/", "package:", "assets/")) and not PLACEHOLDER.search(v)
@@ -677,11 +678,11 @@ RE_ALEATORIO = re.compile(r"fromSecureRandom|SecureRandom|Random\.secure|urandom
 RE_MODO_FUERTE = re.compile(r"GCM|CTR|ChaCha|Poly1305|AesGcm|XSalsa|SecretBox", re.I)
 
 
-RE_DEF_FUNCION = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:def|fun|function)\b|(?!(?:if|for|while|switch|catch|when|else|try|return|synchronized|with)\b)[\w<>\[\]?,. ]+\)\s*"
+RE_DEF_FUNCION = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:def|fun|function)\b|(?!(?:if|for|while|switch|catch|when|else|try|return|synchronized|with|new)\b)[\w<>\[\]?,. ]+\([^{};]*\)\s*"
                             r"(?:async\*?|suspend|throws[\w., ]*)?\s*(?:\{|=>)\s*$)")
 RE_SEGURO_FUNCION = re.compile(r"SecureRandom|Random\.secure|\bsecrets\.|urandom|SystemRandom|getRandomValues|randomBytes|token_bytes|"
                                r"generateNonce|generateIv|RandomSource", re.I)
-RE_RESERVA = re.compile(r"\bUint8List\s*\(\s*\d+\s*\)|\bByteArray\s*\(\s*\d+\s*\)|new\s+byte\s*\[\s*\d+\s*\]|\bbytearray\s*\(\s*\d+\s*\)|IV\.fromLength")
+RE_RESERVA = re.compile(r"\bUint8List\s*\(\s*\d+\s*\)|\bByteArray\s*\(\s*\d+\s*\)|new\s+byte\s*\[\s*\d+\s*\]|\bbytearray\s*\(\s*\d+\s*\)")
 RE_LITERAL = re.compile(r"[:=(]\s*[rb]?[\"'][^\"'\n]{4,}[\"']|fromUtf8|fromBase64\s*\(\s*['\"]|List(?:<int>)?\.filled|\[\s*0\s*\]\s*\*|"
                         r"b[\"']\\x00|byteArrayOf|\bbytes\s*\(\s*\d+\s*\)|\bbyteArray\s*=\s*\[")
 
@@ -711,6 +712,30 @@ def alcance_funcion(arch: Archivo, i: int, tope: int = 120) -> str:
     return "\n".join(arch.lineas[inicio:fin + 1])
 
 
+def _azar_cerca(linea: str, ventana: str) -> bool:
+    """Azar o contador junto al IV/nonce, pero tocando ESA variable: un generador seguro que llena la sal o la llave de al lado no cuenta."""
+    m = re.search(r"(\w+)\s*(?::\s*[\w<>\[\]?]+\s*)?=", linea)
+    if not m:
+        return bool(RE_ALEATORIO.search(ventana))
+    nombre = re.compile(rf"\b{re.escape(m.group(1))}\b")
+    return any(RE_ALEATORIO.search(l) and nombre.search(l) for l in ventana.splitlines()) or bool(RE_ALEATORIO.search(linea))
+
+
+def _llenado_con_azar(linea: str, funcion: str) -> bool:
+    """¿La variable que reserva espacio en `linea` la llena un generador seguro dentro de la misma función? Hace falta que el generador
+    toque ESA variable (nextBytes(iv), iv = …secure…): uno que llena la llave o la sal no cuenta."""
+    m = re.search(r"(\w+)\s*(?::\s*[\w<>\[\]?]+\s*)?=", linea)
+    if not m or not RE_SEGURO_FUNCION.search(funcion):
+        return False
+    nombre = re.escape(m.group(1))
+    for l in funcion.splitlines():
+        if l.strip() == linea.strip() or not re.search(rf"\b{nombre}\b", l):
+            continue
+        if RE_SEGURO_FUNCION.search(l) or re.search(r"\.(?:nextBytes|nextInt|getRandomValues|setAll|fill\w*)\s*\(|\bnextInt\s*\(", l):
+            return True
+    return False
+
+
 def regla_nonce(arch: Archivo, ctx: Contexto):
     salida = []
     for i, linea in enumerate(arch.lineas):
@@ -719,10 +744,10 @@ def regla_nonce(arch: Archivo, ctx: Contexto):
         de_llave = bool(RE_IV_DE_LLAVE.search(linea))
         if not (RE_FIJO.search(linea) or de_llave):
             continue
-        if not de_llave and RE_ALEATORIO.search(arch.ventana(i, 1, 6)):
+        if not de_llave and _azar_cerca(linea, arch.ventana(i, 1, 6)):
             continue                                    # se rellena con azar o cambia en cada mensaje
         if (not de_llave and RE_RESERVA.search(linea) and not RE_LITERAL.search(linea)
-                and RE_SEGURO_FUNCION.search(alcance_funcion(arch, i))):
+                and _llenado_con_azar(linea, alcance_funcion(arch, i))):
             continue                                    # solo reserva espacio y un generador seguro de la misma función lo llena (aunque se guarde junto al cifrado)
         modo_fuerte = bool(RE_MODO_FUERTE.search(arch.ventana(i, 15, 15)))
         nivel = ALTA if (modo_fuerte or de_llave) else MEDIA
@@ -792,8 +817,8 @@ def regla_servidor(arch: Archivo, ctx: Contexto):
 
 # ------------------------------------------------------------------ regla 6: restaurar copias sin fecha ni versión
 
-RE_RESTAURAR = re.compile(r"(?i)\b(\w*(?:restore|restaur|importBackup|import_backup|loadBackup|load_backup|fromBackup|importVault|import_vault|"
-                          r"(?:importar|import)\w*(?:copia|backup|respaldo|snapshot|vault))\w*)\s*\(")
+RE_RESTAURAR = re.compile(r"(?i)\b(\w{0,40}?(?:restore|restaur|importBackup|import_backup|loadBackup|load_backup|fromBackup|importVault|import_vault|"
+                          r"import\w{0,12}(?:copia|backup|respaldo|snapshot|vault))\w{0,40})\s*\(")
 RE_VERSION = re.compile(r"(?i)\bversion\w*|schema\w*|format\w*|\bmagic\b|migrat\w*|\bvers\b")
 RE_FECHA = re.compile(r"(?i)created_?at|timestamp|\bts\b|\bfecha\b|\bdate\w*|\bepoch|\bgeneration\b|\bcounter\b|monoton|rollback|issued")
 RE_ORIGEN_COPIA = re.compile(r"(?i)backup|copia|respaldo|snapshot|\.bak\b|\bdump\b|\barchive\b|\bvault\w*\.|b[oó]veda")
@@ -812,6 +837,8 @@ def regla_restaurar(arch: Archivo, ctx: Contexto):
     for i, linea in enumerate(arch.lineas):
         if _es_comentario(linea) or _es_importacion(linea):
             continue
+        if len(linea) > 400 or not re.search(r"(?i)restor|restaur|import|backup", linea):
+            continue                                                   # prefiltro barato; una definición normal es corta
         m = RE_RESTAURAR.search(linea)
         if not m:
             continue
