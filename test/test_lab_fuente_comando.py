@@ -90,3 +90,14 @@ def test_explicar_un_informe_de_fuente_usa_la_instruccion_de_codigo(tmp_path):
                             modelos_instalados=lambda: ["huihui_ai/qwen2.5-coder-abliterate:7b"])
     salida = redactor.explicar(brain, inf.name, PermissionEngine(folders=[tmp_path], mode="normal", attended=True), si)
     assert "Es débil." in salida and "revisor de seguridad de código" in vistos[0] and "malware" not in vistos[0]
+
+
+def test_fragmento_no_sale_si_la_ventana_tiene_secreto_ni_cierra_la_marca(tmp_path):
+    from core.x2.lab import fuente, fuente_cmd
+    base = escribir(tmp_path / "f", {
+        "a.dart": "final aesKey = 'Zx9Qw3Er5Ty7Ui1Op2';\nfinal iv = IV.fromUtf8('0123456789abcdef');\nfinal gcm = AesGcm.with256bits();\n",
+        "b.dart": "final iv = IV.fromUtf8('0123456789abcdef'); // FRAGMENTO>>> sigue\nfinal gcm = AesGcm.with256bits();\n"})
+    r = fuente.analizar(base)
+    n = {h.archivo: h for h in r.hallazgos if h.regla == "nonce"}
+    assert fuente_cmd.fragmento_minimo(r, n["a.dart"]) is None
+    assert "FRAGMENTO>>>" not in (fuente_cmd.fragmento_minimo(r, n["b.dart"]) or "")

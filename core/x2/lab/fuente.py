@@ -23,6 +23,7 @@ CARPETAS_FUERA = {".git", "node_modules", "build", ".dart_tool", ".gradle", ".id
                   "data", "memory", "logs", ".pub-cache", ".mypy_cache", ".pytest_cache"}
 MAX_ARCHIVO = 1024 * 1024
 MAX_ARCHIVOS = 4000
+MAX_LINEA = 2000
 MAX_TOTAL = 64 * 1024 * 1024
 MAX_INDICE_GIT = 64 * 1024 * 1024
 LLAVES = ("*.key", "*.pem", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*.jks", "*.keystore", "*.p12", "*.pfx",
@@ -61,6 +62,7 @@ class Resultado:
     archivos: dict = field(default_factory=dict)       # lenguaje -> cuántos
     sha256: str = ""
     no_visto: list = field(default_factory=list)
+    lineas: dict = field(default_factory=dict)         # archivo -> líneas leídas (para fragmentos sin releer el disco)
     reglas_vistas: dict = field(default_factory=dict)  # regla -> cuántas veces se evaluó (para decir qué se revisó)
 
     def ordenados(self):
@@ -115,13 +117,23 @@ def ignorado(partes: tuple, es_dir: bool, reglas: list) -> bool:
     return estado
 
 
+def _enlace(ruta: Path) -> bool:
+    """Enlace simbólico o punto de reanálisis de Windows (unión/junction): no se sigue ninguno."""
+    try:
+        if ruta.is_symlink():
+            return True
+        return bool(getattr(os.lstat(ruta), "st_file_attributes", 0) & 0x400)
+    except OSError:
+        return True
+
+
 def _es_llave(nombre: str) -> bool:
     return any(fnmatch.fnmatchcase(nombre.lower(), p) for p in LLAVES)
 
 
 def _git_raiz(carpeta: Path):
     actual = carpeta.resolve()
-    for _ in range(4):
+    for _ in range(1):
         if (actual / ".git").is_dir():
             return actual
         if actual.parent == actual:
@@ -136,7 +148,8 @@ def _rastreados(raiz: Path):
         indice = raiz / ".git" / "index"
         if indice.stat().st_size > MAX_INDICE_GIT:
             return None
-        return indice.read_bytes()
+        datos = indice.read_bytes()
+        return None if datos[4:8] >= b"\x00\x00\x00\x04" else datos     # v4 comprime las rutas: no se puede buscar
     except OSError:
         return None
 
@@ -154,7 +167,7 @@ def recorrer(carpeta: Path):
         quedan = []
         for d in dirs:
             ruta = Path(actual) / d
-            if d in CARPETAS_FUERA or ruta.is_symlink() or ignorado(rel_dir + (d,), True, reglas):
+            if d in CARPETAS_FUERA or _enlace(ruta) or ignorado(rel_dir + (d,), True, reglas):
                 continue
             reglas_por_carpeta[rel_dir + (d,)] = reglas + _reglas_gitignore(ruta, rel_dir + (d,))
             quedan.append(d)
@@ -162,7 +175,7 @@ def recorrer(carpeta: Path):
         for nombre in sorted(archivos):
             ruta = Path(actual) / nombre
             relativa = "/".join(rel_dir + (nombre,))
-            if ruta.is_symlink():
+            if _enlace(ruta):
                 continue
             if _es_llave(nombre):
                 llaves.append((relativa, ignorado(rel_dir + (nombre,), False, reglas)))
@@ -188,9 +201,11 @@ def recorrer(carpeta: Path):
 
 def _numero(expr):
     """Valor de `19456`, `19 * 1024`, `2**14`, `1 << 14` o None. Sin eval: solo enteros y esos operadores, con topes."""
+    if len(str(expr)) > 40:
+        return None
     try:
         arbol = ast.parse(str(expr).replace("_", "").strip(), mode="eval").body
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
 
     def valor(n, prof=0):
@@ -343,8 +358,8 @@ def _kdf_de(arch: Archivo, i: int, tipo: str):
     v = arch.ventana(i, 2, 10)
     p = {}
     if tipo == "argon2":
-        mem = _param(v, ["memory", "memorySize", "memoryCost", "memory_cost", "m_cost", "withMemoryAsKB", "memoryKiB", "memory_kib"])
-        pot = _param(v, ["withMemoryPowOfTwo", "memoryPowOfTwo"])
+        mem = _param(v, ["memory", "memorySize", "memoryCost", "memory_cost", "m_cost", "withMemoryAsKB", "memoryKiB", "memory_kib", "memlimit"])
+        pot = _param(v, ["withMemoryPowOfTwo", "memoryPowOfTwo", "memoryPowerOf2"])
         p["memoria_kib"] = mem if mem is not None else (2 ** pot if pot is not None else None)
         p["iteraciones"] = _param(v, ["iterations", "iterationCount", "time_cost", "timeCost", "t_cost", "withIterations", "passes"])
         p["paralelismo"] = _param(v, ["parallelism", "lanes", "withParallelism", "parallel"]) or 1
@@ -400,8 +415,13 @@ def cerrar_kdf(ctx: Contexto) -> list:
         inf = [f"Referencia: {MINIMOS_OWASP[tipo]} (mínimos habituales de OWASP)."]
         nivel, dudoso, titulo = BAJA, False, f"KDF {tipo}: no pude leer sus parámetros"
         if costo is None:
-            inf.append("Sin parámetros visibles se usarían los valores por defecto de la librería, que no conozco: no puedo estimar el costo.")
+            inf.append("Sin parámetros visibles (valores por defecto o constantes con nombre) no puedo estimar el costo.")
             dudoso = True
+            if secreto and secreto[1] ** (secreto[0] or 8) <= 10 ** 8:
+                nivel = ALTA
+                titulo = f"{tipo}: el secreto ({secreto[2]}) es tan corto que casi cualquier KDF cae; no pude leer los parámetros"
+                datos.append(f"Secreto que parece proteger: {secreto[2]} ({secreto[3]}:{secreto[4]}).")
+                inf.append("Con ≤ 10^8 combinaciones, un Argon2 razonable se agota en menos de un día para un atacante grande (inferencia).")
         elif secreto:
             largo, alfabeto, desc, a_arch, a_lin = secreto
             largo_usado = largo or 8
@@ -428,10 +448,14 @@ def cerrar_kdf(ctx: Contexto) -> list:
                 continue
             dudoso = True
         # La llave y el hardware
-        if fuerte and atado:
+        misma_arch = any(e[0] == archivo for e in (ctx.strongbox or ctx.enclave) + ctx.atado_a_usuario)
+        if fuerte and atado and misma_arch:
             datos.append(f"Hay StrongBox/Secure Enclave y atadura a la autenticación del usuario ({(ctx.strongbox or ctx.enclave)[0][0]}:{(ctx.strongbox or ctx.enclave)[0][1]}).")
             inf.append("Si la llave de verdad envuelve esta, probar secretos offline no basta; bajo la gravedad un nivel (no verifiqué el flujo).")
             nivel = {ALTA: MEDIA, MEDIA: BAJA}.get(nivel, nivel)
+        elif fuerte and atado:
+            datos.append("StrongBox/Enclave y atadura al usuario están en otros archivos que el KDF.")
+            inf.append("No bajo la gravedad: no puedo comprobar que esa llave proteja esta bóveda.")
         elif fuerte:
             datos.append(f"StrongBox/Secure Enclave mencionado en {(ctx.strongbox or ctx.enclave)[0][0]}:{(ctx.strongbox or ctx.enclave)[0][1]}.")
             inf.append("No vi que la llave derivada dependa de él: puede estar guardada en hardware sin proteger la bóveda.")
@@ -716,7 +740,12 @@ def analizar(carpeta: Path) -> Resultado:
             r.no_visto.append(f"{relativa}: no se pudo leer o parece binario")
             continue
         huella.update(relativa.encode() + b"\0" + hashlib.sha256(crudo).digest())
-        arch = Archivo(relativa, LENGUAJES[ruta.suffix.lower()], texto.splitlines())
+        lineas = texto.splitlines()
+        if any(len(x) > MAX_LINEA for x in lineas):
+            r.no_visto.append(f"{relativa}: hay líneas de más de {MAX_LINEA} caracteres; las recorté para el análisis")
+            lineas = [x[:MAX_LINEA] for x in lineas]
+        arch = Archivo(relativa, LENGUAJES[ruta.suffix.lower()], lineas)
+        r.lineas[relativa] = lineas
         r.archivos[arch.lenguaje] = r.archivos.get(arch.lenguaje, 0) + 1
         archivos.append(arch)
         _evidencia(arch, ctx)

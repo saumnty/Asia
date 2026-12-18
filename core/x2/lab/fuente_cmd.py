@@ -53,7 +53,7 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
         L += ["- ninguno. Eso no prueba que sea seguro.", ""]
     for n, h in enumerate(r.ordenados(), 1):
         titulo = informe._dato(h.titulo, 160)
-        L += [f"### {n}. [{h.nivel}] {titulo or '(título quitado)'}", "", f"- Dónde: `{informe.seguro(linea_ubicacion(h), 140)}`",
+        L += [f"### {n}. [{h.nivel}] {titulo or '(título quitado)'}", "", f"- Dónde: `{informe._dato(linea_ubicacion(h), 140) or '(ruta quitada)'}`",
               f"- Regla: {h.regla}{' · dudoso' if h.dudoso else ''}"]
         for etiqueta, textos in (("Dato", h.datos), ("Inferencia", h.inferencias)):
             for t in textos:
@@ -108,21 +108,22 @@ def resumen(r, destino, extra="") -> str:
 
 # ------------------------------------------------------------------ delegar (opcional, solo respuesta)
 
-def fragmento_minimo(carpeta: Path, h):
-    """Unas pocas líneas alrededor del hallazgo, sin secretos; None si no se puede mandar con seguridad."""
-    ruta = carpeta / h.archivo
-    if ruta.is_symlink() or fuente._es_llave(ruta.name):
+def fragmento_minimo(r, h):
+    """Unas pocas líneas alrededor del hallazgo (de lo ya leído, no del disco), sin secretos; None si no sale con seguridad."""
+    lineas = r.lineas.get(h.archivo)
+    if not lineas or fuente._es_llave(Path(h.archivo).name):
         return None
-    texto, _ = fuente.leer(ruta)
-    if texto is None:
-        return None
-    lineas = texto.splitlines()
     inicio = max(0, h.linea - 3)
-    trozo = "\n".join(lineas[inicio:h.linea + 2])
-    trozo = "".join(c if c.isprintable() or c in "\n\t" else " " for c in trozo)
+    ventana = lineas[inicio:h.linea + 2]
+    if any(fuente.RE_SECRETO_NOMBRE.search(x) or any(rx.search(x) for _, rx in fuente.RE_TOKENS_CONOCIDOS) for x in ventana):
+        return None
+    if any(o.delegable is False and o.archivo == h.archivo and inicio < o.linea <= h.linea + 2 for o in r.hallazgos):
+        return None
+    trozo = "".join(c if c.isprintable() or c == "\n" else " " for c in "\n".join(ventana))
+    trozo = trozo.replace("<<<", "< < <").replace(">>>", "> > >")
     limpio = redact(trozo)[0]
-    if limpio != trozo:
-        return None                                   # había un secreto: ese fragmento no sale
+    if limpio != trozo or informe.es_inyeccion(limpio):
+        return None                                   # había un secreto o una orden: ese fragmento no sale
     return limpio[:TOPE_FRAGMENTO]
 
 
@@ -132,19 +133,19 @@ def candidatos(r, tope: int) -> list:
     return [(i, h) for i, h in enumerate(ordenados) if h.delegable and (h.nivel == ALTA or h.dudoso)][:tope]
 
 
-def delegar(brain, engine, ask, r, carpeta: Path):
+def delegar(brain, engine, ask, r):
     """(opiniones {índice: texto}, aviso). Pide un solo «sí» para todo el lote y manda solo fragmentos mínimos."""
     pedir = getattr(brain, "delegar_respuesta", None)
     if not callable(pedir):
         return {}, "No hay un delegado de solo-respuesta conectado: no mandé nada."
     lote = []
     for i, h in candidatos(r, _tope(brain.settings)):
-        frag = fragmento_minimo(carpeta, h)
+        frag = fragmento_minimo(r, h)
         if frag:
             lote.append((i, h, frag))
     if not lote:
         return {}, "No hay hallazgos de gravedad alta o dudosos con un fragmento que pueda salir sin secretos: no mandé nada."
-    envio = "\n---\n".join(f"{linea_ubicacion(h)}\n{frag}" for _, h, frag in lote)
+    envio = "\n---\n".join(f"{informe._dato(linea_ubicacion(h), 120) or '(ruta quitada)'}\n{frag}" for _, h, frag in lote)
     paso = puerta(brain.settings, engine, Request(
         "proveedor", "enviar", "delegado", nivel=RED, origen="laboratorio", sha256=hashlib.sha256(envio.encode()).hexdigest(),
         pregunta=f"¿Mando {len(lote)} fragmento(s) mínimo(s) de tu código al delegado para una segunda opinión (solo respuesta)?",
@@ -155,7 +156,7 @@ def delegar(brain, engine, ask, r, carpeta: Path):
     opiniones = {}
     for i, h, frag in lote:
         mensaje = (f"{INSTRUCCION_DELEGADO}\n\nRegla: {h.regla} · gravedad {h.nivel}\nLo que vio la regla: "
-                   f"{informe.seguro(' '.join(h.datos), 300)}\n\n<<<FRAGMENTO\n{frag}\nFRAGMENTO>>>")
+                   f"{informe._dato(' '.join(h.datos), 300) or '(quitado)'}\n\n<<<FRAGMENTO\n{frag}\nFRAGMENTO>>>")
         try:
             respuesta = pedir(mensaje)
         except Exception as error:                    # un delegado caído no tumba el informe
@@ -178,7 +179,7 @@ def manejar(brain, argumento, engine, ask) -> str:
     if not paso:
         return paso.motivo or "Sin permiso para leer esa carpeta."
     try:
-        if carpeta.is_symlink() or not carpeta.is_dir():
+        if fuente._enlace(carpeta) or not carpeta.is_dir():
             return "No es una carpeta (o es un enlace: no lo sigo)."
     except OSError as error:
         return f"No pude mirarla ({type(error).__name__})."
@@ -188,5 +189,5 @@ def manejar(brain, argumento, engine, ask) -> str:
         return f"La revisión falló ({type(error).__name__}): no puedo decir nada de esa carpeta."
     opiniones, aviso = ({}, "")
     if pedir_delegado:
-        opiniones, aviso = delegar(brain, engine, ask, r, carpeta.resolve())
+        opiniones, aviso = delegar(brain, engine, ask, r)
     return resumen(r, guardar(brain, engine, ask, r, opiniones=opiniones), aviso)

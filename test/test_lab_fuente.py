@@ -113,13 +113,24 @@ def test_examen_vault_sale_alta(tmp_path):
     assert any(x.startswith("Espacio de búsqueda") for x in h.inferencias)   # lo deducido va aparte de lo visto
 
 
-def test_con_strongbox_y_atadura_baja_un_nivel(tmp_path):
-    ficheros = dict(VAULT)
-    ficheros["android/app/src/main/kotlin/App.kt"] = (
-        'import android.security.keystore.KeyGenParameterSpec\n'
-        'val s = KeyGenParameterSpec.Builder("k", 3).setIsStrongBoxBacked(true).setUserAuthenticationRequired(true).build()\n')
-    h = reglas(fuente.analizar(escribir(tmp_path / "v", ficheros)), "kdf")[0]
-    assert h.nivel == MEDIA and any("bajo la gravedad" in x for x in h.inferencias)
+def test_strongbox_en_otro_archivo_no_baja_y_en_el_mismo_si(tmp_path):
+    kt = ('import android.security.keystore.KeyGenParameterSpec\n'
+          'val s = KeyGenParameterSpec.Builder("k", 3).setIsStrongBoxBacked(true).setUserAuthenticationRequired(true).build()\n')
+    otro = dict(VAULT, **{"android/app/src/main/kotlin/App.kt": kt})
+    h = reglas(fuente.analizar(escribir(tmp_path / "v", otro)), "kdf")[0]
+    assert h.nivel == ALTA and any("No bajo la gravedad" in x for x in h.inferencias)
+    junto = dict(VAULT)
+    junto["lib/crypto/vault_kdf.dart"] += "// \nfinal c = KeyGenParameterSpec.Builder('k', 3).setIsStrongBoxBacked(true).setUserAuthenticationRequired(true);\n"
+    h2 = reglas(fuente.analizar(escribir(tmp_path / "w", junto)), "kdf")[0]
+    assert h2.nivel == MEDIA and any("bajo la gravedad" in x for x in h2.inferencias)
+
+
+def test_robustez_linea_enorme_y_kdf_por_constante(tmp_path):
+    import time
+    t0 = time.time()
+    r = fuente.analizar(escribir(tmp_path / "e", {"a.py": "x = '" + "a" * 500_000 + "'\n", "b.dart": "final pin = 6; // PIN_LENGTH = 6 digitsOnly\nfinal k = Argon2id(memory: kMem, iterations: kIt);\n"}))
+    assert time.time() - t0 < 5 and any("líneas de más de" in n for n in r.no_visto)
+    assert reglas(r, "kdf")[0].nivel == ALTA and reglas(r, "kdf")[0].dudoso
 
 
 def test_proyecto_sano_no_da_falsos_positivos(tmp_path):
@@ -183,7 +194,7 @@ def test_llaves_en_git_alta_y_ignoradas_no_dan_nada(tmp_path):
     base = tmp_path / "repo"
     escribir(base, {"a.py": "x = 1\n", "claves/id_rsa": "NO SE LEE", ".env": "A=1\n", "app.key": "k", ".gitignore": ".env\n"})
     (base / ".git").mkdir()
-    (base / ".git" / "index").write_bytes(b"DIRC\0\0claves/id_rsa\0\0")
+    (base / ".git" / "index").write_bytes(b"DIRC\0\0\0\2claves/id_rsa\0\0")
     r = fuente.analizar(base)
     ll = {h.archivo: h for h in reglas(r, "archivo-llave")}
     assert ll["claves/id_rsa"].nivel == ALTA and "aparece en el índice" in ll["claves/id_rsa"].datos[0]
