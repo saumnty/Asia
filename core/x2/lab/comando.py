@@ -15,10 +15,10 @@ from core.session import Session
 from core.x2.comun import puerta
 from core.x2.lab import apk, elf, firmware, informe, pe
 
-SUBCOMANDOS = ("binario", "apk", "firmware", "comparar", "adaptador", "adaptadores", "explicar", "dinamico")
+SUBCOMANDOS = ("binario", "apk", "firmware", "comparar", "adaptador", "adaptadores", "explicar", "dinamico", "fuente")
 MAX_TAMANO = 128 * 1024 * 1024          # igual que el tope del motor para el Laboratorio
 USO = ("Uso: /laboratorio binario <ruta> (PE/.exe/.dll o ELF) · /laboratorio apk <ruta> · /laboratorio firmware <ruta> · "
-       "/laboratorio comparar <a> <b> · /laboratorio explicar <informe> · /laboratorio adaptador <ghidra|frida|artex> <objetivo> · /laboratorio dinamico <ruta> (solo PREPARA un paquete para una VM). "
+       "/laboratorio comparar <a> <b> · /laboratorio explicar <informe> · /laboratorio adaptador <ghidra|frida|artex> <objetivo> · /laboratorio dinamico <ruta> (solo PREPARA un paquete para una VM) · /laboratorio fuente <carpeta> [--delegar] (revisa código Dart/Kotlin/Java/Python como texto). "
        "Nunca ejecuto lo que analizo.")
 LECTORES = {"binario": None, "apk": apk, "firmware": firmware}
 
@@ -137,6 +137,10 @@ def manejar(brain, resto, engine, ask) -> str:
     if sub == "dinamico":
         from core.x2.lab import dinamico
         return dinamico.preparar(brain, argumento, engine, ask)
+
+    if sub == "fuente":
+        from core.x2.lab import fuente_cmd
+        return fuente_cmd.manejar(brain, argumento, engine, ask)
 
     if sub == "explicar":
         from core.x2.lab import redactor
