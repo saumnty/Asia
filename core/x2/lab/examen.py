@@ -5,7 +5,7 @@ documentó (ruido probable, a revisar a mano con una muestra). Solo lee: nada de
 
     python -m core.x2.lab.examen <carpeta | espejo.git> [--verdad verdad.json | --juice challenges.yml] [--muestra N] [--salida informe.md]
 
-Un espejo (`git clone --mirror`, sin archivos) se extrae con `git archive` a una carpeta temporal: eso no ejecuta nada de la app.
+Un espejo (`git clone --mirror`, sin archivos) se extrae con `git ls-tree` y `git cat-file` (sin filtros ni LFS) a una carpeta temporal: eso no ejecuta nada de la app.
 Formato de verdad.json: {"app": "nombre", "fallos": [{"id": "...", "categoria": "inyeccion-sql" | ["a","b"] | [], "archivo": "src/**/*.js" (opcional),
 "descripcion": "..."}]}. Sin «archivo», basta con un hallazgo de esa categoría en cualquier parte. Con categoria vacía: el fallo no tiene regla (ciego).
 """
@@ -15,11 +15,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 from pathlib import Path
 
-from core.x2.lab import catalogo, fuente
+from core.x2.lab import catalogo, fuente, informe
 
 MAX_VERDAD = 2_000_000
 MAX_FALLOS = 5000
@@ -115,7 +114,7 @@ def medir(r, fallos: list) -> dict:
 
 
 def texto_examen(nombre: str, m: dict, muestra: int = 0) -> str:
-    L = [f"# Examen de /laboratorio fuente con {nombre}", "",
+    L = [f"# Examen de /laboratorio fuente con {informe.seguro(nombre, 80)}", "",
          "| Medida | Valor |", "|---|---|",
          f"| Fallos documentados | {m['documentados']} |",
          f"| Con alguna regla que podría verlos | {m['cubribles']} |",
@@ -128,9 +127,9 @@ def texto_examen(nombre: str, m: dict, muestra: int = 0) -> str:
     for c, (a, b) in sorted(m["por_categoria"].items()):
         L.append(f"- {c}: {a} / {b}")
     if m["fallados"]:
-        L += ["", "## Documentados que no encontró (con regla que podría verlos)", ""] + [f"- {f['id']} → {', '.join(f['categoria'])}" for f in m["fallados"][:40]]
+        L += ["", "## Documentados que no encontró (con regla que podría verlos)", ""] + [f"- {informe.seguro(f['id'], 120)} → {', '.join(f['categoria'])}" for f in m["fallados"][:40]]
     if m["ciegos_lista"]:
-        L += ["", "## Documentados sin regla (lo que queda ciego)", ""] + [f"- {f['id']} ({f['descripcion']})" for f in m["ciegos_lista"][:40]]
+        L += ["", "## Documentados sin regla (lo que queda ciego)", ""] + [f"- {informe.seguro(f['id'], 120)} ({informe.seguro(f['descripcion'], 160)})" for f in m["ciegos_lista"][:40]]
     por_regla = {}
     for h in m["extras"]:
         por_regla[h.regla] = por_regla.get(h.regla, 0) + 1
@@ -140,33 +139,68 @@ def texto_examen(nombre: str, m: dict, muestra: int = 0) -> str:
         L += ["", f"## Muestra de {min(muestra, len(m['extras']))} hallazgos no documentados (para decidir a mano si son ruido)", ""]
         paso = max(1, len(m["extras"]) // muestra)
         for h in m["extras"][::paso][:muestra]:
-            L.append(f"- [{h.regla}] `{h.archivo}:{h.linea}` {h.fragmento[:100]}")
+            L.append(f"- [{h.regla}] `{informe.seguro(h.archivo, 100)}:{h.linea}` {informe.seguro(h.fragmento, 100)}")
     L += ["", "Nota: «fuera de lo documentado» no es lo mismo que «falso positivo»: una app vulnerable tiene más fallos de los que documenta. "
           "El ruido real se mide revisando la muestra a mano."]
     return "\n".join(L) + "\n"
 
 
-def extraer_espejo(espejo: Path, destino: Path) -> int:
-    """Saca los archivos de HEAD de un espejo (`git clone --mirror`) con `git archive` y los descomprime con filtro seguro. No ejecuta nada de la app."""
-    proceso = subprocess.run(["git", "--git-dir", str(espejo), "archive", "--format=tar", "HEAD"], capture_output=True, timeout=600, check=False)
+ENTORNO_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "NUL", "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ATTR_NOSYSTEM": "1"}
+MAX_BLOB = 1024 * 1024
+
+
+def _git(espejo: Path, *args, entrada: bytes = None) -> bytes:
+    import os
+    # Sin configuración del sistema ni del usuario (no hay filtros ni LFS) y sin `archive`/`checkout`, que sí aplican filtros smudge del repo.
+    proceso = subprocess.run(["git", "--git-dir", str(espejo), "-c", "core.fsmonitor=false", *args], input=entrada, capture_output=True, timeout=900,
+                             check=False, env={**os.environ, **ENTORNO_GIT})
     if proceso.returncode != 0:
-        raise OSError("git archive falló: " + proceso.stderr.decode("utf-8", "replace")[:200])
-    ruta_tar = destino / "_espejo.tar"
-    ruta_tar.write_bytes(proceso.stdout)
-    n = extraer_tar(ruta_tar, destino / "src")
-    ruta_tar.unlink()
-    return n
+        raise OSError("git falló: " + proceso.stderr.decode("utf-8", "replace")[:200])
+    return proceso.stdout
 
 
-def extraer_tar(ruta_tar: Path, destino: Path) -> int:
-    """Descomprime un tar sin enlaces, sin dispositivos y sin rutas que se salgan de la carpeta; devuelve cuántas entradas extrajo."""
-    n = 0
-    with tarfile.open(ruta_tar) as tar:
-        for miembro in tar.getmembers():
-            if miembro.issym() or miembro.islnk() or miembro.isdev() or miembro.name.startswith(("/", "\\")) or ".." in Path(miembro.name).parts or ":" in miembro.name:
-                continue
-            tar.extract(miembro, destino, filter="data")
-            n += 1
+def ruta_segura(nombre: str) -> bool:
+    return bool(nombre) and not nombre.startswith(("/", "\\")) and ":" not in nombre and "\\" not in nombre and not any(p in ("..", "") for p in nombre.split("/"))
+
+
+def extraer_espejo(espejo: Path, destino: Path) -> int:
+    """Saca de HEAD los archivos que Asia sabe leer (código y configuración) con `git ls-tree` + `git cat-file --batch`: leen los objetos tal cual,
+    sin filtros smudge, sin LFS y sin configuración del sistema. Sin enlaces ni submódulos, sin archivos de más de 1 MB. Devuelve cuántos extrajo."""
+    listado = _git(espejo, "ls-tree", "-r", "-z", "--full-tree", "HEAD").split(b"\0")
+    pedidos = []
+    for entrada in listado:
+        if not entrada or b"\t" not in entrada:
+            continue
+        meta, _, ruta = entrada.partition(b"\t")
+        modo, tipo, sha = meta.decode("ascii", "replace").split()[:3]
+        nombre = ruta.decode("utf-8", "replace")
+        if tipo != "blob" or modo not in ("100644", "100755") or not ruta_segura(nombre) or not re.fullmatch(r"[0-9a-f]{40,64}", sha):
+            continue
+        if fuente.lenguaje_de(Path(nombre)) or fuente._es_llave(Path(nombre).name):
+            pedidos.append((sha, nombre))
+    if not pedidos:
+        return 0
+    salida = _git(espejo, "cat-file", "--batch", entrada="".join(f"{sha}\n" for sha, _ in pedidos).encode("ascii"))
+    base = (destino / "src")
+    n, pos = 0, 0
+    for sha, nombre in pedidos:
+        fin = salida.index(b"\n", pos)
+        cabecera = salida[pos:fin].decode("ascii", "replace").split()
+        if len(cabecera) < 3 or cabecera[1] != "blob":
+            pos = fin + 1
+            continue
+        tam = int(cabecera[2])
+        datos = salida[fin + 1:fin + 1 + tam]
+        pos = fin + 1 + tam + 1
+        if tam > MAX_BLOB or fuente._es_llave(Path(nombre).name):
+            continue                                     # ni archivos enormes ni llaves: no se copian
+        ruta = (base / nombre).resolve()
+        if not ruta.is_relative_to(base.resolve()):
+            continue
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_bytes(datos)
+        n += 1
+    base.mkdir(parents=True, exist_ok=True)
     return n
 
 
@@ -196,7 +230,7 @@ def main(argv=None) -> int:
         carpeta = origen
         if origen.is_dir() and (origen / "HEAD").is_file() and (origen / "objects").is_dir():
             temporal = Path(tempfile.mkdtemp(prefix="asia_examen_"))
-            print(f"Extraigo HEAD de {origen.name} con git archive ({extraer_espejo(origen, temporal)} entradas)…")
+            print(f"Extraigo HEAD de {origen.name} con git ls-tree/cat-file ({extraer_espejo(origen, temporal)} entradas)…")
             carpeta = temporal / "src"
         fallos, app = [], nombre
         if opciones["--verdad"]:

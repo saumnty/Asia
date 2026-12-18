@@ -7,7 +7,7 @@ USO
   .\clonar_espejos_examen.ps1 -Si                   # clona las de la lista que no superen -MaxMB
   .\clonar_espejos_examen.ps1 -Si -Solo juice-shop__juice-shop,OWASP__NodeGoat
 
-DESPUÉS, el examen (lee las copias con `git archive`; no ejecuta nada de ellas):
+DESPUÉS, el examen (lee las copias con `git ls-tree`/`cat-file`; no ejecuta nada de ellas):
   .venv\Scripts\python.exe -m core.x2.lab.examen C:\archivo_repos\OWASP__NodeGoat.git --verdad docs\examen\verdad.json --muestra 20
   .venv\Scripts\python.exe -m core.x2.lab.examen C:\archivo_repos\juice-shop__juice-shop.git --juice <challenges.yml extraído a mano>
 
@@ -52,8 +52,10 @@ if (-not $Si) {
 
 $base = [System.IO.Path]::GetFullPath($Destino)
 if (-not (Test-Path -LiteralPath $base -PathType Container)) { throw "No existe la carpeta de destino: $base" }
+$antesPrompt = $env:GIT_TERMINAL_PROMPT; $antesLfs = $env:GIT_LFS_SKIP_SMUDGE
 $env:GIT_TERMINAL_PROMPT = "0"        # nunca preguntar usuario ni contraseña
 $env:GIT_LFS_SKIP_SMUDGE = "1"        # no bajar archivos grandes de LFS
+try {
 foreach ($c in $candidatos) {
     if ($Solo.Count -gt 0 -and ($Solo -notcontains $c[0])) { continue }
     $mb = [math]::Round($c[3] / 1024, 1)
@@ -68,6 +70,9 @@ foreach ($c in $candidatos) {
     $rama = (git --git-dir $dest symbolic-ref --short HEAD).Trim()
     $fecha = (git --git-dir $dest log -1 --format=%cs HEAD).Trim()
     Write-Host ("Lista. Fila para INDICE.md:`n| ``{0}.git`` | {1} | {2:yyyy-MM-dd} | ``{3}`` ({4}, {5}) | {6} | S+: examen de /laboratorio fuente. Sin ejecutar |" -f $c[0], $c[1], (Get-Date), $head, $rama, $fecha, $c[2])
+}
+} finally {
+    $env:GIT_TERMINAL_PROMPT = $antesPrompt; $env:GIT_LFS_SKIP_SMUDGE = $antesLfs      # no dejar las variables puestas en tu sesión
 }
 Write-Host ""
 Write-Host "Nada se ejecutó, instaló ni compiló. Apunta las filas en C:\archivo_repos\INDICE.md." -ForegroundColor Green

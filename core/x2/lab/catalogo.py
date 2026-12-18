@@ -100,7 +100,7 @@ class Regla:
     dudoso: bool = True
 
 
-LIT = r'(?:"[^"\n]{0,250}"|' + r"'[^'\n]{0,250}')"      # un literal de texto completo (con comillas dobles o simples)
+LIT = r'(?:"[^"\n]{0,500}"|' + r"'[^'\n]{0,500}')"      # un literal de texto completo (con comillas dobles o simples)
 
 
 def _r(texto, flags=0):
@@ -113,7 +113,7 @@ ENTRADA_WEB = _r(r"(?i)request\.(?:args|form|json|values|GET|POST|data|query_par
                  r"@RequestParam|@PathVariable|@RequestBody|\bcall\.(?:parameters|receive)|queryParameters|\$_(?:GET|POST)|\bQuery\(|\bBody\(|\bForm\(")
 SQL = _r(r"(?i)\b(?:select|insert\s+into|update|delete\s+from|where|drop\s+table|union)\b")
 
-_SQL_ASIGNA = (r"(?i)\b(?:sql|query|consulta|stmt|statement)\w*\s*(?:=|\+=)\s*(?:f?(?:@LIT|`[^`\n]{0,300}`)\s*(?:\+|%\s*[\w(]|\.format\s*\()|"
+_SQL_ASIGNA = (r"(?i)\b[\w.]{0,30}?(?:sql|query|consulta|stmt|statement)\w{0,20}\s*(?:=|\+=)\s*(?:f?(?:@LIT|`[^`\n]{0,300}`)\s*(?:\+|%\s*[\w(]|\.format\s*\()|"
                r"f(?:\"[^\"\n]{0,300}|'[^'\n]{0,300})\{|\"[^\"\n]{0,300}(?:\$\{|\$\w)|`[^`\n]{0,300}\$\{)")
 
 _ATAQUE_SQL = ("Podría meter texto que cambie el sentido de la consulta para leer, cambiar o borrar datos de otros, o saltarse un login. "
@@ -366,7 +366,7 @@ REGLAS += [
           "Marca la cookie de sesión con Secure, HttpOnly y SameSite=Lax o Strict.", ("A05:2021", "CWE-614", "CWE-1004", "ASVS-V3.4.1", "ASVS-V3.4.2"),
           "Una cookie se configura con secure o httpOnly en falso.", archivo_tiene=_r(r"(?i)cookie|session")),
     Regla("auth-secreto-fijo", "autenticacion-sesiones", (PYTHON, JS, JAVA, KOTLIN),
-          _r(r"(?i)\b(?:SECRET_KEY|app\.secret_key|JWT_?SECRET\w{0,12}|session_?secret\w{0,8}|jwt_?key|signing_?key)\s*[=:]\s*" + _SECRETO_FIJO +
+          _r(r"(?i)\b(?:SECRET_KEY|app\.secret_key|JWT_?SECRET\w{0,12}|session_?secret\w{0,8}|jwt_?key|signing_?key)[\"']?\]?\s*[=:]\s*" + _SECRETO_FIJO +
              r"|(?i:\bsecret\s*:\s*)" + _SECRETO_FIJO), ALTA,
           "Llave de firma de sesiones o tokens escrita en el código",
           "Con esa llave podría firmar sesiones o tokens propios y hacerse pasar por cualquier usuario.",
@@ -421,7 +421,7 @@ REGLAS += [
           "En ECB, bloques iguales dan cifrado igual: podría ver patrones en lo cifrado o reordenar bloques.",
           "Usa AES-GCM (AESMode.gcm con un IV aleatorio nuevo por mensaje) o cryptography/AesGcm.", _NOTAS_CRIPTO, "Se elige el modo ECB."),
     Regla("cripto-math-random-js", "cripto", (JS,),
-          _r(r"(?i)\b\w{0,12}(?:token|secret|password|session|nonce|otp|salt|apikey|resetcode|code)\w{0,12}\s*[=:][^\n]{0,80}\bMath\.random\s*\(\s*\)"), MEDIA,
+          _r(r"(?i)\b\w{0,12}(?:token|secret|password|session|nonce|otp|salt|apikey|resetcode|pin)\w{0,12}\s*[=:][^\n]{0,80}\bMath\.random\s*\(\s*\)"), MEDIA,
           "Valor de seguridad generado con Math.random",
           "Math.random es predecible: viendo algunos valores podría deducir los siguientes y adivinar un token o código.",
           "Usa crypto.randomBytes / crypto.randomUUID o crypto.getRandomValues.", ("MASVS-CRYPTO-1", "A02:2021", "CWE-338", "ASVS-V6.3.1"),
@@ -456,7 +456,7 @@ REGLAS += [
           "Pon en ALLOWED_HOSTS solo los dominios reales del servicio.", ("A05:2021", "CWE-16", "ASVS-V14.5.3"), "ALLOWED_HOSTS es [*]."),
     Regla("config-cors-py", "configuracion", (PYTHON,),
           _r(r"\bCORS\s*\(\s*app\s*\)|\bCORS_ORIGIN_ALLOW_ALL\s*=\s*True|\bCORS_ALLOW_ALL_ORIGINS\s*=\s*True|\borigins\s*=\s*[\"']\*[\"']|"
-             r"\ballow_origins\s*=\s*\[\s*[\"']\*[\"']|Access-Control-Allow-Origin[\"']\s*(?:,|:|\]\s*=)\s*[\"']\*[\"']"), MEDIA,
+             r"\ballow_origins\s*=\s*\[\s*[\"']\*[\"']|[\"']origins[\"']\s*:\s*\[?\s*[\"']\*[\"']|Access-Control-Allow-Origin[\"']\s*(?:,|:|\]\s*=)\s*[\"']\*[\"']"), MEDIA,
           "CORS abierto a cualquier origen", _CORS_ATAQUE, _CORS_FIX, ("A05:2021", "CWE-942", "ASVS-V14.5.3"),
           "CORS se abre a todos los orígenes.", sube=_CREDENCIALES),
     Regla("config-cors-js", "configuracion", (JS,),
@@ -497,7 +497,7 @@ REGLAS += [
           "Alguien en la misma red (wifi pública, proxy) podría hacerse pasar por el servidor y leer o cambiar todo lo que viaja, incluidas contraseñas.",
           "Deja la verificación activa; si el servidor usa un certificado propio, añade su CA al almacén de confianza en vez de apagar la comprobación.",
           ("A02:2021", "CWE-295", "ASVS-V9.1.1", "MASVS-NETWORK-1"), "La verificación del certificado o del nombre del servidor está apagada.",
-          archivo_tiene=_r(r"requests|httpx|urllib|ssl|aiohttp|http\.client")),
+          archivo_tiene=_r(r"requests|httpx|urllib|ssl|aiohttp|http\.client"), sin=_r(r"(?i)jwt")),
     Regla("tls-apagado-js", "transporte", (JS,),
           _r(r"\brejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED[\"']?\s*\]?\s*=\s*[\"']?0|\bstrictSSL\s*:\s*false"), ALTA,
           "Verificación de certificados TLS apagada",

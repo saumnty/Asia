@@ -3,6 +3,7 @@ nada se importa, no hay red. El catálogo vive en `catalogo.py`; aquí está el 
 
 Cada hallazgo trae: qué falla (dato), qué podría hacer un atacante (solo la idea), cómo arreglarlo, el ID del estándar y un enlace.
 """
+import bisect
 import re
 
 from core.x2.lab import catalogo, dependencias, fuente
@@ -15,6 +16,16 @@ _POR_LENGUAJE = {}
 for _regla in catalogo.REGLAS:
     for _lang in _regla.langs:
         _POR_LENGUAJE.setdefault(_lang, []).append(_regla)
+
+
+_PATRON_M = {}
+
+
+def _patron_multilinea(regla):
+    """El mismo patrón en modo multilínea: si ni siquiera aparece en el texto entero, no hace falta probarlo línea por línea (prefiltro barato)."""
+    if regla.id not in _PATRON_M:
+        _PATRON_M[regla.id] = re.compile(regla.patron.pattern, regla.patron.flags | re.M)
+    return _PATRON_M[regla.id]
 
 
 def registrar(reglas):
@@ -36,8 +47,27 @@ def _comentario(arch, linea: str) -> bool:
     return fuente._es_comentario(linea)
 
 
+CON_SECRETO = {"auth-secreto-fijo", "config-secreto-fijo", "auth-clave-en-codigo"}      # la línea puede traer el secreto: se enmascara y no sale a un delegado
+
+
+def enmascarar(linea: str) -> str:
+    """La línea sin sus textos fijos ni el valor de una asignación (clave=valor, clave: valor): el informe no repite un secreto."""
+    linea = re.sub(r"\"(?:[^\"\\\n]|\\.){0,300}\"|'(?:[^'\\\n]|\\.){0,300}'", '"***"', linea)
+    return re.sub(r"(==?=?|!=|:)\s*\S.*$", r"\1 ***", linea, count=1)
+
+
 def hallazgo_de(regla: Regla, arch, i: int, nivel: str, falla: str = "", fragmento: str = None) -> fuente.Hallazgo:
     linea = arch.lineas[i]
+    secreto = regla.id in CON_SECRETO
+    if secreto:
+        linea = enmascarar(linea)
+    h = _hallazgo_de(regla, arch, i, nivel, falla, fragmento, linea)
+    if secreto:
+        h.delegable = False
+    return h
+
+
+def _hallazgo_de(regla, arch, i, nivel, falla, fragmento, linea) -> fuente.Hallazgo:
     return fuente.Hallazgo(
         regla.id, nivel, arch.relativa, i + 1, regla.titulo,
         [f"En {arch.relativa}:{i + 1}: {falla or regla.falla or regla.titulo}"],
@@ -59,14 +89,16 @@ def _aplica(regla: Regla, arch, i: int, texto_archivo: list, funcion: list) -> b
     if regla.y is not None and not regla.y.search(arch.ventana(i, 0, 3)):
         return False
     if regla.archivo_tiene is not None:
-        if texto_archivo[0] is None:
-            texto_archivo[0] = "\n".join(arch.lineas)
-        if not regla.archivo_tiene.search(texto_archivo[0]):
+        clave = ("tiene", regla.id)
+        if clave not in texto_archivo[1]:
+            texto_archivo[1][clave] = bool(regla.archivo_tiene.search(texto_archivo[0]))
+        if not texto_archivo[1][clave]:
             return False
     if regla.archivo_sin is not None:
-        if texto_archivo[0] is None:
-            texto_archivo[0] = "\n".join(arch.lineas)
-        if regla.archivo_sin.search(texto_archivo[0]):
+        clave = ("sin", regla.id)
+        if clave not in texto_archivo[1]:
+            texto_archivo[1][clave] = bool(regla.archivo_sin.search(texto_archivo[0]))
+        if texto_archivo[1][clave]:
             return False
     if regla.ambito is not None or regla.sin_ambito is not None:
         if funcion[0] is None or funcion[1] != i:
@@ -153,6 +185,22 @@ RE_APP = re.compile(r"<application\b([^>]{0,3000})>", re.S)
 RE_COMPONENTE = re.compile(r"<(activity|activity-alias|service|receiver|provider)\b([^>]{0,1500})>", re.S)
 
 
+def _sin_comentarios_xml(texto: str) -> str:
+    """Los comentarios <!-- … --> pasan a espacios (respetando los saltos de línea), en una sola pasada; uno sin cerrar tapa el resto del archivo."""
+    partes, pos = [], 0
+    while True:
+        ini = texto.find("<!--", pos)
+        if ini == -1:
+            partes.append(texto[pos:])
+            break
+        partes.append(texto[pos:ini])
+        fin = texto.find("-->", ini + 4)
+        fin = len(texto) if fin == -1 else fin + 3
+        partes.append(re.sub(r"[^\n]", " ", texto[ini:fin]))
+        pos = fin
+    return "".join(partes)
+
+
 def regla_manifiesto(arch, ctx):
     if arch.lenguaje != CONFIG:
         return []
@@ -160,11 +208,12 @@ def regla_manifiesto(arch, ctx):
     if nombre not in ("androidmanifest.xml", "network_security_config.xml", "info.plist"):
         return []
     texto = "\n".join(arch.lineas)[:MAX_XML]
-    texto_sin_comentarios = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), texto, flags=re.S)
+    texto_sin_comentarios = _sin_comentarios_xml(texto)
+    saltos = [m.start() for m in re.finditer("\n", texto_sin_comentarios)]
     salida = []
 
     def linea_de(pos):
-        return texto_sin_comentarios.count("\n", 0, pos)
+        return bisect.bisect_left(saltos, pos)
 
     if nombre == "androidmanifest.xml":
         app = RE_APP.search(texto_sin_comentarios)
@@ -234,8 +283,8 @@ RE_PEDIR_PY = re.compile(r"get_or_404|first_or_404|get_object_or_404|\.get\(\s*\
 RE_PEDIR_JS = re.compile(r"\.(?:findById|findByPk|findOne|findUnique|findFirst|findByIdAndUpdate|findByIdAndDelete|findByIdAndRemove|deleteOne|updateOne)\s*\(|\bSELECT\b")
 RE_PEDIR_JVM = re.compile(r"\.(?:findById|getById|getOne|getReferenceById|findByIdOrNull|selectById|selectByPrimaryKey)\s*\(")
 RE_ID_PARAM = re.compile(r"(?i)@PathVariable|@RequestParam|call\.parameters|\bpk\b|\w{0,20}(?:_id|Id|id)\b\s*[,)=:]")
-RE_DUENO = re.compile(r"(?i)current_user|request\.user|\bg\.user|get_jwt_identity|session\[|session\.get|owner|user_id|userid|\.user\b|created_by|createdby|author|tenant|org_id|"
-                      r"has_perm|permission|can_|\bcan\(|authoriz|abort\(\s*40[13]|PermissionDenied|Forbidden|HTTP_40[13]|\b40[13]\b|is_admin|isAdmin|role|principal|authentication|"
+RE_DUENO = re.compile(r"(?i)current_user|request\.user|\bg\.user|get_jwt_identity|session\[|session\.get|tenant|"
+                      r"has_perm|permission|can_|\bcan\(|authoriz|abort\(\s*40[13]|PermissionDenied|Forbidden|HTTP_40[13]|is_admin|isAdmin|principal|authentication|"
                       r"SecurityContextHolder|getUserPrincipal|@PreAuthorize|@PostAuthorize|@Secured|@RolesAllowed|hasPermission|currentUser|req\.user|req\.session|res\.locals|"
                       r"req\.auth|ability|accessDenied")
 RE_PRIVADO = re.compile(r"(?i)user|account|profile|order|invoice|payment|message|document|file|card|wallet|note|ticket|booking|address|setting|private|secret|device|patient|record|"
@@ -259,6 +308,8 @@ def regla_idor(arch, ctx):
         return []
     salida = []
     for i, linea in enumerate(arch.lineas):
+        if len(salida) >= 500:
+            break                                          # tope por archivo: un archivo hostil no puede costar de más
         if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea):
             continue
         cuerpo = firma = None
@@ -310,9 +361,19 @@ PILA = (
     ("local", re.compile(r"shared_preferences|SharedPreferences|sqflite|\bHive\b|\bisar\b|\bandroidx\.room\b|\bSQLiteOpenHelper\b|\bimport\s+sqlite3\b|flutter_secure_storage|"
                          r"EncryptedSharedPreferences|\bdrift\b")),
 )
+PISTAS_PILA = {
+    "movil": ("flutter", "android", "uikit", "manifest", "nsallows", "react-native"),
+    "web": ("flask", "django", "fastapi", "aiohttp", "bottle", "tornado", "springframework", "restcontroller", "@controller", "ktor", "servlet",
+            "express", "fastify", "koa", "hapi", "nestjs", "shelf_router"),
+    "nube": ("boto3", "botocore", "aws", "google.cloud", "firebase", "cloud_firestore", "azure", "supabase", "appwrite", "s3client", "gcloud"),
+    "red": ("package:http/", "package:dio/", "okhttp", "retrofit", "httpurlconnection", "requests", "urllib", "httpx", "axios", "fetch", "urlsession"),
+    "local": ("shared_preferences", "sharedpreferences", "sqflite", "hive", "isar", "room", "sqliteopenhelper", "sqlite3", "flutter_secure_storage", "drift"),
+}
+PISTAS_AUTH = ("login", "flask_jwt", "jwt", "preauthorize", "secured", "securityfilterchain", "enablewebsecurity", "passport", "session", "authenticat", "bearer",
+               "auth", "before_request", "oauth", "depends(", "permission_classes", "token", "firebase", "verify", "require", "ensure", "@login")
 RE_AUTH = re.compile(r"(?i)login_required|flask_login|flask_jwt|jwt_required|@PreAuthorize|@Secured|SecurityFilterChain|EnableWebSecurity|spring-boot-starter-security|"
-                     r"\bpassport\b|express-session|jsonwebtoken|express-jwt|\bauthenticate\s*\(|\bauthentication\b|\bbearer\b|isAuthenticated|before_request|HTTPBasicAuth|"
-                     r"\boauth|Depends\(\s*get_current|permission_classes|IsAuthenticated|\binstall\s*\(\s*Authentication|\bauthenticate\s*\{|\bAuthorization\b|"
+                     r"\bpassport\b|express-session|jsonwebtoken|express-jwt|\bauthenticate\s*\(|\bauthentication\b|isAuthenticated|before_request|HTTPBasicAuth|"
+                     r"\boauth|Depends\(\s*get_current|permission_classes|IsAuthenticated|\binstall\s*\(\s*Authentication|\bauthenticate\s*\{|headers\S{0,40}Authorization|getHeader\(\s*[\"']Authorization|"
                      r"auth_required|@login|requireAuth|ensureAuth|verifyToken|checkAuth|django\.contrib\.auth|\bfirebase_auth\b|FirebaseAuth")
 RE_RUTA_ESTADO = re.compile(r"^\s*@\w+(?:\.\w+)*\.(?:post|put|delete|patch)\s*\(|route\s*\([^)\n]{0,120}methods\s*=\s*\[[^\]\n]{0,60}(?:POST|PUT|DELETE|PATCH)|"
                             r"^\s*@(?:Post|Put|Delete|Patch)Mapping\b|\b(?:app|router|\w{1,20}Router)\.(?:post|put|delete|patch)\s*\(\s*['\"`]|"
@@ -322,13 +383,16 @@ RE_RUTA_ESTADO = re.compile(r"^\s*@\w+(?:\.\w+)*\.(?:post|put|delete|patch)\s*\(
 def detectar_pila(arch, ctx):
     """Anota en `ctx` qué clase de proyecto es (móvil, web, nube…), si menciona autenticación y dónde hay rutas que cambian estado."""
     texto = "\n".join(l for l in arch.lineas if len(l) <= MAX_LINEA_REGLA and not _comentario(arch, l))
+    bajo = texto.lower()
     for etiqueta, rx in PILA:
+        if not any(p in bajo for p in PISTAS_PILA[etiqueta]):
+            continue                                       # prefiltro barato: sin estas palabras la regex no puede coincidir
         m = rx.search(texto)
         if m and len(ctx.pila.setdefault(etiqueta, [])) < 3:
             ctx.pila[etiqueta].append(f"{arch.relativa}: {fuente._recorte(m.group(0), 50)}")
-    if arch.lenguaje == CONFIG and re.search(r"spring-boot-starter-security", texto):
+    if arch.lenguaje == CONFIG and "spring-boot-starter-security" in bajo:
         ctx.auth = True
-    if arch.lenguaje != CONFIG and RE_AUTH.search(texto):
+    if arch.lenguaje != CONFIG and any(p in bajo for p in PISTAS_AUTH) and RE_AUTH.search(texto):
         ctx.auth = True
     if arch.lenguaje in ("python", "javascript", "java", "kotlin") and ctx.pila.get("web"):
         for i, l in enumerate(arch.lineas):
@@ -397,10 +461,10 @@ def revisar(arch, ctx) -> list:
     salida = []
     for categoria in categorias_de(arch):
         ctx.vistos[categoria] = ctx.vistos.get(categoria, 0) + 1
-    reglas = _POR_LENGUAJE.get(arch.lenguaje, [])
-    texto_archivo = [None]
+    texto_archivo = ["\n".join(arch.lineas), {}]            # texto entero y caché de «el archivo tiene / no tiene»
+    reglas = [r for r in _POR_LENGUAJE.get(arch.lenguaje, []) if _patron_multilinea(r).search(texto_archivo[0])]
     funcion = [None, -1]
-    for i, linea in enumerate(arch.lineas):
+    for i, linea in enumerate(arch.lineas if reglas else ()):
         if len(linea) > MAX_LINEA_REGLA or _comentario(arch, linea) or not linea.strip() or RE_ES_REGEX.search(linea):
             continue                                       # una regex escrita en el código (p. ej. este catálogo) no es el fallo que describe
         for regla in reglas:
@@ -418,6 +482,9 @@ def revisar(arch, ctx) -> list:
         salida += extra(arch, ctx)
     if not fuente._en_pruebas(arch.relativa):
         detectar_pila(arch, ctx)
+    if arch.lenguaje == CONFIG:
+        for h in salida:
+            h.delegable = False                            # un archivo de configuración puede traer credenciales (p. ej. user:clave@host): no sale
     return salida
 
 

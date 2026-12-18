@@ -74,11 +74,11 @@ def _seccion_amenazas(r) -> list:
          "Quién podría atacar según lo que detecté en el código (pistas, no un análisis completo) y qué de lo hallado le sirve a cada uno.", ""]
     for a in r.amenazas:
         L.append(f"### {informe.seguro(a['actor'], 120)}")
-        L.append(f"- {informe.seguro(a['por_que'], 300)}")
+        L.append(f"- {informe._dato(a['por_que'], 300) or '(quitado: parecía una orden para un asistente)'}")
         if a["aplica"]:
             if a["sirve"]:
                 L.append(f"- Le sirven {a['total']} hallazgo(s)" + (f" (muestro {len(a['sirve'])})" if a["total"] > len(a["sirve"]) else "") + ":")
-                L += [f"  - [{informe.seguro(n, 10)}] {informe.seguro(t, 140)} (`{informe.seguro(u, 100)}`)" for n, t, u in a["sirve"]]
+                L += [f"  - [{informe.seguro(n, 10)}] {informe._dato(t, 140) or '(título quitado)'} (`{informe._dato(u, 100) or '(ruta quitada)'}`)" for n, t, u in a["sirve"]]
             else:
                 L.append("- No hallé nada de lo que le sirva. Eso no prueba que no exista: mira «Cobertura por categoría».")
         L.append("")
@@ -131,7 +131,7 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
               "- Archivos: " + ", ".join(f"`{informe.seguro(a, 80)}`" for a in archivos[:10]) + (" …" if len(archivos) > 10 else ""), ""]
     L += _seccion_cobertura(r) + _seccion_amenazas(r)
     L += ["## Qué se revisó", ""] + [f"- {regla}: {n}" for regla, n in sorted(r.reglas_vistas.items())] + ["", "## Lo que NO se pudo ver", ""]
-    L += [f"- {informe.seguro(n, 300)}" for n in dict.fromkeys(r.no_visto)] or ["- (nada anotado)"]
+    L += [f"- {informe._dato(n, 300) or '(quitado: parecía una orden para un asistente)'}" for n in dict.fromkeys(r.no_visto)] or ["- (nada anotado)"]
     L += ["", "No ejecuté nada. Las reglas son código de Asia; ningún modelo decidió estas gravedades. "
           "Para una explicación en palabras: `/laboratorio explicar` con este informe.", ""]
     return redact("\n".join(L))[0]

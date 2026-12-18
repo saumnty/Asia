@@ -173,23 +173,32 @@ def test_el_informe_del_examen_trae_tabla_ciegos_y_muestra(tmp_path):
     assert "no es lo mismo que «falso positivo»" in texto
 
 
-def test_extraer_tar_no_sale_de_la_carpeta_ni_sigue_enlaces(tmp_path):
-    ruta = tmp_path / "x.tar"
-    with tarfile.open(ruta, "w") as tar:
-        for nombre, datos in (("ok/a.py", b"x = 1\n"), ("../fuera.txt", b"no"), ("/abs.txt", b"no"), ("c:evil.txt", b"no")):
-            info = tarfile.TarInfo(nombre)
-            info.size = len(datos)
-            tar.addfile(info, io.BytesIO(datos))
-        enlace = tarfile.TarInfo("enlace")
-        enlace.type = tarfile.SYMTYPE
-        enlace.linkname = "../../secreto"
-        tar.addfile(enlace)
-    destino = tmp_path / "src"
-    assert examen.extraer_tar(ruta, destino) == 1
-    assert (destino / "ok" / "a.py").is_file() and not (tmp_path / "fuera.txt").exists() and not (destino / "enlace").exists()
+def test_rutas_seguras_del_espejo():
+    for bien in ("a.py", "app/x/y.kt", "src/main/AndroidManifest.xml"):
+        assert examen.ruta_segura(bien)
+    for mal in ("../x.py", "/abs.py", "c:evil.py", "a\\..\\b.py", "a//b.py", "", "a/../b.py", "\\\\srv\\x.py"):
+        assert not examen.ruta_segura(mal), mal
 
 
-def test_un_espejo_se_extrae_con_git_archive_sin_ejecutar_nada(tmp_path):
+def test_un_espejo_con_filtro_smudge_hostil_no_ejecuta_nada(tmp_path):
+    origen = tmp_path / "origen"
+    origen.mkdir()
+    (origen / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (origen / ".gitattributes").write_text("* filter=x\n", encoding="utf-8")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@e.test"]
+    for c in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "x"]):
+        subprocess.run(git[:1] + ["-C", str(origen)] + git[1:] + c, check=True, capture_output=True)
+    espejo = tmp_path / "x__y.git"
+    subprocess.run(["git", "clone", "--mirror", "-q", str(origen), str(espejo)], check=True, capture_output=True)
+    marca = tmp_path / "EJECUTADO.txt"
+    subprocess.run(["git", "--git-dir", str(espejo), "config", "filter.x.smudge", f"python -c \"open(r'{marca}', 'w').write('x')\" & type"], check=True, capture_output=True)
+    salida = tmp_path / "tmp"
+    salida.mkdir()
+    assert examen.extraer_espejo(espejo, salida) == 1
+    assert not marca.exists() and (salida / "src" / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_un_espejo_se_lee_sin_ejecutar_nada(tmp_path):
     origen = tmp_path / "origen"
     origen.mkdir()
     (origen / "app.py").write_text("def f(e):\n    return eval(e)\n", encoding="utf-8")
