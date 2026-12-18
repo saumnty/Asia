@@ -52,6 +52,36 @@ def _lineas_estandar(h) -> list:
     return L
 
 
+def _seccion_cobertura(r) -> list:
+    if not r.cobertura:
+        return []
+    L = ["## Cobertura por categoría", "",
+         "Qué categorías de estándares (OWASP MASVS, ASVS, Top 10 y CWE) se revisaron y cuáles no. «Revisado sin hallazgos» solo dice que las reglas "
+         "no vieron nada: no prueba que esa categoría esté bien.", "", "| Categoría | Estado | Hallazgos | Nota |", "|---|---|---|---|"]
+    for c in r.cobertura:
+        L.append(f"| {informe.seguro(c['nombre'], 60)} | {informe.seguro(c['estado'], 30)} | {c['hallazgos']} | {informe.seguro(c['nota'], 160) or '—'} |")
+    L += ["", "Lo que cada categoría NO ve:", ""] + [f"- {informe.seguro(c['nombre'], 60)}: {informe.seguro(c['ciego'], 300)}" for c in r.cobertura] + [""]
+    return L
+
+
+def _seccion_amenazas(r) -> list:
+    if not r.amenazas:
+        return []
+    L = ["## Modelo de amenazas del proyecto", "",
+         "Quién podría atacar según lo que detecté en el código (pistas, no un análisis completo) y qué de lo hallado le sirve a cada uno.", ""]
+    for a in r.amenazas:
+        L.append(f"### {informe.seguro(a['actor'], 120)}")
+        L.append(f"- {informe.seguro(a['por_que'], 300)}")
+        if a["aplica"]:
+            if a["sirve"]:
+                L.append(f"- Le sirven {a['total']} hallazgo(s)" + (f" (muestro {len(a['sirve'])})" if a["total"] > len(a["sirve"]) else "") + ":")
+                L += [f"  - [{informe.seguro(n, 10)}] {informe.seguro(t, 140)} (`{informe.seguro(u, 100)}`)" for n, t, u in a["sirve"]]
+            else:
+                L.append("- No hallé nada de lo que le sirva. Eso no prueba que no exista: mira «Cobertura por categoría».")
+        L.append("")
+    return L
+
+
 def texto_informe(r, ahora=None, opiniones=None) -> str:
     ahora = ahora or datetime.now()
     nombre = informe.seguro(r.carpeta, 80)
@@ -96,6 +126,7 @@ def texto_informe(r, ahora=None, opiniones=None) -> str:
         L += ["## Archivos de prueba (aparte; no cuentan en el riesgo)", "",
               f"- {len(r.pruebas)} señales en {len(archivos)} archivos de prueba: " + ", ".join(f"{k} ×{v}" for k, v in sorted(por.items())),
               "- Archivos: " + ", ".join(f"`{informe.seguro(a, 80)}`" for a in archivos[:10]) + (" …" if len(archivos) > 10 else ""), ""]
+    L += _seccion_cobertura(r) + _seccion_amenazas(r)
     L += ["## Qué se revisó", ""] + [f"- {regla}: {n}" for regla, n in sorted(r.reglas_vistas.items())] + ["", "## Lo que NO se pudo ver", ""]
     L += [f"- {informe.seguro(n, 300)}" for n in dict.fromkeys(r.no_visto)] or ["- (nada anotado)"]
     L += ["", "No ejecuté nada. Las reglas son código de Asia; ningún modelo decidió estas gravedades. "
@@ -127,6 +158,10 @@ def resumen(r, destino, extra="") -> str:
         L.append(f"  · [{h.nivel}] {informe.seguro(h.titulo, 140)} ({informe.seguro(linea_ubicacion(h), 80)})")
     if len(r.hallazgos) > 8:
         L.append(f"  … y {len(r.hallazgos) - 8} hallazgos más en el informe")
+    if r.cobertura:
+        n = lambda e: sum(1 for c in r.cobertura if c["estado"] == e)
+        L.append(f"Cobertura por estándar: {n('con hallazgos')} categorías con hallazgos, {n('revisado sin hallazgos')} revisadas sin hallazgos, "
+                 f"{n('no revisado')} no revisadas (de {len(r.cobertura)}).")
     if r.pruebas:
         L.append(f"Aparte: {len(r.pruebas)} señales en archivos de prueba (no cuentan).")
     if extra:

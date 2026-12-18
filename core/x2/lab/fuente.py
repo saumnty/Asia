@@ -1187,6 +1187,7 @@ def analizar(carpeta: Path) -> Resultado:
         h.nivel = INFO
     r.pruebas = de_prueba
     r.hallazgos = agrupar([h for h in r.hallazgos if not _en_pruebas(h.archivo)])
+    estandares.completar(ctx, r)
     if not codigo:
         r.no_visto.append("No encontré archivos de código (.dart, .kt, .java, .py, .js, .ts) ni de configuración conocidos (o el .gitignore los deja fuera).")
     r.no_visto += ["No ejecuté ni importé nada. Las reglas leen texto: solo junto entre archivos constantes enteras, largo y teclado del PIN y la evidencia de Keystore; no sigo flujos de datos.",

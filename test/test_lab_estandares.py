@@ -403,3 +403,59 @@ def test_las_versiones_se_comparan_como_numeros():
 def test_package_json_roto_no_tumba_la_revision(tmp_path):
     r = fuente.analizar(escribir(tmp_path, {"package.json": '{"dependencies": {'}))
     assert any("package.json" in x and "JSON" in x for x in r.no_visto)
+
+
+# ---------------------------------------------------------------- cobertura por categoría y modelo de amenazas
+def estado(r, categoria):
+    return next(c for c in r.cobertura if c["categoria"] == categoria)
+
+
+def test_cobertura_distingue_con_hallazgos_sin_hallazgos_y_no_revisado(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"app/calc.py": "def f(expr):\n    return eval(expr)\n"}))
+    assert len(r.cobertura) == len(catalogo.CATEGORIAS)
+    assert estado(r, "inyeccion-comandos")["estado"] == "con hallazgos"
+    assert estado(r, "inyeccion-sql")["estado"] == "revisado sin hallazgos"
+    d = estado(r, "dependencias")
+    assert d["estado"] == "no revisado" and "requirements.txt" in d["nota"]
+    assert estado(r, "plataforma-movil")["estado"] == "no revisado" or "móvil" in estado(r, "plataforma-movil")["nota"]
+    assert all(c["ciego"] for c in r.cobertura)
+
+
+def test_dependencias_pasa_a_revisado_al_leer_un_archivo_de_dependencias(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"requirements.txt": "flask==2.3.2\n"}))
+    d = estado(r, "dependencias")
+    assert d["estado"] == "revisado sin hallazgos" and "1 paquetes" in d["nota"]
+
+
+def test_un_proyecto_dart_no_cuenta_como_revisado_en_xss(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"lib/a.dart": "void main() {}\n"}))
+    assert estado(r, "xss")["estado"] == "no revisado" and "JavaScript" in estado(r, "xss")["nota"]
+
+
+def test_modelo_de_amenazas_de_una_app_movil_con_nube(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {
+        "android/app/src/main/AndroidManifest.xml": MANIFIESTO,
+        "lib/nube.dart": "import 'package:flutter/material.dart';\nimport 'package:cloud_firestore/cloud_firestore.dart';\nimport 'package:shared_preferences/shared_preferences.dart';\n"
+                         "Future<void> f(SharedPreferences p, String t) async {\n  await p.setString('session_token', t);\n}\n"}))
+    por = {a["actor"].split(" (")[0]: a for a in r.amenazas}
+    telefono = por["Alguien con el teléfono"]
+    assert telefono["aplica"] and telefono["total"] >= 2 and any("shared_preferences" in t or "SharedPreferences" in t or "preferencias" in t.lower() or "copias" in t for _, t, _ in telefono["sirve"])
+    assert por["Alguien con tu cuenta de nube"]["aplica"]
+    assert not por["Otro usuario de la app"]["aplica"] or "nube" in por["Otro usuario de la app"]["por_que"]
+    assert not por["Quien publica o compromete una dependencia que usas"]["aplica"]
+
+
+def test_modelo_de_amenazas_de_un_servicio_web(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"app/rutas.py": IDOR_PY}))
+    por = {a["actor"].split(" (")[0]: a for a in r.amenazas}
+    otro = por["Otro usuario de la app"]
+    assert otro["aplica"] and any("busca un objeto por id" in t for _, t, _ in otro["sirve"])
+    assert not por["Alguien con el teléfono"]["aplica"] and "No aplica" in por["Alguien con el teléfono"]["por_que"]
+
+
+def test_el_informe_trae_cobertura_y_amenazas(tmp_path):
+    r = fuente.analizar(escribir(tmp_path, {"app/rutas.py": IDOR_PY}))
+    texto = fuente_cmd.texto_informe(r)
+    assert "## Cobertura por categoría" in texto and "| no revisado |" in texto.replace("| Dependencias vulnerables | no revisado |", "| no revisado |")
+    assert "Lo que cada categoría NO ve" in texto and "## Modelo de amenazas del proyecto" in texto and "Otro usuario de la app" in texto
+    assert "Cobertura por estándar:" in fuente_cmd.resumen(r, None)

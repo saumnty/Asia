@@ -360,13 +360,43 @@ def cerrar(ctx, resultado) -> list:
 
 # ------------------------------------------------------------------ motor
 
+CONFIG_MANIFIESTO = ("androidmanifest.xml", "network_security_config.xml", "info.plist")
+ARCHIVOS_DEPENDENCIAS = re.compile(r"requirements[\w.-]*\.txt|package\.json|pom\.xml|build\.gradle(?:\.kts)?|pubspec\.lock")
+CATEGORIAS_APPLICATION = ("configuracion", "autenticacion-sesiones", "llaves-secretos")
+CATEGORIAS_MANIFIESTO = ("plataforma-movil", "almacenamiento", "transporte", "configuracion")
+BASE = ("dart", "kotlin", "java", "python")
+# Lenguajes donde HAY reglas de cada categoría (las de este catálogo más las de cripto y llaves de antes).
+_EXTRA_LANGS = {"cripto": BASE, "llaves-secretos": BASE, "almacenamiento": BASE, "control-acceso": ("python", "javascript", "java", "kotlin"),
+                "registros-sensibles": BASE + ("javascript",)}
+
+
+def langs_de(categoria: str) -> set:
+    langs = {l for r in catalogo.REGLAS if r.categoria == categoria for l in r.langs}
+    langs |= set(_EXTRA_LANGS.get(categoria, ()))
+    if categoria == "registros-sensibles":
+        langs |= set(catalogo.TODOS)
+    return langs - {CONFIG}
+
+
+def categorias_de(arch) -> list:
+    """Categorías que ESTE archivo cuenta como revisadas. Un archivo de configuración solo cuenta si es de un tipo que alguna regla lee."""
+    nombre = _nombre_base(arch.relativa)
+    if arch.lenguaje == CONFIG:
+        if nombre in CONFIG_MANIFIESTO:
+            return list(CATEGORIAS_MANIFIESTO)
+        if re.match(r"application|bootstrap", nombre):
+            return list(CATEGORIAS_APPLICATION)
+        if ARCHIVOS_DEPENDENCIAS.fullmatch(nombre):
+            return ["dependencias"]
+        return []
+    return [c for c in CATEGORIAS if c != "dependencias" and arch.lenguaje in langs_de(c)]
+
+
 def revisar(arch, ctx) -> list:
     """Hallazgos de las reglas del catálogo para un archivo, más las que necesitan lógica propia."""
     salida = []
-    ctx_vistos = ctx.vistos
-    for categoria, (_, langs, _) in CATEGORIAS.items():
-        if arch.lenguaje in langs:
-            ctx_vistos[categoria] = ctx_vistos.get(categoria, 0) + 1
+    for categoria in categorias_de(arch):
+        ctx.vistos[categoria] = ctx.vistos.get(categoria, 0) + 1
     reglas = _POR_LENGUAJE.get(arch.lenguaje, [])
     texto_archivo = [None]
     funcion = [None, -1]
@@ -432,3 +462,86 @@ def anotar(hallazgos: list):
             continue
         h.categoria, h.estandar, h.ataque, h.solucion = ficha[0], list(ficha[1]), ficha[2], ficha[3]
         h.enlace = catalogo.enlace(ficha[1])
+
+
+# ------------------------------------------------------------------ cobertura por categoría y modelo de amenazas
+
+SOLO_WEB = ("inyeccion-plantillas", "xss", "ssrf", "control-acceso", "archivos")
+SOLO_MOVIL = ("plataforma-movil",)
+RAZON_NO = {"dependencias": "no hay requirements.txt, package.json, pom.xml, build.gradle ni pubspec.lock",
+            "plataforma-movil": "no hay AndroidManifest.xml ni Info.plist ni código Dart/Kotlin/Java",
+            "transporte": "no hay código ni configuración que esta categoría sepa leer",
+            "configuracion": "no hay código ni archivos application.* que esta categoría sepa leer"}
+NOMBRES_LENG = {"dart": "Dart", "kotlin": "Kotlin", "java": "Java", "python": "Python", "javascript": "JavaScript/TypeScript"}
+
+
+def cobertura(ctx, r) -> list:
+    """Por categoría: «con hallazgos», «revisado sin hallazgos» o «no revisado», con el motivo y lo que esa categoría no ve."""
+    cuenta = {}
+    for h in r.hallazgos:
+        if h.categoria:
+            cuenta[h.categoria] = cuenta.get(h.categoria, 0) + 1
+    salida = []
+    for categoria, (nombre, _, ciego) in CATEGORIAS.items():
+        vistos = ctx.vistos.get(categoria, 0)
+        n = cuenta.get(categoria, 0)
+        if categoria == "llaves-secretos" and r.reglas_vistas.get("archivo-llave"):
+            vistos += r.reglas_vistas["archivo-llave"]
+        nota = ""
+        if n:
+            estado = "con hallazgos"
+        elif vistos:
+            estado = "revisado sin hallazgos"
+        else:
+            langs = sorted(NOMBRES_LENG[l] for l in langs_de(categoria) if l in NOMBRES_LENG)
+            estado = "no revisado"
+            nota = RAZON_NO.get(categoria) or ("no hay archivos " + ", ".join(langs) + " en el proyecto")
+        if vistos and categoria in SOLO_WEB and not ctx.pila.get("web"):
+            nota = "no detecté un servicio web: puede que casi no aplique aquí"
+        if vistos and categoria in SOLO_MOVIL and not ctx.pila.get("movil"):
+            nota = "no detecté una app móvil: puede que casi no aplique aquí"
+        if categoria == "dependencias" and vistos:
+            nota = f"{len(ctx.deps)} paquetes leídos, {sum(1 for d in ctx.deps if d[5])} con versión exacta, comparados con una tabla pequeña (no es una base de vulnerabilidades)"
+        salida.append({"categoria": categoria, "nombre": nombre, "estado": estado, "hallazgos": n, "nota": nota, "ciego": ciego, "archivos": vistos})
+    return salida
+
+
+ACTORES = (
+    ("Alguien con el teléfono (acceso físico o una copia de seguridad)", ("movil", "local"),
+     "no detecté una app móvil ni almacenamiento local",
+     ("almacenamiento", "cripto", "llaves-secretos", "registros-sensibles", "plataforma-movil")),
+    ("Alguien en la red (la misma wifi, un proxy, o internet si hay un servicio)", ("web", "red", "movil"),
+     "no detecté un servicio web, llamadas de red ni una app móvil",
+     ("transporte", "configuracion", "inyeccion-sql", "inyeccion-comandos", "inyeccion-plantillas", "deserializacion", "ssrf", "archivos", "control-acceso")),
+    ("Alguien con tu cuenta de nube (credenciales filtradas o robadas)", ("nube",), "no detecté uso de servicios de nube (AWS, Google Cloud/Firebase, Azure…)",
+     ("llaves-secretos", "configuracion", "ssrf", "registros-sensibles", "dependencias")),
+    ("Otro usuario de la app (con una cuenta legítima)", ("web", "nube"), "no detecté un servicio web ni de nube donde convivan varios usuarios",
+     ("control-acceso", "autenticacion-sesiones", "xss", "inyeccion-sql", "archivos", "inyeccion-plantillas", "registros-sensibles")),
+    ("Quien publica o compromete una dependencia que usas", ("deps",), "no leí ningún archivo de dependencias", ("dependencias",)),
+)
+ETIQUETAS_PILA = {"movil": "app móvil", "local": "almacenamiento local", "web": "servicio web", "red": "llamadas de red", "nube": "servicios de nube",
+                  "deps": "archivos de dependencias"}
+
+
+def amenazas(ctx, r) -> list:
+    """Quién podría atacar este proyecto según lo detectado y qué de lo hallado le sirve a cada uno. Es una lectura de pistas, no un análisis de riesgo."""
+    pila = dict(ctx.pila)
+    if ctx.deps:
+        pila["deps"] = [f"{len(ctx.deps)} paquetes"]
+    salida = []
+    for nombre, tags, sin_pista, categorias in ACTORES:
+        presentes = [t for t in tags if pila.get(t)]
+        sirve = [h for h in r.ordenados() if h.categoria in categorias]
+        if not presentes:
+            salida.append({"actor": nombre, "aplica": False, "por_que": f"No aplica con lo que vi: {sin_pista}.", "sirve": [], "total": 0})
+            continue
+        evidencia = "; ".join(f"{ETIQUETAS_PILA[t]} ({pila[t][0]})" for t in presentes)
+        salida.append({"actor": nombre, "aplica": True, "por_que": f"Detecté: {evidencia}.", "total": len(sirve),
+                       "sirve": [(h.nivel, h.titulo, f"{h.archivo}:{h.linea}") for h in sirve[:5]]})
+    return salida
+
+
+def completar(ctx, r):
+    r.pila = {k: list(v) for k, v in ctx.pila.items()}
+    r.cobertura = cobertura(ctx, r)
+    r.amenazas = amenazas(ctx, r)
