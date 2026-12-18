@@ -179,3 +179,17 @@ def test_la_sesion_se_cierra_al_salir(tmp_path, monkeypatch):
     monkeypatch.setitem(llavero._sesion, "llavero", None)
     uno = llavero.sesion()
     assert llavero.sesion() is uno and registradas == [llavero.cerrar_todo]
+
+
+def test_olvidar_quita_tambien_la_copia_anterior(ll, tmp_path):
+    ll.crear(MAESTRA)
+    ll.guardar("a", "contrasena larga")
+    ll.guardar("b", "otra contrasena larga")
+    copia = tmp_path / "llavero.asiacif.bak"
+    assert copia.exists()
+    assert ll.olvidar("a") is True
+    assert not copia.exists()                                  # la copia todavía tenía «a»
+    assert b"contrasena larga" not in (tmp_path / "llavero.asiacif").read_bytes()
+    ll.cerrar()
+    ll.abrir(MAESTRA)
+    assert [e for e, _ in ll.etiquetas()] == ["b"]

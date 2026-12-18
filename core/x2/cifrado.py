@@ -261,6 +261,7 @@ class Resultado:
     destino: Path
     tamano: int
     nombre: str
+    claro: int = 0          # el tamaño de lo que se cifró (o descifró), para la bitácora; `tamano` es el del .asiacif al cifrar
 
 
 def cifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Resultado:
@@ -294,7 +295,7 @@ def cifrar_ruta(ruta, contrasena: str, *, perfil: Perfil | None = None) -> Resul
         destino.unlink(missing_ok=True)
         raise ErrorCifrado("No pude comprobar el archivo cifrado y lo quité; el original sigue igual.") from None
 
-    return Resultado(destino, len(blob), nombre)
+    return Resultado(destino, len(blob), nombre, len(datos))
 
 
 def destino_libre(carpeta: Path, nombre: str) -> Path:
@@ -332,13 +333,16 @@ def descifrar_ruta_con(ruta, candidatas, *, perfil: Perfil | None = None) -> tup
     nombre, probadas = nombre_seguro(cab["nombre"]), 0
 
     for contrasena in candidatas:
+        if not contrasena:                          # una entrada vacía no es una contraseña: no se prueba ni se cuenta
+            continue
+
         probadas += 1
         datos = _abrir(blob, cab, contrasena)
 
         if datos is not None:
             destino = destino_libre(ruta.parent, nombre)
             _escribir_sin_pisar(destino, datos)
-            return Resultado(destino, len(datos), nombre), probadas
+            return Resultado(destino, len(datos), nombre, len(datos)), probadas
 
     return None, probadas
 

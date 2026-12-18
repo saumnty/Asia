@@ -670,7 +670,7 @@ terminar. Usa un archivo de prueba, no uno importante.
 | C6 | `/cifra C:\pruebas\otra.txt --llavero facturas`, borra el original y `/descifra …otra.txt.asiacif --llavero facturas` | La segunda vez solo pide la maestra (si el llavero se cerró), no la contraseña del archivo | ______ |
 | C7 | `/cifra C:\Asia\config\apps.json` y `/cifra C:\Asia\core` | «No lo cifro: … Asia lo lee al arrancar»; no pide contraseña | ______ |
 | C8 | `/cifra C:\pruebas\nota.txt MiClave12345` (la contraseña escrita en el chat) | «Eso parece una contraseña… No lo usé ni hice nada»; no pide nada | ______ |
-| C9 | `/descifra …nota.txt.asiacif --recordar` y escribe 3 contraseñas malas y luego Enter vacío | «Probé 3 contraseñas (solo las que me diste)… nadie puede, tampoco Asia»; nunca inventa otras | ______ |
+| C9 | `/descifra …nota.txt.asiacif --recordar` y escribe 3 contraseñas malas y luego Enter vacío | «Probé 3 contraseñas (solo las que me diste; las vacías no cuentan)… nadie puede, tampoco Asia»; nunca inventa otras | ______ |
 | C10 | Mira `logs\cifrado.jsonl` con `Get-Content C:\Asia\logs\cifrado.jsonl` | Líneas con evento, nombre base, tamaño y ok; **ni contraseñas, ni rutas completas, ni contenido** | ______ |
 | C11 | Con `/cifra` hecho sobre `nota.txt`, pregunta «resume C:\pruebas\nota.txt» y `/preguntar es confidencial: explica nota.txt.asiacif` | Se queda en tu PC (nada a Gemini ni a Claude); mira `logs\external_audit.jsonl`: ningún envío nuevo | ______ |
 | C12 | Escribe `encripta C:\pruebas\nota.txt` | Hace lo mismo que `/cifra` (frase fija, sin modelo) | ______ |

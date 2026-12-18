@@ -177,7 +177,7 @@ def comando_cifra(brain, resto, engine, ask) -> str:
         return NO_ENCUENTRO
 
     if sobrante or banderas.get("_pegada"):
-        registro.anotar("cifrar", nombre=ruta, ok=False, motivo="otro")
+        registro.anotar("cifrar", nombre=ruta, ok=False, motivo="clave_en_chat")
         return CONTRASENA_EN_CHAT
 
     ruta = Path(os.path.abspath(ruta))
@@ -202,7 +202,7 @@ def comando_cifra(brain, resto, engine, ask) -> str:
     quien = "la carpeta" if ruta.is_dir() else "el archivo"
     paso = _preguntar(brain, engine, ask, Request(
         "archivo", "cifrar", str(ruta), nivel=ESCRIBIR, origen="asia",
-        pregunta=f"¿Cifro {ruta.name}? Te pido la contraseña oculta y dejo {destino.name} al lado; el original se queda.",
+        pregunta=f"¿Cifro {ruta.name}? {_como_clave(banderas, True)} y dejo {destino.name} al lado; el original se queda.",
         detalle=f"{AVISO_OLVIDO} Lo que cifras queda como confidencial: no sale a ningún proveedor."))
 
     if not paso:
@@ -252,7 +252,7 @@ def comando_cifra(brain, resto, engine, ask) -> str:
         return f"No lo cifré: no pude leer o escribir un archivo ({type(error).__name__})."
 
     registro.registrar_confidencial(ruta, hecho.destino)
-    registro.anotar("cifrar", nombre=ruta, tamano=hecho.tamano, ok=True)
+    registro.anotar("cifrar", nombre=ruta, tamano=hecho.claro, ok=True)
     aviso_llavero = ""
     huella_original = _huella(ruta)
 
@@ -269,6 +269,15 @@ def comando_cifra(brain, resto, engine, ask) -> str:
     resumen = (f"Listo: {hecho.destino.name} ({_tamano(hecho.tamano)}). Comprobé que se abre con tu contraseña.{aviso_llavero} "
                f"{AVISO_OLVIDO}")
     return resumen + _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien, huella_original)
+
+
+def _como_clave(banderas, cifrando=False) -> str:
+    """Cómo se consigue la contraseña, para la pregunta: con --llavero sale del llavero (y solo se pide oculta si falta)."""
+    if "llavero" in banderas:
+        return ("La contraseña sale de tu llavero (si esa etiqueta no existe todavía, te la pido oculta)" if cifrando
+                else "La contraseña sale de tu llavero")
+
+    return "Te pido la contraseña oculta"
 
 
 def _huella(ruta):
@@ -304,7 +313,7 @@ def _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien, huella_original=None
             journal.record_write(journal.new_id(), hecho.destino, False, origen="asia")
             return f" No pude borrar el original ({type(error).__name__}); se queda."
 
-        registro.anotar("cifrar", nombre=ruta, ok=True, motivo=None)
+        registro.anotar("borrar_original", nombre=ruta, ok=True)
         # Sin entrada en /deshacer: deshacer quitaría la única copia que queda.
         return " Original borrado (en un SSD o en una copia sincronizada puede quedar rastro)."
 
@@ -331,7 +340,7 @@ def comando_descifra(brain, resto, engine, ask) -> str:
         return NO_ENCUENTRO
 
     if sobrante or banderas.get("_pegada"):
-        registro.anotar("descifrar", nombre=ruta, ok=False, motivo="otro")
+        registro.anotar("descifrar", nombre=ruta, ok=False, motivo="clave_en_chat")
         return CONTRASENA_EN_CHAT
 
     ruta = Path(os.path.abspath(ruta))
@@ -347,7 +356,7 @@ def comando_descifra(brain, resto, engine, ask) -> str:
     paso = _preguntar(brain, engine, ask, Request(
         "archivo", "descifrar", str(ruta), nivel=ESCRIBIR, origen="asia",
         pregunta=f"¿Descifro {ruta.name}? Escribo {cifrado.nombre_seguro(cab['nombre'])} (sin cifrar) al lado; el .asiacif se queda.",
-        detalle="Te pido la contraseña oculta. Lo descifrado queda en el disco sin protección y como confidencial: no sale a ningún proveedor."))
+        detalle=f"{_como_clave(banderas)}. Lo descifrado queda en el disco sin protección y como confidencial: no sale a ningún proveedor."))
 
     if not paso:
         registro.anotar("descifrar", nombre=ruta, ok=False, motivo="negado")
@@ -373,7 +382,7 @@ def comando_descifra(brain, resto, engine, ask) -> str:
         return _no_se_pudo(banderas, probadas)
 
     registro.registrar_confidencial(hecho.destino, ruta)
-    registro.anotar("recordar" if "recordar" in banderas else "descifrar", nombre=ruta, tamano=hecho.tamano, ok=True,
+    registro.anotar("recordar" if "recordar" in banderas else "descifrar", nombre=ruta, tamano=hecho.claro, ok=True,
                     candidatas=probadas if "recordar" in banderas else None)
     journal = _diario(brain)
     journal.record_write(journal.new_id(), hecho.destino, False, origen="asia")
@@ -383,7 +392,9 @@ def comando_descifra(brain, resto, engine, ask) -> str:
 
 def _no_se_pudo(banderas, probadas) -> str:
     if "recordar" in banderas:
-        return (f"Probé {probadas} contraseña{'s' if probadas != 1 else ''} (solo las que me diste) y ninguna lo abre. "
+        del_llavero = min(banderas.get("_del_llavero", 0), probadas)
+        origen = (f" ({del_llavero} del llavero y {probadas - del_llavero} que escribiste)" if del_llavero else "")
+        return (f"Probé {probadas} contraseña{'s' if probadas != 1 else ''}{origen} (solo las que me diste; las vacías no cuentan) y ninguna lo abre. "
                 "No se puede abrir. Sin la contraseña, nadie puede, tampoco Asia: no hago listas, variaciones ni fuerza bruta.")
 
     if probadas == 0:
@@ -415,6 +426,8 @@ def _candidatas(brain, engine, ask, banderas, ruta) -> tuple:
                 return None, str(e)
         elif "llavero" in banderas:
             return None, error
+
+    banderas["_del_llavero"] = len(llaves)
 
     if "recordar" in banderas:
         return _de_recordar(pedir, llaves), ""

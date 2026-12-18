@@ -18,7 +18,7 @@ from core.atomic_write import write_json_atomic
 
 LLAVES = ("evento", "nombre", "tamano", "ok", "candidatas", "motivo")
 EVENTOS = frozenset({"cifrar", "descifrar", "recordar", "llavero_abrir", "llavero_agregar", "llavero_olvidar",
-                     "llavero_crear", "llavero_cerrar", "sugerir"})
+                     "llavero_crear", "llavero_cerrar", "sugerir", "borrar_original"})
 MAX_NOMBRE = 120
 
 
@@ -46,7 +46,7 @@ def anotar(evento, *, nombre=None, tamano=None, ok=None, candidatas=None, motivo
     if isinstance(candidatas, int) and not isinstance(candidatas, bool):
         linea["candidatas"] = candidatas
 
-    if motivo in ("tope", "mala_clave", "alterado", "no_cifrar", "existe", "negado", "sin_terminal", "cancelado", "otro"):
+    if motivo in ("tope", "mala_clave", "alterado", "no_cifrar", "existe", "negado", "sin_terminal", "cancelado", "clave_en_chat", "otro"):
         linea["motivo"] = motivo
 
     destino = Path(archivo or paths.CIFRADO_LOG_FILE)
@@ -146,6 +146,26 @@ def menciona_confidencial(texto, archivo=None) -> bool:
 
         if es_confidencial(trozo.group(0).strip("\"'"), archivo):
             return True
+
+    return _con_espacios(texto, archivo)
+
+
+_UNIDA = re.compile(r"[A-Za-z]:[\\/]")
+
+
+def _con_espacios(texto, archivo=None, intentos=60) -> bool:
+    """Una ruta con unidad y sin comillas puede llevar espacios («C:\\mis cosas\\nota.txt»): se prueban las unidades de 2 a 8 palabras."""
+    for inicio in list(_UNIDA.finditer(texto))[:10]:
+        palabras = texto[inicio.start():].split(" ")[:8]
+
+        for n in range(2, len(palabras) + 1):
+            intentos -= 1
+
+            if intentos < 0:
+                return False
+
+            if es_confidencial(" ".join(palabras[:n]).strip("\"'.,;:!?)"), archivo):
+                return True
 
     return False
 

@@ -154,3 +154,24 @@ def test_borrar_el_original_de_un_env_se_pregunta_pero_no_borra_lo_protegido(tmp
     engine = PermissionEngine(folders=[tmp_path], project_root=tmp_path)
     protegido = Request("x2-cifrado-borrar", "borrar", str(tmp_path / "config" / "settings.json"), origen="asia")
     assert not engine.authorize(protegido, ask).permitido
+
+
+def _pregunta(accion, herramienta="archivo", tmp=None):
+    ask, hechas = preguntas("sí")
+    PermissionEngine(folders=[tmp]).authorize(Request(herramienta, accion, str(tmp / "a.txt") if herramienta == "archivo" else "llavero",
+                                                       nivel=ESCRIBIR, origen="asia"), ask)
+    return hechas[0]
+
+
+@pytest.mark.parametrize("accion", ["cifrar", "descifrar"])
+def test_cifrar_y_descifrar_se_pueden_deshacer(tmp_path, accion):
+    assert "no se puede deshacer" not in _pregunta(accion, tmp=tmp_path)
+
+
+@pytest.mark.parametrize("accion", ["crear", "abrir", "agregar"])
+def test_abrir_o_agregar_al_llavero_no_avisa_de_irreversible(tmp_path, accion):
+    assert "no se puede deshacer" not in _pregunta(accion, "x2-llavero", tmp_path)
+
+
+def test_olvidar_del_llavero_si_avisa(tmp_path):
+    assert _pregunta("olvidar", "x2-llavero", tmp_path).startswith("Esto no se puede deshacer.")

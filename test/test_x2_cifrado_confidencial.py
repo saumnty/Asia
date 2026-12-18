@@ -164,3 +164,27 @@ def test_la_biblioteca_no_indexa_lo_cifrado_ni_lo_descifrado(tmp_path):
     (tmp_path / "otro.txt").write_text("normal")
     filtro = SourceFilter(tmp_path, {".txt", ".asiacif"}, set())
     assert not filtro.allows(original) and not filtro.allows(destino) and filtro.allows(tmp_path / "otro.txt")
+
+
+def test_una_ruta_sin_comillas_con_espacios_tambien_se_reconoce(tmp_path):
+    carpeta = tmp_path / "mis cosas"
+    carpeta.mkdir()
+    secreto = carpeta / "nota privada.txt"
+    secreto.write_text("x")
+    reg.registrar_confidencial(secreto)
+    assert reg.menciona_confidencial(f"explica {secreto} por favor")
+    assert reg.menciona_confidencial(f"que dice {secreto}.")
+    assert not reg.menciona_confidencial(f"explica {carpeta / 'otra cosa.txt'} por favor")
+
+
+def test_preguntar_por_un_asiacif_se_explica_sin_modelo(tmp_path):
+    from types import SimpleNamespace
+
+    llamadas = []
+    brain = SimpleNamespace(settings=ON, chat_local_2x=lambda t: llamadas.append(t) or "como asistente de IA no tengo acceso",
+                            cliente_nivel2=None, cliente_nivel3=None, registro_2x=None)
+    r = niveles.comando_preguntar(brain, "explica nota.txt.asiacif", PermissionEngine(folders=[tmp_path]), lambda p, d: ("no", "texto"))
+    assert not llamadas and "archivo que cifraste con Asia" in r and "/descifra" in r and "nota.txt.asiacif" in r
+    assert "no tengo acceso" not in r
+    r2 = niveles.comando_subir(brain, 'qué hay en "C:\\mis cosas\\x.asiacif"', PermissionEngine(folders=[tmp_path]), lambda p, d: ("no", "texto"))
+    assert not llamadas and "«x.asiacif»" in r2

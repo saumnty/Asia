@@ -112,7 +112,7 @@ class Llavero:
 
         self._abrir_con(maestra, limpias)
 
-    def _guardar(self):
+    def _guardar(self, con_copia=True):
         datos = self._abierto()
         contenido = json.dumps({"version": 1, "entradas": datos}, ensure_ascii=False).encode("utf-8")
         blob = cifrado.cifrar_bytes(contenido, self._maestra, NOMBRE_INTERNO, perfil=self.perfil)
@@ -123,10 +123,16 @@ class Llavero:
         if comprobado != contenido:
             raise ErrorLlavero("No pude comprobar el llavero nuevo: sigue el anterior.")
 
-        if self.archivo.exists():
-            shutil.copyfile(self.archivo, self.archivo.with_name(self.archivo.name + ".bak"))
+        copia = self.archivo.with_name(self.archivo.name + ".bak")
+
+        if con_copia and self.archivo.exists():
+            shutil.copyfile(self.archivo, copia)
 
         write_bytes_atomic(self.archivo, blob)
+
+        if not con_copia:
+            # Al olvidar una etiqueta, la copia anterior todavía la tendría: se quita para que olvidar sea de verdad.
+            copia.unlink(missing_ok=True)
 
     # ------------------------------------------------------------ uso
 
@@ -185,7 +191,7 @@ class Llavero:
         del datos[etiqueta]
 
         try:
-            self._guardar()
+            self._guardar(con_copia=False)
         except (ErrorCifrado, OSError):
             datos.clear()
             datos.update(anterior)

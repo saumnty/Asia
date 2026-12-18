@@ -416,6 +416,21 @@ def _ejemplos(brain):
     return Ejemplos()
 
 
+def _es_un_cifrado(texto) -> str:
+    """Si la pregunta nombra un archivo .asiacif: la explicación fija de Asia (sin ningún modelo). Si no, ""."""
+    import re
+
+    hallado = re.search(r"""(?:"([^"\r\n]*\.asiacif)"|'([^'\r\n]*\.asiacif)'|(\S*\.asiacif))(?![\w.])""", str(texto or ""), re.I)
+
+    if not hallado:
+        return ""
+
+    nombre = re.split(r"[\\/]", next(g for g in hallado.groups() if g))[-1]
+    return (f"«{nombre}» es un archivo que cifraste con Asia: sin la contraseña nadie puede leerlo, ni mi modelo ni Asia, y no se lo "
+            f"muestro a ningún proveedor. Para trabajar con su contenido usa /descifra con su ruta (te pido la contraseña oculta); "
+            "lo descifrado queda al lado, como confidencial: solo lo ve tu modelo local.")
+
+
 def _comando(brain, resto, engine, ask, lo_pido) -> str:
     palabras = resto.split(maxsplit=1)
 
@@ -426,6 +441,9 @@ def _comando(brain, resto, engine, ask, lo_pido) -> str:
 
     if not texto.strip():
         return USO
+
+    if (aviso := _es_un_cifrado(texto)):
+        return aviso                                    # sin modelo: un .asiacif no se puede leer sin la contraseña
 
     local = getattr(brain, "chat_local_2x", None)
 

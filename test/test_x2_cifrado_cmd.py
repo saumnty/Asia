@@ -565,3 +565,85 @@ def test_el_nombre_de_una_cabecera_ajena_no_llega_crudo_a_la_pregunta(tmp_path, 
     (carpeta / "mal.asiacif").write_bytes(bytes(blob[:45]) + b"A" * largo + b"0" * 60)
     salida = correr(cerebro(tmp_path, carpeta, Teclado(CLAVE)), f"/descifra {carpeta / 'mal.asiacif'}")
     assert "AAAA" not in salida and "dañada" in salida
+
+
+# ------------------------------------------------------------ ajustes de la prueba a mano (C1 a C12)
+
+def test_cifrar_y_descifrar_no_dicen_que_no_se_puede_deshacer(tmp_path, carpeta):
+    ruta = nuevo(carpeta)
+    brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE, CLAVE), Si(no_a=("Borro",)))
+    correr(brain, f"/cifra {ruta}")
+    correr(brain, f"/descifra {carpeta / 'nota.txt.asiacif'}")
+    cifra, descifra = [p for p in brain.ask.preguntas if "¿Cifro" in p or "¿Descifro" in p]
+    assert "no se puede deshacer" not in cifra and "no se puede deshacer" not in descifra
+
+
+def test_el_llavero_no_dice_que_no_se_puede_deshacer_salvo_al_olvidar(tmp_path, carpeta):
+    brain = cerebro(tmp_path, carpeta, Teclado(MAESTRA, MAESTRA, CLAVE, CLAVE))
+    correr(brain, "/llavero agregar uno")
+    abrir = [p for p in brain.ask.preguntas if "llavero" in p.lower() or "«uno»" in p]
+    assert abrir and all("no se puede deshacer" not in p for p in abrir)
+    correr(brain, "/llavero olvidar uno")
+    assert "no se puede deshacer" in brain.ask.preguntas[-1] and "Olvido «uno»" in brain.ask.preguntas[-1]
+
+
+def test_con_llavero_la_pregunta_no_dice_que_te_pide_la_contrasena(tmp_path, carpeta):
+    ruta = nuevo(carpeta)
+    brain = cerebro(tmp_path, carpeta, Teclado(MAESTRA, MAESTRA, CLAVE, CLAVE), Si(no_a=("Borro",)))
+    correr(brain, f"/cifra {ruta} --llavero mia")
+    pregunta = next(p for p in brain.ask.preguntas if "¿Cifro" in p)
+    assert "sale de tu llavero" in pregunta and "Te pido la contraseña oculta" not in pregunta
+
+
+def test_sin_llavero_la_pregunta_si_dice_que_te_la_pide(tmp_path, carpeta):
+    ruta = nuevo(carpeta)
+    brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), Si(no_a=("Borro",)))
+    correr(brain, f"/cifra {ruta}")
+    assert "Te pido la contraseña oculta" in next(p for p in brain.ask.preguntas if "¿Cifro" in p)
+
+
+def test_recordar_cuenta_solo_las_no_vacias(tmp_path, carpeta):
+    _, enc = cifrado_listo(tmp_path, carpeta)
+    teclado = Teclado("uno-uno-uno", "dos-dos-dos", "tres-tres-tres", "")
+    salida = correr(cerebro(tmp_path, carpeta, teclado), f"/descifra {enc} --recordar")
+    assert "Probé 3 contraseñas" in salida and '"candidatas": 3' in (tmp_path / "logs" / "cifrado.jsonl").read_text(encoding="utf-8")
+
+
+def test_candidatas_vacias_no_se_prueban_ni_se_cuentan(tmp_path, carpeta):
+    _, enc = cifrado_listo(tmp_path, carpeta)
+    hecho, probadas = cifrado.descifrar_ruta_con(enc, ["", None, "mala-uno", ""], perfil=cifrado.RAPIDO)
+    assert hecho is None and probadas == 1
+
+
+def test_recordar_dice_cuantas_eran_del_llavero(tmp_path, carpeta):
+    _, enc = cifrado_listo(tmp_path, carpeta)
+    teclado = Teclado(MAESTRA, MAESTRA)
+    brain = cerebro(tmp_path, carpeta, teclado)
+    brain.llavero.crear(MAESTRA)
+    brain.llavero.guardar("vieja", "otra-contraseña-1")
+    brain.llavero.cerrar()
+    teclado.respuestas, teclado.mensajes = [MAESTRA, "x-x-x-x-x-x", ""], []
+    salida = correr(brain, f"/descifra {enc} --recordar")
+    assert "Probé 2 contraseñas (1 del llavero y 1 que escribiste)" in salida
+
+
+def test_la_bitacora_separa_cifrar_de_borrar_el_original_y_usa_el_tamano_en_claro(tmp_path, carpeta):
+    ruta = nuevo(carpeta, contenido=b"x" * 16)
+    brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE, CLAVE), Si())
+    correr(brain, f"/cifra {ruta}")
+    correr(brain, f"/descifra {carpeta / 'nota.txt.asiacif'}")
+    import json
+
+    lineas = [json.loads(l) for l in (tmp_path / "logs" / "cifrado.jsonl").read_text(encoding="utf-8").splitlines()]
+    eventos = [l["evento"] for l in lineas]
+    assert eventos == ["cifrar", "borrar_original", "descifrar"]               # una línea por cosa que pasó
+    assert lineas[0]["tamano"] == 16 and lineas[2]["tamano"] == 16               # ambos, el tamaño del archivo en claro
+    assert "tamano" not in lineas[1]
+
+
+def test_clave_pegada_deja_el_motivo_clave_en_chat(tmp_path, carpeta):
+    ruta = nuevo(carpeta)
+    brain = cerebro(tmp_path, carpeta, Teclado())
+    correr(brain, f"/cifra {ruta} contraseña mia-1234")
+    log = (tmp_path / "logs" / "cifrado.jsonl").read_text(encoding="utf-8")
+    assert '"motivo": "clave_en_chat"' in log and "mia-1234" not in log

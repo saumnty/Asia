@@ -165,6 +165,14 @@ class Request:
 
     @property
     def reversible(self) -> bool:
+        # Cifrar y descifrar solo agregan un archivo al lado: /deshacer lo quita. El llavero (abrir, crear, agregar) no
+        # destruye nada; solo «olvidar» sí, y sigue avisando.
+        if self.herramienta == "archivo" and self.accion in ("cifrar", "descifrar"):
+            return self.level == ESCRIBIR
+
+        if self.herramienta == "x2-llavero":
+            return self.accion != "olvidar"
+
         return self.accion in REVERSIBLE_ACTIONS and self.level == ESCRIBIR
 
 
