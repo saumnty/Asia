@@ -1,6 +1,7 @@
 """2.x · registro de proveedores gratis: claves solo del entorno, jerarquía, simulado sin red."""
 import pytest
 
+from core.permissions import PermissionEngine
 from core.x2 import cableado, providers_open as po
 
 ON = {"asia_2_x": True}
@@ -39,40 +40,67 @@ def test_lo_sensible_nunca_va_a_la_nube_gratis(etiqueta):
     assert e.proveedor.nivel == po.LOCAL and not e.necesita_si
 
 
-def test_muy_dificil_es_claude_con_si_y_sin_cliente_no_envia():
+def si(p, d):
+    return "sí", "texto"
+
+
+@pytest.fixture
+def engine(tmp_path):
+    return PermissionEngine(folders=[tmp_path])
+
+
+def test_muy_dificil_es_claude_con_si_y_sin_cliente_no_envia(engine):
     e = po.elegir(Ajustes(ON), po.MUY_DIFICIL)
     assert e.proveedor.nombre == "claude_code" and e.necesita_si
     llamadas = []
-    r = po.completar(Ajustes(ON), e, [{"role": "user", "content": "x"}], lambda *a: llamadas.append(a))
+    r = po.completar(Ajustes(ON), engine, [{"role": "user", "content": "x"}], po.MUY_DIFICIL, (), si, lambda *a: llamadas.append(a))
     assert r.simulado and not llamadas
 
 
-def test_completar_sin_transporte_o_simulado_no_toca_la_red():
-    e = po.elegir(Ajustes(ON), po.SENCILLO, (), {"GROQ_API_KEY": CLAVE})
-    assert po.completar(Ajustes(ON), e, [], None).simulado
-    vacio = po.elegir(Ajustes(ON), po.SENCILLO, (), {})
+def test_completar_sin_transporte_o_sin_clave_no_toca_la_red(engine):
+    assert po.completar(Ajustes(ON), engine, [], po.SENCILLO, (), si, None, {"GROQ_API_KEY": CLAVE}).simulado
     llamadas = []
-    assert po.completar(Ajustes(ON), vacio, [], lambda *a: llamadas.append(a)).simulado and not llamadas
+    assert po.completar(Ajustes(ON), engine, [], po.SENCILLO, (), si, lambda *a: llamadas.append(a), {}).simulado and not llamadas
 
 
-def test_envio_filtra_secretos_y_el_error_no_lleva_la_clave():
-    e = po.elegir(Ajustes(ON), po.SENCILLO, (), {"GROQ_API_KEY": CLAVE})
+def test_envio_a_la_nube_pide_si_filtra_secretos_y_el_error_no_lleva_la_clave(engine):
+    entorno = {"GROQ_API_KEY": CLAVE}
     vistos = []
 
     def bueno(p, mensajes, clave):
         vistos.append((mensajes, clave))
         return "hola"
 
-    assert po.completar(Ajustes(ON), e, [{"role": "user", "content": f"mi clave {CLAVE}"}], bueno,
-                        {"GROQ_API_KEY": CLAVE}).texto == "hola"
+    msg = [{"role": "user", "content": f"mi clave {CLAVE}"}]
+    assert po.completar(Ajustes(ON), engine, msg, po.SENCILLO, (), lambda p, d: ("no", "texto"), bueno, entorno).simulado
+    assert not vistos                                                  # sin tu «sí» no sale
+    assert po.completar(Ajustes(ON), engine, msg, po.SENCILLO, (), si, bueno, entorno).texto == "hola"
     assert CLAVE not in vistos[0][0][0]["content"] and vistos[0][1] == CLAVE
 
     def malo(p, mensajes, clave):
         raise ConnectionError("fallo con " + clave)
 
     with pytest.raises(RuntimeError) as error:
-        po.completar(Ajustes(ON), e, [], malo, {"GROQ_API_KEY": CLAVE})
+        po.completar(Ajustes(ON), engine, msg, po.SENCILLO, (), si, malo, entorno)
     assert CLAVE not in str(error.value)
+
+
+def test_sin_nadie_que_conteste_no_sale_nada(engine):
+    vistos = []
+    po.completar(Ajustes(ON), engine, [], po.SENCILLO, (), None, lambda *a: vistos.append(a), {"GROQ_API_KEY": CLAVE})
+    assert not vistos
+
+
+def test_lo_sensible_no_sale_aunque_quien_llama_lo_pida(engine):
+    vistos = []
+    r = po.completar(Ajustes(ON), engine, [], po.SENCILLO, ("emocional",), si, lambda *a: vistos.append(a), {"GROQ_API_KEY": CLAVE})
+    assert r.proveedor == "ollama" and all(v[0].nivel == po.LOCAL for v in vistos)
+
+
+def test_modo_local_no_envia_nada_a_la_nube(engine, monkeypatch):
+    monkeypatch.setattr(po, "modo", lambda settings: "local")
+    e = po.elegir(Ajustes(ON), po.SENCILLO, (), {"GROQ_API_KEY": CLAVE})
+    assert e.proveedor.nivel == po.LOCAL and not e.necesita_si
 
 
 def test_la_variable_es_un_nombre_no_una_clave():

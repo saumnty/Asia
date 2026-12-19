@@ -11,12 +11,12 @@
 import json
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from core import flag_2x, paths
-from core.provenance import USUARIO
 from core.web.busqueda import BRAVE_CLAVE, BRAVE_USD, BuscadorWeb
 from core.x2 import busqueda_web as bw
 from core.x2 import comun
@@ -59,16 +59,27 @@ class TopeBrave:
 
     def _leer(self) -> dict:
         mes = self.reloj().strftime("%Y-%m")
+
+        if not self.archivo.exists():
+            return {"mes": mes, "consultas": 0, "usd": 0.0}
+
         try:
             datos = json.loads(self.archivo.read_text(encoding="utf-8"))
-            if datos.get("mes") == mes:
-                return {"mes": mes, "consultas": int(datos.get("consultas", 0)), "usd": float(datos.get("usd", 0.0))}
+            consultas, usd = int(datos.get("consultas", 0)), float(datos.get("usd", 0.0))
+
+            if consultas < 0 or usd < 0 or math.isnan(usd):
+                raise ValueError
         except (OSError, ValueError, TypeError, AttributeError):
-            pass
-        return {"mes": mes, "consultas": 0, "usd": 0.0}
+            raise ErrorTope("el archivo de consumo está dañado: no busco hasta que lo revises") from None   # falla cerrado
+
+        return {"mes": mes, "consultas": consultas, "usd": usd} if datos.get("mes") == mes else \
+            {"mes": mes, "consultas": 0, "usd": 0.0}
 
     def uso(self) -> dict:
-        return self._leer()
+        try:
+            return self._leer()
+        except ErrorTope:
+            return {"mes": "", "consultas": self.consultas_mes, "usd": 0.0}      # dañado: se muestra como agotado
 
     def reservar(self):
         """Cuenta una consulta o lanza ErrorTope sin contarla si ya no cabe."""
@@ -115,8 +126,8 @@ class ResultadoBrave:
 
 
 def buscar(settings, engine, consulta, ask=None, transporte=None, entorno=None, tope=None, n=8,
-           etiquetas=frozenset({USUARIO})) -> ResultadoBrave:
-    """`etiquetas`: la procedencia de la consulta (por defecto, la tecleaste tú)."""
+           *, etiquetas) -> ResultadoBrave:
+    """`etiquetas` (obligatorio): la procedencia de la consulta. Quien llama la declara; no hay valor por defecto."""
     entorno = os.environ if entorno is None else entorno
 
     if not flag_2x.activo(settings):
@@ -141,9 +152,26 @@ def buscar(settings, engine, consulta, ask=None, transporte=None, entorno=None, 
     return ResultadoBrave(informe, False, motivo, tope.uso())
 
 
+def _palabras(texto) -> set:
+    return {p for p in re.findall(r"\w+", str(texto).casefold()) if len(p) >= 4}
+
+
+def fuentes_que_lo_dicen(resultado: ResultadoBrave, hecho: str) -> list:
+    """Dominios independientes cuyos resultados contienen TODAS las palabras (de 4+ letras) del hecho."""
+    claves = _palabras(hecho)
+
+    if not claves or not resultado.informe:
+        return []
+
+    return sorted({bw.dominio_base(r.url) for r in resultado.informe.resultados
+                   if claves <= _palabras(f"{r.titulo} {r.resumen}")})
+
+
 def afirmar(resultado: ResultadoBrave, hecho: str) -> str:
-    """Una afirmación solo se da por cierta con ≥2 fuentes independientes de una búsqueda real."""
-    if resultado.confirmado:
-        return f"Confirmado por {len(resultado.informe.fuentes)} fuentes independientes: {hecho}"
+    """Un hecho se da por cierto solo con una búsqueda real y ≥2 dominios independientes que lo contengan."""
+    fuentes = fuentes_que_lo_dicen(resultado, hecho) if resultado.confirmado else []
+
+    if len(fuentes) >= bw.MINIMO_FUENTES:
+        return f"Confirmado por {len(fuentes)} fuentes independientes: {hecho}"
 
     return f"No confirmado ({resultado.motivo or 'sin fuentes suficientes'}): {hecho}"

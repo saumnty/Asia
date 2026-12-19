@@ -25,11 +25,15 @@ BITACORA = paths.DATA_DIR / "cli" / "bitacora.jsonl"
 VETADOS = frozenset({"cli-hub", "clihub", "cli_hub", "git", "ssh", "scp", "sftp", "ftp", "telnet", "nc", "ncat", "curl",
                      "wget", "invoke-webrequest", "iwr", "rm", "rmdir", "del", "erase", "rd", "format", "diskpart", "reg",
                      "regedit", "sudo", "runas", "schtasks", "sc", "net", "netsh", "taskkill", "shutdown", "powershell_ise",
-                     "python", "python3", "py", "node", "ruby", "perl", "php"}) | INSTALADORES | SHELLS
+                     "py", "pythonw", "node", "ruby", "perl", "php", "msiexec", "certutil", "bitsadmin", "rundll32",
+                     "regsvr32", "wmic", "msbuild", "forfiles", "cmstp", "explorer", "mshta", "wscript", "cscript"}) | INSTALADORES | SHELLS
+PATRON_VETADO = re.compile(r"^(?:python|pip|pipx|node|npm)[\d.]*$")
+EXTENSIONES = (".exe", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".pyw", ".py", ".msc", ".cpl", ".jar", ".lnk", ".scr")
 META = re.compile(r"[&|;<>`\r\n]|\$\(|%[A-Za-z_]+%|\$\{|\$[A-Za-z_]")
-URL = re.compile(r"\b[a-z][a-z0-9+.-]*://|\\\\[^\\]", re.I)
+URL = re.compile(r"\b[a-z][a-z0-9+.-]*://|(?:^|=)[\\/]{2}", re.I)
+RUTA = re.compile(r"^(?:[A-Za-z]:|[\\/]|\.\.?(?:[\\/]|$))|[\\/]|(?:^|[\\/])\.\.(?:[\\/]|$)")
 DESTRUCTIVO = re.compile(r"^(?:--?(?:force|f|recursive|r|rf|delete|purge|wipe|uninstall|remove)|-Recurse|-Force)$", re.I)
-MAX_ARGS, MAX_ARG = 64, 2000
+MAX_ARGS, MAX_ARG, MAX_TOTAL = 32, 500, 1500       # lo que se audita es lo que se muestra entero
 
 
 @dataclass
@@ -52,7 +56,13 @@ class Accion:
 def nombre_binario(argv0) -> str:
     """El programa sin ruta, extensión ni mayúsculas: C:\\x\\Git.EXE → git."""
     base = str(argv0).strip().strip("\"'").replace("\\", "/").rsplit("/", 1)[-1].lower()
-    return base[:-4] if base.endswith((".exe", ".bat", ".cmd", ".com", ".ps1")) else base
+    base = base.rstrip(". ")
+
+    for ext in EXTENSIONES:
+        if base.endswith(ext):
+            return base[:-len(ext)].rstrip(". ")
+
+    return base
 
 
 def _lista_blanca(settings) -> set:
@@ -74,13 +84,13 @@ def auditar_orden(settings, argv) -> Auditoria:
 
     informe = Auditoria(True, nombre_binario(argv[0]))
 
-    if len(argv) > MAX_ARGS or any(len(a) > MAX_ARG for a in argv):
-        informe.motivos.append(f"pasa de {MAX_ARGS} argumentos o de {MAX_ARG} caracteres en uno")
+    if len(argv) > MAX_ARGS or any(len(a) > MAX_ARG for a in argv) or sum(len(a) + 1 for a in argv) > MAX_TOTAL:
+        informe.motivos.append(f"pasa de {MAX_ARGS} argumentos, de {MAX_ARG} caracteres en uno o de {MAX_TOTAL} en total")
 
     if any(re.search(r"cli[-_ ]?hub", a, re.I) for a in argv):
         informe.motivos.append("cli-hub (instalar o buscar CLIs por su cuenta) está prohibido")
 
-    if informe.binario in VETADOS:
+    if informe.binario in VETADOS or PATRON_VETADO.match(informe.binario):
         informe.motivos.append(f"«{informe.binario}» instala, descarga, borra o abre otro intérprete: vetado")
     elif informe.binario not in _lista_blanca(settings):
         informe.motivos.append(f"«{informe.binario}» no está en tu lista blanca (settings cli_2x.binarios)")
@@ -97,9 +107,16 @@ def auditar_orden(settings, argv) -> Auditoria:
             informe.motivos.append("un argumento es una URL o ruta de red: el CLI no sale a la red desde aquí")
         if DESTRUCTIVO.match(a):
             informe.avisos.append(f"argumento destructivo: {a}")
-        if re.match(r"^(?:[A-Za-z]:[\\/]|/|\\\\)", a) and trabajo:
+        for trozo in (a, a.split("=", 1)[1] if "=" in a else ""):
+            if not trozo or not RUTA.search(trozo):
+                continue
+
+            if trabajo is None:
+                informe.motivos.append("un argumento parece una ruta y no hay carpeta de trabajo (cli_2x.carpeta)")
+                continue
+
             try:
-                Path(a).resolve().relative_to(trabajo)
+                (trabajo / trozo).resolve().relative_to(trabajo)         # una ruta absoluta sustituye a la base
             except (ValueError, OSError):
                 informe.motivos.append("una ruta se sale de tu carpeta de trabajo (cli_2x.carpeta)")
         if redact(a)[0] != a:
@@ -147,7 +164,7 @@ def ejecutar(settings, engine, argv, ask, runner=None, bitacora=None) -> Accion:
         _anotar(bitacora, accion, auditoria, "vetada")
         return accion
 
-    detalle = _orden_visible(argv) + ("\nAvisos: " + "; ".join(auditoria.avisos) if auditoria.avisos else "")
+    detalle = redact(" ".join(argv))[0] + ("\nAvisos: " + "; ".join(auditoria.avisos) if auditoria.avisos else "")
     paso = puerta(settings, engine, Request(
         "cli:" + auditoria.binario, "ejecutar", f"{accion.id}:{auditoria.binario}", nivel=EJECUTAR, origen="cli",
         pregunta=f"¿Ejecuto la acción {accion.id} con «{auditoria.binario}»? (una sola vez)", detalle=detalle), ask)

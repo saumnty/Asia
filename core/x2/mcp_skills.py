@@ -238,6 +238,9 @@ def habilitar(settings, engine, sandbox, nombre, ask) -> str:
 
 def habilitado(sandbox, nombre) -> bool:
     try:
-        return json.loads((Path(sandbox) / f"{nombre}.{MANIFIESTO}").read_text(encoding="utf-8")).get("habilitado") is True
+        manifiesto = json.loads((Path(sandbox) / f"{nombre}.{MANIFIESTO}").read_text(encoding="utf-8"))
+        carpeta = Path(sandbox) / nombre
+        return (manifiesto.get("habilitado") is True and carpeta.is_dir() and not skills.tiene_enlaces(carpeta)
+                and skills.hash_de(carpeta) == manifiesto.get("hash"))        # si el contenido cambió, ya no vale
     except (OSError, ValueError, AttributeError):
         return False

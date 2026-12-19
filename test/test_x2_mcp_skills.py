@@ -142,3 +142,21 @@ def test_habilitar_limpio_con_si_solo_marca_el_manifiesto(engine, sandbox):
     ms.decidir(Ajustes(ON), engine, ms.proponer(Ajustes(ON), ms.CREAR_SKILL, "demo", "x"), si, sandbox)
     assert "habilitado en el manifiesto" in ms.habilitar(Ajustes(ON), engine, sandbox, "demo", si)
     assert ms.habilitado(sandbox, "demo")
+
+
+def test_habilitado_deja_de_valer_si_cambia_el_contenido_o_se_edita_a_mano(engine, sandbox):
+    ms.decidir(Ajustes(ON), engine, ms.proponer(Ajustes(ON), ms.CREAR_SKILL, "demo", "x"), si, sandbox)
+    ms.habilitar(Ajustes(ON), engine, sandbox, "demo", si)
+    assert ms.habilitado(sandbox, "demo")
+    (sandbox / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: x\n---\ncambiado", encoding="utf-8")
+    assert not ms.habilitado(sandbox, "demo")
+
+
+def test_marcar_habilitado_a_mano_no_basta(engine, sandbox):
+    import json
+    ms.decidir(Ajustes(ON), engine, ms.proponer(Ajustes(ON), ms.CREAR_SKILL, "demo", "x"), si, sandbox)
+    m = sandbox / "demo.asia-manifiesto.json"
+    d = json.loads(m.read_text(encoding="utf-8"))
+    d["habilitado"], d["hash"] = True, "0" * 64
+    m.write_text(json.dumps(d), encoding="utf-8")
+    assert not ms.habilitado(sandbox, "demo")

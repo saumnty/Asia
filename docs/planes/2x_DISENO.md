@@ -1150,3 +1150,19 @@ bitácora → correr. Cualquier paso que falle corta los siguientes; una orden v
 - Se leen de `settings["bots_2x"]`; una definición mala se salta sin tumbar a las demás.
 - Pendiente de tu decisión: qué bots reales (Telegram, Discord…), con qué cuenta y alcance mínimo; cómo se ata el ejecutor real
   al sandbox y a un tope de mensajes por hora; si un bot puede escribir sin tu «sí» alguna vez (hoy, nunca).
+
+## Revisión de seguridad del lote (Opus 5.5, 19-dic) y qué se corrigió
+
+Sin nada explotable mientras todo siga simulado (sin runner, ejecutor ni transporte). Corregido de inmediato:
+
+1. **Lo que apruebas se ve entero** (`cli_capa`, `bots`): antes la pregunta recortaba a 200 caracteres y se podía esconder un argumento detrás. Ahora la auditoría limita la orden a 32 argumentos, 500 caracteres cada uno y 1500 en total, y la pregunta la muestra completa (sin secretos); en los bots, parámetros de más de 2000 caracteres no se aprueban.
+2. **Rutas y red** (`cli_capa`): se detectan UNC con barras normales (`//host/x`), se parte `--opcion=valor`, se resuelven también las rutas relativas y, **sin `cli_2x.carpeta`, cualquier argumento con forma de ruta se veta**.
+3. **`completar` de proveedores** recalcula la elección (no acepta una de fuera), respeta el modo local y pide tu «sí» por el motor antes de enviar a la nube.
+4. **`afirmar` de Brave** exige que ≥2 dominios independientes contengan todas las palabras (4+ letras) del hecho; una búsqueda no respalda cualquier afirmación.
+5. **Tope de Brave**: un archivo de consumo dañado o con negativos **corta** en vez de reiniciar.
+6. La procedencia de la consulta de Brave ya no tiene valor por defecto: quien llama la declara.
+7. `habilitado()` exige que el contenido siga con el hash auditado y sin enlaces; el manifiesto editado a mano no basta.
+8. Vetos de `cli_capa`: se normalizan puntos, espacios y extensiones de script (`.vbs`, `.js`, `.py`…), `python*`/`pip*` por patrón y se añaden `msiexec`, `certutil`, `rundll32`, `wmic`, etc.
+
+Sigue pendiente (anotado, no explotable hoy): sin bloqueo de archivo, dos hilos podrían pasar el tope de Brave por unas consultas; un reloj
+movido al mes siguiente reinicia el contador; la capa mira la orden, no lo que hace el programa permitido por dentro.

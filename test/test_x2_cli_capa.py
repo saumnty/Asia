@@ -34,13 +34,14 @@ class Runner:
 
 
 def si_contando():
-    cuenta = []
+    cuenta, detalles = [], []
 
     def f(p, d):
         cuenta.append(p)
+        detalles.append(d)
         return "sí", "texto"
 
-    f.cuenta = cuenta
+    f.cuenta, f.detalles = cuenta, detalles
     return f
 
 
@@ -134,3 +135,26 @@ def test_un_runner_que_falla_no_filtra_el_mensaje(engine, tmp_path):
     malo.sandbox, malo.red = True, False
     a = c.ejecutar(ajustes(), engine, ["miapp"], si_contando(), malo, tmp_path / "b.jsonl")
     assert SECRETO not in a.resultado and log(tmp_path)[0]["decision"] == "fallo"
+
+
+@pytest.mark.parametrize("arg", ["//atacante/share/x", "--out=//atacante/x", "--out=C:\\Windows\\x", "..\\..\\secretos", "--o=../x", "sub/a.txt"])
+def test_rutas_y_unc_con_barras_normales(arg, tmp_path):
+    assert not c.auditar_orden(ajustes(), ["miapp", arg]).ok                                   # sin carpeta de trabajo
+    assert not c.auditar_orden(ajustes(carpeta=str(tmp_path / "t")), ["miapp", arg]).ok or arg == "sub/a.txt"
+
+
+def test_ruta_relativa_dentro_de_la_carpeta_de_trabajo(tmp_path):
+    assert c.auditar_orden(ajustes(carpeta=str(tmp_path)), ["miapp", "--out=sub/a.txt"]).ok
+
+
+def test_lo_que_se_aprueba_se_ve_entero_o_se_veta(engine, tmp_path):
+    largo = ["miapp", "x" * 400, "--peligro"]
+    assert not c.auditar_orden(ajustes(), largo + ["y" * 400, "z" * 400, "w" * 400]).ok
+    ask = si_contando()
+    c.ejecutar(ajustes(), engine, largo, ask, None, tmp_path / "b.jsonl")
+    assert "--peligro" in ask.detalles[0]
+
+
+@pytest.mark.parametrize("nombre", ["python3.12", "pip3.12", "pythonw", "git.", "git .exe", "msiexec", "certutil", "rundll32", "x.vbs"])
+def test_vetos_normalizados(nombre):
+    assert not c.auditar_orden(ajustes(binarios=("python3.12", "pip3.12", "pythonw", "git", "msiexec", "certutil", "rundll32")), [nombre]).ok

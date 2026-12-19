@@ -130,7 +130,13 @@ def ejecutar(settings, engine, bot: Bot, accion: str, parametros, ask, ejecutor=
         _anotar(bitacora, r, parametros)
         return r
 
-    visible = redact(json.dumps(parametros, ensure_ascii=False, default=str))[0][:MAX_PARAMETROS]
+    visible = redact(json.dumps(parametros, ensure_ascii=False, default=str))[0]
+
+    if len(visible) > MAX_PARAMETROS:         # lo que apruebas se ve entero o no se hace
+        r.texto = f"Los parámetros pasan de {MAX_PARAMETROS} caracteres: no caben en la pregunta, no se hizo nada."
+        _anotar(bitacora, r, parametros)
+        return r
+
     paso = puerta(settings, engine, Request(
         "bot:" + bot.nombre, "ejecutar", f"{ident}:{definida.nombre}", nivel=EJECUTAR, origen="bot:" + bot.nombre,
         pregunta=f"¿El bot «{bot.nombre}» hace «{definida.nombre}»? (acción {ident}, una sola vez)",

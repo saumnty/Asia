@@ -13,7 +13,9 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from core import flag_2x
+from core.permissions import RED, Request
 from core.secrets_filter import redact
+from core.x2.comun import modo, puerta
 
 LOCAL, GRATIS, CLAUDE = "local", "gratis", "claude"
 FACIL, SENCILLO, MUY_DIFICIL = "facil", "sencillo", "muy_dificil"
@@ -92,6 +94,10 @@ def elegir(settings, dificultad, etiquetas=(), entorno=None, registro=REGISTRO) 
         return Eleccion(local, True, "asia_2_x apagado: simulado, sin red")
 
     nivel = NIVEL_DE.get(dificultad, LOCAL)
+
+    if modo(settings) == "local":
+        return Eleccion(local, False, "modo local: nada sale de esta máquina")
+
     sensible = bool(_etiquetas(etiquetas) & ETIQUETAS_SENSIBLES)
 
     if nivel == GRATIS and sensible:
@@ -120,15 +126,27 @@ class Respuesta:
     simulado: bool
 
 
-def completar(settings, eleccion: Eleccion, mensajes, transporte=None, entorno=None) -> Respuesta:
-    """Envía solo si la elección es real, no es la delegación a Claude (esa va por /delegar) y hay transporte; si no,
-    texto simulado sin red. Lo que sale pasa por el filtro de secretos y el error nunca lleva la clave."""
+def completar(settings, engine, mensajes, dificultad, etiquetas=(), ask=None, transporte=None, entorno=None,
+              registro=REGISTRO) -> Respuesta:
+    """Recalcula la elección aquí (no acepta una de fuera), pide tu «sí» por el motor si sale de esta máquina, y envía solo si
+    hay transporte; si no, texto simulado sin red. En modo local nada sale. Lo que sale pasa por el filtro de secretos y el
+    error nunca lleva la clave."""
     entorno = {} if entorno is None else entorno
+    eleccion = elegir(settings, dificultad, etiquetas, entorno, registro)
     p = eleccion.proveedor
 
     if p is None or eleccion.simulado or transporte is None or p.nivel == CLAUDE or not flag_2x.activo(settings):
         nombre = p.nombre if p else "-"
         return Respuesta(f"[simulado:{nombre}] sin red", nombre, True)
+
+    if p.nivel != LOCAL:
+        paso = puerta(settings, engine, Request("proveedor:" + p.nombre, "enviar", p.nombre, nivel=RED, origen="asia",
+                                                 pregunta=f"¿Envío esto a {p.nombre} (nube gratis)?",
+                                                 detalle=redact(" ".join(str(m.get("content", "")) for m in mensajes))[0][:1500]),
+                      ask, red=True)
+
+        if not paso:
+            return Respuesta("No enviado: " + (paso.motivo or "sin tu «sí»"), p.nombre, True)
 
     enviados = [{**m, "content": redact(str(m.get("content", "")))[0]} for m in mensajes]
     clave = (entorno.get(p.variable) or "").strip() if p.variable else ""

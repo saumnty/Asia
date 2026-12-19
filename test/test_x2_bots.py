@@ -126,3 +126,9 @@ def test_desde_settings_salta_las_definiciones_malas():
     malo = {"nombre": "malo", "credenciales": {"t": TOKEN}, "permisos": ["redactar"], "acciones": [{"nombre": "a", "permiso": "redactar"}]}
     assert [x.nombre for x in b.desde_settings(Ajustes({"bots_2x": [malo, bueno, 5, {}]}))] == ["mio"]
     assert b.desde_settings(Ajustes()) == []
+
+
+def test_parametros_que_no_caben_en_la_pregunta_no_se_aprueban(engine, tmp_path):
+    ask, buzon = si_contando(), b.Buzon()
+    r = b.ejecutar(Ajustes(ON), engine, b.bot_ejemplo(), "enviar_mensaje", {"texto": "x" * 3000}, ask, buzon, tmp_path / "b.jsonl")
+    assert not r.aprobada and not ask.cuenta and not buzon.enviados
