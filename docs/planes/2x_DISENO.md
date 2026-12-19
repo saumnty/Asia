@@ -1108,3 +1108,26 @@ modelo y su peso.
   `json` y `sys` y lista cero herramientas.
 - Pendiente de decisión tuya: dónde vive el sandbox real (hoy `data/mcp_skills/sandbox`), si un skill creado puede pedir
   herramientas, y cómo se traen los existentes sin red (carpeta local o `git clone` hecho por ti).
+
+## CLI-Anything · capa para ejecutar CLIs (estudio + diseño, simulado)
+
+`core/x2/cli_capa.py`. Convive con `core/x2/cli_anything.py` (que aprueba **carpetas** de CLIs por hash); esta capa decide si una
+**orden concreta** puede correr. **No se clonó ni se instaló CLI-Anything**: lo que sigue sale del diseño de Asia, no de
+leer su código (licencia Apache-2.0 y funcionamiento sin verificar; hay que leer su repo antes de conectarlo).
+
+**Flujo de cada acción**: `proponer` (id = huella de la orden) → **auditar la orden** → lista blanca → **tu «sí» por acción** →
+bitácora → correr. Cualquier paso que falle corta los siguientes; una orden vetada ni siquiera pregunta.
+
+| Control | Regla |
+|---|---|
+| Forma | La orden es una **lista** (programa y argumentos), nunca un texto que un shell parta. Hasta 64 argumentos de 2000 caracteres. |
+| Lista blanca | `settings["cli_2x"]["binarios"]` (vacía = nada), por nombre sin ruta ni extensión. |
+| Vetados siempre | `cli-hub` en **cualquier** posición (incluido `-m cli_hub`), instaladores (`npx`, `pip`, `uvx`, `npm`…), shells, `git`, `curl`/`wget`, borrado (`rm`, `del`, `format`…), intérpretes (`python`, `node`…) y `sudo`/`runas`. Ni la lista blanca los salva. |
+| Argumentos | Sin operadores de shell (`& \| ; < > \` $ %VAR%`), sin URL ni rutas de red; con `cli_2x.carpeta`, toda ruta absoluta debe quedar dentro. Los destructivos (`--force`, `-rf`…) y los que parecen secretos se **avisan** en la pregunta (el secreto no se muestra). |
+| Aprobación | Una pregunta por acción, con su id; «una sola vez». Sin nadie, se niega. |
+| Ejecución | Solo con un `runner` con `sandbox=True` y `red=False`. **Hoy no existe ninguno**: aprobada = «[simulado] no se ejecutó». El módulo nunca lanza procesos. |
+| Bitácora | `data/cli/bitacora.jsonl`: hora, id, binario, decisión (`vetada`, `negada`, `aprobada-simulado`, `ejecutada`, `fallo`), orden sin secretos y recortada, huella. |
+
+- Pendiente de tu decisión: qué binarios van en la lista blanca; cómo es el sandbox sin red en Windows (hoy no hay); si el
+  `runner` ve variables de entorno (por defecto: ninguna). Riesgos que **no** cubre: un binario permitido que él mismo
+  descargue o ejecute cosas; la capa mira la orden, no lo que hace el programa por dentro.
