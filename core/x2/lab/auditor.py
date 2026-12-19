@@ -13,7 +13,7 @@ from pathlib import Path
 from core import flag_2x
 from core.permissions import LEER, RED, Request
 from core.x2.comun import FLAG_APAGADO, puerta
-from core.x2.lab import auditor_clases, auditor_datos, auditor_delegado, auditor_informe, banco_pruebas, informe
+from core.x2.lab import auditor_clases, auditor_datos, auditor_cruce, auditor_delegado, auditor_informe, banco_pruebas, informe
 
 USO = ("Uso: /laboratorio artex auditar [carpeta|api] · lee (solo lectura) el informe, la cobertura y las trazas de la última tarea "
        "del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
@@ -138,21 +138,43 @@ def auditar(brain, argumento, engine, ask) -> str:
         return resumen_lectura(ent) + "\nSin informe no hay nada que auditar: termina una tarea y reintenta."
     resultados, avisos = primera_pasada(brain, ent)
     resumen = auditor_delegado.resumen_estructurado(resultados, ent.cobertura)
+    cruces, aviso_cruce = cruce_fuente(brain, engine, ask, resultados)
     j, aviso = auditor_delegado.pedir(brain, engine, ask, resumen)
-    return cerrar(brain, engine, ask, ent, resultados, j, [*avisos, *([aviso] if aviso else [])], resumen)
+    return cerrar(brain, engine, ask, ent, resultados, j, [*avisos, *([aviso] if aviso else []), *([aviso_cruce] if aviso_cruce else [])],
+                  resumen, cruces=cruces)
 
 
-def cerrar(brain, engine, ask, ent, resultados, juicio, avisos, resumen="", ahora=None):
+def cruce_fuente(brain, engine, ask, resultados):
+    """(cruces, aviso): compara con un informe `fuente-*.md` del mismo proyecto si existe en docs/laboratorio/. Solo lo lee."""
+    from core.x2.lab import comando
+    carpeta = comando.carpeta_informes(brain)
+    ruta = auditor_cruce.buscar(brain, carpeta)
+    if ruta is None:
+        return [], "Sin cruce con el código: no hay un informe fuente-*.md de este proyecto en docs/laboratorio/ (se crea con /laboratorio fuente <carpeta>)."
+    paso = puerta(brain.settings, engine, Request("laboratorio", "leer", str(ruta), nivel=LEER, origen="laboratorio-auditor",
+                                                  detalle="Leo el informe del código fuente para cruzarlo con lo que dijo el pentester."), ask)
+    if not paso:
+        return [], paso.motivo or "Sin permiso para leer el informe del código: no hice el cruce."
+    try:
+        with open(ruta, "rb") as f:
+            texto = f.read(auditor_cruce.MAX_INFORME).decode("utf-8", "replace")
+    except OSError as error:
+        return [], f"No pude leer el informe del código ({type(error).__name__}): no hice el cruce."
+    return auditor_cruce.cruzar(resultados, texto), f"Cruce con {informe.seguro(ruta.name, 80)} (solo lectura)."
+
+
+def cerrar(brain, engine, ask, ent, resultados, juicio, avisos, resumen="", ahora=None, cruces=()):
     """Veredicto, huecos, pistas y el informe guardado."""
     ahora = ahora or datetime.now()
-    codigo, motivos = auditor_informe.veredicto_codigo(resultados, ent.trazas)
+    codigo, motivos = auditor_informe.veredicto_codigo(resultados, ent.trazas, cruces)
     final = auditor_informe.combinar(codigo, juicio)
     lista = auditor_informe.pistas(resultados, juicio)
     sha = hashlib.sha256(resumen.encode()).hexdigest() if juicio else ""
-    cuerpo = auditor_informe.texto_informe(ent, resultados, codigo, motivos, juicio, final, lista, ahora, envio_sha=sha)
+    cuerpo = auditor_informe.texto_informe(ent, resultados, codigo, motivos, juicio, final, lista, ahora, envio_sha=sha,
+                                         arriba=auditor_cruce.destacado(list(cruces)), extras=[auditor_informe.seccion_cruce(list(cruces))] if cruces else ())
     ruta, fallo = auditor_informe.guardar(brain, engine, ask, cuerpo, ent.tarea, ahora)
     huecos = auditor_informe.huecos_lista(resultados)
-    L = [resumen_lectura(ent), "", f"VEREDICTO: {final}" + ("" if juicio else " (provisional: sin la segunda opinión del delegado)")]
+    L = [resumen_lectura(ent), "", *auditor_cruce.destacado_texto(list(cruces)), f"VEREDICTO: {final}" + ("" if juicio else " (provisional: sin la segunda opinión del delegado)")]
     L += [f"  · {m}" for m in motivos]
     if juicio:
         L.append(f"  · Delegado: {juicio.get('veredicto') or '(sin veredicto)'} · {juicio.get('razon', '')}")

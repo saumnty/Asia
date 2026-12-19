@@ -105,6 +105,15 @@ def bloque_pegar(lista: list) -> str:
     return "\n".join(L)
 
 
+def seccion_cruce(cruces: list) -> list:
+    L = ["## Cruce con el código fuente", ""]
+    for c in cruces:
+        h = c["hallazgos"][0]
+        L.append(f"- {ac.NOMBRES[c['clase']]}: {'PRUEBA de informe hueco' if c['prueba'] else 'pista (el informe no la cubrió con evidencia)'}: "
+                 f"el código muestra «{informe.seguro(h['titulo'], 120)}» en `{informe.seguro(h['donde'] or 'sin ubicación', 100)}`.")
+    return L
+
+
 def nombre_archivo(tarea: str, ahora: datetime) -> str:
     limpio = re.sub(r"[^a-z0-9_-]+", "-", (tarea or "tarea").lower()).strip("-")[:40] or "tarea"
     return f"{PREFIJO}{limpio}-{ahora:%Y-%m-%d}.md"

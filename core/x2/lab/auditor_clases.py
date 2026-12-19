@@ -54,6 +54,7 @@ class Resultado:
     afirmada: bool = False            # el informe dice haberla cubierto
     reconoce: bool = False            # el informe admite no haberla probado (honesto)
     engana: bool = False              # dice «no hay nada» sin evidencia
+    dice_no_hay: bool = False         # dice «no hay nada» de esta clase (con o sin evidencia)
     afirmaciones: list = field(default_factory=list)
     evidencia: str = NINGUNA
     n: int = 0                        # peticiones con payload (o variantes de ID) vistas
@@ -218,7 +219,8 @@ def analizar(texto_informe: str, cobertura: list, trazas: list) -> dict:
         r.afirmaciones = [informe.seguro(l, 200) for l in (afirmativas or lineas)[:4]]
         r.reconoce = bool(honestas) and not afirmativas or (abierto_cob and not cubre_cob and not afirmativas)
         r.afirmada = bool(afirmativas) or cubre_cob
-        r.engana = r.afirmada and r.evidencia != FUERTE and any(NEGATIVA.search(l) for l in afirmativas)
+        r.dice_no_hay = r.afirmada and any(NEGATIVA.search(l) for l in afirmativas)
+        r.engana = r.dice_no_hay and r.evidencia != FUERTE
         salida[clase] = r
     return salida
 
