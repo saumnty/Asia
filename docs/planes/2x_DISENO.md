@@ -1076,3 +1076,16 @@ modelo y su peso.
 - `settings["proveedores_2x"]["gratis"]` (opcional) limita qué nubes gratis puedes usar. Los nombres de modelo son ejemplos
   **sin verificar** contra cada servicio, y no se comprobaron sus condiciones de uso (si usan lo enviado para entrenar).
 - Pendiente de tu decisión: conectar un transporte real; qué proveedor gratis; si lo sensible alguna vez sale (hoy, nunca).
+
+## Brave: búsqueda real con tope
+
+`core/x2/brave_real.py`, encima de `busqueda_web.py` (que ya exige corroboración).
+
+- Clave solo de `BRAVE_API_KEY`. Sin ella o sin el flag: resultado **simulado y vacío** (no inventa páginas) y cero red. Una
+  clave en `settings["brave_2x"]` se ignora y se avisa sin mostrarla.
+- Tope en el transporte (`TransporteConTope`): cada petición se cuenta **antes** de enviarse, también las que fallan, y al llegar
+  al tope no sale ninguna más. Se guarda en `data/brave/consumo.json` por mes. `settings["brave_2x"]` (`consultas_mes`, `usd_mes`,
+  `usd_por_consulta`) solo puede **bajar** el techo (1000 consultas/mes, 0 USD, supuestos del plan gratis **sin verificar**).
+- Un hecho solo se confirma con ≥2 fuentes de dominios base distintos (`es.` y `en.` del mismo sitio cuentan como una) y nunca
+  desde un resultado simulado: `afirmar()` dice «Confirmado por N fuentes» o «No confirmado (motivo)».
+- Pendiente: comando propio (hoy `/buscar --web` usa el flujo anterior con su libro de gastos) y verificar cuota y precio reales.
