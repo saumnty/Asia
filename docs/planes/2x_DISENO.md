@@ -1089,3 +1089,22 @@ modelo y su peso.
 - Un hecho solo se confirma con ≥2 fuentes de dominios base distintos (`es.` y `en.` del mismo sitio cuentan como una) y nunca
   desde un resultado simulado: `afirmar()` dice «Confirmado por N fuentes» o «No confirmado (motivo)».
 - Pendiente: comando propio (hoy `/buscar --web` usa el flujo anterior con su libro de gastos) y verificar cuota y precio reales.
+
+## Crear e «instalar» MCP y skills (diseño + simulado)
+
+`core/x2/mcp_skills.py`. Nada se ejecuta nunca; nada se descarga.
+
+| Paso | Qué pasa | Quién decide |
+|---|---|---|
+| `proponer` | Solicitud con **id** (hash del pedido y el plano), estado `asked`. Crear arma el plano (archivos y contenido); instalar solo anota el origen. | — |
+| `decidir` | Puerta de permisos (nivel escribir) con el id, el plano y «quedará deshabilitado» en la pregunta → estado `decided`, `aprobada` sí/no. Sin nadie que conteste, es no. | tú |
+| simulado (sin `sandbox`) | Aprobado = solo el plano; **no escribe nada**. | — |
+| con `sandbox` | Escribe solo dentro de esa carpeta: nombres `[A-Za-z0-9._-]`, sin `..`, `:` ni nombres reservados de Windows, sin enlaces, apertura `x` (nunca sobrescribe). Luego **audita** (`auditoria_cli`) y escribe un manifiesto con `habilitado: false` y el hash. | — |
+| `habilitar` | Segundo «sí». Exige: manifiesto, contenido con el mismo hash, sin enlaces y auditoría **sin hallazgos ni archivos sin revisar**. Solo marca el manifiesto: lanzarlo sigue siendo `/mcp autorizar` o `/skills`. | tú |
+| instalar existente | **Stub**: «aprobado, pero no instalé nada». Nunca `npx`, `uvx`, `pip`, `git clone`: lo traes tú y pasa por `/skills auditar` o `/mcp autorizar`. | tú |
+
+- La descripción del pedido es **dato**: se aplana a una línea de 300 caracteres y se le quita `---` para que no rompa la
+  cabecera del `SKILL.md` ni cuele `allowed-tools`. El skill nace sin herramientas; el servidor MCP de plantilla solo usa
+  `json` y `sys` y lista cero herramientas.
+- Pendiente de decisión tuya: dónde vive el sandbox real (hoy `data/mcp_skills/sandbox`), si un skill creado puede pedir
+  herramientas, y cómo se traen los existentes sin red (carpeta local o `git clone` hecho por ti).
