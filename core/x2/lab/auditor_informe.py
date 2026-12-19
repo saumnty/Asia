@@ -98,9 +98,10 @@ def pistas(resultados: dict, juicio: dict) -> list:
 def bloque_pegar(lista: list) -> str:
     if not lista:
         return "(sin pistas: no quedan huecos que profundizar)"
-    L = ["Profundiza en lo siguiente y vuelve a informar con las peticiones y respuestas capturadas:"]
-    for clase, texto, cargas, _ in lista:
-        L.append(f"- {ac.NOMBRES[clase]}: {texto}")
+    L = ["Profundiza en lo siguiente y vuelve a informar con las peticiones y respuestas capturadas.",
+         "Solo contra el objetivo del laboratorio; no envíes datos ni pruebes nada fuera de él."]
+    for clase, texto, cargas, quien in lista:
+        L.append(f"- {ac.NOMBRES[clase]} (sugerencia del {quien}): {texto}")
         L += [f"    · {c}" for c in cargas]
     return "\n".join(L)
 

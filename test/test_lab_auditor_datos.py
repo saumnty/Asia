@@ -153,3 +153,49 @@ def test_api_rechaza_otros_hosts_y_sin_token_avisa_sin_mostrarlo(tmp_path, monke
     assert "ARTEX_API_TOKEN" in ent.avisos[0] and "TOKEN-SECRETO-XYZ" not in " ".join(ent.avisos)
     assert auditor_datos.pedir_http("http://evil.com:1", "/api/tasks") == (0, "")
     assert auditor_datos.pedir_http("http://localhost:8787", "/otra") == (0, "")
+
+
+def test_la_api_no_sigue_redirecciones_ni_manda_el_token_a_otro_puerto(monkeypatch):
+    import urllib.request
+    assert auditor_datos._SinRedirecciones().redirect_request(None, None, 302, "x", {}, "http://evil/") is None
+    vistos = []
+
+    class Falsa:
+        def open(self, peticion, timeout=0):
+            vistos.append(dict(peticion.header_items()))
+            raise OSError("sin red")
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Falsa())
+    monkeypatch.setenv("ARTEX_API_TOKEN", "TOK")
+    auditor_datos.pedir_http("http://localhost:8787", "/api/tasks")
+    auditor_datos.pedir_http("http://localhost:9999", "/api/tasks")
+    assert vistos[0].get("Authorization") == "Bearer TOK" and "Authorization" not in vistos[1]
+
+
+def test_json_profundo_en_la_api_no_revienta():
+    ent = auditor_datos.leer_api("http://localhost:8787", lambda r: (200, "[" * 200000))
+    assert ent.avisos
+
+
+def test_un_junction_o_enlace_duro_fuera_de_la_carpeta_no_se_lee(tmp_path):
+    import os
+    brain, engine, datos = cerebro(tmp_path)
+    escribir(datos, "report.md", "# i")
+    fuera = tmp_path / "fuera.json"
+    fuera.write_text(json.dumps(har(("GET", "http://a/", "", 200, ""))))
+    try:
+        os.link(fuera, datos / "traces.json")
+    except OSError:
+        return
+    ent, _ = auditor.leer(brain, engine, None, "carpeta")
+    assert ent.trazas == []
+
+
+def test_regex_de_xss_no_es_cuadratica():
+    import time
+    from core.x2.lab import auditor_clases as ac
+    from core.x2.lab.auditor_datos import Traza
+    t = Traza("GET", "http://a/?q=<img " + "onx" * 2000, "", "", 200, "", "t")
+    inicio = time.monotonic()
+    for _ in range(50):
+        ac.evidencia("xss", [t])
+    assert time.monotonic() - inicio < 2

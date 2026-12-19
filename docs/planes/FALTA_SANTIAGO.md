@@ -236,7 +236,7 @@ sitio: `docs\laboratorio\ARTEX_RUNBOOK.md` (si algo cambia, se edita ahí).
 | Decisión | Qué hay que saber |
 |---|---|
 | **¿Tope de rondas local↔auditor antes de escalar?** | Hoy 3 (`"rondas_max"` en `laboratorio_artex_2x`, entre 1 y 10). Recomendado 2-3: más rondas con el modelo de 4 B rara vez cambian el resultado. Un informe SÓLIDO reinicia la cuenta (por `"proyecto"`, hoy «camelot»). |
-| **¿Qué clases se permiten escalar a nube?** | Hoy SQLi, IDOR, XSS y config Spring; **auth/sesiones no** (su tráfico lleva credenciales y tokens, aunque Asia ya no los manda). Se cambia con `"escalar_clases": [...]`. Asia nunca cambia el cerebro del pentester: solo escribe «requiere cerebro de nube para X» y tú cambias el perfil LLM a mano. |
+| **¿Qué clases se permiten escalar a nube?** | Hoy **ninguna** (hasta que decidas; revisión Opus). Recomendado: SQLi, IDOR, XSS y config Spring; **auth/sesiones no** (su tráfico lleva credenciales y tokens). Se fija con `"escalar_clases": ["sqli", "idor", "xss", "spring"]`. Asia nunca cambia el cerebro del pentester: solo escribe «requiere cerebro de nube para X» y tú cambias el perfil LLM a mano. |
 
 ### Cosas que conviene que sepas
 - **El formato de datos de ARTEX se supuso**: `C:\lab\artex-src\data` no existía al escribir esto (aún no corriste nada). El lector acepta informe `.md`, cobertura `*coverage*.json` y trazas en HAR / JSON / JSONL (petición+respuesta anidadas, planas o `req`/`resp` en texto crudo), y por la API `GET /api/tasks`, `/api/report?task=`, `/api/tasks/{id}/coverage` y `/api/traffic/export/har`. Si tu ARTEX deja otra forma, dime qué archivos hay y se ajusta.
@@ -246,4 +246,4 @@ sitio: `docs\laboratorio\ARTEX_RUNBOOK.md` (si algo cambia, se edita ahí).
 - Cruce con el código: `/laboratorio fuente <carpeta de Camelot>` primero; el informe `fuente-*camelot*.md` más nuevo se usa solo (o fija `"fuente"` / `"proyecto"`).
 - Los informes `docs/laboratorio/auditoria-*.md` están protegidos: otras herramientas de Asia no los crean ni los pisan.
 - Nada se probó contra un ARTEX real (solo pruebas con datos inventados).
-
+- Revisión de seguridad (Opus 5.5): arreglados la redirección de la API (ya no se sigue; el token solo viaja al puerto 8787), credenciales en ejemplos, citas/pistas con órdenes o URLs, ReDoS de XSS, JSON profundo, junctions/enlaces duros, rondas por tarea nueva y escalación sin clases por defecto. **Queda sin arreglar** (baja): con un «sí» tuyo, otra herramienta podría mover la carpeta `docs/laboratorio` y reescribir un `auditoria-*.md`; mover o borrar esa carpeta no está protegido como config/ y memory/.

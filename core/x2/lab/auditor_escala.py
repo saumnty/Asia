@@ -10,7 +10,7 @@ from datetime import datetime
 from core.x2.lab import auditor_clases as ac, banco_pruebas
 
 RONDAS_DEFECTO = 3                         # recomendado 2-3 (decisión tuya en FALTA_SANTIAGO.md)
-CLASES_NUBE_DEFECTO = ("sqli", "idor", "xss", "spring")   # auth/sesiones no: su tráfico lleva credenciales (decisión tuya en FALTA_SANTIAGO.md)
+CLASES_NUBE_DEFECTO = ()                   # ninguna hasta que tú decidas (FALTA_SANTIAGO.md); se fija con "escalar_clases": ["sqli", ...]
 NOMBRE_ESTADO = "artex_auditorias.json"
 
 
@@ -52,7 +52,7 @@ def _leer(brain) -> dict:
     return datos if isinstance(datos, dict) else {}
 
 
-def registrar_ronda(brain, final: str, ahora=None) -> int:
+def registrar_ronda(brain, final: str, ahora=None, tarea: str = "") -> int:
     """Suma la ronda de esta auditoría (o reinicia si el informe quedó SÓLIDO) y devuelve el número de ronda."""
     datos = _leer(brain)
     clave = proyecto(brain)
@@ -60,9 +60,12 @@ def registrar_ronda(brain, final: str, ahora=None) -> int:
         datos.pop(clave, None)
         ronda = 1
     else:
-        previa = datos.get(clave, {}).get("rondas", 0) if isinstance(datos.get(clave), dict) else 0
-        ronda = (previa if isinstance(previa, int) and 0 <= previa < 1000 else 0) + 1
-        datos[clave] = {"rondas": ronda, "fecha": (ahora or datetime.now()).strftime("%Y-%m-%d")}
+        anterior = datos.get(clave) if isinstance(datos.get(clave), dict) else {}
+        previa = anterior.get("rondas", 0)
+        previa = previa if isinstance(previa, int) and 0 <= previa < 1000 else 0
+        # Re-auditar la MISMA tarea no es otra ronda: solo cuenta cuando el pentester corrió una nueva.
+        ronda = previa if (tarea and anterior.get("tarea") == tarea and previa) else previa + 1
+        datos[clave] = {"rondas": ronda, "tarea": str(tarea)[:60], "fecha": (ahora or datetime.now()).strftime("%Y-%m-%d")}
     try:
         _ruta(brain).parent.mkdir(parents=True, exist_ok=True)
         _ruta(brain).write_text(json.dumps(datos), encoding="utf-8")

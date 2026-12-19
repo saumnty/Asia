@@ -33,8 +33,8 @@ CUBIERTO = re.compile(r"examined|examinad\w+|ruled\s+out|covered|cubiert\w+|test
 PAYLOAD = {
     "sqli": re.compile(r"('|\")\s*(or|and)\s+['\"\d(]|\b(or|and)\s+\d+\s*=\s*\d+|union\s+(all\s+)?select|\bsleep\s*\(|waitfor\s+delay|pg_sleep|benchmark\s*\(|"
                        r"\b(extractvalue|updatexml)\s*\(|;\s*(drop|select|insert)\b|--\s|/\*|'\s*;|\bor\s+'[^']*'\s*=\s*'", re.I),
-    "xss": re.compile(r"<\s*script|<\s*img[^>]+on\w+\s*=|<\s*svg|\bon(error|load|mouseover|focus)\s*=|javascript:|\balert\s*\(|\bprompt\s*\(|"
-                      r"\bconfirm\s*\(|\"\s*>\s*<|'\s*>\s*<|<\s*iframe|<\s*body[^>]+on\w+", re.I),
+    "xss": re.compile(r"<\s*script|<\s*img[^>]{0,200}on\w+\s*=|<\s*svg|\bon(error|load|mouseover|focus)\s*=|javascript:|\balert\s*\(|\bprompt\s*\(|"
+                      r"\bconfirm\s*\(|\"\s*>\s*<|'\s*>\s*<|<\s*iframe|<\s*body[^>]{0,200}on\w+", re.I),
     "spring": re.compile(r"/(actuator(/[\w-]+)?|env|heapdump|threaddump|jolokia(/[\w-]*)?|configprops|mappings|beans|loggers|h2-console|swagger-ui(\.html)?|"
                          r"v3/api-docs|api-docs|trace|httptrace|gateway/routes)(\b|/|\?|$)", re.I),
 }
@@ -83,7 +83,7 @@ class Resultado:
 
 
 def _norm(t) -> str:
-    base = f"{t.url} {t.cuerpo}"
+    base = f"{t.url[:1500]} {t.cuerpo[:1500]}"                      # tope: un solo texto enorme no frena la auditoría
     return f"{base} {unquote_plus(base)}"
 
 
@@ -105,13 +105,14 @@ def _ids(t) -> set:
     return {v.lower() for v in valores}
 
 
-SECRETO_EN_TEXTO = re.compile(r"(?i)\b(pass\w*|pwd|token|secret|key|auth\w*|sesion|session\w*|cookie|jwt|bearer)(\s*[=:]\s*|%3d)([^&\s,;'\"]+)")
+SECRETO_EN_TEXTO = re.compile(r"(?i)(?:\w*(?:pass|pwd|token|secret|key|auth|sesion|session|sess|cookie|jwt|sid|bearer|credential)\w*[\"']?\s*(?:=|:|%3d)\s*[\"']?|"
+                              r"\bbearer\s+|\bbasic\s+|//[^/\s:@]+:(?=[^@\s/]*@))([^&\s,;'\"}@]+)")
 
 
 def ejemplo(t, patron=None) -> str:
     """Un renglón «método ruta → estado». Del cuerpo de la petición solo sale, como mucho, la ventana alrededor del payload (nunca entero:
     puede llevar contraseñas del propio laboratorio), y los valores que parecen credenciales se tapan."""
-    tapar = lambda x: SECRETO_EN_TEXTO.sub(lambda g: f"{g.group(1)}{g.group(2)}***", x)
+    tapar = lambda x: SECRETO_EN_TEXTO.sub(lambda g: g.group()[:g.start(1) - g.start()] + "***", x)
     cuerpo, ventana = tapar(t.cuerpo), ""
     if patron is not None and cuerpo and (m := patron.search(cuerpo)):
         ventana = f" cuerpo=…{cuerpo[max(0, m.start() - 15):m.end() + 25]}…"

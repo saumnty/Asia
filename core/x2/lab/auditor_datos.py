@@ -6,6 +6,7 @@ Dos fuentes, una a la vez:
   ARTEX_API_TOKEN: Asia no lo guarda y no aparece en ningún informe, bitácora ni mensaje.
 Lo leído es DATO ajeno: nunca se ejecuta ni se obedece. El código del pentester (AGPL, servicio aparte) no se lee ni se copia aquí.
 """
+import hashlib
 import json
 import os
 import re
@@ -164,20 +165,30 @@ def carpeta_valida(carpeta: Path, raiz: Path = RAIZ_LAB) -> str | None:
     return None
 
 
+def _dentro(ruta: Path, carpeta: Path) -> bool:
+    """La ruta REAL sigue dentro de la carpeta (un junction de Windows no se ve como enlace simbólico, pero realpath lo resuelve)."""
+    try:
+        return Path(os.path.realpath(ruta)).is_relative_to(Path(os.path.realpath(carpeta)))
+    except (OSError, ValueError):
+        return False
+
+
 def _listar(carpeta: Path) -> list:
     """(ruta, mtime, tamaño) de los archivos legibles, con tope de profundidad y de cantidad; sin enlaces ni nombres de claves."""
     salida, base = [], len(carpeta.parts)
     for raiz, dirs, archivos in os.walk(carpeta, followlinks=False):
-        dirs[:] = [d for d in dirs if not (Path(raiz) / d).is_symlink() and _seguro_el_nombre(d)]
+        dirs[:] = [d for d in dirs if not (Path(raiz) / d).is_symlink() and _seguro_el_nombre(d) and _dentro(Path(raiz) / d, carpeta)]
         if len(Path(raiz).parts) - base >= MAX_PROFUNDIDAD:
             dirs[:] = []
         for nombre in archivos:
             ruta = Path(raiz) / nombre
-            if ruta.suffix.lower() not in EXT_LEIBLES or not _seguro_el_nombre(nombre) or ruta.is_symlink():
+            if ruta.suffix.lower() not in EXT_LEIBLES or not _seguro_el_nombre(nombre) or ruta.is_symlink() or not _dentro(ruta, carpeta):
                 continue
             try:
                 st = ruta.stat()
             except OSError:
+                continue
+            if st.st_nlink > 1:                                  # un enlace duro puede ser un archivo de fuera de la carpeta
                 continue
             if st.st_size <= MAX_ARCHIVO:
                 salida.append((ruta, st.st_mtime, st.st_size))
@@ -210,7 +221,7 @@ def leer_carpeta(carpeta: Path, raiz: Path = RAIZ_LAB) -> Entrega:
     total = 0
     if informes:
         ent.informe = _leer(informes[0][0], MAX_INFORME)
-        ent.tarea = informes[0][0].stem[:60]
+        ent.tarea = f"{informes[0][0].stem[:40]}-{hashlib.sha256(ent.informe.encode()).hexdigest()[:8]}"     # otra tarea = otro contenido
     for ruta, _, tam in sorted(mios, key=lambda a: a[1], reverse=True):
         if ruta.suffix.lower() == ".md":
             continue
@@ -252,18 +263,30 @@ def url_api_valida(base: str) -> bool:
     return bool(_URL_API.match(str(base or "").strip()))
 
 
+class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
+    """La API local no redirige a ningún sitio: una redirección (dato ajeno) se llevaría el token y haría un GET fuera de loopback."""
+
+    def redirect_request(self, *a, **k):
+        return None
+
+
+PUERTO_TOKEN = "8787"                    # el token solo viaja al puerto de la IU; cualquier otro puerto local es otro servicio
+
+
 def pedir_http(base: str, ruta: str) -> tuple:
     """GET a la API local de la IU. (estado, texto). Sin proxy, con tope de tiempo y de bytes. El token solo se lee del entorno."""
     if not url_api_valida(base) or not ruta.startswith("/api/"):
         return 0, ""
     cabeceras = {"Accept": "application/json, text/markdown, text/plain"}
     token = os.environ.get("ARTEX_API_TOKEN", "").strip()
-    if token:
+    if token and _URL_API.match(base.strip()).group(2) == PUERTO_TOKEN:
         cabeceras["Authorization"] = f"Bearer {token}"
     peticion = urllib.request.Request(base.rstrip("/") + ruta, headers=cabeceras, method="GET")
-    abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+    abrir = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SinRedirecciones).open
     try:
         with abrir(peticion, timeout=10) as r:
+            if not r.geturl().startswith(base.rstrip("/") + "/"):
+                return 0, ""
             return r.status, r.read(MAX_ARCHIVO).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, ""
@@ -284,7 +307,7 @@ def leer_api(base: str, http=None) -> Entrega:
         return ent
     try:
         tareas = json.loads(texto) if estado == 200 else None
-    except ValueError:
+    except (ValueError, RecursionError):
         tareas = None
     if isinstance(tareas, dict):
         tareas = tareas.get("tasks") or tareas.get("items")
@@ -302,12 +325,12 @@ def leer_api(base: str, http=None) -> Entrega:
     estado, texto = pedir(f"/api/tasks/{tid}/coverage")
     try:
         ent.cobertura = _cobertura_de(json.loads(texto)) if estado == 200 else []
-    except ValueError:
+    except (ValueError, RecursionError):
         ent.avisos.append("La cobertura no vino en JSON: la dejo fuera.")
     estado, texto = pedir("/api/traffic/export/har")
     try:
         ent.trazas = trazas_de_json(json.loads(texto), "API") if estado == 200 else []
-    except ValueError:
+    except (ValueError, RecursionError):
         ent.avisos.append("El tráfico no vino como HAR: sin trazas.")
     return ent
 
@@ -326,7 +349,7 @@ def _orden_tarea(t: dict):
 def _informe_de(texto: str) -> str:
     try:
         datos = json.loads(texto)
-    except ValueError:
+    except (ValueError, RecursionError):
         return texto
     if isinstance(datos, dict):
         for clave in ("markdown", "report", "text", "content"):

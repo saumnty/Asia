@@ -170,7 +170,7 @@ def cerrar(brain, engine, ask, ent, resultados, juicio, avisos, resumen="", ahor
     final = auditor_informe.combinar(codigo, juicio)
     lista = auditor_informe.pistas(resultados, juicio)
     sha = hashlib.sha256(resumen.encode()).hexdigest() if juicio else ""
-    ronda = auditor_escala.registrar_ronda(brain, final, ahora)
+    ronda = auditor_escala.registrar_ronda(brain, final, ahora, ent.tarea)
     escalacion = auditor_escala.texto(auditor_escala.plan(brain, resultados, ronda))
     cuerpo = auditor_informe.texto_informe(ent, resultados, codigo, motivos, juicio, final, lista, ahora, envio_sha=sha,
                                          arriba=auditor_cruce.destacado(list(cruces)), extras=[*([auditor_informe.seccion_cruce(list(cruces))] if cruces else []), ["## Escalación", "", *[f"- {l.strip()}" for l in escalacion]]])

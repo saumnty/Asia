@@ -9,12 +9,17 @@ from test_lab_auditor_delegado import con_si
 
 def montar(tmp_path, informe="Probé XSS: no hay nada."):
     brain, engine, datos = cerebro(tmp_path, chat_auditor=lambda p: "{}")
+    brain.settings["laboratorio_artex_2x"]["escalar_clases"] = ["sqli", "idor", "xss", "spring"]
     escribir(datos, "t/report.md", informe)
     escribir(datos, "t/traces.json", har(("GET", "http://app:8080/", "", 200, "x")))
     return brain, engine
 
 
-def auditar(brain, engine):
+def auditar(brain, engine, nueva=True):
+    """Una auditoría; con `nueva` el pentester «corrió otra tarea» (otro informe) antes."""
+    if nueva:
+        ruta = next(iter(brain.carpeta_datos_auditor.rglob("report.md")))
+        ruta.write_text(ruta.read_text(encoding="utf-8") + " ", encoding="utf-8")
     return ejecutar(brain, engine, ask=con_si([]))
 
 
@@ -49,6 +54,8 @@ def test_solo_se_escalan_las_clases_permitidas(tmp_path):
     assert ae.clases_nube(brain) == ("auth",)
     brain.settings["laboratorio_artex_2x"]["escalar_clases"] = []
     assert "requiere cerebro de nube" not in auditar(brain, engine)
+    brain.settings["laboratorio_artex_2x"].pop("escalar_clases")
+    assert ae.clases_nube(brain) == () and "requiere cerebro de nube" not in auditar(brain, engine)
 
 
 def test_un_informe_solido_reinicia_la_cuenta(tmp_path):
@@ -95,3 +102,10 @@ def test_asia_no_toca_el_cerebro_del_pentester_ni_guarda_claves():
     import inspect
     fuente = inspect.getsource(ae)
     assert "api_key" not in fuente.lower() and "requests" not in fuente and "urllib" not in fuente and "subprocess" not in fuente
+
+
+def test_reauditar_la_misma_tarea_no_cuenta_como_otra_ronda(tmp_path):
+    brain, engine = montar(tmp_path)
+    auditar(brain, engine)
+    for _ in range(4):
+        assert "ronda 1 de 3" in auditar(brain, engine, nueva=False)
