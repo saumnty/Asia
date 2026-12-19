@@ -1,4 +1,4 @@
-# Contexto de Asia · 15-dic-2026
+# Contexto de Asia · 19-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 19-dic (avatar), sin push, rama `avatar-boxer` desde `main`: ficha del perro (docs/avatar/REFERENCIA_BOXER.md), sección 23 «Avatar» en 2x_DISENO.md (solo diseño) y core/x2/avatar/boxer_blender.py, script de Blender que corres tú a mano (sin bpy no hace nada; sin probar en Blender real). Revisión de Opus 5.5: 8 hallazgos tratados. pytest completo: 7789 pasan; los fallos eran míos y están corregidos (data/ entero no se ignora; bpy como excepción de requirements).
 - 15-dic (cierre B8, parte 2), sin push: `b8-flag` fusionada en `main` (`de32b98`, `asia_2_0: true` en defaults); pytest completo sin flag y con `--asia-2-0`: 7786 pasan, 2 saltadas, rc=0. Sección 6 de 2_0_PLAN.md: 10 casillas cumplidas con evidencia; abiertas `check_aprender --real`, «ningún check baja», ensayo de vuelta atrás y etiqueta `v2.0` (de Santiago). Pendientes tuyos: V1c, V2a, ensayo de vuelta atrás (`ensayar_vuelta_atras.ps1`), `check_aprender --real`, `etiquetar_v2_0.ps1`.
 - 14-dic (cierre de B8), sin push: en `main`, límites de `check_primer_audio` en 35 s (`review_file`) y 45 s
   (`/buscar`); `check_rag --wikipedia 0` en 11/12 aceptado en 2.0 (modo offline; el principal será con proveedores y
@@ -564,6 +565,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 - Carpeta temporal propia de Asia: propuesta en docs/planes/TMP_DISENO.md, sin aprobar.
 
 ### ASIA 2.x
+- 🔄 19-dic: avatar del boxer (secc. 23 de 2x_DISENO.md): diseño y boceto de Blender hechos; falta tu prueba en Blender, elegir tecnología de la app y el módulo simulado de estados.
 - Todo detrás de `asia_2_x` (apagado). 🔄 12-dic: `/imagen` (solo Pillow), texto en vivo (simulado, sin enganchar),
   `/dispositivos` (capa 1 con datos grabados, sin red) y Duet `/avisos` (sin SearXNG ni Gmail).
 - ✅ 8-dic: revisión de seguridad de /cli, /skills, O1, voz y hook del delegado. 🔄 Falta probar el delegado real.
@@ -603,6 +605,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Correr core/x2/avatar/boxer_blender.py en Blender (Scripting > Open > Alt+P), compararlo con las fotos y ajustar PARAMETROS y PALETA.
 - Para cerrar 2.0 (14-dic): ensayo de vuelta atrás, cierre de B4 (una corrida que cite) y la etiqueta `v2.0`, que
   pones tú.
 - Probar a mano lo del 12-dic (noche): «repite lo que dije», «mucho gusto», «di Te amo lo más alargado posible» con voz, el
