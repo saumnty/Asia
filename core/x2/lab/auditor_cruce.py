@@ -55,8 +55,9 @@ def hallazgos(texto: str) -> list:
 
 
 def cruzar(resultados: dict, texto_fuente: str) -> list:
-    """[{clase, prueba, hallazgos:[{titulo,donde,nivel}], afirmo}]: una entrada por clase con hallazgos del código.
-    prueba=True si el informe del pentester dijo que no había nada de esa clase."""
+    """[{clase, prueba, no_vio, hallazgos:[{titulo,donde,nivel}], afirmo}]: una entrada por clase con hallazgos del código.
+    prueba=True si el informe del pentester dijo que no había nada de esa clase; no_vio=True si ARTEX no tiene evidencia firme de ella
+    (también cuando reconoce no haberla probado: el código la halló y ARTEX no)."""
     encontrados = hallazgos(texto_fuente)
     cruces = []
     for clase in ac.CLASES:
@@ -65,9 +66,10 @@ def cruzar(resultados: dict, texto_fuente: str) -> list:
             continue
         r = resultados[clase]
         dijo_nada = r.dice_no_hay or r.engana
-        if not (dijo_nada or r.estado in ("SIN EVIDENCIA", "dudosa", "no cubierta")):
+        no_vio = r.estado in ("SIN EVIDENCIA", "dudosa", "no cubierta", "no probada (lo reconoce)") or r.evidencia != ac.FUERTE
+        if not (dijo_nada or no_vio):
             continue                                    # lo cubrió con evidencia y no negó nada: no hay contradicción que marcar
-        cruces.append({"clase": clase, "prueba": bool(dijo_nada),
+        cruces.append({"clase": clase, "prueba": bool(dijo_nada), "no_vio": bool(no_vio or dijo_nada),
                        "hallazgos": [{k: informe.seguro(h[k], 160) for k in ("titulo", "donde", "nivel")} for h in tema[:3]],
                        "afirmo": r.afirmaciones[0] if r.afirmaciones else ""})
     return cruces
