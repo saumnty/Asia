@@ -1131,3 +1131,22 @@ bitácora → correr. Cualquier paso que falle corta los siguientes; una orden v
 - Pendiente de tu decisión: qué binarios van en la lista blanca; cómo es el sandbox sin red en Windows (hoy no hay); si el
   `runner` ve variables de entorno (por defecto: ninguna). Riesgos que **no** cubre: un binario permitido que él mismo
   descargue o ejecute cosas; la capa mira la orden, no lo que hace el programa por dentro.
+
+## Bots personalizados (esqueleto simulado)
+
+`core/x2/bots.py`. Un bot es una **definición**, no un proceso: nada se lanza, nada sale a la red, ninguna credencial se abre.
+
+- **Credenciales**: solo el nombre de una variable de entorno por cada una (`BOT_EJEMPLO_TOKEN`); un valor que no parezca nombre
+  de variable (minúsculas, un token) hace fallar la definición. No salen en el `repr`. `credencial()` las lee del entorno solo
+  para un ejecutor real que aún no existe, y sus errores nunca llevan el valor.
+- **Permisos mínimos**: vocabulario cerrado (`leer_mensajes`, `redactar`, `enviar_mensaje`, `leer_archivo_propio`,
+  `escribir_archivo_propio`, `crear_recordatorio`), hasta 4 por bot; no existe «*», «admin» ni «todo».
+- **Acciones**: lista cerrada (1 a 8); cada una declara el permiso que necesita y el bot debe tenerlo. Lo que no está en la lista
+  no se hace ni se pregunta.
+- **Aprobación por acción**: la puerta de permisos con el id de la acción, el permiso y los parámetros **sin secretos**; sin nadie
+  que conteste, se niega. Sin ejecutor, aprobada = «[simulado]», y queda en `data/bots/bitacora.jsonl` (huella de los parámetros,
+  no su contenido).
+- Bot de ejemplo: `bot_ejemplo()` con `redactar_borrador` y `enviar_mensaje` hacia un `Buzon` en memoria: nadie lo recibe.
+- Se leen de `settings["bots_2x"]`; una definición mala se salta sin tumbar a las demás.
+- Pendiente de tu decisión: qué bots reales (Telegram, Discord…), con qué cuenta y alcance mínimo; cómo se ata el ejecutor real
+  al sandbox y a un tope de mensajes por hora; si un bot puede escribir sin tu «sí» alguna vez (hoy, nunca).
