@@ -1058,3 +1058,21 @@ modelo y su peso.
 | Texto en vivo (Z5) | **Módulo simulado hecho el 12-dic (12.A).** Falta engancharlo al launcher (carga Whisper) | Retraso con audio grabado |
 | Dispositivos (💡) | **Capa 1 en simulado hecha el 12-dic (14.A).** Falta: qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
 | Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |
+
+
+# Maratón 2.x del 19-dic (rama `maraton-2x`; todo detrás de `asia_2_x` y simulado por defecto)
+
+## Proveedores (OpenCode, gratis)
+
+`core/x2/providers_open.py` · comando `/proveedores` (lista y dice cuál está activo).
+
+- Registro en código: nombre, `base_url`, modelo, nivel y **el nombre** de la variable de entorno de la clave
+  (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`). La clave sale solo del entorno; nunca de settings, de un archivo
+  ni del código, y no se muestra: solo «clave: sí/no». Un valor que no parezca nombre de variable se rechaza al crear el proveedor.
+- Jerarquía (sección 17): fácil → Ollama local; sencillo → nube gratis, **nunca** con etiquetas delicadas (emocional,
+  secreto, salud, reservado, reunión, memoria, cifrado, archivo, proyecto); muy difícil → Claude Code por delegación, con tu «sí».
+- Simulado: flag apagado, sin la variable o sin transporte → texto de prueba y cero red. Aquí no hay sockets: el transporte lo
+  pone quien llama. Lo que sale pasa por el filtro de secretos; el error nunca lleva la clave.
+- `settings["proveedores_2x"]["gratis"]` (opcional) limita qué nubes gratis puedes usar. Los nombres de modelo son ejemplos
+  **sin verificar** contra cada servicio, y no se comprobaron sus condiciones de uso (si usan lo enviado para entrenar).
+- Pendiente de tu decisión: conectar un transporte real; qué proveedor gratis; si lo sensible alguna vez sale (hoy, nunca).
