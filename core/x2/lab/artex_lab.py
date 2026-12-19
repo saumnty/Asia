@@ -1,0 +1,273 @@
+"""/laboratorio artex preparar|apagar|guia|aprobar (S+, detrás de asia_2_x): deja encendido y verificado el laboratorio ARTEX + Camelot.
+
+Los pasos NO están aquí: viven en docs/laboratorio/ARTEX_RUNBOOK.md (única fuente). Este módulo lee sus bloques ```paso …```, los
+valida y los ejecuta por el motor de permisos. NO maneja la interfaz web de ARTEX: solo enciende, comprueba y apaga.
+
+- SIMULADO por defecto: sin `asia_2_x` o sin `"laboratorio_artex_2x": {"real": true}` en tu settings.json, solo imprime lo que haría.
+- ARTEX es AGPL-3.0 y servicio aparte: Asia lanza sus contenedores y nada más; su código no se lee ni se copia aquí.
+- Las claves de nube (Gemini, Claude…) no las guarda Asia: se ponen en la IU de ARTEX. A los procesos hijos se les quitan del
+  entorno las variables que suenan a clave, y lo que ellos imprimen pasa por el filtro de secretos antes de mostrarse o anotarse.
+- Sin shell: cada comando se parte en palabras y se lanza como lista. Nada de lo que imprima un contenedor es una orden.
+"""
+import hashlib
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from core import flag_2x, paths
+
+RUNBOOK = paths.PROJECT_ROOT / "docs" / "laboratorio" / "ARTEX_RUNBOOK.md"
+RAIZ_LAB = Path("C:/lab")                      # los cwd del runbook tienen que estar aquí dentro
+URL_IU_DEFECTO = "http://localhost:8787"
+TITULO_GUIA = "Pasos dentro de la IU de ARTEX (manuales, los hace Santiago)"
+FASES = ("preparar", "apagar")
+OKS = ("codigo0", "http", "modelos")
+MAX_PASOS = 24
+MAX_REINTENTOS = 12
+PROHIBIDOS = set("&|;<>$()^\"'`\r\n\\*?")      # sin shell: nada de encadenar, redirigir, expandir ni comillas
+
+_VALLA = re.compile(r"^```paso(?:[ \t]+(.*))?$")
+_NOMBRE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_ARCHIVO_YML = re.compile(r"^[A-Za-z0-9_.-]+\.ya?ml$")
+_HOST_OLLAMA = re.compile(r"^(?:0\.0\.0\.0|127\.0\.0\.1):\d{2,5}$")
+_URL = re.compile(r"^http://([a-z0-9-]+|host\.docker\.internal):(\d{2,5})(/[A-Za-z0-9_./-]*)?$")
+
+
+@dataclass(frozen=True)
+class Paso:
+    fase: str
+    id: str
+    argv: tuple
+    cwd: str = ""
+    env: tuple = ()                 # ((clave, valor), …)
+    ok: str = "codigo0"
+    tolera: str = ""
+    reintentos: int = 1
+    fondo: bool = False
+    auto: bool = True
+
+    @property
+    def linea(self) -> str:
+        return " ".join(self.argv)
+
+    def ficha(self) -> str:
+        """Lo que se le muestra y se anota a quien lo lee: lugar, entorno y comando."""
+        env = "".join(f"{k}={v} " for k, v in self.env)
+        return f"{('[' + self.cwd + '] ') if self.cwd else ''}{env}{self.linea}"
+
+
+@dataclass
+class Runbook:
+    pasos: list = field(default_factory=list)
+    errores: list = field(default_factory=list)
+    url_iu: str = URL_IU_DEFECTO
+    guia: str = ""
+    sha: str = ""
+
+    def fase(self, nombre) -> list:
+        return [p for p in self.pasos if p.fase == nombre]
+
+
+def ruta_runbook(brain) -> Path:
+    return Path(getattr(brain, "runbook_artex", None) or RUNBOOK)
+
+
+def raiz_lab(brain) -> Path:
+    return Path(getattr(brain, "raiz_lab_artex", None) or RAIZ_LAB)
+
+
+def _dentro(ruta: str, raiz: Path) -> bool:
+    try:
+        a = Path(os.path.normcase(os.path.abspath(ruta)))
+        b = Path(os.path.normcase(os.path.abspath(raiz)))
+    except (OSError, ValueError):
+        return False
+    return a == b or b in a.parents
+
+
+# ------------------------------------------------------------------ lectura del runbook
+def _parsear_valla(apertura: str, cuerpo: list):
+    """(Paso | None, error | None) de un bloque `paso …`."""
+    palabras = apertura.split()
+    if len(palabras) < 2 or palabras[0] not in FASES or not _NOMBRE.match(palabras[1]):
+        return None, f"cabecera de paso no válida: «{apertura[:60]}»"
+    fase, ident, adornos = palabras[0], palabras[1], palabras[2:]
+    lineas = [x for x in cuerpo if x.strip()]
+    if len(lineas) != 1:
+        return None, f"paso {ident}: debe tener UNA sola línea de comando"
+    comando = lineas[0].strip()
+    if PROHIBIDOS & set(comando):
+        return None, f"paso {ident}: el comando tiene caracteres que no se aceptan (sin shell, sin comillas)"
+    datos = {"cwd": "", "env": [], "ok": "codigo0", "tolera": "", "reintentos": 1, "fondo": False, "auto": True}
+    for a in adornos:
+        clave, _, valor = a.partition("=")
+        if clave == "cwd" and valor:
+            datos["cwd"] = valor
+        elif clave == "env" and "=" in valor:
+            k, _, v = valor.partition("=")
+            datos["env"].append((k, v))
+        elif clave == "ok" and valor in OKS:
+            datos["ok"] = valor
+        elif clave == "tolera" and valor:
+            datos["tolera"] = valor.replace("_", " ").lower()
+        elif clave == "reintentos" and valor.isdigit() and 1 <= int(valor) <= MAX_REINTENTOS:
+            datos["reintentos"] = int(valor)
+        elif a == "fondo":
+            datos["fondo"] = True
+        elif a == "auto=no":
+            datos["auto"] = False
+        else:
+            return None, f"paso {ident}: adorno desconocido «{a[:40]}»"
+    return Paso(fase, ident, tuple(comando.split()), datos["cwd"], tuple(datos["env"]), datos["ok"], datos["tolera"],
+                datos["reintentos"], datos["fondo"], datos["auto"]), None
+
+
+def _guia(texto: str) -> str:
+    """El texto de la sección de la IU, sin el título, hasta el siguiente «## »."""
+    lineas, dentro, salida = texto.splitlines(), False, []
+    for linea in lineas:
+        if linea.startswith("## "):
+            if dentro:
+                break
+            dentro = linea[3:].strip() == TITULO_GUIA
+            continue
+        if dentro:
+            salida.append(linea)
+    return "\n".join(salida).strip()
+
+
+def leer_runbook(brain) -> Runbook:
+    """Parsea el runbook (nunca lanza): lo que no se entiende queda en `errores` y ese paso no existe."""
+    rb = Runbook()
+    ruta = ruta_runbook(brain)
+    try:
+        crudo = ruta.read_bytes()
+        texto = crudo.decode("utf-8")
+    except (OSError, UnicodeError) as error:
+        rb.errores.append(f"No pude leer el runbook ({type(error).__name__}): {ruta.name}")
+        return rb
+    rb.guia = _guia(texto)
+    m = re.search(r"(?m)^URL_IU:\s*(http://(?:localhost|127\.0\.0\.1):\d{2,5})/?\s*$", texto)
+    if m:
+        rb.url_iu = m.group(1)
+    abierto, apertura, cuerpo = False, "", []
+    for linea in texto.splitlines():
+        if not abierto:
+            m = _VALLA.match(linea)
+            if m:
+                abierto, apertura, cuerpo = True, (m.group(1) or "").strip(), []
+            continue
+        if linea.startswith("```"):
+            paso, error = _parsear_valla(apertura, cuerpo)
+            abierto = False
+            if error:
+                rb.errores.append(error)
+            elif any(p.id == paso.id and p.fase == paso.fase for p in rb.pasos):
+                rb.errores.append(f"paso {paso.id} repetido")
+            elif len(rb.pasos) >= MAX_PASOS:
+                rb.errores.append("demasiados pasos")
+            else:
+                rb.pasos.append(paso)
+            continue
+        cuerpo.append(linea)
+    if abierto:
+        rb.errores.append("un bloque `paso` no se cierra")
+    rb.sha = huella(rb.pasos)
+    return rb
+
+
+def huella(pasos) -> str:
+    """sha256 de lo que el permiso permanente autoriza: fase, id, lugar, entorno y comando de cada paso, en orden."""
+    h = hashlib.sha256()
+    for p in pasos:
+        h.update(json.dumps([p.fase, p.id, p.cwd, list(p.env), list(p.argv), p.ok, p.tolera, p.fondo, p.auto],
+                            ensure_ascii=True).encode("ascii"))
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ validación por forma (el runbook no puede abrir más)
+def _url_ok(url: str, hosts) -> bool:
+    m = _URL.match(url)
+    return bool(m) and (m.group(1) in hosts if hosts else True) and "//" not in (m.group(3) or "")
+
+
+def validar(paso: Paso, raiz: Path):
+    """Motivo por el que este paso NO puede ejecutarse (con permiso permanente o sin él), o None.
+
+    Una lista de formas, no de palabras: solo `docker` y `ollama`, con las órdenes del laboratorio. Editar el runbook cambia
+    nombres, rutas y puertos; no puede meter otro programa, montar carpetas del equipo, abrir red ni salir de C:\\lab.
+    """
+    a = list(paso.argv)
+    if not a:
+        return "comando vacío"
+    if paso.cwd and not _dentro(paso.cwd, raiz):
+        return f"la carpeta de trabajo no está dentro de {raiz}"
+    for k, v in paso.env:
+        if k != "OLLAMA_HOST" or not _HOST_OLLAMA.match(v):
+            return "solo se admite OLLAMA_HOST=0.0.0.0|127.0.0.1:puerto como entorno"
+    if a[0] == "ollama":
+        if a != ["ollama", "serve"] or not paso.fondo or paso.cwd:
+            return "de ollama solo se admite `ollama serve` en segundo plano"
+        return None
+    if paso.env or paso.fondo:
+        return "entorno y segundo plano solo valen para `ollama serve`"
+    if a[0] != "docker" or len(a) < 2:
+        return "solo se aceptan comandos de docker y de ollama"
+    if a[1] == "compose":
+        resto, archivos = a[2:], []
+        while len(resto) >= 2 and resto[0] == "-f":
+            archivos.append(resto[1])
+            resto = resto[2:]
+        if not paso.cwd or not archivos or not all(_ARCHIVO_YML.match(f) for f in archivos) or not resto:
+            return "docker compose: pide carpeta (cwd) y archivos -f .yml sueltos, sin rutas"
+        verbo, banderas = resto[0], resto[1:]
+        permitidas = {"up": {"-d", "--build"}, "start": set(), "stop": set()}
+        if verbo not in permitidas or not set(banderas) <= permitidas[verbo] or len(set(banderas)) != len(banderas):
+            return "docker compose: solo up (-d, --build), start y stop"
+        return None
+    if paso.cwd and a[1] not in ("compose",):
+        return "la carpeta de trabajo solo vale para docker compose"
+    if a[1:3] == ["network", "connect"]:
+        if len(a) != 5 or not _NOMBRE.match(a[3]) or not _NOMBRE.match(a[4]) or a[3] in ("host", "bridge", "none"):
+            return "docker network connect <red interna> <contenedor>"
+        return None
+    if a[1] == "run":
+        # docker run --rm --pull=never --network <red> <imagen> curl-args…: sin volúmenes, sin puertos, sin pull, red interna.
+        if a[2:5] != ["--rm", "--pull=never", "--network"] or len(a) < 8:
+            return "docker run: solo `--rm --pull=never --network <red> <imagen> …`"
+        red, imagen, resto = a[5], a[6], a[7:]
+        if not _NOMBRE.match(red) or red in ("host", "bridge", "none") or not re.match(r"^[a-z0-9][a-z0-9_./-]*(:[A-Za-z0-9_.-]+)?$", imagen):
+            return "docker run: red interna con nombre propio e imagen simple"
+        if len(resto) != 6 or resto[:5] != ["-s", "-o", "/dev/null", "-w", "%{http_code}"] or not _url_ok(resto[5], None):
+            return "docker run: solo un curl `-s -o /dev/null -w %{http_code} http://<host-interno>:<puerto>/<ruta>`"
+        if "." in resto[5].split("//", 1)[1].split(":", 1)[0]:
+            return "docker run: el destino debe ser un nombre interno sin puntos (la red de Camelot no sale)"
+        return None
+    if a[1] == "exec":
+        if len(a) != 6 or not _NOMBRE.match(a[2]) or a[3:5] != ["wget", "-qO-"] or not _url_ok(a[5], ("host.docker.internal",)):
+            return "docker exec: solo `<contenedor> wget -qO- http://host.docker.internal:<puerto>/<ruta>`"
+        return None
+    return "ese comando de docker no está entre los del laboratorio"
+
+
+# ------------------------------------------------------------------ la guía
+def guia(brain) -> str:
+    """Imprime la guía manual de la IU de ARTEX. No levanta nada ni ejecuta nada."""
+    rb = leer_runbook(brain)
+    if not rb.guia:
+        return f"No encuentro la sección «{TITULO_GUIA}» en {ruta_runbook(brain).name}."
+    return f"Pasos dentro de la IU de ARTEX ({rb.url_iu}), los haces tú:\n\n{rb.guia}"
+
+
+USO = ("Uso: /laboratorio artex preparar (enciende y verifica el laboratorio) · /laboratorio artex apagar · "
+       "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook).")
+
+
+def manejar(brain, argumento, engine, ask) -> str:
+    accion = str(argumento or "").strip().lower()
+    if accion == "guia":
+        return guia(brain)
+    return USO
