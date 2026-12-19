@@ -36,7 +36,7 @@ def escribir(datos, nombre, contenido):
     return ruta
 
 
-def ejecutar(brain, engine, texto="/laboratorio artex auditar", ask=None):
+def ejecutar(brain, engine, texto="/laboratorio artex auditar carpeta", ask=None):
     brain.ask_auditor = ask
     return cableado.comando(brain, texto)
 
@@ -122,12 +122,16 @@ def test_api_solo_localhost_get_y_pide_permiso(tmp_path):
     def http(ruta):
         pedidas.append(ruta)
         if ruta == "/api/tasks":
-            return 200, json.dumps([{"id": "3", "created_at": 1}, {"id": "7", "created_at": 9}])
+            return 200, json.dumps({"tasks": [{"id": "3", "created_unix": 1}, {"id": "7", "created_unix": 9}], "active": "7"})
         if ruta.startswith("/api/report"):
-            return 200, json.dumps({"markdown": "# api"})
+            return 200, "# api"
         if "coverage" in ruta:
-            return 200, json.dumps({"ledger": [{"class": "sqli"}]})
-        return 200, json.dumps(har(("GET", "http://app/x", "", 200, "r")))
+            return 200, json.dumps({"entries": [], "gaps": [], "unexamined": ["xss"]})
+        if "/activity?" in ruta:
+            return 200, json.dumps({"cursor": 2, "items": [
+                {"seq": 1, "worker": "work#1", "kind": "tool_use", "tool": "WebFetch", "tool_use_id": "a", "summary": 'WebFetch {"url":"http://app/x"}'},
+                {"seq": 2, "worker": "work#1", "kind": "tool_result", "tool": "WebFetch", "tool_use_id": "a", "is_error": False, "summary": "<<<UNTRUSTED_OUTPUT x>>>>"}]})
+        return 200, json.dumps([])
     brain, engine, datos = cerebro(tmp_path, http_auditor=http)
     preguntas = []
 

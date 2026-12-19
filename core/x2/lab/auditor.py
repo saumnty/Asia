@@ -15,8 +15,8 @@ from core.permissions import LEER, RED, Request
 from core.x2.comun import FLAG_APAGADO, puerta
 from core.x2.lab import auditor_clases, auditor_datos, auditor_cruce, auditor_delegado, auditor_escala, auditor_informe, banco_pruebas, informe
 
-USO = ("Uso: /laboratorio artex auditar [carpeta|api] · lee (solo lectura) el informe, la cobertura y las trazas de la última tarea "
-       "del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
+USO = ("Uso: /laboratorio artex auditar [api|carpeta] · lee (solo GET) por la API real de ARTEX (por defecto http://127.0.0.1:8787, token en ARTEX_API_TOKEN) "
+       "el informe, la cobertura y las trazas de los workers de la última tarea del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
 
 
 def ajustes(brain) -> dict:
@@ -41,7 +41,7 @@ def base_api(brain) -> str:
 
 def _fuente(argumento: str) -> str:
     texto = (argumento or "").strip().lower()
-    return "api" if texto == "api" else "carpeta"
+    return "carpeta" if texto == "carpeta" else "api"
 
 
 def simulacion(brain, fuente: str) -> str:
@@ -81,7 +81,8 @@ def leer(brain, engine, ask, fuente: str):
 
 
 def resumen_lectura(ent) -> str:
-    return (f"Leí {ent.origen}: informe {len(ent.informe)} caracteres, {len(ent.cobertura)} entradas de cobertura, {len(ent.trazas)} trazas."
+    return (f"Leí {ent.origen}: informe {len(ent.informe)} caracteres, {len(ent.cobertura)} entradas de cobertura, {len(ent.trazas)} trazas"
+            + (f", {len(ent.hallazgos)} hallazgos registrados" if ent.origen.startswith("API") else "") + "."
             + "".join(f"\n  · {informe.seguro(a, 200)}" for a in ent.avisos))
 
 

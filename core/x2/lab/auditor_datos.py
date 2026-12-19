@@ -17,7 +17,7 @@ from pathlib import Path
 
 RAIZ_LAB = Path("C:/lab")
 CARPETA_DEFECTO = RAIZ_LAB / "artex-src" / "data"
-API_DEFECTO = "http://localhost:8787"
+API_DEFECTO = "http://127.0.0.1:8787"
 MAX_ARCHIVO = 24 * 1024 * 1024          # un .har con cuerpos puede pesar; más que esto no se lee
 MAX_INFORME = 400_000
 MAX_TOTAL = 96 * 1024 * 1024
@@ -59,6 +59,7 @@ class Entrega:
     trazas: list = field(default_factory=list)
     avisos: list = field(default_factory=list)
     tarea: str = ""                      # identificador estable de la tarea (para contar rondas)
+    hallazgos: list = field(default_factory=list)    # los de /api/exploration/findings (solo API)
 
 
 # ------------------------------------------------------------------ trazas
@@ -294,8 +295,60 @@ def pedir_http(base: str, ruta: str) -> tuple:
         return 0, ""
 
 
+def _json(texto: str):
+    try:
+        return json.loads(texto)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _cobertura_api(datos) -> tuple:
+    """(entradas de cobertura, aviso) de `/api/tasks/{id}/coverage` (ver docs/laboratorio/ARTEX_API.md): entries, gaps, unexamined y completeness."""
+    if not isinstance(datos, dict):
+        return [], "La cobertura no vino en JSON: la dejo fuera."
+    salida = [e for e in (datos.get("entries") or []) if isinstance(e, (dict, str))][:500]
+    salida += [f"gap {g.get('kind', '')} {g.get('risk_area', '')}: sin cubrir" for g in (datos.get("gaps") or []) if isinstance(g, dict)][:100]
+    salida += [f"unexamined {c}: no examinada" for c in (datos.get("unexamined") or []) if isinstance(c, str)][:50]
+    comp = datos.get("completeness")
+    aviso = ""
+    if isinstance(comp, dict) and comp.get("complete") is False:
+        aviso = f"ARTEX marca la tarea como incompleta ({_txt(comp.get('state'), 40)}): que no haya hallazgos no significa que el objetivo esté limpio."
+    return salida, aviso
+
+
+def _intents_abiertos(datos) -> list:
+    """Intenciones del planificador que nunca corrieron (estado open): son «no probado» con nombre y apellido."""
+    salida = []
+    for n in datos if isinstance(datos, list) else []:
+        if isinstance(n, dict) and n.get("state") == "open":
+            resumen = _json(n.get("payload", "")) if isinstance(n.get("payload"), str) else None
+            texto = _txt((resumen or {}).get("summary") or n.get("payload"), 300)
+            salida.append(f"intención {_txt(n.get('id'), 12)}: {texto} — pendiente, nunca se ejecutó (open)")
+    return salida[:50]
+
+
+PAGINA_ACTIVIDAD = 500
+MAX_PAGINAS = 6
+
+
+def _actividad(pedir, tid: str) -> list:
+    items, desde = [], 0
+    for _ in range(MAX_PAGINAS):
+        estado, texto = pedir(f"/api/exploration/activity?task={tid}&limit={PAGINA_ACTIVIDAD}" + (f"&since={desde}" if desde else ""))
+        datos = _json(texto) if estado == 200 else None
+        pagina = [i for i in (datos or {}).get("items", []) if isinstance(i, dict)] if isinstance(datos, dict) else []
+        items += pagina
+        cursor = datos.get("cursor") if isinstance(datos, dict) else None
+        if len(pagina) < PAGINA_ACTIVIDAD or not isinstance(cursor, int) or cursor <= desde:
+            break
+        desde = cursor
+    return items
+
+
 def leer_api(base: str, http=None) -> Entrega:
-    """Informe, cobertura y tráfico (HAR) de la última tarea por la API local. `http(ruta) -> (estado, texto)` se inyecta en las pruebas."""
+    """Informe, cobertura y trazas de la última tarea por la API real de ARTEX (solo GET; rutas en docs/laboratorio/ARTEX_API.md).
+    `http(ruta) -> (estado, texto)` se inyecta en las pruebas."""
+    from core.x2.lab import auditor_actividad
     ent = Entrega(origen=f"API local {base}")
     if not url_api_valida(base):
         ent.avisos.append("Solo leo la API en http://localhost o http://127.0.0.1 (con puerto).")
@@ -303,12 +356,9 @@ def leer_api(base: str, http=None) -> Entrega:
     pedir = http or (lambda ruta: pedir_http(base, ruta))
     estado, texto = pedir("/api/tasks")
     if estado in (401, 403):
-        ent.avisos.append("La API pide sesión: pon tu token en la variable de entorno ARTEX_API_TOKEN (Asia no lo guarda) y reintenta.")
+        ent.avisos.append("La API pide sesión: pon tu token (JWT de /api/auth/login) en la variable de entorno ARTEX_API_TOKEN (Asia no lo guarda) y reintenta.")
         return ent
-    try:
-        tareas = json.loads(texto) if estado == 200 else None
-    except (ValueError, RecursionError):
-        tareas = None
+    tareas = _json(texto) if estado == 200 else None
     if isinstance(tareas, dict):
         tareas = tareas.get("tasks") or tareas.get("items")
     if not isinstance(tareas, list) or not tareas:
@@ -323,20 +373,29 @@ def leer_api(base: str, http=None) -> Entrega:
     estado, texto = pedir(f"/api/report?task={tid}")
     ent.informe = _informe_de(texto)[:MAX_INFORME] if estado == 200 else ""
     estado, texto = pedir(f"/api/tasks/{tid}/coverage")
-    try:
-        ent.cobertura = _cobertura_de(json.loads(texto)) if estado == 200 else []
-    except (ValueError, RecursionError):
-        ent.avisos.append("La cobertura no vino en JSON: la dejo fuera.")
-    estado, texto = pedir("/api/traffic/export/har")
-    try:
-        ent.trazas = trazas_de_json(json.loads(texto), "API") if estado == 200 else []
-    except (ValueError, RecursionError):
-        ent.avisos.append("El tráfico no vino como HAR: sin trazas.")
+    ent.cobertura, aviso = _cobertura_api(_json(texto)) if estado == 200 else ([], "")
+    if aviso:
+        ent.avisos.append(aviso)
+    estado, texto = pedir(f"/api/exploration/intents?task={tid}")
+    ent.cobertura += _intents_abiertos(_json(texto)) if estado == 200 else []
+    estado, texto = pedir(f"/api/exploration/findings?task={tid}")
+    hallazgos = _json(texto) if estado == 200 else None
+    ent.hallazgos = [h for h in hallazgos if isinstance(h, dict)][:200] if isinstance(hallazgos, list) else []
+
+    def detalle(seq):
+        estado, texto = pedir(f"/api/exploration/activity/{int(seq)}?task={tid}")
+        datos = _json(texto) if estado == 200 else None
+        d = datos.get("detail") if isinstance(datos, dict) else None
+        return d if isinstance(d, str) else None
+    ent.trazas, avisos = auditor_actividad.trazas_de_actividad(_actividad(pedir, tid), detalle, "API")
+    ent.avisos += avisos
+    if not ent.trazas:
+        ent.avisos.append("La actividad de los workers no trajo ninguna petición (curl/WebFetch): sin trazas.")
     return ent
 
 
 def _orden_tarea(t: dict):
-    for clave in ("created_at", "created", "updated_at", "id"):
+    for clave in ("created_unix", "created_at", "created", "updated_at", "id"):
         v = t.get(clave)
         if v is not None:
             try:

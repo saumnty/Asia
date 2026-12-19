@@ -78,7 +78,8 @@ def huecos_lista(resultados: dict) -> list:
         elif r.estado == "no cubierta":
             salida.append((r, "el informe no la menciona y las trazas no muestran pruebas"))
         elif r.estado.startswith("no probada"):
-            salida.append((r, "el propio informe reconoce que no la probó"))
+            sola = "sin evidencia: " if r.evidencia == ac.NINGUNA else ""
+            salida.append((r, sola + "el propio informe reconoce que no la probó" + (" y no hay ninguna petición con payload en las trazas" if sola else "")))
     return salida
 
 

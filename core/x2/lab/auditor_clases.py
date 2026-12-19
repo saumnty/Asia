@@ -26,7 +26,7 @@ NEGATIVA = re.compile(r"\bno\s+(se\s+)?(encontr|hay|detect|existe|exist|vulnerab
                       r"no\s+(is\s+|are\s+)?vulnerab|not\s+vulnerable|no\s+(issues|findings|vulnerabilit)|nothing\s+found|was\s+not\s+found|"
                       r"ruled\s+out|descartad\w+|limpio|clean\b|seguro\b|is\s+safe|not\s+affected|no\s+afectad\w+", re.I)
 RECONOCE = re.compile(r"no\s+(se\s+)?(prob|evalu|revis|cubri|examin|alcanz)\w*|sin\s+probar|not\s+(tested|covered|examined|assessed)|untested|"
-                      r"no\s+coverage|pendiente|pending|\bopen\b|\bgap\b|sin\s+cubrir|unexamined|fuera\s+de\s+alcance|out\s+of\s+scope", re.I)
+                      r"no\s+coverage|unrecorded|pendiente|pending|\bopen\b|\bgap\b|sin\s+cubrir|unexamined|fuera\s+de\s+alcance|out\s+of\s+scope", re.I)
 CUBIERTO = re.compile(r"examined|examinad\w+|ruled\s+out|covered|cubiert\w+|tested|probad\w+|done|completad\w+|clear\b", re.I)
 
 # Payloads por clase, mirados en la petición (ruta, consulta y cuerpo, también decodificados).
