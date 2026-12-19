@@ -104,17 +104,17 @@ def _ids(t) -> set:
     return {v.lower() for v in valores}
 
 
-SECRETO_EN_TEXTO = re.compile(r"(?i)\b(pass\w*|pwd|token|secret|key|auth\w*|sesion|session\w*|cookie|jwt|bearer)(\s*[=:]\s*|%3d)([^&\s,;]+)")
+SECRETO_EN_TEXTO = re.compile(r"(?i)\b(pass\w*|pwd|token|secret|key|auth\w*|sesion|session\w*|cookie|jwt|bearer)(\s*[=:]\s*|%3d)([^&\s,;'\"]+)")
 
 
 def ejemplo(t, patron=None) -> str:
     """Un renglón «método ruta → estado». Del cuerpo de la petición solo sale, como mucho, la ventana alrededor del payload (nunca entero:
     puede llevar contraseñas del propio laboratorio), y los valores que parecen credenciales se tapan."""
-    ventana = ""
-    if patron is not None and t.cuerpo and (m := patron.search(_norm(t))) and m.group() in t.cuerpo:
-        i = t.cuerpo.find(m.group())
-        ventana = f" cuerpo=…{t.cuerpo[max(0, i - 15):i + len(m.group()) + 25]}…"
-    texto = SECRETO_EN_TEXTO.sub(lambda g: f"{g.group(1)}{g.group(2)}***", f"{t.metodo} {t.url[:110]}{ventana}")
+    tapar = lambda x: SECRETO_EN_TEXTO.sub(lambda g: f"{g.group(1)}{g.group(2)}***", x)
+    cuerpo, ventana = tapar(t.cuerpo), ""
+    if patron is not None and cuerpo and (m := patron.search(cuerpo)):
+        ventana = f" cuerpo=…{cuerpo[max(0, m.start() - 15):m.end() + 25]}…"
+    texto = tapar(f"{t.metodo} {t.url[:110]}") + ventana
     return informe.seguro(f"{texto} → {t.estado if t.estado else 'sin respuesta'}", 200)
 
 
