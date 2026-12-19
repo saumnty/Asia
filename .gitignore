@@ -76,7 +76,9 @@ data/avisos/
 # /imagen: las copias de las fotos (data/imagenes/): pueden ser personales.
 data/imagenes/
 
-# Datos generados por las pruebas y por Asia (nada de data/ se versiona).
-data/
+# Datos que dejan las pruebas y el maestro (cada carpeta de data/ se ignora a propósito, nunca data/ entero:
+# lo vigila test_seguridad_2x_fase_b).
+data/documentos/
+data/maestro/
 # Salida de perfilado local.
 p.out
