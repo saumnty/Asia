@@ -11,7 +11,7 @@ from pathlib import Path
 from core import flag_2x
 from core.permissions import LEER, RED, Request
 from core.x2.comun import FLAG_APAGADO, puerta
-from core.x2.lab import auditor_clases, auditor_datos, banco_pruebas, informe
+from core.x2.lab import auditor_clases, auditor_datos, auditor_delegado, banco_pruebas, informe
 
 USO = ("Uso: /laboratorio artex auditar [carpeta|api] · lee (solo lectura) el informe, la cobertura y las trazas de la última tarea "
        "del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
@@ -135,4 +135,6 @@ def auditar(brain, argumento, engine, ask) -> str:
     if not ent.informe.strip():
         return resumen_lectura(ent) + "\nSin informe no hay nada que auditar: termina una tarea y reintenta."
     resultados, avisos = primera_pasada(brain, ent)
-    return "\n".join([resumen_lectura(ent), tabla(resultados), *avisos])
+    j, aviso = auditor_delegado.pedir(brain, engine, ask, auditor_delegado.resumen_estructurado(resultados, ent.cobertura))
+    juicio = [f"Delegado: {j['veredicto'] or '(sin veredicto)'} · {j['razon']}"] if j else []
+    return "\n".join([resumen_lectura(ent), tabla(resultados), *avisos, *juicio, *([aviso] if aviso else [])])

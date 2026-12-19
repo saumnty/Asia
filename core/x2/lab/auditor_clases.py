@@ -104,9 +104,18 @@ def _ids(t) -> set:
     return {v.lower() for v in valores}
 
 
-def ejemplo(t) -> str:
-    cuerpo = f" cuerpo={t.cuerpo[:60]!r}" if t.cuerpo else ""
-    return informe.seguro(f"{t.metodo} {t.url[:110]}{cuerpo} → {t.estado if t.estado else 'sin respuesta'}", 200)
+SECRETO_EN_TEXTO = re.compile(r"(?i)\b(pass\w*|pwd|token|secret|key|auth\w*|sesion|session\w*|cookie|jwt|bearer)(\s*[=:]\s*|%3d)([^&\s,;]+)")
+
+
+def ejemplo(t, patron=None) -> str:
+    """Un renglón «método ruta → estado». Del cuerpo de la petición solo sale, como mucho, la ventana alrededor del payload (nunca entero:
+    puede llevar contraseñas del propio laboratorio), y los valores que parecen credenciales se tapan."""
+    ventana = ""
+    if patron is not None and t.cuerpo and (m := patron.search(_norm(t))) and m.group() in t.cuerpo:
+        i = t.cuerpo.find(m.group())
+        ventana = f" cuerpo=…{t.cuerpo[max(0, i - 15):i + len(m.group()) + 25]}…"
+    texto = SECRETO_EN_TEXTO.sub(lambda g: f"{g.group(1)}{g.group(2)}***", f"{t.metodo} {t.url[:110]}{ventana}")
+    return informe.seguro(f"{texto} → {t.estado if t.estado else 'sin respuesta'}", 200)
 
 
 def _evidencia_payload(clase: str, trazas: list) -> Resultado:
@@ -123,7 +132,7 @@ def _evidencia_payload(clase: str, trazas: list) -> Resultado:
         if t.estado is not None:
             r.n_respuesta += 1
         if len(r.ejemplos) < MAX_EJEMPLOS and (t.estado is not None or not r.ejemplos):
-            r.ejemplos.append(ejemplo(t))
+            r.ejemplos.append(ejemplo(t, patron))
     return r
 
 
