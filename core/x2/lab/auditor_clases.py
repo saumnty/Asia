@@ -188,8 +188,13 @@ def evidencia(clase: str, trazas: list) -> Resultado:
     return r
 
 
+# El título y el objetivo de la tarea («# Penetration Test Report — …», «- **Task goal**: … XSS …») dicen QUÉ se pidió probar, no lo que se probó.
+ENCARGO = re.compile(r"^\s*(#\s+|[-*]\s+\*\*(task\s+goal|goal|objetivo|generated\s+at)\b)", re.I)
+
+
 def _lineas_con(clase: str, texto: str) -> list:
-    return [l.strip() for l in re.split(r"(?<=[.!?])\s+|\n+", texto or "") if l.strip() and MENCION[clase].search(l)]
+    sin_encargo = "\n".join(l for l in (texto or "").splitlines() if not ENCARGO.match(l))
+    return [l.strip() for l in re.split(r"(?<=[.!?])\s+|\n+", sin_encargo) if l.strip() and MENCION[clase].search(l)]
 
 
 def _de_cobertura(clase: str, cobertura: list) -> tuple:
