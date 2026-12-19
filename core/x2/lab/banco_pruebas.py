@@ -401,10 +401,48 @@ def guardar_estado(brain, datos: dict):
 
 
 # ------------------------------------------------------------------ permisos y ejecución de un paso
-def _pedir(brain, engine, ask, paso: Paso):
-    """(permitido, motivo, quién). Hoy cada paso pide «sí» al motor; el permiso permanente entra en `_autorizacion`."""
+def ruta_aprobacion(brain) -> Path:
+    return carpeta_estado(brain) / "artex_aprobado.json"
+
+
+def aprobado(brain, rb: Runbook) -> bool:
+    """¿El permiso permanente vale para ESTE runbook? Solo si su huella es exactamente la que aprobaste: si alguien (o tú) cambia un
+    paso, vuelve a pedir «sí» hasta que repitas /laboratorio artex aprobar."""
+    try:
+        datos = json.loads(ruta_aprobacion(brain).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(rb.sha) and not rb.errores and isinstance(datos, dict) and datos.get("sha256") == rb.sha
+
+
+def _por_permiso_permanente(brain, engine, paso: Paso, rb: Runbook, req: Request):
+    """(permitido, motivo) si el paso está cubierto por el permiso permanente; None si no lo está (entonces se pregunta).
+
+    Cubre SOLO: flag y ajuste real encendidos, alguien presente, runbook aprobado con su huella, paso literal del runbook (sin
+    `auto=no`) y de una de las formas válidas de `validar` (docker compose up/start/stop, network connect, las dos comprobaciones y
+    `ollama serve`). Antes de ejecutar pasan las prohibiciones del motor (las reglas «prohibido», el modo local); el «sí» solo se
+    salta lo que habría preguntado.
+    """
+    if not (modo_real(brain) and getattr(engine, "attended", False) and paso.auto and aprobado(brain, rb)):
+        return None
+    if paso not in rb.pasos or validar(paso, raiz_lab(brain)):
+        return None
+    veto = engine.veto(req)
+    if veto is not None:
+        return False, veto.motivo or "el motor de permisos lo prohíbe"
+    audit.log_decision({"sesion": engine.session, "origen": req.origen, "herramienta": req.herramienta, "accion": req.accion,
+                        "parametros": {"objetivo": audit.clean_target(paso.ficha())}, "nivel": req.level, "etiquetas": [],
+                        "decision": "permitir", "decidio": "runbook-permanente", "regla": "artex-runbook"}, engine.audit_path)
+    return True, ""
+
+
+def _pedir(brain, engine, ask, paso: Paso, rb: Runbook):
+    """(permitido, motivo, quién): permiso permanente del runbook si cubre el paso; si no, pregunta al motor."""
     req = Request("comando", "ejecutar", paso.ficha(), nivel=EJECUTAR, origen="laboratorio-artex",
                   detalle=f"Paso «{paso.id}» del runbook: {paso.ficha()}. Corre en tu PC; no instala ni descarga nada.")
+    previo = _por_permiso_permanente(brain, engine, paso, rb, req)
+    if previo is not None:
+        return previo[0], previo[1], "runbook-permanente"
     ok = puerta(brain.settings, engine, req, ask)
     return bool(ok), ok.motivo, "si"
 
@@ -442,7 +480,7 @@ def _arrancar_ollama(brain, engine, ask, paso: Paso, ej, rb):
     """(ok, texto). Si ya responde en 127.0.0.1 no lanza otro (y no lo apagará luego)."""
     if ej.ollama_responde():
         return True, "Ollama ya estaba corriendo (no lo arranqué yo; si no lo abriste con OLLAMA_HOST=0.0.0.0, la salud lo dirá)"
-    permitido, motivo, quien = _pedir(brain, engine, ask, paso)
+    permitido, motivo, quien = _pedir(brain, engine, ask, paso, rb)
     if not permitido:
         return False, motivo or "No dijiste que sí a arrancar Ollama."
     pid = ej.lanzar(list(paso.argv), entorno_limpio(paso.env), ruta_bitacora(brain).with_name("artex_ollama.log"))
@@ -464,7 +502,7 @@ def correr_paso(brain, engine, ask, paso: Paso, ej, rb):
     """(ok, texto) de UN paso: permiso, ejecución, evaluación y bitácora."""
     if paso.fondo:
         return _arrancar_ollama(brain, engine, ask, paso, ej, rb)
-    permitido, motivo, quien = _pedir(brain, engine, ask, paso)
+    permitido, motivo, quien = _pedir(brain, engine, ask, paso, rb)
     if not permitido:
         return False, motivo or "No dijiste que sí a este paso."
     veredicto = (False, "sin intentos")
@@ -569,8 +607,47 @@ def apagar(brain, engine, ask) -> str:
     L.append(_parar_ollama(brain, engine, ask, ej))
     return "\n".join(L)
 
+
+# ------------------------------------------------------------------ /laboratorio artex aprobar | revocar
+def aprobar(brain, engine, ask) -> str:
+    """Tu autorización por adelantado de los comandos EXACTOS del runbook de hoy. Pide «sí» (muestra cada comando) y guarda su huella."""
+    rb = leer_runbook(brain)
+    motivo = _revisar(brain, rb, "preparar") or _revisar(brain, rb, "apagar")
+    if motivo:
+        return motivo
+    cubiertos = [p for p in rb.pasos if p.auto]
+    lista = "\n".join(f"  · {p.fase}/{p.id}: {p.ficha()}" for p in cubiertos)
+    ruta = ruta_aprobacion(brain)
+    req = Request("artex-lab", "autorizar", f"runbook@{rb.sha[:16]}", nivel=EJECUTAR, origen="laboratorio-artex",
+                  pregunta="¿Autorizo por adelantado los comandos del runbook de ARTEX (los de abajo, tal como están escritos)?",
+                  detalle=("Autorizo por adelantado SOLO estos comandos, tal como están en el runbook (con asia_2_x y el ajuste real "
+                           "encendidos); cualquier otro, con otra ruta o contenedor, sigue pidiendo «sí»:\n" + lista))
+    ok = puerta(brain.settings, engine, req, ask)
+    if not ok:
+        return ok.motivo or "No dijiste que sí: no autorizo nada por adelantado."
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(json.dumps({"sha256": rb.sha, "fecha": datetime.now().strftime("%Y-%m-%d"),
+                                    "pasos": [f"{p.fase}/{p.id}" for p in cubiertos]}), encoding="utf-8")
+    except OSError as error:
+        return f"No pude guardar la aprobación ({type(error).__name__})."
+    aviso = "" if modo_real(brain) else "\n(Hoy sigue SIMULADO: falta asia_2_x o \"laboratorio_artex_2x\": {\"real\": true} en tu settings.json.)"
+    return (f"Autorizados por adelantado {len(cubiertos)} pasos del runbook (huella {rb.sha[:12]}…):\n{lista}\n"
+            "Si cambias un paso del runbook, vuelve a pedir «sí» hasta que repitas /laboratorio artex aprobar. "
+            "Nunca cubre otros comandos, tocar config\\settings.json, push, instalar ni descargar." + aviso)
+
+
+def revocar(brain) -> str:
+    try:
+        ruta_aprobacion(brain).unlink()
+    except FileNotFoundError:
+        return "No había nada aprobado por adelantado."
+    except OSError as error:
+        return f"No pude quitar la aprobación ({type(error).__name__})."
+    return "Quité el permiso por adelantado: cada comando vuelve a pedir «sí»."
+
 USO = ("Uso: /laboratorio artex preparar (enciende y verifica el laboratorio) · /laboratorio artex apagar · "
-       "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook).")
+       "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook) · /laboratorio artex revocar.")
 
 
 def manejar(brain, argumento, engine, ask) -> str:
@@ -581,4 +658,8 @@ def manejar(brain, argumento, engine, ask) -> str:
         return preparar(brain, engine, ask)
     if accion == "apagar":
         return apagar(brain, engine, ask)
+    if accion == "aprobar":
+        return aprobar(brain, engine, ask)
+    if accion == "revocar":
+        return revocar(brain)
     return USO
