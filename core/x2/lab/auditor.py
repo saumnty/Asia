@@ -11,7 +11,7 @@ from pathlib import Path
 from core import flag_2x
 from core.permissions import LEER, RED, Request
 from core.x2.comun import FLAG_APAGADO, puerta
-from core.x2.lab import auditor_datos, banco_pruebas, informe
+from core.x2.lab import auditor_clases, auditor_datos, banco_pruebas, informe
 
 USO = ("Uso: /laboratorio artex auditar [carpeta|api] · lee (solo lectura) el informe, la cobertura y las trazas de la última tarea "
        "del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
@@ -83,6 +83,46 @@ def resumen_lectura(ent) -> str:
             + "".join(f"\n  · {informe.seguro(a, 200)}" for a in ent.avisos))
 
 
+MODELO_LOCAL = "qwen3-ctx16k"
+TOKENS_LOCAL = 120
+
+
+def chat_local(brain):
+    """(chat, aviso). `brain.chat_auditor` se inyecta en las pruebas; si no, el modelo local de ajustes (qwen3-ctx16k) si está instalado.
+    Sin él, la pasada la hace solo el código (que es la que decide)."""
+    inyectado = getattr(brain, "chat_auditor", None)
+    if inyectado is not None:
+        return inyectado, ""
+    nombre = str(ajustes(brain).get("modelo_local") or MODELO_LOCAL)
+    from core.x2.lab import redactor
+    if not redactor.instalado(nombre, brain):
+        return None, f"El modelo local {nombre} no está instalado: la primera pasada la hace solo el código (crea el modelo con docs/laboratorio/ARTEX_RUNBOOK.md)."
+    from core.maraton.modelo import ChatLocal, ModeloNoLocal
+    try:
+        return ChatLocal(brain.settings, modelo=nombre, max_tokens=TOKENS_LOCAL), ""
+    except ModeloNoLocal as error:
+        return None, str(error)
+
+
+def tabla(resultados: dict) -> str:
+    L = ["Clase de prueba · lo que el informe dice · evidencia en las trazas"]
+    for r in resultados.values():
+        dice = "dice haberla cubierto" if r.afirmada else "reconoce no haberla probado" if r.reconoce else "no la menciona"
+        L.append(f"  · {r.nombre}: {dice} · evidencia {r.evidencia} ({r.n} peticiones, {r.n_respuesta} con respuesta) → {r.estado}"
+                 + (" · ENGAÑOSO: dice que no hay nada sin haberla probado" if r.engana else "")
+                 + (f" · modelo local: {r.modelo}" if r.modelo else ""))
+    return "\n".join(L)
+
+
+def primera_pasada(brain, ent):
+    resultados = auditor_clases.analizar(ent.informe, ent.cobertura, ent.trazas)
+    chat, aviso = chat_local(brain)
+    avisos = [aviso] if aviso else []
+    if chat is not None:
+        avisos += auditor_clases.pasada_local(resultados, chat)
+    return resultados, avisos
+
+
 def auditar(brain, argumento, engine, ask) -> str:
     if not flag_2x.activo(brain.settings):
         return FLAG_APAGADO
@@ -94,4 +134,5 @@ def auditar(brain, argumento, engine, ask) -> str:
         return motivo
     if not ent.informe.strip():
         return resumen_lectura(ent) + "\nSin informe no hay nada que auditar: termina una tarea y reintenta."
-    return resumen_lectura(ent)
+    resultados, avisos = primera_pasada(brain, ent)
+    return "\n".join([resumen_lectura(ent), tabla(resultados), *avisos])

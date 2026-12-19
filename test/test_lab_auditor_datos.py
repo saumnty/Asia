@@ -14,6 +14,7 @@ def cerebro(tmp_path, real=True, flag=True, **extra):
     if real:
         ajustes["laboratorio_artex_2x"] = {"real": True}
     engine = PermissionEngine(folders=[tmp_path], audit_path=tmp_path / "permisos.jsonl")
+    extra.setdefault("modelos_instalados", [])          # sin modelo local: nunca se toca Ollama de verdad en las pruebas
     brain = SimpleNamespace(settings=ajustes, carpeta_datos_auditor=datos, raiz_lab_auditor=tmp_path / "lab",
                             sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine), **extra)
     brain.correr_con_permisos = lambda nombre, fn: fn(brain.ask_auditor)
