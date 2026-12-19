@@ -126,18 +126,27 @@ def primera_pasada(brain, ent):
     return resultados, avisos
 
 
+def analizar_artex(brain, engine, ask, fuente: str = "api"):
+    """(entrega, resultados, avisos, motivo): lee lo de ARTEX (con permiso) y hace la primera pasada. `motivo` no vacío = no hay nada que auditar
+    (la entrega puede venir con sus avisos). Lo usan /laboratorio artex auditar y /laboratorio revisar."""
+    ent, motivo = leer(brain, engine, ask, fuente)
+    if motivo:
+        return None, None, [], motivo
+    if not ent.informe.strip():
+        return ent, None, [], resumen_lectura(ent) + "\nSin informe no hay nada que auditar: termina una tarea y reintenta."
+    resultados, avisos = primera_pasada(brain, ent)
+    return ent, resultados, avisos, None
+
+
 def auditar(brain, argumento, engine, ask) -> str:
     if not flag_2x.activo(brain.settings):
         return FLAG_APAGADO
     fuente = _fuente(argumento)
     if not modo_real(brain):
         return simulacion(brain, fuente)
-    ent, motivo = leer(brain, engine, ask, fuente)
+    ent, resultados, avisos, motivo = analizar_artex(brain, engine, ask, fuente)
     if motivo:
         return motivo
-    if not ent.informe.strip():
-        return resumen_lectura(ent) + "\nSin informe no hay nada que auditar: termina una tarea y reintenta."
-    resultados, avisos = primera_pasada(brain, ent)
     resumen = auditor_delegado.resumen_estructurado(resultados, ent.cobertura)
     cruces, aviso_cruce = cruce_fuente(brain, engine, ask, resultados)
     j, aviso = auditor_delegado.pedir(brain, engine, ask, resumen)

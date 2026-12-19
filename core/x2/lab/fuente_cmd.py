@@ -235,6 +235,25 @@ def delegar(brain, engine, ask, r):
     return opiniones, f"Segunda opinión del delegado para {len(opiniones)} hallazgo(s) (solo texto; no se aplicó nada)."
 
 
+def analizar_con_permiso(brain, texto, engine, ask):
+    """(resultado, motivo): pide el «sí» de lectura al motor, comprueba que es una carpeta y corre `fuente.analizar`.
+    Lo usan /laboratorio fuente y /laboratorio revisar (el mismo código, sin duplicarlo)."""
+    carpeta = comando.resolver(texto)
+    paso = puerta(brain.settings, engine, Request("laboratorio", "leer", str(carpeta), nivel=LEER, origen="laboratorio",
+                                                  detalle="Leo su código como texto para revisarlo: no lo ejecuto."), ask)
+    if not paso:
+        return None, paso.motivo or "Sin permiso para leer esa carpeta."
+    try:
+        if fuente._enlace(carpeta) or not carpeta.is_dir():
+            return None, "No es una carpeta (o es un enlace: no lo sigo)."
+    except OSError as error:
+        return None, f"No pude mirarla ({type(error).__name__})."
+    try:
+        return fuente.analizar(carpeta), None
+    except (OSError, ValueError, MemoryError, RecursionError, UnicodeError) as error:
+        return None, f"La revisión falló ({type(error).__name__}): no puedo decir nada de esa carpeta."
+
+
 def manejar(brain, argumento, engine, ask) -> str:
     texto = str(argumento or "").strip()
     pedir_delegado = False
@@ -242,20 +261,9 @@ def manejar(brain, argumento, engine, ask) -> str:
         pedir_delegado, texto = True, texto[:-len("--delegar")].strip()
     if not texto:
         return USO
-    carpeta = comando.resolver(texto)
-    paso = puerta(brain.settings, engine, Request("laboratorio", "leer", str(carpeta), nivel=LEER, origen="laboratorio",
-                                                  detalle="Leo su código como texto para revisarlo: no lo ejecuto."), ask)
-    if not paso:
-        return paso.motivo or "Sin permiso para leer esa carpeta."
-    try:
-        if fuente._enlace(carpeta) or not carpeta.is_dir():
-            return "No es una carpeta (o es un enlace: no lo sigo)."
-    except OSError as error:
-        return f"No pude mirarla ({type(error).__name__})."
-    try:
-        r = fuente.analizar(carpeta)
-    except (OSError, ValueError, MemoryError, RecursionError, UnicodeError) as error:
-        return f"La revisión falló ({type(error).__name__}): no puedo decir nada de esa carpeta."
+    r, motivo = analizar_con_permiso(brain, texto, engine, ask)
+    if motivo:
+        return motivo
     opiniones, aviso = ({}, "")
     if pedir_delegado:
         opiniones, aviso = delegar(brain, engine, ask, r)

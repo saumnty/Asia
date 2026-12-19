@@ -1,0 +1,137 @@
+"""/laboratorio revisar (punto 1): orquesta código + ARTEX + segunda opinión con lo que ya existe; un informe, un veredicto, sin filtrar token, nombre ni tráfico."""
+import json
+from types import SimpleNamespace
+
+from core.x2 import cableado
+from core.x2.lab import auditor_clases as ac, revisar
+from test_lab_auditor_api_fixtures import http
+from test_lab_auditor_datos import cerebro
+from test_lab_auditor_delegado import con_si
+
+TOKEN = "eyJhbGciOiJIUzI1NiJ9.TOKENSECRETO12345.firmafirma99"
+NOMBRE = "Rodolfo Quispe"
+RESPUESTA = json.dumps({"veredicto": "SOLIDO", "razon": "Todo cubierto.", "profundizar": [],
+                        "riesgos": ["Falta revisar la subida de archivos, que nadie examinó."]})
+
+
+def codigo(tmp_path):
+    c = tmp_path / "codigo"
+    c.mkdir()
+    (c / "UserRepo.java").write_text('package app;\npublic class UserRepo {\n  Object f(java.sql.Statement st, String n) throws Exception {\n'
+                                     '    return st.executeQuery("SELECT * FROM users WHERE name = \'" + n + "\'");\n  }\n}\n', encoding="utf-8")
+    (c / "app.js").write_text('function show(n){ document.getElementById("x").innerHTML = n; }\n', encoding="utf-8")
+    (c / "application.properties").write_text("management.endpoints.web.exposure.include=*\n", encoding="utf-8")
+    return c
+
+
+def montar(tmp_path, monkeypatch, delegar=None, api=http, **extra):
+    monkeypatch.setenv("ARTEX_API_TOKEN", TOKEN)
+    brain, engine, _ = cerebro(tmp_path, http_auditor=api, chat_auditor=lambda p: "{}", **extra)
+    brain.memory = SimpleNamespace(load=lambda: {"nombre": NOMBRE})
+    if delegar is not None:
+        brain.delegar_respuesta = delegar
+    return brain, engine
+
+
+def correr(brain, tmp_path, ask=None, extra=""):
+    brain.ask_auditor = ask or con_si([])
+    return cableado.comando(brain, f'/laboratorio revisar "{tmp_path / "codigo"}"{extra}')
+
+
+def test_simulado_por_defecto_no_lee_ni_manda_nada(tmp_path, monkeypatch):
+    enviados = []
+    brain, engine = montar(tmp_path, monkeypatch, delegar=lambda m: enviados.append(m) or RESPUESTA)
+    brain.settings["laboratorio_artex_2x"] = {}
+    codigo(tmp_path)
+    texto = correr(brain, tmp_path)
+    assert "SIMULADO" in texto and "revision-" in texto and enviados == [] and not list((tmp_path / "informes").glob("*"))
+
+
+def test_sin_flag_no_hace_nada(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch)
+    brain.settings["asia_2_x"] = False
+    assert cableado.comando(brain, "/laboratorio revisar x") is None
+
+
+def test_revision_completa_un_informe_y_un_veredicto_con_la_parte_de_cada_fuente(tmp_path, monkeypatch):
+    enviados = []
+    brain, engine = montar(tmp_path, monkeypatch, delegar=lambda m: enviados.append(m) or RESPUESTA)
+    codigo(tmp_path)
+    preguntas = []
+    texto = correr(brain, tmp_path, con_si(preguntas), extra=" --objetivo http://127.0.0.1:8080/app?x=1")
+    assert "VEREDICTO ÚNICO: HUECO" in texto
+    assert "código: HUECO" in texto and "ARTEX:" in texto and "segunda opinión:" in texto
+    assert "Lo que el código halló y ARTEX no vio:" in texto and "XSS" in texto and "config Spring" in texto
+    assert "Riesgo señalado por la segunda opinión" in texto
+    informes = tmp_path / "informes"
+    assert len(list(informes.glob("revision-*.md"))) == 1 and len(list(informes.glob("fuente-*.md"))) == 1 and not list(informes.glob("auditoria-*.md"))
+    md = next(informes.glob("revision-*.md")).read_text(encoding="utf-8")
+    for parte in ("## Veredicto único: HUECO", "| Código (análisis estático) |", "| ARTEX (informe y evidencia) |", "| Segunda opinión (Claude) |",
+                  "prueba de informe hueco", "sin evidencia ni en el código ni en ARTEX", "http://127.0.0.1:8080/app"):
+        assert parte in md
+    assert "x=1" not in md                                    # el objetivo se anota sin consulta
+    assert len(enviados) == 1
+    assert any("laboratorio-revisar" in p and "Un solo llamado" in d and "No lleva cuerpos" in d for p, d in preguntas)      # el «sí» del envío
+
+
+def test_a_la_segunda_opinion_solo_sale_el_resumen_sin_token_nombre_ni_trafico(tmp_path, monkeypatch):
+    enviados = []
+    brain, engine = montar(tmp_path, monkeypatch, delegar=lambda m: enviados.append(m) or RESPUESTA)
+    brain.settings["proveedores_2x"] = {"nombres": [NOMBRE]}
+    codigo(tmp_path)
+    texto = correr(brain, tmp_path)
+    (m,) = enviados
+    assert "<<<RESUMEN" in m and "Consulta SQL" in m and "UserRepo.java" not in m and str(tmp_path) not in m
+    for prohibido in (TOKEN, "TOKENSECRETO", NOMBRE, "Authorization", "Bearer", "HTTP/1.1", "executeQuery", "SELECT * FROM", "innerHTML"):
+        assert prohibido not in m, prohibido
+    md = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    log = (tmp_path / "permisos.jsonl").read_text(encoding="utf-8") if (tmp_path / "permisos.jsonl").exists() else ""
+    for salida in (texto, md, log):
+        assert TOKEN not in salida and "TOKENSECRETO" not in salida
+
+
+def test_limpiar_envio_tapa_token_jwt_nombre_y_secretos(tmp_path, monkeypatch):
+    brain, _ = montar(tmp_path, monkeypatch)
+    brain.settings["proveedores_2x"] = {"nombres": [NOMBRE]}
+    sucio = f"hola {NOMBRE}, token {TOKEN}, otro eyJabcdefgh.ijklmnopq.rstuvwx, ruta C:\\Users\\santy\\proyecto\\a.py, clave sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123"
+    limpio = revisar.limpiar_envio(brain, sucio)
+    for x in (NOMBRE, "TOKENSECRETO", "eyJabcdefgh", "santy", "sk-ant-api03-ABC"):
+        assert x not in limpio
+
+
+def test_gemini_o_un_proveedor_que_entrena_nunca_se_usa(tmp_path, monkeypatch):
+    enviados = []
+    class Cliente:
+        nombre, local = "gemini", False
+        def __call__(self, texto, etiquetas=None):
+            enviados.append(texto)
+            return RESPUESTA
+    brain, engine = montar(tmp_path, monkeypatch)
+    brain.cliente_nivel3 = Cliente()
+    brain.cliente_nivel2 = Cliente()
+    codigo(tmp_path)
+    texto = correr(brain, tmp_path)
+    md = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    assert enviados == [] and "No hubo segunda opinión" in md and "entrene con lo enviado" in md
+    assert "provisional" in texto
+
+
+def test_claude_por_cliente_nivel3_sale_con_etiqueta_proyecto(tmp_path, monkeypatch):
+    llamadas = []
+    class Claude:
+        nombre, local = "claude-code", False
+        def __call__(self, texto, etiquetas=None):
+            llamadas.append(etiquetas)
+            return RESPUESTA
+    brain, engine = montar(tmp_path, monkeypatch)
+    brain.cliente_nivel3 = Claude()
+    codigo(tmp_path)
+    correr(brain, tmp_path)
+    assert llamadas == [{"proyecto"}]
+
+
+def test_la_segunda_opinion_puede_bajar_solido_a_parcial_y_jamas_subir():
+    assert revisar.veredicto_segunda({"veredicto": "SOLIDO", "razon": "ok", "riesgos": ["x"]})[0] == revisar.PARCIAL
+    assert revisar.veredicto_segunda({"veredicto": "SOLIDO", "razon": "ok", "riesgos": []})[0] == revisar.SOLIDO
+    assert revisar.veredicto_segunda({"veredicto": "HUECO", "razon": "no", "riesgos": []})[0] == revisar.HUECO
+    assert revisar.veredicto_segunda({}) is None

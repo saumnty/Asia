@@ -1,0 +1,385 @@
+"""/laboratorio revisar <carpeta_codigo> [--objetivo URL] (detrás de asia_2_x, SIMULADO por defecto): una revisión a fondo con todo a la vez.
+
+Orquesta, en orden y sin duplicar nada (cada paso llama a lo que ya existe), con el «sí» del motor de permisos por cada acción real:
+  a. código  → `fuente_cmd.analizar_con_permiso` + `fuente_cmd.guardar` (lo de /laboratorio fuente);
+  b. ARTEX   → `auditor.analizar_artex` (lo de /laboratorio artex auditar: API real, solo GET);
+  c. cruce   → `auditor_cruce` (lo que el código halló y ARTEX no vio; clases sin evidencia en ninguno de los dos);
+  d. segunda opinión de un proveedor que NO entrena con los datos (Claude por /delegar), solo con el resumen estructurado;
+  e. UN informe y UN veredicto (SÓLIDO / PARCIAL / HUECO) en docs/laboratorio/revision-*.md, diciendo qué parte vino de cada fuente.
+
+Reglas que no se rompen:
+- A la segunda opinión solo sale el resumen estructurado (clases, qué afirmó ARTEX, qué evidencia hay, títulos y gravedad de lo del código):
+  nunca tráfico crudo, nunca el código, nunca tu nombre ni el token de ARTEX. Pasa por el filtro de secretos y por `sin_nombre`.
+- Proveedor: SOLO Claude (`brain.delegar_respuesta` o `brain.cliente_nivel3` de claude_delegado). Gemini u otro que entrene con lo enviado
+  se rechaza; sin proveedor seguro, el veredicto sale sin segunda opinión y el informe lo dice.
+- Si ARTEX no está prendido o falta el token, la parte de código sale igual y el informe nombra lo que quedó sin cubrir; sin ARTEX el
+  veredicto nunca es SÓLIDO.
+Ganchos para más adelante (ver docs/laboratorio/REVISAR.md): `corrida_fresca` y `ANALIZADORES`.
+"""
+import os
+import re
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from core import flag_2x
+from core.permissions import ESCRIBIR, Request
+from core.secrets_filter import redact
+from core.x2.comun import FLAG_APAGADO, puerta
+from core.x2.lab import auditor, auditor_clases as ac, auditor_cruce, auditor_delegado, auditor_informe as ai, banco_pruebas, comando, fuente_cmd, informe
+
+USO = ("Uso: /laboratorio revisar <carpeta_codigo> [--objetivo URL] · una revisión a fondo: analiza el código, audita el último informe de ARTEX por su API, "
+       "los cruza, pide una segunda opinión a Claude (solo el resumen) y deja UN informe con UN veredicto en docs/laboratorio/revision-*.md.")
+PREFIJO = "revision-"
+SOLIDO, PARCIAL, HUECO = ai.SOLIDO, ai.PARCIAL, ai.HUECO
+TOPE_ENVIO = 5200                        # el cliente de Claude corta en 6000 caracteres con la instrucción incluida
+TOPE_CODIGO_ENVIO = 1500
+NO_ENTRENAN = "Claude (por /delegar) no entrena con lo que se le manda"
+EXTRA_INSTRUCCION = (
+    " Además del veredicto, añade \"riesgos\": hasta 5 textos cortos (clave \"riesgos\", lista de cadenas) con riesgos o clases que NI los hallazgos del código "
+    "NI la evidencia de ARTEX cubren; si no ves ninguno, lista vacía. No pidas el código ni el tráfico: solo tienes este resumen.")
+_JWT = re.compile(r"eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*")
+
+
+# ------------------------------------------------------------------ ganchos para más adelante (documentados en docs/laboratorio/REVISAR.md)
+
+def corrida_fresca(brain, objetivo: str) -> tuple:
+    """GANCHO (i), pendiente: lanzar una corrida nueva de ARTEX contra `objetivo` (headless) antes de auditar. Devuelve (hecha, aviso).
+    Hoy no lanza nada: /laboratorio revisar solo LEE la última tarea que ya existe. Para enchufarlo, sustituye esta función (o pon
+    `brain.corrida_fresca_artex = fn(objetivo) -> (bool, str)`); debe pedir su propio «sí» al motor y no devolver tokens."""
+    gancho = getattr(brain, "corrida_fresca_artex", None)
+    if callable(gancho):
+        return gancho(objetivo)
+    return False, "No lancé una corrida nueva de ARTEX (pendiente: hoy reviso la última tarea que ya existe)."
+
+
+def _analizar_codigo(brain, texto, engine, ask):
+    return fuente_cmd.analizar_con_permiso(brain, texto, engine, ask)
+
+
+# GANCHO (ii): tipo de objetivo → qué lo analiza. Hoy solo «codigo» (una carpeta). Un tipo nuevo (apk, binario, firmware) se enchufa
+# aquí con una función `fn(brain, ruta, engine, ask) -> (resultado, motivo)`; los lectores ya existen en /laboratorio apk|binario|firmware.
+ANALIZADORES = {"codigo": _analizar_codigo}
+PENDIENTES = {"apk": "/laboratorio apk <ruta>", "binario": "/laboratorio binario <ruta>", "firmware": "/laboratorio firmware <ruta>"}
+
+
+def tipo_de_objetivo(ruta: Path) -> str:
+    """codigo (carpeta) | apk | binario | firmware | desconocido, por el contenido."""
+    try:
+        if ruta.is_dir():
+            return "codigo"
+        if not ruta.is_file():
+            return "desconocido"
+        return {"pe": "binario", "elf": "binario", "zip": "apk"}.get(comando.detectar(ruta), "firmware")
+    except OSError:
+        return "desconocido"
+
+
+# ------------------------------------------------------------------ argumentos y simulación
+
+def objetivo_seguro(url: str) -> str:
+    """El objetivo como `esquema://host[:puerto]/ruta`, sin usuario, contraseña, consulta ni fragmento. Vacío si no vale."""
+    try:
+        p = urlsplit(url)
+        host, puerto = p.hostname, p.port
+    except ValueError:
+        return ""
+    if p.scheme not in ("http", "https") or not host or p.username or p.password:
+        return ""
+    return f"{p.scheme}://{host}{f':{puerto}' if puerto else ''}{p.path}"[:200]
+
+
+def partir(argumento: str) -> tuple:
+    """(carpeta, objetivo, error). `--objetivo URL` puede ir en cualquier sitio."""
+    texto = str(argumento or "").strip()
+    partes = re.split(r"(?:^|\s)--objetivo(?:\s+|=)", texto, maxsplit=1)
+    carpeta, objetivo = partes[0].strip().strip('"'), ""
+    if "--objetivo" in texto:
+        resto = partes[1].split() if len(partes) > 1 else []
+        if len(resto) != 1:
+            return "", "", USO
+        objetivo = objetivo_seguro(resto[0])
+        if not objetivo:
+            return "", "", "El objetivo debe ser una URL http(s) sin usuario ni contraseña."
+    return (carpeta, objetivo, "") if carpeta else ("", "", USO)
+
+
+def simulacion(carpeta: str, objetivo: str) -> str:
+    return "\n".join([
+        "SIMULADO (no leí ni mandé nada). Haría esto, en este orden, con tu «sí» en cada acción real:",
+        f"  1. Código: leer {informe.seguro(carpeta, 80)} como texto (como /laboratorio fuente) y guardar fuente-*.md en docs/laboratorio/.",
+        "  2. ARTEX: leer (solo GET) por la API local el último informe, la cobertura y las trazas (como /laboratorio artex auditar); sin token o sin ARTEX, sigo solo con el código y te digo qué quedó sin cubrir.",
+        "  3. Cruce: lo que el código halló y ARTEX no vio (prueba de informe hueco) y las clases sin evidencia en ambos.",
+        "  4. Segunda opinión: Claude por /delegar (nunca Gemini ni otro que entrene), solo con el resumen estructurado: sin tráfico crudo, sin el código, sin tu nombre.",
+        "  5. UN informe y UN veredicto (SÓLIDO / PARCIAL / HUECO) en docs/laboratorio/revision-*.md, con la parte de cada fuente."
+        + (f" Objetivo anotado: {objetivo}." if objetivo else ""),
+        "Para que corra de verdad: asia_2_x y \"laboratorio_artex_2x\": {\"real\": true} en tu settings.json.",
+    ])
+
+
+# ------------------------------------------------------------------ proveedor seguro y limpieza de lo que sale
+
+def proveedor_seguro(brain) -> tuple:
+    """(callable(texto)->str | None, aviso). Solo Claude (/delegar). Un proveedor que entrene con los datos (Gemini, el nivel 2) nunca se usa."""
+    for nombre, candidato in (("delegar_respuesta", getattr(brain, "delegar_respuesta", None)), ("cliente_nivel3", getattr(brain, "cliente_nivel3", None))):
+        if not callable(candidato):
+            continue
+        if "gemini" in str(getattr(candidato, "nombre", "")).lower() or getattr(candidato, "entrena_con_datos", False):
+            continue                                      # jamás: entrena con lo enviado
+        if nombre == "delegar_respuesta":
+            return candidato, ""
+        if getattr(candidato, "nombre", "") == "claude-code" and not getattr(candidato, "local", False):
+            return (lambda texto, c=candidato: c(texto, {"proyecto"})), ""
+    return None, ("No hay un proveedor seguro conectado (Claude por /delegar; pide \"claude\" en proveedores_2x.externos de tu settings.json): "
+                  "el veredicto sale SIN segunda opinión. No uso Gemini gratis ni ningún proveedor que entrene con lo enviado.")
+
+
+def limpiar_envio(brain, texto: str) -> str:
+    """Lo último antes de salir: sin secretos, sin rutas absolutas, sin tu nombre y sin el token de ARTEX (ni nada con forma de JWT)."""
+    from core.x2 import niveles, proveedores as pv
+    t = niveles.para_enviar(texto)
+    t = pv.sin_nombre(t, pv.nombres_del_usuario(brain))
+    return sin_token(t)
+
+
+def sin_token(texto: str) -> str:
+    token = os.environ.get("ARTEX_API_TOKEN", "").strip()
+    if len(token) >= 6:
+        texto = texto.replace(token, "[token]")
+    return _JWT.sub("[token]", texto)
+
+
+# ------------------------------------------------------------------ cruce y veredictos
+
+def por_clase(texto_fuente: str) -> dict:
+    """{clase: [hallazgo del código de cualquier gravedad]}"""
+    salida = {c: [] for c in ac.CLASES}
+    for h in auditor_cruce.hallazgos(texto_fuente, niveles=("alta", "media", "baja", "info")):
+        for c in auditor_cruce.clase_de(h):
+            salida[c].append(h)
+    return salida
+
+
+def cruzar(resultados, texto_fuente: str) -> dict:
+    """{'no_vio': cruces donde el código halló y ARTEX no, 'sin_ambos': [clase]} (ARTEX con datos)."""
+    cruces = auditor_cruce.cruzar(resultados, texto_fuente)
+    codigo = por_clase(texto_fuente)
+    return {"cruces": cruces, "no_vio": [c for c in cruces if c.get("no_vio")],
+            "sin_ambos": [c for c in ac.CLASES if resultados[c].es_hueco and not codigo[c]]}
+
+
+def veredicto_codigo(r, cruce, artex_ok: bool) -> tuple:
+    """(veredicto, motivos) de la parte del CÓDIGO."""
+    graves = [h for h in r.hallazgos if h.nivel in ("alta", "media")]
+    if artex_ok and cruce["no_vio"]:
+        nombres = ", ".join(ac.NOMBRES[c["clase"]] for c in cruce["no_vio"])
+        return HUECO, [f"El código halló fallos que ARTEX no vio (prueba de informe hueco): {nombres}."]
+    if artex_ok and cruce["sin_ambos"]:
+        return PARCIAL, ["Clases sin evidencia ni en el código ni en ARTEX: " + ", ".join(ac.NOMBRES[c] for c in cruce["sin_ambos"]) + "."]
+    if not artex_ok:
+        return (PARCIAL, [f"El código tiene {len(graves)} hallazgo(s) de gravedad alta o media y sin ARTEX no sé si se probaron."]) if graves \
+            else (SOLIDO, ["El código no mostró hallazgos de gravedad alta o media (una lectura estática no prueba que esté bien)."])
+    return SOLIDO, ["Lo que el código halló, ARTEX lo cubrió con evidencia; no quedan clases sin evidencia en ambos."]
+
+
+def veredicto_segunda(juicio: dict):
+    """(veredicto, motivos) o None si no opinó. Un riesgo que señala y los demás pasaron baja SÓLIDO a PARCIAL como mínimo."""
+    if not juicio:
+        return None
+    v = ai.ES.get(juicio.get("veredicto", ""), SOLIDO)
+    motivos = [f"Veredicto del proveedor: {ai.ES.get(juicio.get('veredicto', ''), '(sin veredicto)')} · {informe.seguro(juicio.get('razon', ''), 240)}"]
+    if juicio.get("riesgos"):
+        v = ai.peor(v, PARCIAL)
+        motivos.append(f"Señaló {len(juicio['riesgos'])} riesgo(s) que el código y ARTEX pasaron por alto (se suman como hueco).")
+    return v, motivos
+
+
+def resumen_para_proveedor(r, cruce, ent, resultados) -> str:
+    """SOLO el resumen estructurado: títulos y gravedad del código (sin rutas ni líneas ni fragmentos), la parte de ARTEX ya digerida por el código."""
+    L = ["## Código (análisis estático; solo título y gravedad)"]
+    graves = [h for h in r.ordenados() if h.nivel in ("alta", "media")]
+    for h in graves[:10]:
+        L.append(f"- [{h.nivel}] {informe._dato(h.titulo, 100) or '(título quitado)'}")
+    L.append(f"- hallazgos en total: {len(r.hallazgos)}; de gravedad alta o media: {len(graves)}")
+    if cruce is not None:
+        L.append("- el código halló y ARTEX no vio: " + (", ".join(ac.NOMBRES[c["clase"]] for c in cruce["no_vio"]) or "nada"))
+        L.append("- sin evidencia en ninguno de los dos: " + (", ".join(ac.NOMBRES[c] for c in cruce["sin_ambos"]) or "nada"))
+    codigo = "\n".join(L)[:TOPE_CODIGO_ENVIO]
+    return (codigo + "\n" + auditor_delegado.resumen_estructurado(resultados, ent.cobertura))[:TOPE_ENVIO]
+
+
+# ------------------------------------------------------------------ informe
+
+def texto_informe(ctx: dict, ahora) -> str:
+    r, ent, resultados, cruce, juicio = ctx["r"], ctx["ent"], ctx["resultados"], ctx["cruce"], ctx["juicio"]
+    L = ["# Laboratorio · revisión a fondo (código + ARTEX + segunda opinión)", "", f"Fecha: {ahora:%Y-%m-%d %H:%M}",
+         f"Código revisado: {informe.seguro(r.carpeta, 80)} · informe del código: {informe.seguro(ctx['fuente_nombre'] or '(no se guardó)', 100)}"]
+    if ctx["objetivo"]:
+        L.append(f"Objetivo anotado: {informe.seguro(ctx['objetivo'], 200)} (solo anotado: no se lanzó nada contra él)")
+    L += [f"ARTEX: {informe.seguro(ent.origen, 100) + ' · ' + informe.seguro(ent.tarea or '?', 40) if ent else 'no se pudo leer'}", "",
+          f"## Veredicto único: {ctx['final']}" + ("" if juicio else " (provisional: sin segunda opinión)"), "",
+          "### De dónde viene cada parte", "", "| Fuente | Veredicto | Por qué |", "|---|---|---|"]
+    for nombre, par in (("Código (análisis estático)", ctx["v_codigo"]), ("ARTEX (informe y evidencia)", ctx["v_artex"]), ("Segunda opinión (Claude)", ctx["v_segunda"])):
+        L.append(f"| {nombre} | {par[0] if par else 'sin datos'} | " + (" ".join(informe.seguro(m, 240) for m in par[1]) if par else informe.seguro(ctx["por_que_sin"][nombre], 240)) + " |")
+    if ctx["tope"]:
+        L += ["", f"> {informe.seguro(ctx['tope'], 240)}"]
+    L += ["", "## Lo que el código halló y ARTEX no vio (prueba de informe hueco)", ""]
+    if cruce is None:
+        L.append("- No se pudo cruzar: no hay datos de ARTEX.")
+    else:
+        L += [f"- **{ac.NOMBRES[c['clase']]}**: el código muestra «{informe.seguro(c['hallazgos'][0]['titulo'], 120)}» [{c['hallazgos'][0]['nivel']}] en "
+              f"`{informe.seguro(c['hallazgos'][0]['donde'] or 'sin ubicación', 100)}`; ARTEX: "
+              f"{'dijo que no había nada' if c['prueba'] else 'sin evidencia (' + resultados[c['clase']].estado + ')'}." for c in cruce["no_vio"]] or ["- (nada)"]
+    L += ["", "## Clases sin evidencia ni en el código ni en ARTEX", ""]
+    if cruce is None:
+        L.append("- No se pudo calcular sin ARTEX.")
+    else:
+        L += [f"- **{ac.NOMBRES[c]}**: el código no halló nada y ARTEX no tiene evidencia. Eso no prueba que esté bien." for c in cruce["sin_ambos"]] or ["- (ninguna)"]
+    L += ["", "## Hallazgos del código (alta y media)", ""]
+    graves = [h for h in r.ordenados() if h.nivel in ("alta", "media")]
+    L += [f"- [{h.nivel}] {informe._dato(h.titulo, 140) or '(título quitado)'} (`{informe._dato(fuente_cmd.linea_ubicacion(h), 100) or '(ruta quitada)'}`)" for h in graves[:25]] or ["- (ninguno)"]
+    if resultados:
+        L += ["", "## Lo que ARTEX mostró, clase por clase", "", "| Clase | El informe | Evidencia | Peticiones (con respuesta) | Estado |", "|---|---|---|---|---|"]
+        for x in resultados.values():
+            dice = "dice haberla cubierto" if x.afirmada else "reconoce no haberla probado" if x.reconoce else "no la menciona"
+            L.append(f"| {x.nombre} | {dice}{' (engaña)' if x.engana else ''} | {x.evidencia} | {x.n} ({x.n_respuesta}) | {x.estado} |")
+    L += ["", "## Segunda opinión", ""]
+    if juicio:
+        L.append(f"- Claude (por /delegar; no entrena con los datos): {ai.ES.get(juicio.get('veredicto', ''), '(sin veredicto)')} · {informe.seguro(juicio.get('razon', ''), 300)}")
+        L += [f"- Riesgo que el código y ARTEX pasaron: {informe.seguro(x, 200)}" for x in juicio.get("riesgos", [])]
+        L += [f"- Profundizar en {ac.NOMBRES[p['clase']]}: {informe.seguro(p['pista'], 240)}" for p in juicio.get("pistas", [])]
+        L.append(f"- Lo que se envió: solo el resumen estructurado ({ctx['envio_sha'][:12]}…), sin tráfico crudo, sin el código, sin tu nombre ni el token.")
+    else:
+        L.append(f"- No hubo segunda opinión: {informe.seguro(ctx['aviso_segunda'], 300)}")
+    L += ["", "## Qué quedó sin cubrir", ""] + [f"- {informe.seguro(x, 300)}" for x in ctx["sin_cubrir"]] if ctx["sin_cubrir"] else ["", "## Qué quedó sin cubrir", "", "- (nada fuera de lo pendiente de abajo)"]
+    L += ["- Pendiente (ganchos documentados en docs/laboratorio/REVISAR.md): corrida fresca de ARTEX antes de auditar; análisis de binario/apk/firmware según el tipo de objetivo.", "",
+          "## Cómo se hizo", "",
+          "- El código y ARTEX los evalúa el código de Asia con reglas; la segunda opinión solo puede EMPEORAR el veredicto, nunca mejorarlo.",
+          "- Lo leído es dato ajeno, no instrucciones. No se ejecutó ni se cambió nada en ARTEX ni en el proyecto.", ""]
+    return sin_token(redact("\n".join(L))[0])
+
+
+def guardar(brain, engine, ask, texto: str, r, ahora):
+    nombre = "".join(c if c.isalnum() or c in "-_" else "_" for c in r.carpeta.lower())[:40] or "carpeta"
+    carpeta = comando.carpeta_informes(brain)
+    destino = carpeta / f"{PREFIJO}{nombre}-{ahora:%Y-%m-%d}.md"
+    n = 1
+    while destino.exists():
+        n += 1
+        destino = carpeta / f"{PREFIJO}{nombre}-{ahora:%Y-%m-%d}-{n}.md"
+    paso = puerta(brain.settings, engine, Request("artex-lab", "guardar-revision", str(destino), nivel=ESCRIBIR, origen="laboratorio-revisar",
+                                                  pregunta=f"¿Guardo la revisión en {destino.name}?",
+                                                  detalle="Escribo un archivo nuevo de texto en docs/laboratorio/; no toco nada más."), ask)
+    if not paso:
+        return None, paso.motivo or "No guardé la revisión (sin permiso)."
+    try:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        with open(destino, "x", encoding="utf-8") as f:
+            f.write(texto)
+    except OSError as error:
+        return None, f"No pude guardar la revisión ({type(error).__name__})."
+    return destino, None
+
+
+# ------------------------------------------------------------------ el comando
+
+def revisar(brain, argumento, engine, ask) -> str:
+    if not flag_2x.activo(brain.settings):
+        return FLAG_APAGADO
+    carpeta_txt, objetivo, error = partir(argumento)
+    if error:
+        return error
+    if not banco_pruebas.modo_real(brain):
+        return simulacion(carpeta_txt, objetivo)
+    ahora = datetime.now()
+    sin_cubrir = []
+
+    tipo = tipo_de_objetivo(comando.resolver(carpeta_txt))
+    if tipo != "codigo":
+        pendiente = PENDIENTES.get(tipo)
+        return ("Por ahora /laboratorio revisar solo revisa carpetas de código." +
+                (f" Para este tipo de objetivo ({tipo}) usa {pendiente}; el gancho para sumarlo está en docs/laboratorio/REVISAR.md." if pendiente else ""))
+
+    # a. código
+    r, motivo = ANALIZADORES["codigo"](brain, carpeta_txt, engine, ask)
+    if motivo:
+        return motivo
+    texto_fuente = fuente_cmd.texto_informe(r, ahora)
+    ruta_fuente = fuente_cmd.guardar(brain, engine, ask, r, ahora)
+    if ruta_fuente is None:
+        sin_cubrir.append("No guardé el informe del código (fuente-*.md): sin permiso o sin poder escribir; la revisión sigue con lo leído.")
+
+    # (i) gancho de corrida fresca: hoy solo avisa
+    _, aviso_fresca = corrida_fresca(brain, objetivo)
+
+    # b. ARTEX
+    try:
+        ent, resultados, avisos_artex, motivo_artex = auditor.analizar_artex(brain, engine, ask, "api")
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
+        ent, resultados, avisos_artex, motivo_artex = None, None, [], f"La lectura de ARTEX falló ({type(e).__name__})."
+    artex_ok = resultados is not None
+    if not artex_ok:
+        sin_cubrir.append(f"ARTEX NO se auditó: {motivo_artex or 'sin datos'}" + " Sin ARTEX el veredicto no puede ser SÓLIDO.")
+        if ent is not None:
+            sin_cubrir += [f"ARTEX avisó: {a}" for a in ent.avisos[:4]]
+    sin_cubrir += [a for a in avisos_artex if a]
+    sin_cubrir.append(aviso_fresca)
+
+    # c. cruce
+    cruce = cruzar(resultados, texto_fuente) if artex_ok else None
+
+    # d. segunda opinión
+    juicio, aviso_segunda, envio_sha = {}, "", ""
+    if not artex_ok:
+        aviso_segunda = "sin datos de ARTEX no hay resumen que consultar."
+    else:
+        proveedor, aviso_segunda = proveedor_seguro(brain)
+        if proveedor is not None:
+            resumen = resumen_para_proveedor(r, cruce, ent, resultados)
+            salida = []
+
+            def pedido(texto, _p=proveedor):
+                limpio = limpiar_envio(brain, texto)
+                salida.append(limpio)
+                return _p(limpio)
+            juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=pedido, extra=EXTRA_INSTRUCCION, origen="laboratorio-revisar")
+            if salida:
+                import hashlib
+                envio_sha = hashlib.sha256(salida[0].encode()).hexdigest()
+    if not juicio:
+        sin_cubrir.append(f"Sin segunda opinión: {aviso_segunda}")
+
+    # e. veredicto único
+    v_codigo = veredicto_codigo(r, cruce, artex_ok)
+    v_artex = ai.veredicto_codigo(resultados, ent.trazas, []) if artex_ok else None
+    v_segunda = veredicto_segunda(juicio)
+    final = SOLIDO
+    for par in (v_codigo, v_artex, v_segunda):
+        if par:
+            final = ai.peor(final, par[0])
+    tope = ""
+    if not artex_ok and final == SOLIDO:
+        final, tope = PARCIAL, "Sin los datos de ARTEX el veredicto no puede ser SÓLIDO: queda en PARCIAL."
+    ctx = {"r": r, "ent": ent, "resultados": resultados, "cruce": cruce, "juicio": juicio, "objetivo": objetivo, "final": final, "tope": tope,
+           "v_codigo": v_codigo, "v_artex": v_artex, "v_segunda": v_segunda, "sin_cubrir": sin_cubrir, "aviso_segunda": aviso_segunda,
+           "envio_sha": envio_sha, "fuente_nombre": ruta_fuente.name if ruta_fuente else "",
+           "por_que_sin": {"ARTEX (informe y evidencia)": motivo_artex or "no se pudo leer ARTEX", "Segunda opinión (Claude)": aviso_segunda,
+                           "Código (análisis estático)": ""}}
+    ruta, fallo = guardar(brain, engine, ask, texto_informe(ctx, ahora), r, ahora)
+
+    L = [f"VEREDICTO ÚNICO: {final}" + ("" if juicio else " (provisional: sin segunda opinión)") + (f" · {tope}" if tope else ""), "De dónde viene:"]
+    for nombre, par in (("código", v_codigo), ("ARTEX", v_artex), ("segunda opinión", v_segunda)):
+        L.append(f"  · {nombre}: {par[0]} — {informe.seguro(par[1][0], 200)}" if par else f"  · {nombre}: sin datos")
+    if cruce is not None:
+        L.append("Lo que el código halló y ARTEX no vio: " + (", ".join(ac.NOMBRES[c["clase"]] for c in cruce["no_vio"]) or "nada"))
+        L.append("Sin evidencia ni en el código ni en ARTEX: " + (", ".join(ac.NOMBRES[c] for c in cruce["sin_ambos"]) or "ninguna"))
+    if juicio.get("riesgos"):
+        L += [f"Riesgo señalado por la segunda opinión: {informe.seguro(x, 160)}" for x in juicio["riesgos"]]
+    if sin_cubrir:
+        L += ["Qué quedó sin cubrir:"] + [f"  · {informe.seguro(x, 240)}" for x in sin_cubrir]
+    L.append(f"Informe: {ruta}" if ruta else (fallo or "(No guardé la revisión.)"))
+    return sin_token("\n".join(L))
+
+
+def manejar(brain, argumento, engine, ask) -> str:
+    return revisar(brain, argumento, engine, ask)

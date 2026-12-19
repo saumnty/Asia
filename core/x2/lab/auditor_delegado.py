@@ -17,6 +17,7 @@ MAX_ENVIO = 6000                         # caracteres del resumen (tope duro)
 TOKENS_DEFECTO = 700                     # tope de la respuesta que se le pide
 MAX_RESPUESTA = 4000
 MAX_PISTAS = 8
+MAX_RIESGOS = 5
 MAX_PAYLOADS = 5
 INSTRUCCION = (
     "Eres auditor de informes de pruebas de seguridad hechas con un agente automático pequeño. Abajo tienes un RESUMEN estructurado (no el tráfico): "
@@ -72,8 +73,8 @@ def resumen_estructurado(resultados: dict, cobertura: list, avisos_extra: list =
     return "\n".join(L)[:MAX_ENVIO]
 
 
-def preparar(brain, resumen: str) -> str:
-    return f"{INSTRUCCION.format(tokens=tope(brain), payloads=MAX_PAYLOADS)}\n\n<<<RESUMEN\n{resumen}\nRESUMEN>>>\n\nJSON:"
+def preparar(brain, resumen: str, extra: str = "") -> str:
+    return f"{INSTRUCCION.format(tokens=tope(brain), payloads=MAX_PAYLOADS)}{extra}\n\n<<<RESUMEN\n{resumen}\nRESUMEN>>>\n\nJSON:"
 
 
 def juicio(texto) -> dict:
@@ -104,17 +105,20 @@ def juicio(texto) -> dict:
         pistas.append({"clase": clase, "pista": texto_p, "payloads": cargas})
         if len(pistas) >= MAX_PISTAS:
             break
-    return {"veredicto": v, "razon": informe._dato(datos.get("razon", ""), 300) or "", "pistas": pistas}
+    riesgos = [limpio for r in (datos.get("riesgos") if isinstance(datos.get("riesgos"), list) else [])[:MAX_RIESGOS]
+               if isinstance(r, str) and (limpio := informe._dato(r, 200)) and not PELIGRO.search(limpio)]
+    return {"veredicto": v, "razon": informe._dato(datos.get("razon", ""), 300) or "", "pistas": pistas, "riesgos": riesgos}
 
 
-def pedir(brain, engine, ask, resumen: str):
-    """(juicio {}, aviso). UN llamado, con «sí». Sin delegado conectado, modo local o «no»: no sale nada."""
-    pedido = getattr(brain, "delegar_respuesta", None)
+def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor"):
+    """(juicio {}, aviso). UN llamado, con «sí». Sin delegado conectado, modo local o «no»: no sale nada.
+    `pedido`, `extra` y `origen` los usa /laboratorio revisar (su proveedor ya comprobado, su instrucción extra y su origen)."""
+    pedido = pedido or getattr(brain, "delegar_respuesta", None)
     if not callable(pedido):
         return {}, "No hay un delegado conectado (Claude Code por /delegar): el veredicto es solo el del código y el modelo local."
-    mensaje = preparar(brain, resumen)
+    mensaje = preparar(brain, resumen, extra)
     paso = puerta(brain.settings, engine, Request(
-        "proveedor", "enviar", "delegado", nivel=RED, origen="laboratorio-auditor", sha256=hashlib.sha256(mensaje.encode()).hexdigest(),
+        "proveedor", "enviar", "delegado", nivel=RED, origen=origen, sha256=hashlib.sha256(mensaje.encode()).hexdigest(),
         pregunta="¿Mando el RESUMEN de la auditoría (sin tráfico crudo) al delegado para que dé el veredicto?",
         detalle=f"Un solo llamado, {len(mensaje)} caracteres, respuesta de ≤ {tope(brain)} tokens. Lleva por clase: lo que el informe afirma, "
                 f"el nivel de evidencia y 2 renglones «método ruta → estado». No lleva cuerpos, cabeceras, cookies ni claves."), ask, red=True)

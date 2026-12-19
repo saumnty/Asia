@@ -39,19 +39,24 @@ def buscar(brain, carpeta: Path):
         return None
 
 
-def hallazgos(texto: str) -> list:
+def hallazgos(texto: str, niveles=("alta", "media")) -> list:
     """[{nivel, titulo, donde}] de un informe fuente-*.md (alta y media; lo demás no basta para decir que algo existe)."""
     salida = []
     partes = list(_HALLAZGO.finditer(texto))
     for i, m in enumerate(partes):
         bloque = texto[m.end():partes[i + 1].start() if i + 1 < len(partes) else len(texto)]
         nivel = m.group(1)
-        if nivel not in ("alta", "media"):
+        if nivel not in niveles:
             continue
         d = _DONDE.search(bloque)
         salida.append({"nivel": nivel, "titulo": m.group(2).strip(), "donde": d.group(1).strip() if d else "",
                        "texto": f"{m.group(2)} {bloque[:900]}"})
     return salida
+
+
+def clase_de(h: dict) -> list:
+    """Las clases (sqli, xss, idor, auth, spring) a las que corresponde un hallazgo de `hallazgos()`."""
+    return [c for c in ac.CLASES if TEMAS[c].search(h["texto"])]
 
 
 def cruzar(resultados: dict, texto_fuente: str) -> list:
