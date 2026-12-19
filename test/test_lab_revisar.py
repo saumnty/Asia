@@ -135,3 +135,64 @@ def test_la_segunda_opinion_puede_bajar_solido_a_parcial_y_jamas_subir():
     assert revisar.veredicto_segunda({"veredicto": "SOLIDO", "razon": "ok", "riesgos": []})[0] == revisar.SOLIDO
     assert revisar.veredicto_segunda({"veredicto": "HUECO", "razon": "no", "riesgos": []})[0] == revisar.HUECO
     assert revisar.veredicto_segunda({}) is None
+
+
+# ------------------------------------------------------------------ punto 2: robustez y ganchos
+
+def _sin_datos(estado):
+    return lambda ruta: (estado, "")
+
+
+def test_sin_token_o_artex_apagado_hace_la_parte_de_codigo_y_dice_que_quedo_sin_cubrir(tmp_path, monkeypatch):
+    for n, api in enumerate((_sin_datos(401), _sin_datos(0))):
+        carpeta = tmp_path / str(n)
+        carpeta.mkdir()
+        enviados = []
+        brain, engine = montar(carpeta, monkeypatch, delegar=lambda m: enviados.append(m) or RESPUESTA, api=api)
+        codigo(carpeta)
+        texto = correr(brain, carpeta)
+        assert "ARTEX NO se auditó" in texto and "VEREDICTO ÚNICO: PARCIAL" in texto and "Qué quedó sin cubrir" in texto
+        assert enviados == [], "sin datos de ARTEX no hay resumen que consultar"
+        md = next((carpeta / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+        assert "no se pudo leer" in md and "Consulta SQL" in md and TOKEN not in md + texto
+        assert list((carpeta / "informes").glob("fuente-*.md"))
+
+
+def test_sin_artex_y_sin_hallazgos_el_veredicto_tampoco_es_solido(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch, api=_sin_datos(0))
+    (tmp_path / "codigo").mkdir()
+    (tmp_path / "codigo" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    texto = correr(brain, tmp_path)
+    assert "VEREDICTO ÚNICO: PARCIAL" in texto and "no puede ser SÓLIDO" in texto
+
+
+def test_un_fallo_inesperado_de_la_api_no_tumba_el_comando(tmp_path, monkeypatch):
+    def api(ruta):
+        raise OSError("caída")
+    brain, engine = montar(tmp_path, monkeypatch, api=api)
+    codigo(tmp_path)
+    texto = correr(brain, tmp_path)
+    assert "ARTEX NO se auditó" in texto and "Informe:" in texto
+
+
+def test_objetivo_invalido_o_con_credenciales_se_rechaza(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch)
+    for malo in (" --objetivo", " --objetivo ftp://x", " --objetivo http://u:p@host/", " --objetivo a b"):
+        assert "Uso" in correr(brain, tmp_path, extra=malo) or "URL http(s)" in correr(brain, tmp_path, extra=malo)
+    assert revisar.objetivo_seguro("http://u:p@h/") == "" and revisar.objetivo_seguro("https://h:8080/a?q=1#f") == "https://h:8080/a"
+
+
+def test_un_apk_o_binario_no_se_revisa_aqui_y_apunta_a_su_comando(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch)
+    f = tmp_path / "app.apk"
+    f.write_bytes(b"PK\x03\x04" + b"0" * 50)
+    texto = cableado.comando(brain, f'/laboratorio revisar "{f}"')
+    assert revisar.tipo_de_objetivo(f) == "apk" and "/laboratorio apk" in texto and "REVISAR.md" in texto
+
+
+def test_gancho_de_corrida_fresca_se_puede_enchufar_y_hoy_solo_avisa(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch)
+    assert revisar.corrida_fresca(brain, "http://127.0.0.1:8080")[0] is False
+    brain.corrida_fresca_artex = lambda o: (True, f"lancé {o}")
+    assert revisar.corrida_fresca(brain, "http://127.0.0.1:8080") == (True, "lancé http://127.0.0.1:8080")
+    assert "tipo" in (revisar.__doc__ or "") or "codigo" in revisar.ANALIZADORES

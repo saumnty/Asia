@@ -216,7 +216,7 @@ def texto_informe(ctx: dict, ahora) -> str:
          f"Código revisado: {informe.seguro(r.carpeta, 80)} · informe del código: {informe.seguro(ctx['fuente_nombre'] or '(no se guardó)', 100)}"]
     if ctx["objetivo"]:
         L.append(f"Objetivo anotado: {informe.seguro(ctx['objetivo'], 200)} (solo anotado: no se lanzó nada contra él)")
-    L += [f"ARTEX: {informe.seguro(ent.origen, 100) + ' · ' + informe.seguro(ent.tarea or '?', 40) if ent else 'no se pudo leer'}", "",
+    L += [f"ARTEX: {informe.seguro(ent.origen, 100) + ' · ' + informe.seguro(ent.tarea or '?', 40) if ent and resultados else 'no se pudo leer (ver «Qué quedó sin cubrir»)'}", "",
           f"## Veredicto único: {ctx['final']}" + ("" if juicio else " (provisional: sin segunda opinión)"), "",
           "### De dónde viene cada parte", "", "| Fuente | Veredicto | Por qué |", "|---|---|---|"]
     for nombre, par in (("Código (análisis estático)", ctx["v_codigo"]), ("ARTEX (informe y evidencia)", ctx["v_artex"]), ("Segunda opinión (Claude)", ctx["v_segunda"])):
