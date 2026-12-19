@@ -227,3 +227,23 @@ sitio: `docs\laboratorio\ARTEX_RUNBOOK.md` (si algo cambia, se edita ahí).
 - Si Ollama ya estaba corriendo sin `OLLAMA_HOST=0.0.0.0`, Asia no lo reinicia: la comprobación 6 fallará y te lo dirá; ciérralo y repite.
 - El runbook entra al repo (excepción en `.gitignore`): lleva `C:\lab`, nombres de contenedor y puertos locales, ninguna clave. Revísalo antes de un push.
 - Pendiente de probar a mano con tu Docker real: nada de esto se corrió contra Docker/Ollama de verdad (solo pruebas con un ejecutor falso).
+
+## Auditor del pentester (18-dic, rama `lab-artex-auditor`): lo que te toca
+
+`/laboratorio artex auditar [carpeta|api]`: solo lectura, tras `asia_2_x`, simulado por defecto (mismo ajuste `"laboratorio_artex_2x": {"real": true}`).
+
+### Decisiones pendientes tuyas
+| Decisión | Qué hay que saber |
+|---|---|
+| **¿Tope de rondas local↔auditor antes de escalar?** | Hoy 3 (`"rondas_max"` en `laboratorio_artex_2x`, entre 1 y 10). Recomendado 2-3: más rondas con el modelo de 4 B rara vez cambian el resultado. Un informe SÓLIDO reinicia la cuenta (por `"proyecto"`, hoy «camelot»). |
+| **¿Qué clases se permiten escalar a nube?** | Hoy SQLi, IDOR, XSS y config Spring; **auth/sesiones no** (su tráfico lleva credenciales y tokens, aunque Asia ya no los manda). Se cambia con `"escalar_clases": [...]`. Asia nunca cambia el cerebro del pentester: solo escribe «requiere cerebro de nube para X» y tú cambias el perfil LLM a mano. |
+
+### Cosas que conviene que sepas
+- **El formato de datos de ARTEX se supuso**: `C:\lab\artex-src\data` no existía al escribir esto (aún no corriste nada). El lector acepta informe `.md`, cobertura `*coverage*.json` y trazas en HAR / JSON / JSONL (petición+respuesta anidadas, planas o `req`/`resp` en texto crudo), y por la API `GET /api/tasks`, `/api/report?task=`, `/api/tasks/{id}/coverage` y `/api/traffic/export/har`. Si tu ARTEX deja otra forma, dime qué archivos hay y se ajusta.
+- La API local pide sesión: pon tu token en la variable de entorno `ARTEX_API_TOKEN` (Asia no lo guarda ni lo anota). Cada lectura de la API te pregunta «sí» (es red, aunque sea tu máquina).
+- Al delegado (Claude Code, tu plan) solo va un resumen estructurado, un solo llamado por auditoría y con tu «sí»: por clase, lo que el informe afirma, el nivel de evidencia y 2 renglones «método ruta → estado»; nunca cuerpos, cabeceras, cookies ni claves. Tope de su respuesta: `"tope_tokens"` (700 por defecto).
+- El veredicto del código solo puede empeorar con el delegado, nunca mejorar; si el delegado no contesta, el veredicto sale marcado «provisional».
+- Cruce con el código: `/laboratorio fuente <carpeta de Camelot>` primero; el informe `fuente-*camelot*.md` más nuevo se usa solo (o fija `"fuente"` / `"proyecto"`).
+- Los informes `docs/laboratorio/auditoria-*.md` están protegidos: otras herramientas de Asia no los crean ni los pisan.
+- Nada se probó contra un ARTEX real (solo pruebas con datos inventados).
+
