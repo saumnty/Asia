@@ -117,7 +117,7 @@ def _parsear_valla(apertura: str, cuerpo: list):
             datos["env"].append((k, v))
         elif clave == "ok" and valor in OKS:
             datos["ok"] = valor
-        elif clave == "tolera" and valor:
+        elif clave == "tolera" and valor and datos["ok"] == "codigo0":
             datos["tolera"] = valor.replace("_", " ").lower()
         elif clave == "reintentos" and valor.isdigit() and 1 <= int(valor) <= MAX_REINTENTOS:
             datos["reintentos"] = int(valor)
@@ -185,11 +185,27 @@ def leer_runbook(brain) -> Runbook:
     return rb
 
 
+def _sha_archivo(carpeta: str, nombre: str) -> str:
+    try:
+        ruta = Path(carpeta) / nombre
+        return hashlib.sha256(ruta.read_bytes()[:2_000_000]).hexdigest() if ruta.is_file() else "ausente"
+    except OSError:
+        return "ilegible"
+
+
+def _archivos_del_paso(p) -> list:
+    """Los .yml de `-f` y el `.env` de la carpeta: lo que decide qué monta, abre o baja un `docker compose` aunque su comando no cambie."""
+    if not p.cwd or p.argv[:2] != ("docker", "compose"):
+        return []
+    nombres = [p.argv[i + 1] for i, a in enumerate(p.argv[:-1]) if a == "-f"] + [".env"]
+    return [[n, _sha_archivo(p.cwd, n)] for n in nombres]
+
+
 def huella(pasos) -> str:
     """sha256 de lo que el permiso permanente autoriza: fase, id, lugar, entorno y comando de cada paso, en orden."""
     h = hashlib.sha256()
     for p in pasos:
-        h.update(json.dumps([p.fase, p.id, p.cwd, list(p.env), list(p.argv), p.ok, p.tolera, p.fondo, p.auto],
+        h.update(json.dumps([p.fase, p.id, p.cwd, list(p.env), list(p.argv), p.ok, p.tolera, p.fondo, p.auto, _archivos_del_paso(p)],
                             ensure_ascii=True).encode("ascii"))
         h.update(b"\n")
     return h.hexdigest()
@@ -272,13 +288,13 @@ def guia(brain) -> str:
 
 # ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas)
 OLLAMA_URL = "http://127.0.0.1:11434/api/tags"          # solo este lazo local; nada sale del equipo
-_SECRETO = re.compile(r"(?i)key|token|secret|passw|credential|auth|cookie")
+_SECRETO = re.compile(r"(?i)key|token|secret|passw|credential|auth|cookie|^docker_|^compose_")
 NO_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SEGUNDOS_OLLAMA = 20
 
 
 def entorno_limpio(extra=()) -> dict:
-    """El entorno de los procesos hijos: sin las variables que suenan a clave (las de nube no pasan por Asia) y con `extra`."""
+    """El entorno de los procesos hijos: sin las variables que suenan a clave (las de nube no pasan por Asia) ni las DOCKER_*/COMPOSE_* (otro daemon, otros archivos) y con `extra`."""
     env = {k: v for k, v in os.environ.items() if not _SECRETO.search(k)}
     env.update(dict(extra))
     return env
@@ -320,7 +336,8 @@ class Ejecutor:
     def ollama_responde(self) -> bool:
         import urllib.request
         try:
-            with urllib.request.urlopen(OLLAMA_URL, timeout=2) as r:       # 127.0.0.1 fijo en el código
+            sin_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with sin_proxy.open(OLLAMA_URL, timeout=2) as r:               # 127.0.0.1 fijo en el código, sin proxy
                 return 200 <= r.status < 300
         except (OSError, ValueError):
             return False
@@ -328,10 +345,20 @@ class Ejecutor:
     def esperar(self, segundos):
         time.sleep(segundos)
 
-    def pid_es_ollama(self, pid) -> bool:
+    def inicio_pid(self, pid):
         try:
             import psutil
-            return psutil.Process(int(pid)).name().lower().removesuffix(".exe") == "ollama"
+            return psutil.Process(int(pid)).create_time()
+        except Exception:
+            return None
+
+    def pid_es_ollama(self, pid, inicio=None) -> bool:
+        try:
+            import psutil
+            p = psutil.Process(int(pid))
+            if inicio is not None and abs(p.create_time() - inicio) > 1:
+                return False                                # otro proceso con el mismo pid
+            return p.name().lower().removesuffix(".exe") == "ollama"
         except Exception:                                   # sin psutil, sin proceso o sin permiso: no lo toco
             return False
 
@@ -489,12 +516,14 @@ def _arrancar_ollama(brain, engine, ask, paso: Paso, ej, rb):
         return False, "No pude lanzar `ollama serve` (¿está instalado y en el PATH?)."
     for _ in range(SEGUNDOS_OLLAMA):
         if ej.ollama_responde():
-            guardar_estado(brain, {**leer_estado(brain), "ollama_pid": pid, "ollama_inicio": datetime.now().isoformat(timespec="seconds")})
+            guardar_estado(brain, {**leer_estado(brain), "ollama_pid": pid, "ollama_crea": ej.inicio_pid(pid),
+                                          "ollama_inicio": datetime.now().isoformat(timespec="seconds")})
             _anotar(brain, paso, f"lanzado pid {pid}", quien)
             return True, f"Ollama arrancado (pid {pid})"
         ej.esperar(1)
     _anotar(brain, paso, f"lanzado pid {pid}, no responde", quien)
-    guardar_estado(brain, {**leer_estado(brain), "ollama_pid": pid, "ollama_inicio": datetime.now().isoformat(timespec="seconds")})
+    guardar_estado(brain, {**leer_estado(brain), "ollama_pid": pid, "ollama_crea": ej.inicio_pid(pid),
+                                          "ollama_inicio": datetime.now().isoformat(timespec="seconds")})
     return False, f"Lancé Ollama (pid {pid}) pero no responde en 127.0.0.1:11434 tras {SEGUNDOS_OLLAMA} s."
 
 
@@ -525,6 +554,8 @@ def _revisar(brain, rb: Runbook, fase: str):
     pasos = rb.fase(fase)
     if not pasos:
         return f"El runbook no tiene pasos de «{fase}»."
+    if fase == "preparar" and not ({"http", "modelos"} <= {p.ok for p in pasos}):
+        return "El runbook no tiene las comprobaciones de salud (ok=http y ok=modelos): no ejecuto nada."
     for p in pasos:
         motivo = validar(p, raiz_lab(brain))
         if motivo:
@@ -569,7 +600,7 @@ def _parar_ollama(brain, engine, ask, ej):
     pid = estado.get("ollama_pid")
     if not isinstance(pid, int):
         return "Ollama: no lo arranqué yo, así que no lo toco (si lo abriste tú, ciérralo tú)."
-    if not ej.pid_es_ollama(pid):
+    if not ej.pid_es_ollama(pid, estado.get("ollama_crea")):
         guardar_estado(brain, {k: v for k, v in estado.items() if not k.startswith("ollama_")})
         return f"Ollama: el proceso {pid} que arranqué ya no está (o ya no es Ollama): no toco nada."
     paso = Paso("apagar", "ollama-stop", ("detener", "ollama", "pid", str(pid)))

@@ -221,7 +221,8 @@ sitio: `docs\laboratorio\ARTEX_RUNBOOK.md` (si algo cambia, se edita ahí).
 4. Cada ejecución real queda en `logs\artex_lab.jsonl` (fecha, paso, comando, resultado, quién lo permitió) y, si fue por el permiso por adelantado, también en `logs\permisos.jsonl`.
 
 ### Cosas que conviene que sepas
-- `docker compose … up -d --build` (ARTEX) puede **bajar imágenes base** la primera vez: lo hiciste tú al montarlo; si falta algo, Docker lo descargará al correr ese comando. Si quieres que nunca baje nada, quita `--build` del runbook (y repite `aprobar`).
+- `docker compose … up -d --build` (ARTEX) puede **bajar imágenes base**: por eso `artex-up` lleva `auto=no` y SIEMPRE te pide «sí», aunque hayas hecho `aprobar` (decisión de la revisión Opus 5.5). La aprobación también cambia si editas `compose.yml`, `docker-compose*.yml` o el `.env` de esas carpetas.
+- `OLLAMA_HOST=0.0.0.0` deja la API de Ollama sin contraseña visible en tu red local: limítalo con el firewall en redes ajenas.
 - La comprobación de Camelot usa `docker run --pull=never … curlimages/curl`: si esa imagen no está en tu equipo, falla en vez de bajarla (`docker pull curlimages/curl` lo haces tú).
 - Si Ollama ya estaba corriendo sin `OLLAMA_HOST=0.0.0.0`, Asia no lo reinicia: la comprobación 6 fallará y te lo dirá; ciérralo y repite.
 - El runbook entra al repo (excepción en `.gitignore`): lleva `C:\lab`, nombres de contenedor y puertos locales, ninguna clave. Revísalo antes de un push.

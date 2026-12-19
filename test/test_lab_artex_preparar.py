@@ -42,6 +42,9 @@ class Falso:
     def esperar(self, s):
         self.esperas.append(s)
 
+    def inicio_pid(self, pid):
+        return 1.0
+
 
 def runbook(tmp_path):
     """El runbook real, con C:\\lab cambiado a una carpeta temporal (así se prueba que se lee el archivo, no una copia)."""
@@ -224,7 +227,7 @@ class FalsoOllama(Falso):
         super().__init__(**kw)
         self.es, self.det, self.detenidos = es_ollama, detiene, []
 
-    def pid_es_ollama(self, pid):
+    def pid_es_ollama(self, pid, inicio=None):
         return self.es
 
     def detener(self, pid):

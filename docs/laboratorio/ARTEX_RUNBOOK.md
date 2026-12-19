@@ -50,15 +50,15 @@ docker compose -f compose.yml up -d
 ### 2. Levantar ARTEX con el overlay desktop
 
 Su interfaz queda en http://localhost:8787. La primera vez, `--build` compila la imagen (y puede bajar imágenes base: eso lo hiciste
-tú); si falta algo, el paso falla y te lo dice.
+tú); si falta algo, Docker lo descarga. Por eso este paso lleva `auto=no`: SIEMPRE te pide «sí», aunque hayas usado `aprobar`.
 
-```paso preparar artex-up cwd=C:\lab\artex-src
+```paso preparar artex-up cwd=C:\lab\artex-src auto=no
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d --build
 ```
 
 ### 3. Arrancar Ollama con acceso desde los contenedores
 
-`OLLAMA_HOST=0.0.0.0:11434` hace que los contenedores lo vean. Si Ollama ya estaba corriendo (lo arrancaste tú), Asia no lanza otro
+`OLLAMA_HOST=0.0.0.0:11434` hace que los contenedores lo vean, pero también expone la API de Ollama (sin contraseña) a tu red local: limítalo con el firewall de Windows si estás en una red que no es tuya. Si Ollama ya estaba corriendo (lo arrancaste tú), Asia no lanza otro
 ni lo apagará después; si no se arrancó con ese valor, la comprobación de salud 6 fallará y te lo dirá: ciérralo y repite.
 
 ```paso preparar ollama-serve env=OLLAMA_HOST=0.0.0.0:11434 fondo

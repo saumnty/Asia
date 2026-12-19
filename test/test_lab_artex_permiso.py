@@ -35,9 +35,9 @@ def test_aprobar_pide_un_si_muestra_los_comandos_y_guarda_la_huella(tmp_path):
     hechas = responder()
     texto = banco_pruebas.manejar(brain, "aprobar", engine, PREGUNTAS["ask"])
     assert len(hechas) == 1 and "docker compose" in hechas[0][1] and "ollama serve" in hechas[0][1] and "SOLO estos comandos" in hechas[0][1]
-    assert "Autorizados por adelantado 8 pasos" in texto and "config\\settings.json" in texto
+    assert "Autorizados por adelantado 7 pasos" in texto and "config\\settings.json" in texto
     datos = json.loads((tmp_path / "estado" / "artex_aprobado.json").read_text())
-    assert datos["sha256"] == banco_pruebas.leer_runbook(brain).sha and len(datos["pasos"]) == 8
+    assert datos["sha256"] == banco_pruebas.leer_runbook(brain).sha and len(datos["pasos"]) == 7
 
 
 def test_aprobar_diciendo_no_no_guarda_nada(tmp_path):
@@ -54,11 +54,12 @@ def test_con_la_aprobacion_preparar_corre_sin_preguntar_y_lo_deja_en_las_dos_bit
     aprobar(tmp_path, brain, engine)
     hechas = responder()
     texto = cableado.comando(brain, "/laboratorio artex preparar")
-    assert texto.startswith("ARTEX listo") and not hechas and len(ej.llamadas) == 5 and ej.lanzados
+    assert texto.startswith("ARTEX listo") and len(hechas) == 1 and "artex-up" in hechas[0][1]      # --build puede bajar imágenes: siempre pregunta
+    assert len(ej.llamadas) == 5 and ej.lanzados
     lineas = [json.loads(l) for l in (tmp_path / "logs" / "artex_lab.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(lineas) == 6 and all(l["permiso"] == "runbook-permanente" and l["fecha"] and l["comando"] for l in lineas)
+    assert len(lineas) == 6 and sorted(l["permiso"] for l in lineas) == ["runbook-permanente"] * 5 + ["si"]
     auto = [d for d in decisiones(tmp_path) if d.get("decidio") == "runbook-permanente"]
-    assert len(auto) == 6 and all(d["herramienta"] == "comando" and d["decision"] == "permitir" for d in auto)
+    assert len(auto) == 5 and all(d["herramienta"] == "comando" and d["decision"] == "permitir" for d in auto)
 
 
 def test_sin_aprobacion_sigue_preguntando_cada_comando(tmp_path):
@@ -92,7 +93,7 @@ def test_cambiar_un_paso_del_runbook_invalida_la_aprobacion_y_vuelve_a_preguntar
     aprobar(tmp_path, brain, engine)                              # y se vuelve a aprobar con la huella nueva
     hechas = responder()
     cableado.comando(brain, "/laboratorio artex preparar")
-    assert not hechas
+    assert len(hechas) == 1                                       # solo artex-up (auto=no)
 
 
 def test_un_paso_con_auto_no_siempre_pregunta(tmp_path):
@@ -103,7 +104,7 @@ def test_un_paso_con_auto_no_siempre_pregunta(tmp_path):
     aprobar(tmp_path, brain, engine)
     hechas = responder()
     cableado.comando(brain, "/laboratorio artex preparar")
-    assert len(hechas) == 1 and "red-conectar" in hechas[0][1]
+    assert len(hechas) == 2 and "red-conectar" in hechas[1][1]
 
 
 def test_el_veto_del_motor_gana_al_permiso_permanente(tmp_path):
@@ -184,3 +185,32 @@ def test_la_aprobacion_el_estado_y_la_bitacora_estan_protegidos_contra_escritura
     for rel in ("data/laboratorio/artex_aprobado.json", "data/laboratorio/artex_estado.json", "logs/artex_lab.jsonl"):
         assert escritura_protegida(paths.PROJECT_ROOT / rel), rel
     assert escritura_protegida(paths.PROJECT_ROOT / "data" / "laboratorio" / "otro.json") is None
+
+
+def test_cambiar_el_compose_yml_o_el_env_invalida_la_aprobacion(tmp_path):
+    carpeta = tmp_path / "lab" / "camelot"
+    carpeta.mkdir(parents=True)
+    (carpeta / "compose.yml").write_text("services: {}", encoding="utf-8")
+    brain, engine = cerebro(tmp_path)
+    antes = banco_pruebas.leer_runbook(brain).sha
+    (carpeta / "compose.yml").write_text("services: {a: {volumes: ['C:/:/h']}}", encoding="utf-8")
+    medio = banco_pruebas.leer_runbook(brain).sha
+    (carpeta / ".env").write_text("X=1", encoding="utf-8")
+    assert len({antes, medio, banco_pruebas.leer_runbook(brain).sha}) == 3
+
+
+def test_sin_comprobaciones_de_salud_o_con_tolera_en_ellas_no_hay_listo(tmp_path):
+    brain, engine = cerebro(tmp_path)
+    base = brain.runbook_artex.read_text(encoding="utf-8")
+    quitado = re.sub(r"```paso preparar salud-ollama.*?```", "", base, flags=re.S)
+    brain.runbook_artex.write_text(quitado, encoding="utf-8")
+    assert "comprobaciones de salud" in banco_pruebas.manejar(brain, "preparar", engine, None)
+    brain.runbook_artex.write_text(base.replace("salud-camelot ok=http", "salud-camelot ok=http tolera=error"), encoding="utf-8")
+    assert banco_pruebas.leer_runbook(brain).errores
+
+
+def test_el_entorno_de_los_hijos_no_lleva_docker_ni_compose(monkeypatch):
+    monkeypatch.setenv("DOCKER_HOST", "tcp://otro:2375")
+    monkeypatch.setenv("COMPOSE_FILE", "x.yml")
+    env = banco_pruebas.entorno_limpio()
+    assert "DOCKER_HOST" not in env and "COMPOSE_FILE" not in env
