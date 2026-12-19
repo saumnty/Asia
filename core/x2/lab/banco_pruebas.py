@@ -523,6 +523,52 @@ def preparar(brain, engine, ask) -> str:
             + (f"Pasos dentro de la IU de ARTEX (los haces tú):\n\n{rb.guia}" if rb.guia else "(No encuentro la guía de la IU en el runbook.)"))
 
 
+
+# ------------------------------------------------------------------ /laboratorio artex apagar
+def _parar_ollama(brain, engine, ask, ej):
+    """Texto sobre Ollama. Solo se para si lo arrancó Asia (PID guardado) y ese PID sigue siendo Ollama; siempre pregunta."""
+    estado = leer_estado(brain)
+    pid = estado.get("ollama_pid")
+    if not isinstance(pid, int):
+        return "Ollama: no lo arranqué yo, así que no lo toco (si lo abriste tú, ciérralo tú)."
+    if not ej.pid_es_ollama(pid):
+        guardar_estado(brain, {k: v for k, v in estado.items() if not k.startswith("ollama_")})
+        return f"Ollama: el proceso {pid} que arranqué ya no está (o ya no es Ollama): no toco nada."
+    paso = Paso("apagar", "ollama-stop", ("detener", "ollama", "pid", str(pid)))
+    req = Request("proceso", "ejecutar", f"detener Ollama (pid {pid})", nivel=EJECUTAR, origen="laboratorio-artex",
+                  detalle=f"Paro el Ollama que arranqué yo (pid {pid}). No toca otros procesos.")
+    ok = puerta(brain.settings, engine, req, ask)
+    if not ok:
+        return f"Ollama (pid {pid}) sigue corriendo: {ok.motivo or 'no dijiste que sí'}."
+    parado = ej.detener(pid)
+    _anotar(brain, paso, "ok" if parado else "fallo", "si")
+    if parado:
+        guardar_estado(brain, {k: v for k, v in estado.items() if not k.startswith("ollama_")})
+        return f"Ollama (pid {pid}) detenido."
+    return f"No pude detener Ollama (pid {pid}): ciérralo tú."
+
+
+def apagar(brain, engine, ask) -> str:
+    rb = leer_runbook(brain)
+    motivo = _revisar(brain, rb, "apagar")
+    if motivo:
+        return motivo
+    if not modo_real(brain):
+        pid = leer_estado(brain).get("ollama_pid")
+        return (_simulacion(brain, rb, "apagar") + "\nY pararía Ollama solo si lo hubiera arrancado Asia"
+                + (f" (hay un pid guardado: {pid})." if isinstance(pid, int) else " (no hay pid guardado)."))
+    if not getattr(engine, "attended", False):
+        return "El laboratorio no se apaga sin nadie presente."
+    ej, hechos, fallos = ejecutor(brain), [], []
+    for i, paso in enumerate(rb.fase("apagar"), 1):
+        ok, texto = correr_paso(brain, engine, ask, paso, ej, rb)
+        (hechos if ok else fallos).append(f"{paso.id}" if ok else f"{paso.id}: {texto}")
+    L = [("Laboratorio apagado: " if not fallos else "Apagado a medias. Hecho: ") + (", ".join(hechos) or "nada") + "."]
+    if fallos:
+        L.append("NO se pudo: " + " · ".join(fallos))
+    L.append(_parar_ollama(brain, engine, ask, ej))
+    return "\n".join(L)
+
 USO = ("Uso: /laboratorio artex preparar (enciende y verifica el laboratorio) · /laboratorio artex apagar · "
        "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook).")
 
@@ -533,4 +579,6 @@ def manejar(brain, argumento, engine, ask) -> str:
         return guia(brain)
     if accion == "preparar":
         return preparar(brain, engine, ask)
+    if accion == "apagar":
+        return apagar(brain, engine, ask)
     return USO
