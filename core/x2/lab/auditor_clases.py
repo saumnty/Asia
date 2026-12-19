@@ -242,7 +242,7 @@ INSTRUCCION = ("Eres auditor de pruebas de seguridad. Te doy lo que un informe A
 def prompt_clase(r: Resultado) -> str:
     cuerpo = (f"Clase: {r.nombre}\nAfirma: " + " | ".join(r.afirmaciones or ["(nada)"]) +
               f"\nEvidencia hallada por el código: {r.evidencia} ({r.n} peticiones, {r.n_respuesta} con respuesta)\n" +
-              "\n".join(f"  {e}" for e in r.ejemplos))
+              "\n".join(f"  {d}" for d in (informe._dato(e, 140) for e in r.ejemplos) if d))
     return f"{INSTRUCCION}\n\n<<<DATOS\n{informe.seguro(cuerpo, 1500)}\nDATOS>>>\n\nJSON:"
 
 

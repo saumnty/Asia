@@ -62,7 +62,8 @@ def resumen_estructurado(resultados: dict, cobertura: list, avisos_extra: list =
                 L.append(f"- cita: {limpia}")
         L.append(f"- evidencia en trazas: {r.evidencia}; {r.n} peticiones con payload/variación, {r.n_respuesta} con respuesta capturada")
         for e in r.ejemplos[:2]:
-            L.append(f"- ejemplo: {informe.seguro(e, 140)}")
+            if informe._dato(e, 140):                        # un ejemplo que suena a orden para un asistente no sale
+                L.append(f"- ejemplo: {informe._dato(e, 140)}")
         if r.modelo:
             L.append(f"- modelo local: {informe.seguro(r.modelo, 120)}")
         L.append(f"- estado según el código: {r.estado}")

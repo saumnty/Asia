@@ -73,3 +73,10 @@ def test_ultima_tarea_por_created_unix_no_por_texto():
 def test_sin_token_pide_el_token_y_no_lo_nombra_con_valor():
     ent = auditor_datos.leer_api("http://127.0.0.1:8787", lambda r: (401, ""))
     assert "ARTEX_API_TOKEN" in " ".join(ent.avisos) and not ent.informe and not ent.trazas
+
+
+def test_datos_malformados_de_la_actividad_no_tumban_la_lectura():
+    items = [{"seq": "x", "worker": "work#1", "kind": "tool_use", "tool": "Bash", "tool_use_id": "a", "summary": "Bash {}"},
+             uso(2, "Bash", {"command": "curl -H sinpuntos http://a/x"}), {"seq": None, "kind": "tool_result", "tool_use_id": "t2", "is_error": False}]
+    (t,) = trazas(items, {})
+    assert t.cabeceras == "?"

@@ -56,7 +56,7 @@ def _curl(args: list):
             cuerpo.append(sig)
             i += 1
         elif a in ("-H", "--header"):
-            nombres.append(sig.split(":", 1)[0].strip().lower())
+            nombres.append(sig.split(":", 1)[0].strip().lower()[:40] if ":" in sig else "?")
             i += 1
         elif a in ("-b", "--cookie"):
             nombres.append("cookie")
@@ -130,13 +130,13 @@ def trazas_de_actividad(items: list, detalle=None, origen: str = "API", tope_det
         return detalle(seq)
     trazas, avisos = [], []
     for item in items:
-        if not (isinstance(item, dict) and item.get("kind") == "tool_use" and str(item.get("worker", "")).startswith("work")
+        if not (isinstance(item, dict) and isinstance(item.get("seq"), int) and item.get("kind") == "tool_use" and str(item.get("worker", "")).startswith("work")
                 and item.get("tool") in HERRAMIENTAS):
             continue
         args = _argumentos(item, con_tope if detalle else None)
         res = resultados.get(item.get("tool_use_id"))
         bloqueada = bool(res and res.get("is_error"))
-        salida = "" if (res is None or bloqueada) else (con_tope(res["seq"]) if detalle else "") or ""
+        salida = "" if (res is None or bloqueada or not isinstance(res.get("seq"), int)) else (con_tope(res["seq"]) if detalle else "") or ""
         o = f"{origen} #{item.get('seq')} ({item.get('worker')})"
         if item["tool"] == "WebFetch":
             url = str(args.get("url", ""))

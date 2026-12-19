@@ -271,6 +271,7 @@ class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
         return None
 
 
+MAX_RESPUESTA_API = 2 * 1024 * 1024       # cada GET a la API lee como mucho esto (la actividad de una tarea cabe de sobra)
 PUERTO_TOKEN = "8787"                    # el token solo viaja al puerto de la IU; cualquier otro puerto local es otro servicio
 
 
@@ -288,7 +289,7 @@ def pedir_http(base: str, ruta: str) -> tuple:
         with abrir(peticion, timeout=10) as r:
             if not r.geturl().startswith(base.rstrip("/") + "/"):
                 return 0, ""
-            return r.status, r.read(MAX_ARCHIVO).decode("utf-8", "replace")
+            return r.status, r.read(MAX_RESPUESTA_API).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, ""
     except (urllib.error.URLError, OSError, ValueError):
@@ -387,7 +388,10 @@ def leer_api(base: str, http=None) -> Entrega:
         datos = _json(texto) if estado == 200 else None
         d = datos.get("detail") if isinstance(datos, dict) else None
         return d if isinstance(d, str) else None
-    ent.trazas, avisos = auditor_actividad.trazas_de_actividad(_actividad(pedir, tid), detalle, "API")
+    try:
+        ent.trazas, avisos = auditor_actividad.trazas_de_actividad(_actividad(pedir, tid), detalle, "API")
+    except (KeyError, ValueError, TypeError, RecursionError):
+        ent.trazas, avisos = [], ["La actividad de los workers vino con una forma que no entiendo: sin trazas."]
     ent.avisos += avisos
     if not ent.trazas:
         ent.avisos.append("La actividad de los workers no trajo ninguna petición (curl/WebFetch): sin trazas.")
