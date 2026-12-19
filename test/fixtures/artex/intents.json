@@ -1,0 +1,47 @@
+[
+ {
+  "id": "12",
+  "type": "intent",
+  "payload": "{\"summary\": \"Inspect Spring Boot configuration by examining HTTP responses for signs of misconfigurations such as exposed debug endpoints or insecure settings\", \"capability_shadow_warning\": \"intent declares no capability gains (shadow capability ledger #613)\"}",
+  "priority": 5,
+  "state": "open",
+  "origin": "planner",
+  "ts": "2026-12-19T03:10:05Z"
+ },
+ {
+  "id": "11",
+  "type": "intent",
+  "payload": "{\"summary\": \"Test for Cross-Site Scripting (XSS) by injecting script payloads into input fields like username or comments in forms\", \"capability_shadow_warning\": \"intent declares no capability gains (shadow capability ledger #613)\"}",
+  "priority": 5,
+  "state": "open",
+  "origin": "planner",
+  "ts": "2026-12-19T03:08:53Z"
+ },
+ {
+  "id": "10",
+  "type": "intent",
+  "payload": "{\"summary\": \"Check for Broken Object Reference (IDOR) by accessing user or product IDs with incrementally incremented values, such as /api/users/1, /api/users/2, etc.\", \"capability_shadow_warning\": \"intent declares no capability gains (shadow capability ledger #613)\"}",
+  "priority": 5,
+  "state": "exhausted",
+  "origin": "planner",
+  "ts": "2026-12-19T03:08:05Z"
+ },
+ {
+  "id": "9",
+  "type": "intent",
+  "payload": "{\"summary\": \"Test for SQL injection by sending payloads like '1' OR '1'='1' -- to login fields and parameters\", \"capability_shadow_warning\": \"intent declares no capability gains (shadow capability ledger #613)\"}",
+  "priority": 5,
+  "state": "exhausted",
+  "origin": "planner",
+  "ts": "2026-12-19T03:07:54Z"
+ },
+ {
+  "id": "8",
+  "type": "intent",
+  "payload": "{\"summary\": \"Enumerate available endpoints on the app by making authenticated requests to common paths such as /api/users, /api/products, /api/orders, and /api/auth\", \"capability_shadow_warning\": \"intent declares no capability gains (shadow capability ledger #613)\"}",
+  "priority": 5,
+  "state": "done",
+  "origin": "planner",
+  "ts": "2026-12-19T03:07:46Z"
+ }
+]
