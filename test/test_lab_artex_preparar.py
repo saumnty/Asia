@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from core.permissions import PermissionEngine
 from core.x2 import cableado
-from core.x2.lab import artex_lab
+from core.x2.lab import banco_pruebas
 
 TAGS_OK = json.dumps({"models": [{"name": "qwen3-ctx16k:latest"}]})
 
@@ -45,7 +45,7 @@ class Falso:
 
 def runbook(tmp_path):
     """El runbook real, con C:\\lab cambiado a una carpeta temporal (así se prueba que se lee el archivo, no una copia)."""
-    texto = artex_lab.RUNBOOK.read_text(encoding="utf-8").replace("C:\\lab", str(tmp_path / "lab"))
+    texto = banco_pruebas.RUNBOOK.read_text(encoding="utf-8").replace("C:\\lab", str(tmp_path / "lab"))
     ruta = tmp_path / "RB.md"
     ruta.write_text(texto, encoding="utf-8")
     return ruta
@@ -97,7 +97,7 @@ def test_simulado_por_defecto_imprime_lo_que_haria_y_no_lanza_nada(tmp_path, mon
 def test_flag_apagado_siempre_simula_aunque_el_ajuste_este_puesto(tmp_path):
     hechas, ej = responder(), Falso()
     brain, _ = cerebro(tmp_path, ej, real=True, flag=False)
-    texto = artex_lab.manejar(brain, "preparar", PermissionEngine(folders=[tmp_path]), PREGUNTAS["ask"])
+    texto = banco_pruebas.manejar(brain, "preparar", PermissionEngine(folders=[tmp_path]), PREGUNTAS["ask"])
     assert "SIMULADO" in texto and not hechas and not ej.llamadas and not ej.lanzados
 
 
@@ -187,7 +187,7 @@ def test_sin_nadie_presente_no_enciende_nada(tmp_path):
     ej = Falso()
     brain, _ = cerebro(tmp_path, ej)
     engine = PermissionEngine(folders=[tmp_path], attended=False)
-    assert "sin nadie presente" in artex_lab.manejar(brain, "preparar", engine, None) and not ej.llamadas
+    assert "sin nadie presente" in banco_pruebas.manejar(brain, "preparar", engine, None) and not ej.llamadas
 
 
 def test_runbook_con_un_comando_ajeno_no_ejecuta_nada(tmp_path):
@@ -196,7 +196,7 @@ def test_runbook_con_un_comando_ajeno_no_ejecuta_nada(tmp_path):
     brain, engine = cerebro(tmp_path, ej)
     texto = brain.runbook_artex.read_text(encoding="utf-8").replace("docker network connect camelot_lab artex-src-artex-1", "docker rm -f artex-src-artex-1")
     brain.runbook_artex.write_text(texto, encoding="utf-8")
-    salida = artex_lab.manejar(brain, "preparar", engine, PREGUNTAS["ask"])
+    salida = banco_pruebas.manejar(brain, "preparar", engine, PREGUNTAS["ask"])
     assert "red-conectar" in salida and "no ejecuto nada" in salida and not ej.llamadas and not ej.lanzados
 
 

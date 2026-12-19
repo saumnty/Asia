@@ -7,7 +7,7 @@ import pytest
 
 from core.permissions import PermissionEngine
 from core.x2 import cableado
-from core.x2.lab import artex_lab, comando
+from core.x2.lab import banco_pruebas, comando
 
 LAB = Path("C:/lab")
 
@@ -24,18 +24,18 @@ def cerebro(tmp_path, texto=None, flag=True):
 
 
 def test_el_runbook_real_se_lee_sin_errores_y_todos_sus_pasos_validan():
-    rb = artex_lab.leer_runbook(SimpleNamespace())
+    rb = banco_pruebas.leer_runbook(SimpleNamespace())
     assert rb.errores == []
     assert [p.id for p in rb.fase("preparar")] == ["camelot-up", "artex-up", "ollama-serve", "red-conectar", "salud-camelot", "salud-ollama"]
     assert [p.id for p in rb.fase("apagar")] == ["artex-stop", "camelot-stop"]
     for p in rb.pasos:
-        assert artex_lab.validar(p, LAB) is None, p.id
+        assert banco_pruebas.validar(p, LAB) is None, p.id
     assert rb.url_iu == "http://localhost:8787"
     assert len(rb.sha) == 64
 
 
 def test_los_comandos_son_los_del_pedido():
-    rb = artex_lab.leer_runbook(SimpleNamespace())
+    rb = banco_pruebas.leer_runbook(SimpleNamespace())
     por_id = {p.id: p for p in rb.pasos}
     assert por_id["artex-up"].linea == "docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d --build"
     assert por_id["artex-up"].cwd == r"C:\lab\artex-src" and por_id["camelot-up"].cwd == r"C:\lab\camelot"
@@ -65,7 +65,7 @@ def test_sin_flag_el_comando_no_existe(tmp_path):
 
 def test_artex_es_subcomando_y_el_uso_lo_menciona():
     assert comando.es_subcomando("artex guia") and "artex" in comando.USO
-    assert "guia" in artex_lab.manejar(SimpleNamespace(), "", PermissionEngine(folders=[]), None)
+    assert "guia" in banco_pruebas.manejar(SimpleNamespace(), "", PermissionEngine(folders=[]), None)
 
 
 @pytest.mark.parametrize("linea,motivo", [
@@ -85,13 +85,13 @@ def test_artex_es_subcomando_y_el_uso_lo_menciona():
     ("ollama pull llama3", "ollama serve"),
 ])
 def test_formas_fuera_de_lo_del_laboratorio_no_validan(linea, motivo):
-    paso = artex_lab.Paso("preparar", "x", tuple(linea.split()))
-    assert motivo in (artex_lab.validar(paso, LAB) or "")
+    paso = banco_pruebas.Paso("preparar", "x", tuple(linea.split()))
+    assert motivo in (banco_pruebas.validar(paso, LAB) or "")
 
 
 def test_compose_rechaza_rutas_fuera_de_lab_banderas_y_verbos_nuevos():
     def p(linea, cwd=r"C:\lab\camelot"):
-        return artex_lab.validar(artex_lab.Paso("preparar", "x", tuple(linea.split()), cwd), LAB)
+        return banco_pruebas.validar(banco_pruebas.Paso("preparar", "x", tuple(linea.split()), cwd), LAB)
     assert p("docker compose -f compose.yml up -d") is None
     assert p("docker compose -f compose.yml up -d", cwd=r"C:\Windows") is not None
     assert p("docker compose -f compose.yml up -d", cwd=r"C:\lab\..\Users") is not None
@@ -102,12 +102,12 @@ def test_compose_rechaza_rutas_fuera_de_lab_banderas_y_verbos_nuevos():
 
 
 def test_ollama_solo_serve_con_host_acotado():
-    ok = artex_lab.Paso("preparar", "o", ("ollama", "serve"), env=(("OLLAMA_HOST", "0.0.0.0:11434"),), fondo=True)
-    assert artex_lab.validar(ok, LAB) is None
-    mala = artex_lab.Paso("preparar", "o", ("ollama", "serve"), env=(("PATH", "C:\\x"),), fondo=True)
-    assert artex_lab.validar(mala, LAB) is not None
-    mala = artex_lab.Paso("preparar", "o", ("ollama", "serve"), env=(("OLLAMA_HOST", "evil.com:1"),), fondo=True)
-    assert artex_lab.validar(mala, LAB) is not None
+    ok = banco_pruebas.Paso("preparar", "o", ("ollama", "serve"), env=(("OLLAMA_HOST", "0.0.0.0:11434"),), fondo=True)
+    assert banco_pruebas.validar(ok, LAB) is None
+    mala = banco_pruebas.Paso("preparar", "o", ("ollama", "serve"), env=(("PATH", "C:\\x"),), fondo=True)
+    assert banco_pruebas.validar(mala, LAB) is not None
+    mala = banco_pruebas.Paso("preparar", "o", ("ollama", "serve"), env=(("OLLAMA_HOST", "evil.com:1"),), fondo=True)
+    assert banco_pruebas.validar(mala, LAB) is not None
 
 
 def test_un_runbook_torcido_deja_errores_y_ese_paso_no_existe(tmp_path):
@@ -129,19 +129,19 @@ docker network connect camelot_lab x
 docker network connect camelot_lab x
 ```
 """
-    rb = artex_lab.leer_runbook(cerebro(tmp_path, texto))
+    rb = banco_pruebas.leer_runbook(cerebro(tmp_path, texto))
     assert [p.id for p in rb.pasos] == ["ok"] and len(rb.errores) == 4
 
 
 def test_runbook_ausente_no_revienta(tmp_path):
     brain = SimpleNamespace(settings={}, runbook_artex=tmp_path / "no_esta.md")
-    rb = artex_lab.leer_runbook(brain)
+    rb = banco_pruebas.leer_runbook(brain)
     assert rb.pasos == [] and rb.errores
-    assert "No encuentro" in artex_lab.guia(brain)
+    assert "No encuentro" in banco_pruebas.guia(brain)
 
 
 def test_la_huella_cambia_si_cambia_cualquier_comando(tmp_path):
     base = "```paso preparar a\ndocker network connect camelot_lab x\n```\n"
-    a = artex_lab.leer_runbook(cerebro(tmp_path, base)).sha
-    assert a == artex_lab.leer_runbook(cerebro(tmp_path, base)).sha
-    assert a != artex_lab.leer_runbook(cerebro(tmp_path, base.replace(" x", " y"))).sha
+    a = banco_pruebas.leer_runbook(cerebro(tmp_path, base)).sha
+    assert a == banco_pruebas.leer_runbook(cerebro(tmp_path, base)).sha
+    assert a != banco_pruebas.leer_runbook(cerebro(tmp_path, base.replace(" x", " y"))).sha

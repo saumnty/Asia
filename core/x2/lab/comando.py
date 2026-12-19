@@ -139,8 +139,8 @@ def manejar(brain, resto, engine, ask) -> str:
         return dinamico.preparar(brain, argumento, engine, ask)
 
     if sub == "artex":
-        from core.x2.lab import artex_lab
-        return artex_lab.manejar(brain, argumento, engine, ask)
+        from core.x2.lab import banco_pruebas
+        return banco_pruebas.manejar(brain, argumento, engine, ask)
 
     if sub == "fuente":
         from core.x2.lab import fuente_cmd
