@@ -75,3 +75,8 @@ data/avisos/
 
 # /imagen: las copias de las fotos (data/imagenes/): pueden ser personales.
 data/imagenes/
+
+# Datos generados por las pruebas y por Asia (nada de data/ se versiona).
+data/
+# Salida de perfilado local.
+p.out
