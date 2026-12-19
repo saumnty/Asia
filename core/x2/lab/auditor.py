@@ -13,7 +13,7 @@ from pathlib import Path
 from core import flag_2x
 from core.permissions import LEER, RED, Request
 from core.x2.comun import FLAG_APAGADO, puerta
-from core.x2.lab import auditor_clases, auditor_datos, auditor_cruce, auditor_delegado, auditor_informe, banco_pruebas, informe
+from core.x2.lab import auditor_clases, auditor_datos, auditor_cruce, auditor_delegado, auditor_escala, auditor_informe, banco_pruebas, informe
 
 USO = ("Uso: /laboratorio artex auditar [carpeta|api] · lee (solo lectura) el informe, la cobertura y las trazas de la última tarea "
        "del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
@@ -170,8 +170,10 @@ def cerrar(brain, engine, ask, ent, resultados, juicio, avisos, resumen="", ahor
     final = auditor_informe.combinar(codigo, juicio)
     lista = auditor_informe.pistas(resultados, juicio)
     sha = hashlib.sha256(resumen.encode()).hexdigest() if juicio else ""
+    ronda = auditor_escala.registrar_ronda(brain, final, ahora)
+    escalacion = auditor_escala.texto(auditor_escala.plan(brain, resultados, ronda))
     cuerpo = auditor_informe.texto_informe(ent, resultados, codigo, motivos, juicio, final, lista, ahora, envio_sha=sha,
-                                         arriba=auditor_cruce.destacado(list(cruces)), extras=[auditor_informe.seccion_cruce(list(cruces))] if cruces else ())
+                                         arriba=auditor_cruce.destacado(list(cruces)), extras=[*([auditor_informe.seccion_cruce(list(cruces))] if cruces else []), ["## Escalación", "", *[f"- {l.strip()}" for l in escalacion]]])
     ruta, fallo = auditor_informe.guardar(brain, engine, ask, cuerpo, ent.tarea, ahora)
     huecos = auditor_informe.huecos_lista(resultados)
     L = [resumen_lectura(ent), "", *auditor_cruce.destacado_texto(list(cruces)), f"VEREDICTO: {final}" + ("" if juicio else " (provisional: sin la segunda opinión del delegado)")]
@@ -180,5 +182,5 @@ def cerrar(brain, engine, ask, ent, resultados, juicio, avisos, resumen="", ahor
         L.append(f"  · Delegado: {juicio.get('veredicto') or '(sin veredicto)'} · {juicio.get('razon', '')}")
     L += ["", tabla(resultados), "", "Huecos:"] + ([f"  · {r.nombre}: {por}" for r, por in huecos] or ["  · (ninguno)"])
     L += ["", "Pistas para pegar en el agente principal de ARTEX y volver a correr:", auditor_informe.bloque_pegar(lista), ""]
-    L += [*avisos, f"Informe: {ruta}" if ruta else fallo]
+    L += [*escalacion, "", *avisos, f"Informe: {ruta}" if ruta else fallo]
     return "\n".join(L)
