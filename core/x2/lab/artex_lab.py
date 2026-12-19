@@ -13,10 +13,17 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
+import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from core import flag_2x, paths
+from core.permissions import EJECUTAR, Request, audit
+from core.x2.comun import puerta
+from core.x2.lab import informe
 
 RUNBOOK = paths.PROJECT_ROOT / "docs" / "laboratorio" / "ARTEX_RUNBOOK.md"
 RAIZ_LAB = Path("C:/lab")                      # los cwd del runbook tienen que estar aquí dentro
@@ -262,6 +269,260 @@ def guia(brain) -> str:
     return f"Pasos dentro de la IU de ARTEX ({rb.url_iu}), los haces tú:\n\n{rb.guia}"
 
 
+
+# ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas)
+OLLAMA_URL = "http://127.0.0.1:11434/api/tags"          # solo este lazo local; nada sale del equipo
+_SECRETO = re.compile(r"(?i)key|token|secret|passw|credential|auth|cookie")
+NO_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SEGUNDOS_OLLAMA = 20
+
+
+def entorno_limpio(extra=()) -> dict:
+    """El entorno de los procesos hijos: sin las variables que suenan a clave (las de nube no pasan por Asia) y con `extra`."""
+    env = {k: v for k, v in os.environ.items() if not _SECRETO.search(k)}
+    env.update(dict(extra))
+    return env
+
+
+class Ejecutor:
+    """Lanza procesos como lista (sin shell), con tiempo tope, sin ventana y sin entrada. Nunca deja un proceso pegado a Asia salvo
+    el de Ollama, que se lanza aparte y se anota por su PID."""
+
+    def correr(self, argv, cwd, env, timeout):
+        exe = shutil.which(argv[0])
+        if exe is None:
+            return 127, "", f"no encuentro «{argv[0]}» en el PATH"
+        try:
+            r = subprocess.run([exe, *argv[1:]], cwd=cwd or None, env=env, capture_output=True, stdin=subprocess.DEVNULL,
+                               timeout=timeout, creationflags=NO_VENTANA)
+        except subprocess.TimeoutExpired:
+            return 124, "", f"tardó más de {timeout} s"
+        except OSError as error:
+            return 126, "", f"no pude lanzarlo ({type(error).__name__})"
+        return r.returncode, r.stdout.decode("utf-8", "replace")[:20000], r.stderr.decode("utf-8", "replace")[:4000]
+
+    def lanzar(self, argv, env, registro: Path):
+        exe = shutil.which(argv[0])
+        if exe is None:
+            return None
+        registro.parent.mkdir(parents=True, exist_ok=True)
+        salida = open(registro, "ab")
+        try:
+            proc = subprocess.Popen([exe, *argv[1:]], env=env, stdin=subprocess.DEVNULL, stdout=salida, stderr=salida,
+                                    creationflags=NO_VENTANA | getattr(subprocess, "DETACHED_PROCESS", 0)
+                                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        except OSError:
+            return None
+        finally:
+            salida.close()
+        return proc.pid
+
+    def ollama_responde(self) -> bool:
+        import urllib.request
+        try:
+            with urllib.request.urlopen(OLLAMA_URL, timeout=2) as r:       # 127.0.0.1 fijo en el código
+                return 200 <= r.status < 300
+        except (OSError, ValueError):
+            return False
+
+    def esperar(self, segundos):
+        time.sleep(segundos)
+
+    def pid_es_ollama(self, pid) -> bool:
+        try:
+            import psutil
+            return psutil.Process(int(pid)).name().lower().removesuffix(".exe") == "ollama"
+        except Exception:                                   # sin psutil, sin proceso o sin permiso: no lo toco
+            return False
+
+    def detener(self, pid) -> bool:
+        try:
+            import psutil
+            proceso = psutil.Process(int(pid))
+            proceso.terminate()
+            proceso.wait(10)
+            return True
+        except Exception:
+            return False
+
+
+def ejecutor(brain):
+    return getattr(brain, "ejecutor_artex_lab", None) or Ejecutor()
+
+
+# ------------------------------------------------------------------ modo, estado y bitácora
+def modo_real(brain) -> bool:
+    """Real solo con asia_2_x Y con `"laboratorio_artex_2x": {"real": true}` en tu settings.json. Si no, simula."""
+    if not flag_2x.activo(getattr(brain, "settings", None)):
+        return False
+    try:
+        ajuste = brain.settings.get("laboratorio_artex_2x")
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return isinstance(ajuste, dict) and ajuste.get("real") is True
+
+
+def carpeta_estado(brain) -> Path:
+    return Path(getattr(brain, "carpeta_artex_estado", None) or paths.DATA_DIR / "laboratorio")
+
+
+def ruta_bitacora(brain) -> Path:
+    return Path(getattr(brain, "bitacora_artex_lab", None) or paths.LOGS_DIR / "artex_lab.jsonl")
+
+
+def _anotar(brain, paso: Paso, resultado: str, permiso: str, ahora=None):
+    """Una línea por ejecución real: fecha, paso, comando (con lugar y entorno), resultado y quién lo permitió. Sin salidas ni claves."""
+    entrada = audit.redacted({"fecha": (ahora or datetime.now()).isoformat(timespec="seconds"), "fase": paso.fase, "paso": paso.id,
+                              "comando": paso.ficha(), "resultado": resultado, "permiso": permiso})
+    ruta = ruta_bitacora(brain)
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entrada, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def leer_estado(brain) -> dict:
+    try:
+        datos = json.loads((carpeta_estado(brain) / "artex_estado.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return datos if isinstance(datos, dict) else {}
+
+
+def guardar_estado(brain, datos: dict):
+    carpeta = carpeta_estado(brain)
+    try:
+        carpeta.mkdir(parents=True, exist_ok=True)
+        (carpeta / "artex_estado.json").write_text(json.dumps(datos), encoding="utf-8")
+    except OSError:
+        pass
+
+
+# ------------------------------------------------------------------ permisos y ejecución de un paso
+def _pedir(brain, engine, ask, paso: Paso):
+    """(permitido, motivo, quién). Hoy cada paso pide «sí» al motor; el permiso permanente entra en `_autorizacion`."""
+    req = Request("comando", "ejecutar", paso.ficha(), nivel=EJECUTAR, origen="laboratorio-artex",
+                  detalle=f"Paso «{paso.id}» del runbook: {paso.ficha()}. Corre en tu PC; no instala ni descarga nada.")
+    ok = puerta(brain.settings, engine, req, ask)
+    return bool(ok), ok.motivo, "si"
+
+
+def _evaluar(paso: Paso, rc, out, err):
+    """(¿bien?, nota) según `ok=` del paso: lo decide el código con la salida, no ningún modelo."""
+    if rc != 0:
+        if paso.tolera and paso.tolera in f"{out} {err}".lower():
+            return True, "ya estaba hecho"
+        return False, f"código {rc}: {informe.seguro(err or out, 200)}"
+    if paso.ok == "http":
+        codigo = out.strip()
+        if re.fullmatch(r"\d{3}", codigo) and 200 <= int(codigo) < 400:
+            return True, f"HTTP {codigo}"
+        return False, f"respondió «{informe.seguro(codigo, 30)}» (se espera 2xx o 3xx)"
+    if paso.ok == "modelos":
+        try:
+            modelos = [m.get("name", "") for m in json.loads(out).get("models", []) if isinstance(m, dict)]
+        except (ValueError, AttributeError):
+            return False, "la respuesta no es la lista de modelos de Ollama"
+        if not modelos:
+            return False, "Ollama no lista ningún modelo"
+        nota = f"{len(modelos)} modelo(s)"
+        if not any(n.startswith("qwen3-ctx16k") for n in modelos):
+            nota += " (OJO: no veo qwen3-ctx16k: crea el modelo del runbook, «Antes de nada»)"
+        return True, nota
+    return True, "listo"
+
+
+def _tiempo(paso: Paso) -> int:
+    return 1200 if "--build" in paso.argv else 180 if paso.argv[:2] == ["docker", "compose"] else 60
+
+
+def _arrancar_ollama(brain, engine, ask, paso: Paso, ej, rb):
+    """(ok, texto). Si ya responde en 127.0.0.1 no lanza otro (y no lo apagará luego)."""
+    if ej.ollama_responde():
+        return True, "Ollama ya estaba corriendo (no lo arranqué yo; si no lo abriste con OLLAMA_HOST=0.0.0.0, la salud lo dirá)"
+    permitido, motivo, quien = _pedir(brain, engine, ask, paso)
+    if not permitido:
+        return False, motivo or "No dijiste que sí a arrancar Ollama."
+    pid = ej.lanzar(list(paso.argv), entorno_limpio(paso.env), ruta_bitacora(brain).with_name("artex_ollama.log"))
+    if pid is None:
+        _anotar(brain, paso, "no se pudo lanzar", quien)
+        return False, "No pude lanzar `ollama serve` (¿está instalado y en el PATH?)."
+    for _ in range(SEGUNDOS_OLLAMA):
+        if ej.ollama_responde():
+            guardar_estado(brain, {**leer_estado(brain), "ollama_pid": pid, "ollama_inicio": datetime.now().isoformat(timespec="seconds")})
+            _anotar(brain, paso, f"lanzado pid {pid}", quien)
+            return True, f"Ollama arrancado (pid {pid})"
+        ej.esperar(1)
+    _anotar(brain, paso, f"lanzado pid {pid}, no responde", quien)
+    guardar_estado(brain, {**leer_estado(brain), "ollama_pid": pid, "ollama_inicio": datetime.now().isoformat(timespec="seconds")})
+    return False, f"Lancé Ollama (pid {pid}) pero no responde en 127.0.0.1:11434 tras {SEGUNDOS_OLLAMA} s."
+
+
+def correr_paso(brain, engine, ask, paso: Paso, ej, rb):
+    """(ok, texto) de UN paso: permiso, ejecución, evaluación y bitácora."""
+    if paso.fondo:
+        return _arrancar_ollama(brain, engine, ask, paso, ej, rb)
+    permitido, motivo, quien = _pedir(brain, engine, ask, paso)
+    if not permitido:
+        return False, motivo or "No dijiste que sí a este paso."
+    veredicto = (False, "sin intentos")
+    for intento in range(paso.reintentos):
+        rc, out, err = ej.correr(list(paso.argv), paso.cwd, entorno_limpio(paso.env), _tiempo(paso))
+        veredicto = _evaluar(paso, rc, out, err)
+        if veredicto[0]:
+            break
+        if intento < paso.reintentos - 1:
+            ej.esperar(5)
+    _anotar(brain, paso, "ok" if veredicto[0] else "fallo", quien)
+    return veredicto
+
+
+# ------------------------------------------------------------------ /laboratorio artex preparar
+def _revisar(brain, rb: Runbook, fase: str):
+    """Motivo si el runbook no se puede usar para esta fase, o None."""
+    if rb.errores:
+        return "El runbook tiene errores y no ejecuto nada:\n" + "\n".join(f"  · {informe.seguro(e, 120)}" for e in rb.errores)
+    pasos = rb.fase(fase)
+    if not pasos:
+        return f"El runbook no tiene pasos de «{fase}»."
+    for p in pasos:
+        motivo = validar(p, raiz_lab(brain))
+        if motivo:
+            return f"El paso «{p.id}» del runbook no es de los del laboratorio ({motivo}): no ejecuto nada."
+    return None
+
+
+def _simulacion(brain, rb: Runbook, fase: str) -> str:
+    L = [f"SIMULADO: esto es lo que haría para «{fase}» (no ejecuté nada ni verifiqué nada):"]
+    L += [f"  {i}. {p.id}: {p.ficha()}" for i, p in enumerate(rb.fase(fase), 1)]
+    L.append("Para que corra de verdad: asia_2_x encendido y \"laboratorio_artex_2x\": {\"real\": true} en tu settings.json (lo pones tú); "
+             "cada comando pide «sí» al motor de permisos.")
+    return "\n".join(L)
+
+
+def preparar(brain, engine, ask) -> str:
+    rb = leer_runbook(brain)
+    motivo = _revisar(brain, rb, "preparar")
+    if motivo:
+        return motivo
+    if not modo_real(brain):
+        return _simulacion(brain, rb, "preparar") + "\nLos pasos manuales de la IU: /laboratorio artex guia"
+    if not getattr(engine, "attended", False):
+        return "El laboratorio no se enciende sin nadie presente."
+    ej, hechos = ejecutor(brain), []
+    for i, paso in enumerate(rb.fase("preparar"), 1):
+        ok, texto = correr_paso(brain, engine, ask, paso, ej, rb)
+        if not ok:
+            return (f"FALLÓ el paso {i} «{paso.id}»: {texto}\nParo aquí: no sigo con los demás.\n"
+                    + ("Hecho antes: " + ", ".join(hechos) + "\n" if hechos else "")
+                    + "Corrige y vuelve a lanzar /laboratorio artex preparar (los pasos ya hechos se toleran).")
+        hechos.append(f"{paso.id} ({texto})")
+    return (f"ARTEX listo\n{rb.url_iu}\n\nLo comprobé yo con estos pasos: " + "; ".join(hechos) + ".\n\n"
+            + (f"Pasos dentro de la IU de ARTEX (los haces tú):\n\n{rb.guia}" if rb.guia else "(No encuentro la guía de la IU en el runbook.)"))
+
+
 USO = ("Uso: /laboratorio artex preparar (enciende y verifica el laboratorio) · /laboratorio artex apagar · "
        "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook).")
 
@@ -270,4 +531,6 @@ def manejar(brain, argumento, engine, ask) -> str:
     accion = str(argumento or "").strip().lower()
     if accion == "guia":
         return guia(brain)
+    if accion == "preparar":
+        return preparar(brain, engine, ask)
     return USO
