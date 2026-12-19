@@ -30,6 +30,7 @@ Cada decisión final va a logs/permisos.jsonl. Uso:
 
 o, de una vez, engine.authorize(request, ask=funcion_que_pregunta).
 """
+import fnmatch
 import json
 import os
 import shlex
@@ -84,6 +85,8 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    # Laboratorio ARTEX: la huella del runbook que autorizaste por adelantado, el pid de Ollama y la bitácora de lo
                    # que corrió. Solo los escribe core/x2/lab/banco_pruebas.py; uno escrito por otra herramienta falsificaría el permiso.
                    "data/laboratorio/artex_aprobado.json", "data/laboratorio/artex_estado.json", "logs/artex_lab.jsonl",
+                   # Auditor del laboratorio: el contador de rondas y la bitácora (los informes auditoria-*.md van en PROTECTED_WRITE_GLOBS).
+                   "data/laboratorio/artex_auditorias.json", "logs/artex_auditor.jsonl",
                    # Los pendientes de "confirmar cambio" y "confirmar ejecución": solo los escriben ApplyChangesTool y
                    # PendingRun (sin pasar por aquí). Uno escrito por una herramienta haría que la confirmación
                    # escribiera o corriera algo distinto de lo que se mostró.
@@ -93,6 +96,9 @@ PROTECTED_READ = ("config/settings.json", "data/afecto/animo.jsonl")
 # Carpetas enteras que ninguna acción escribe: la última copia buena de la configuración, con la que
 # SettingsManager la recupera (él la guarda por su cuenta, sin pasar por aquí).
 # Tampoco data/maestro (lo que apruebes podría llegar a un prompt) ni data/afecto.
+# Con comodín (carpeta, patrón del nombre): los informes de auditoría los escribe solo core/x2/lab/auditor_informe.py; uno escrito o
+# reescrito por otra herramienta falsificaría el veredicto que sirve para decidir si subir a la nube.
+PROTECTED_WRITE_GLOBS = (("docs/laboratorio", "auditoria-*.md"),)
 PROTECTED_WRITE_DIRS = ("data/config_buena", "data/maestro", "data/afecto")
 PROTECTED_READ_DIRS = ("data/afecto",)               # enteras: tampoco se leen ni se recorren
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
@@ -146,6 +152,11 @@ def escritura_protegida(ruta) -> str | None:
     for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.PENDING_CHANGE_FILE,
                   paths.PENDING_RUN_FILE, paths.DISPOSITIVOS_FILE):
         protegidos.setdefault(Path(extra).name, Path(extra))
+    for carpeta_g, patron in PROTECTED_WRITE_GLOBS:
+        real_g = Path(os.path.realpath(raiz / carpeta_g))
+        for c in candidatos:
+            if os.path.normcase(str(c.parent)) == os.path.normcase(str(real_g)) and fnmatch.fnmatch(c.name.lower(), patron):
+                return f"{carpeta_g}/{patron}"
     for carpeta in PROTECTED_WRITE_DIRS:
         real = Path(os.path.realpath(raiz / carpeta))
         if any(Path(os.path.normcase(c)).is_relative_to(os.path.normcase(real)) for c in candidatos):
@@ -873,6 +884,11 @@ class PermissionEngine:
 
         if relative in PROTECTED_WRITE and level == ESCRIBIR:
             return "protegido", f"{relative} es un archivo protegido"
+        # Informes de auditoría: solo los escribe el auditor del laboratorio (herramienta "artex-lab"), y siempre uno nuevo.
+        if level == ESCRIBIR and relative and request.herramienta != "artex-lab" \
+                and any(PurePosixPath(relative).parent.as_posix() == c and fnmatch.fnmatch(PurePosixPath(relative).name, pat)
+                        for c, pat in PROTECTED_WRITE_GLOBS):
+            return "protegido", f"{PurePosixPath(relative).name} es un informe de auditoría: solo lo escribe el auditor del laboratorio"
         if level == ESCRIBIR and self._en_carpeta_protegida(path):
             return "protegido", f"{path.name} es de la copia buena de la configuración, un archivo protegido"
         # También donde de verdad estén (core/paths.py), aunque no cuelguen de la raíz del proyecto del motor.

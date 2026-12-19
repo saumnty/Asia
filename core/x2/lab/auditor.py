@@ -6,12 +6,14 @@ y un único llamado a /delegar (con el resumen estructurado, jamás el tráfico 
 Doble candado, igual que el runbook: asia_2_x Y `"laboratorio_artex_2x": {"real": true}` en tu settings.json; si no, solo imprime
 lo que haría. Las claves de nube no pasan por aquí: ni se guardan ni se anotan.
 """
+import hashlib
+from datetime import datetime
 from pathlib import Path
 
 from core import flag_2x
 from core.permissions import LEER, RED, Request
 from core.x2.comun import FLAG_APAGADO, puerta
-from core.x2.lab import auditor_clases, auditor_datos, auditor_delegado, banco_pruebas, informe
+from core.x2.lab import auditor_clases, auditor_datos, auditor_delegado, auditor_informe, banco_pruebas, informe
 
 USO = ("Uso: /laboratorio artex auditar [carpeta|api] · lee (solo lectura) el informe, la cobertura y las trazas de la última tarea "
        "del pentester, dice si el informe es SÓLIDO, HUECO o PARCIAL y deja las pistas para profundizar en docs/laboratorio/auditoria-*.md.")
@@ -135,6 +137,26 @@ def auditar(brain, argumento, engine, ask) -> str:
     if not ent.informe.strip():
         return resumen_lectura(ent) + "\nSin informe no hay nada que auditar: termina una tarea y reintenta."
     resultados, avisos = primera_pasada(brain, ent)
-    j, aviso = auditor_delegado.pedir(brain, engine, ask, auditor_delegado.resumen_estructurado(resultados, ent.cobertura))
-    juicio = [f"Delegado: {j['veredicto'] or '(sin veredicto)'} · {j['razon']}"] if j else []
-    return "\n".join([resumen_lectura(ent), tabla(resultados), *avisos, *juicio, *([aviso] if aviso else [])])
+    resumen = auditor_delegado.resumen_estructurado(resultados, ent.cobertura)
+    j, aviso = auditor_delegado.pedir(brain, engine, ask, resumen)
+    return cerrar(brain, engine, ask, ent, resultados, j, [*avisos, *([aviso] if aviso else [])], resumen)
+
+
+def cerrar(brain, engine, ask, ent, resultados, juicio, avisos, resumen="", ahora=None):
+    """Veredicto, huecos, pistas y el informe guardado."""
+    ahora = ahora or datetime.now()
+    codigo, motivos = auditor_informe.veredicto_codigo(resultados, ent.trazas)
+    final = auditor_informe.combinar(codigo, juicio)
+    lista = auditor_informe.pistas(resultados, juicio)
+    sha = hashlib.sha256(resumen.encode()).hexdigest() if juicio else ""
+    cuerpo = auditor_informe.texto_informe(ent, resultados, codigo, motivos, juicio, final, lista, ahora, envio_sha=sha)
+    ruta, fallo = auditor_informe.guardar(brain, engine, ask, cuerpo, ent.tarea, ahora)
+    huecos = auditor_informe.huecos_lista(resultados)
+    L = [resumen_lectura(ent), "", f"VEREDICTO: {final}" + ("" if juicio else " (provisional: sin la segunda opinión del delegado)")]
+    L += [f"  · {m}" for m in motivos]
+    if juicio:
+        L.append(f"  · Delegado: {juicio.get('veredicto') or '(sin veredicto)'} · {juicio.get('razon', '')}")
+    L += ["", tabla(resultados), "", "Huecos:"] + ([f"  · {r.nombre}: {por}" for r, por in huecos] or ["  · (ninguno)"])
+    L += ["", "Pistas para pegar en el agente principal de ARTEX y volver a correr:", auditor_informe.bloque_pegar(lista), ""]
+    L += [*avisos, f"Informe: {ruta}" if ruta else fallo]
+    return "\n".join(L)
