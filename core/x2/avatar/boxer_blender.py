@@ -57,7 +57,7 @@ PALETA = {
 #   - Cola: «largo_cola» y «curva_cola». Es larga, sin cortar.
 #   - Color: PALETA. La máscara negra y el encanecido son zonas aparte (hocico) para que no se mezclen.
 #   - Lo que este boceto NO hace y se pinta o esculpe a mano: atigrado en cabeza y lomo, arrugas del hocico, belfos
-#     colgantes, manchas blancas de los dedos, pelo, rig y animaciones (reposo, escuchando, hablando, pensando).
+#     colgantes (aquí solo hay dos bultos oscuros), párpado inferior caído, manchas blancas de los dedos, pelo, rig y animaciones (reposo, escuchando, hablando, pensando).
 # ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -127,9 +127,19 @@ def _cilindro(nombre, centro, radio, largo, rotacion, material):
 
 
 def _borrar_anteriores():
-    """Quita solo los objetos «Boxer_…» de una corrida anterior; el resto de la escena no se toca."""
+    """Quita solo lo «Boxer_…» de una corrida anterior (objetos, mallas, materiales); el resto de la escena no se toca."""
+    try:
+        bpy.ops.object.mode_set(mode="OBJECT")  # los operadores fallan en modo edición
+    except (RuntimeError, AttributeError):
+        pass
+
     for obj in [o for o in bpy.data.objects if o.name.startswith(PREFIJO)]:
         bpy.data.objects.remove(obj, do_unlink=True)
+
+    # También sus mallas y materiales, para que repetir la corrida no acumule datos huérfanos en el .blend.
+    for coleccion in (bpy.data.meshes, bpy.data.materials):
+        for dato in [d for d in coleccion if d.name.startswith(PREFIJO)]:
+            coleccion.remove(dato)
 
 
 def construir(parametros=None, paleta=None):
@@ -160,8 +170,9 @@ def construir(parametros=None, paleta=None):
     creados.append(_esfera("vientre", (0, -ry * 0.1, z_torso - m["panza"] * 0.5), (rx * 0.8, ry * 0.7, (alto - pata) * 0.4 + m["panza"] * 0.3), mats["pelaje_claro"]))
     creados.append(_esfera("pecho_blanco", (0, ry * 0.55, z_torso - alto * 0.06), (rx * 0.55, ry * 0.5, (alto - pata) * 0.45), mats["blanco"]))
 
-    # Cuatro patas: cilindros; las de adelante llevan un «dedo» blanco (ajusta cuáles según las fotos).
-    for nombre, lado, y in (("pata_di", 1, 0.55), ("pata_ti", -1, 0.55), ("pata_dd", 1, -0.6), ("pata_td", -1, -0.6)):
+    # Cuatro patas (del = delantera, tra = trasera; d/i = derecha/izquierda DEL PERRO, que mira a +y, así que x>0 es su
+    # derecha): cilindros; las de adelante llevan un «dedo» blanco (ajusta cuáles según las fotos).
+    for nombre, lado, y in (("pata_del_d", 1, 0.55), ("pata_del_i", -1, 0.55), ("pata_tra_d", 1, -0.6), ("pata_tra_i", -1, -0.6)):
         x = lado * rx * 0.62
         creados.append(_cilindro(nombre, (x, y * ry, pata / 2), ancho * 0.11, pata, (0, 0, 0), mats["pelaje"]))
         creados.append(_esfera(nombre + "_pie", (x, y * ry + ancho * 0.03, ancho * 0.07), (ancho * 0.12, ancho * 0.16, ancho * 0.07),
@@ -171,31 +182,31 @@ def construir(parametros=None, paleta=None):
     cab = m["cabeza"]
     y_cab = ry + cab * 0.35
     z_cab = alto * 0.95
-    creados.append(_cilindro("cuello", (0, ry * 0.8, z_cab - cab * 0.35), ancho * 0.24, cab * 0.9, (0.9, 0, 0), mats["pelaje"]))
+    creados.append(_cilindro("cuello", (0, ry * 0.8, z_cab - cab * 0.35), ancho * 0.24, cab * 0.9, (-0.9, 0, 0), mats["pelaje"]))
     creados.append(_esfera("cabeza", (0, y_cab, z_cab), (cab * 0.5, cab * 0.5, cab * 0.5), mats["pelaje"]))
 
-    # Hocico corto con máscara negra, encanecido encima y mentón que adelanta (prognatismo).
+    # Hocico corto con máscara negra, encanecido encima (asoma por arriba del hocico) y mentón que adelanta (prognatismo).
     y_hoc = y_cab + cab * 0.42
     creados.append(_esfera("hocico", (0, y_hoc, z_cab - cab * 0.12), (cab * 0.34, m["hocico"], cab * 0.25), mats["mascara"]))
-    creados.append(_esfera("hocico_cano", (0, y_hoc + m["hocico"] * 0.25, z_cab - cab * 0.18), (cab * 0.3, m["hocico"] * 0.7, cab * 0.18), mats["encanecido"]))
+    creados.append(_esfera("hocico_cano", (0, y_hoc + m["hocico"] * 0.1, z_cab - cab * 0.02), (cab * 0.3, m["hocico"] * 0.75, cab * 0.2), mats["encanecido"]))
     creados.append(_esfera("menton", (0, y_hoc + m["prognatismo"] + m["hocico"] * 0.55, z_cab - cab * 0.3), (cab * 0.22, m["hocico"] * 0.5, cab * 0.1), mats["encanecido"]))
     creados.append(_esfera("nariz", (0, y_hoc + m["hocico"] * 0.95, z_cab - cab * 0.08), (cab * 0.1, cab * 0.06, cab * 0.07), mats["nariz"]))
 
     # Belfos colgantes: dos bultos a los lados de la boca.
     for lado in (1, -1):
-        creados.append(_esfera(f"belfo_{'i' if lado > 0 else 'd'}", (lado * cab * 0.3, y_hoc + m["hocico"] * 0.2, z_cab - cab * 0.32),
-                               (cab * 0.1, m["hocico"] * 0.6, cab * 0.1), mats["mascara"]))
+        creados.append(_esfera(f"belfo_{'d' if lado > 0 else 'i'}", (lado * cab * 0.3, y_hoc + m["hocico"] * 0.2, z_cab - cab * 0.32),
+                               (cab * 0.1, m["hocico"] * 0.6, cab * 0.1), mats["nariz"]))
 
     # Ojos grandes, café oscuro, con la máscara negra alrededor (el aro).
     for lado in (1, -1):
-        sufijo = "i" if lado > 0 else "d"
+        sufijo = "d" if lado > 0 else "i"
         x, y, z = lado * cab * 0.24, y_cab + cab * 0.4, z_cab + cab * 0.08
         creados.append(_esfera(f"mascara_ojo_{sufijo}", (x, y - cab * 0.01, z), (cab * 0.12, cab * 0.07, cab * 0.1), mats["mascara"]))
         creados.append(_esfera(f"ojo_{sufijo}", (x, y + cab * 0.02, z), (cab * 0.075, cab * 0.05, cab * 0.07), mats["ojo"]))
 
     # Orejas naturales, caídas, oscuras: «caida_oreja» las abre hacia afuera.
     for lado in (1, -1):
-        sufijo = "i" if lado > 0 else "d"
+        sufijo = "d" if lado > 0 else "i"
         x = lado * (cab * 0.5 + m["oreja"] * 0.05 + m["caida_oreja"] * m["oreja"] * 0.25)
         creados.append(_esfera(f"oreja_{sufijo}", (x, y_cab - cab * 0.02, z_cab + cab * 0.2 - m["oreja"] * 0.3),
                                (cab * 0.06, m["oreja"] * 0.4, m["oreja"] * 0.5), mats["orejas"]))

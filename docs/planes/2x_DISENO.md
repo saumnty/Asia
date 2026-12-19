@@ -1072,10 +1072,13 @@ bloquean: si llegan dos eventos seguidos gana el último.
 
 ### 23.3 Cómo se dispara desde lo que ya existe (Z3)
 
-- Ya hay un canal: `launcher.show_state(window, state, levels)` manda `{"type": "estado", "texto", "onda"}` a la
-  ventanita con los estados `libre`, `pensando` y `escuchando` (`core/estado_ventana.py`). El nivel viene de
-  `nivel_de(frame)`, que la escucha de la reunión (Z3) entrega con `on_level` cada ~0,12 s.
-- El avatar se **suscribe a ese mismo evento**; no se cuelga de `meeting.py`, de `audio.py` ni del motor de permisos.
+- Ya hay un punto de enganche: `launcher.show_state(window, state, levels)` recibe la **clave** del estado (`libre`,
+  `pensando`, `escuchando`, de `core/estado_ventana.py`) y los **niveles crudos** (0 a 1, de `nivel_de(frame)`, que la
+  escucha de la reunión (Z3) entrega con `on_level` cada ~0,12 s) y llama a `window.estado(state, levels)`. El evento
+  `estado_ventana.linea` que ve la ventanita ya viene traducido (texto «Lista», «Pensando…» y la onda como texto), así que
+  **no sirve** para el avatar.
+- Por eso el avatar se engancha en `show_state` (clave + niveles), no en `linea` ni en `meeting.py`, `audio.py` o el motor
+  de permisos. Alternativa: ampliar `linea` con `estado` y `nivel`. Se decide en la fase D.
   Correspondencia: `libre` → `reposo`, `escuchando` → `escuchando`, `pensando` → `pensando`.
 - Lo único nuevo en Asia es `hablando`: un cuarto estado en `ESTADOS` que el launcher emitiría al empezar y terminar de
   reproducir una respuesta, con el nivel de la salida. Es un cambio pequeño y con su prueba cuando se implemente.

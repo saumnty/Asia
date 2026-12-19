@@ -13,6 +13,10 @@ class Nodo:
         self.default_value = None
 
 
+class Datos(list):
+    """Una colección de bpy.data con remove."""
+
+
 class FalsoBpy:
     """Lo mínimo de bpy que usa el script, con lista de objetos para ver qué crea y qué borra."""
 
@@ -35,15 +39,16 @@ class FalsoBpy:
             return mat
 
         self.ops = SimpleNamespace(mesh=SimpleNamespace(primitive_uv_sphere_add=nuevo, primitive_cylinder_add=nuevo),
-                                   object=SimpleNamespace(shade_smooth=lambda: None))
-        self.data = SimpleNamespace(materials=SimpleNamespace(new=material), objects=None)  # objects lo pone _con_falso
+                                   object=SimpleNamespace(shade_smooth=lambda: None, mode_set=lambda mode: None))
+        self.data = SimpleNamespace(materials=None, meshes=Datos(), objects=None)  # materials y objects los pone _con_falso
+        self.nuevo_material = material
 
     @property
     def context(self):
         return SimpleNamespace(active_object=self.activo)
 
 
-def _con_falso(monkeypatch, previos=()):
+def _con_falso(monkeypatch, previos=(), mallas_previas=(), materiales_previos=()):
     falso = FalsoBpy(previos)
     # bpy.data.objects debe poder recorrerse y tener remove: una lista con remove.
 
@@ -52,8 +57,16 @@ def _con_falso(monkeypatch, previos=()):
             falso.quitados.append(obj.name)
             list.remove(self, obj)
 
+    class Materiales(Datos):
+        def new(self, nombre):
+            mat = falso.nuevo_material(nombre)
+            self.append(mat)
+            return mat
+
     falso.objs = Objetos(falso.objs)
     falso.data.objects = falso.objs
+    falso.data.materials = Materiales(SimpleNamespace(name=n) for n in materiales_previos)
+    falso.data.meshes = Datos(SimpleNamespace(name=n) for n in mallas_previas)
     monkeypatch.setattr(b, "bpy", falso)
     return falso
 
@@ -122,6 +135,24 @@ def test_construir_solo_borra_lo_suyo(monkeypatch):
     assert sorted(falso.quitados) == ["Boxer_cuerpo", "Boxer_viejo"]
     assert {"Cube", "Camera"} <= {o.name for o in falso.objs}
     assert "Cube" not in nombres
+
+
+def test_construir_borra_mallas_y_materiales_viejos_y_no_acumula(monkeypatch):
+    falso = _con_falso(monkeypatch, mallas_previas=["Boxer_cuerpo", "Cube"], materiales_previos=["Boxer_pelaje", "Material"])
+    b.construir()
+    assert [m.name for m in falso.data.meshes] == ["Cube"]
+    assert sorted(m.name for m in falso.data.materials if not m.name.startswith(b.PREFIJO)) == ["Material"]
+    assert sum(m.name == "Boxer_pelaje" for m in falso.data.materials) == 1
+
+
+def test_orientacion_cuello_hacia_arriba_y_encanecido_asoma(monkeypatch):
+    # Regresiones de la revisión: el cuello sube del pecho a la cabeza; el gris no queda dentro del hocico negro.
+    falso = _con_falso(monkeypatch)
+    b.construir()
+    por = {o.name: o for o in falso.objs}
+    cano, hocico = por["Boxer_hocico_cano"], por["Boxer_hocico"]
+    assert cano.location[2] + cano.scale[2] > hocico.location[2] + hocico.scale[2]
+    assert {"Boxer_pata_del_d", "Boxer_pata_del_i", "Boxer_pata_tra_d", "Boxer_pata_tra_i"} <= set(por)
 
 
 def test_la_cola_es_mas_larga_con_el_parametro(monkeypatch):
