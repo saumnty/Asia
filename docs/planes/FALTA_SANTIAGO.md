@@ -202,3 +202,27 @@ Solo mirror de lectura en `C:\archivo_repos` (verificado el 18-dic: existe, `ccd
 | Worker | `worker_avisos.js` + `wrangler.toml.ejemplo` (copia fuera del repo; secretos con `wrangler secret put`) |
 | Secreto de la entrada remota | variable de entorno `ASIA_REMOTO_SECRETO` (≥ 32 caracteres), nunca en settings |
 **No funciona todavía de punta a punta:** falta el servidor HTTP de la entrada remota y los clientes reales (ver sección 26).
+
+## Laboratorio ARTEX + Camelot (18-dic, rama `lab-artex-runbook`): lo que te toca
+
+Nada se instaló ni se descargó; `settings.json` sin tocar. Todo va tras `asia_2_x` y **simulado por defecto**. Los pasos viven en un solo
+sitio: `docs\laboratorio\ARTEX_RUNBOOK.md` (si algo cambia, se edita ahí).
+
+### Decisiones pendientes tuyas
+| Decisión | Qué hay que saber |
+|---|---|
+| **Qué proveedor de cerebro usar en ARTEX** | Hoy: Ollama local con `qwen3-ctx16k` (4B, contexto 15 K en su perfil LLM). Con Gemini o Claude, el texto de la prueba (objetivo, páginas de Camelot, hallazgos) sale a ese proveedor: decide si te vale con un objetivo tuyo y aislado. La clave se pone **en la IU de ARTEX**, nunca en Asia ni en logs; Asia no la lee. Dime cuál y lo anoto aquí. |
+| **¿Asia también lanza la tarea por la API de ARTEX, en vez de a mano?** | Hoy no: Asia solo enciende, verifica y apaga; la tarea la creas y lanzas tú en la IU (guía: `/laboratorio artex guia`). Lanzarla desde Asia exigiría hablar con la API de ARTEX (su token propio, un permiso nuevo de red local y un adaptador nuevo). Recomendado: seguir a mano hasta que el flujo te salga sin fallos dos veces. |
+
+### Para que corra de verdad (lo pones tú)
+1. En tu `config\settings.json`: `"laboratorio_artex_2x": {"real": true}` (con `asia_2_x` ya encendido). Sin eso, `/laboratorio artex preparar` y `apagar` solo imprimen lo que harían.
+2. Una sola vez, el modelo con contexto (manual, en el runbook, «Antes de nada»): `ollama create qwen3-ctx16k -f C:\lab\Modelfile.qwen3-ctx16k`.
+3. Si quieres no contestar «sí» a cada comando: `/laboratorio artex aprobar` (te enseña los comandos y pide un «sí»). Vale solo para los comandos **literales** del runbook en ese momento: si cambias un paso, vuelve a preguntar hasta que repitas `aprobar`. `/laboratorio artex revocar` lo quita. Nunca cubre: otros comandos o rutas, `config\settings.json`, push, instalar o descargar, ni red hacia fuera de la PC. Parar Ollama siempre pregunta.
+4. Cada ejecución real queda en `logs\artex_lab.jsonl` (fecha, paso, comando, resultado, quién lo permitió) y, si fue por el permiso por adelantado, también en `logs\permisos.jsonl`.
+
+### Cosas que conviene que sepas
+- `docker compose … up -d --build` (ARTEX) puede **bajar imágenes base** la primera vez: lo hiciste tú al montarlo; si falta algo, Docker lo descargará al correr ese comando. Si quieres que nunca baje nada, quita `--build` del runbook (y repite `aprobar`).
+- La comprobación de Camelot usa `docker run --pull=never … curlimages/curl`: si esa imagen no está en tu equipo, falla en vez de bajarla (`docker pull curlimages/curl` lo haces tú).
+- Si Ollama ya estaba corriendo sin `OLLAMA_HOST=0.0.0.0`, Asia no lo reinicia: la comprobación 6 fallará y te lo dirá; ciérralo y repite.
+- El runbook entra al repo (excepción en `.gitignore`): lleva `C:\lab`, nombres de contenedor y puertos locales, ninguna clave. Revísalo antes de un push.
+- Pendiente de probar a mano con tu Docker real: nada de esto se corrió contra Docker/Ollama de verdad (solo pruebas con un ejecutor falso).
