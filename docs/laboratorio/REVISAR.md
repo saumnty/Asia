@@ -21,7 +21,7 @@ El informe trae una tabla con la parte de **código**, la de **ARTEX** y la de l
 ## Qué sale hacia la segunda opinión (y qué no)
 Solo el resumen estructurado: por clase, lo que ARTEX afirmó, el nivel de evidencia y un par de renglones «método ruta → estado», más título y gravedad de los hallazgos del código.
 **Nunca**: tráfico crudo, el código ni rutas/líneas/fragmentos, tu nombre, el token de ARTEX, claves. Antes de salir pasa por el filtro de secretos, rutas absolutas, `sin_nombre` y un barrido del token/JWT.
-**Proveedor**: solo Claude por `/delegar` (no entrena con los datos): `brain.delegar_respuesta` o el `cliente_nivel3` de `claude_delegado` (hay que pedir `"claude"` en `proveedores_2x.externos`). Gemini (nivel 2) u otro que entrene **jamás**; sin proveedor seguro, el veredicto sale sin segunda opinión y el informe lo dice.
+**Proveedor**: solo Claude por `/delegar` (no entrena con los datos): el `cliente_nivel3` de `claude_delegado` (lista permitida: nombre «claude-code», no local; un callable cualquiera no vale) (hay que pedir `"claude"` en `proveedores_2x.externos`). Gemini (nivel 2) u otro que entrene **jamás**; sin proveedor seguro, el veredicto sale sin segunda opinión y el informe lo dice.
 
 ## Si falta algo
 ARTEX apagado, sin token (`ARTEX_API_TOKEN`), sin permiso o sin informe: la parte de código sale igual y el informe lista en «Qué quedó sin cubrir» lo que faltó. No revienta.

@@ -14,6 +14,17 @@ RESPUESTA = json.dumps({"veredicto": "SOLIDO", "razon": "Todo cubierto.", "profu
                         "riesgos": ["Falta revisar la subida de archivos, que nadie examinó."]})
 
 
+class ClaudeFalso:
+    """Lo único que se acepta como proveedor: Claude Code por /delegar (nombre «claude-code», no local)."""
+    nombre, local = "claude-code", False
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __call__(self, texto, etiquetas=None):
+        return self.fn(texto)
+
+
 def codigo(tmp_path):
     c = tmp_path / "codigo"
     c.mkdir()
@@ -29,7 +40,7 @@ def montar(tmp_path, monkeypatch, delegar=None, api=http, **extra):
     brain, engine, _ = cerebro(tmp_path, http_auditor=api, chat_auditor=lambda p: "{}", **extra)
     brain.memory = SimpleNamespace(load=lambda: {"nombre": NOMBRE})
     if delegar is not None:
-        brain.delegar_respuesta = delegar
+        brain.cliente_nivel3 = ClaudeFalso(delegar)
     return brain, engine
 
 
@@ -196,3 +207,34 @@ def test_gancho_de_corrida_fresca_se_puede_enchufar_y_hoy_solo_avisa(tmp_path, m
     brain.corrida_fresca_artex = lambda o: (True, f"lancé {o}")
     assert revisar.corrida_fresca(brain, "http://127.0.0.1:8080") == (True, "lancé http://127.0.0.1:8080")
     assert "tipo" in (revisar.__doc__ or "") or "codigo" in revisar.ANALIZADORES
+
+
+# ------------------------------------------------------------------ arreglos de la revisión de seguridad (Opus 5.5)
+
+def test_proveedor_solo_por_lista_permitida(tmp_path, monkeypatch):
+    brain, _ = montar(tmp_path, monkeypatch)
+    brain.delegar_respuesta = lambda m: RESPUESTA                                  # un callable sin nombre «claude-code» no vale
+    assert revisar.proveedor_seguro(brain)[0] is None
+    brain.cliente_nivel3 = ClaudeFalso(lambda m: RESPUESTA)
+    assert revisar.proveedor_seguro(brain)[0] is not None
+
+
+def test_el_resumen_no_lleva_rutas_ni_archivo_linea_ni_hallazgos_no_delegables():
+    assert revisar._RUTA.sub("", "KDF largo en lib/x.dart:12 y src\\a.java:3 ok").split() == ["KDF", "largo", "en", "y", "ok"]
+
+
+def test_el_hash_aprobado_es_el_del_texto_ya_limpio(tmp_path, monkeypatch):
+    import hashlib
+    class Claude:
+        nombre, local = "claude-code", False
+        def __call__(self, texto, etiquetas=None):
+            self.visto = texto
+            return RESPUESTA
+    c = Claude()
+    brain, engine = montar(tmp_path, monkeypatch)
+    brain.cliente_nivel3 = c
+    codigo(tmp_path)
+    preguntas = []
+    correr(brain, tmp_path, con_si(preguntas))
+    md = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    assert hashlib.sha256(c.visto.encode()).hexdigest()[:12] in md and len(c.visto) <= 6000

@@ -32,12 +32,13 @@ USO = ("Uso: /laboratorio revisar <carpeta_codigo> [--objetivo URL] · una revis
        "los cruza, pide una segunda opinión a Claude (solo el resumen) y deja UN informe con UN veredicto en docs/laboratorio/revision-*.md.")
 PREFIJO = "revision-"
 SOLIDO, PARCIAL, HUECO = ai.SOLIDO, ai.PARCIAL, ai.HUECO
-TOPE_ENVIO = 5200                        # el cliente de Claude corta en 6000 caracteres con la instrucción incluida
+TOPE_ENVIO = 4600                        # el cliente de Claude corta en 6000 caracteres con la instrucción incluida
 TOPE_CODIGO_ENVIO = 1500
 NO_ENTRENAN = "Claude (por /delegar) no entrena con lo que se le manda"
 EXTRA_INSTRUCCION = (
     " Además del veredicto, añade \"riesgos\": hasta 5 textos cortos (clave \"riesgos\", lista de cadenas) con riesgos o clases que NI los hallazgos del código "
     "NI la evidencia de ARTEX cubren; si no ves ninguno, lista vacía. No pidas el código ni el tráfico: solo tienes este resumen.")
+_RUTA = re.compile(r"\S*[/\\]\S*|\S+:\d+")                # rutas relativas y archivo:línea que algunos títulos traen
 _JWT = re.compile(r"eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*")
 
 
@@ -121,14 +122,10 @@ def simulacion(carpeta: str, objetivo: str) -> str:
 
 def proveedor_seguro(brain) -> tuple:
     """(callable(texto)->str | None, aviso). Solo Claude (/delegar). Un proveedor que entrene con los datos (Gemini, el nivel 2) nunca se usa."""
-    for nombre, candidato in (("delegar_respuesta", getattr(brain, "delegar_respuesta", None)), ("cliente_nivel3", getattr(brain, "cliente_nivel3", None))):
-        if not callable(candidato):
-            continue
-        if "gemini" in str(getattr(candidato, "nombre", "")).lower() or getattr(candidato, "entrena_con_datos", False):
-            continue                                      # jamás: entrena con lo enviado
-        if nombre == "delegar_respuesta":
-            return candidato, ""
-        if getattr(candidato, "nombre", "") == "claude-code" and not getattr(candidato, "local", False):
+    for candidato in (getattr(brain, "delegar_respuesta", None), getattr(brain, "cliente_nivel3", None)):
+        # lista PERMITIDA: solo Claude Code (por /delegar), no local y sin marca de entrenar; cualquier otro nombre se descarta
+        if callable(candidato) and getattr(candidato, "nombre", "") == "claude-code" and getattr(candidato, "local", None) is False \
+                and not getattr(candidato, "entrena_con_datos", False):
             return (lambda texto, c=candidato: c(texto, {"proyecto"})), ""
     return None, ("No hay un proveedor seguro conectado (Claude por /delegar; pide \"claude\" en proveedores_2x.externos de tu settings.json): "
                   "el veredicto sale SIN segunda opinión. No uso Gemini gratis ni ningún proveedor que entrene con lo enviado.")
@@ -198,9 +195,11 @@ def resumen_para_proveedor(r, cruce, ent, resultados) -> str:
     """SOLO el resumen estructurado: títulos y gravedad del código (sin rutas ni líneas ni fragmentos), la parte de ARTEX ya digerida por el código."""
     L = ["## Código (análisis estático; solo título y gravedad)"]
     graves = [h for h in r.ordenados() if h.nivel in ("alta", "media")]
+    graves = [h for h in graves if h.delegable]            # los de secretos y llaves (delegable=False) no salen, igual que en /laboratorio fuente --delegar
     for h in graves[:10]:
-        L.append(f"- [{h.nivel}] {informe._dato(h.titulo, 100) or '(título quitado)'}")
-    L.append(f"- hallazgos en total: {len(r.hallazgos)}; de gravedad alta o media: {len(graves)}")
+        titulo = _RUTA.sub("", informe._dato(h.titulo, 100) or "") .strip()
+        L.append(f"- [{h.nivel}] {titulo or '(título quitado)'}")
+    L.append(f"- hallazgos en total: {len(r.hallazgos)}; de gravedad alta o media: {len([h for h in r.hallazgos if h.nivel in ('alta', 'media')])}")
     if cruce is not None:
         L.append("- el código halló y ARTEX no vio: " + (", ".join(ac.NOMBRES[c["clase"]] for c in cruce["no_vio"]) or "nada"))
         L.append("- sin evidencia en ninguno de los dos: " + (", ".join(ac.NOMBRES[c] for c in cruce["sin_ambos"]) or "nada"))
@@ -338,11 +337,11 @@ def revisar(brain, argumento, engine, ask) -> str:
             resumen = resumen_para_proveedor(r, cruce, ent, resultados)
             salida = []
 
-            def pedido(texto, _p=proveedor):
-                limpio = limpiar_envio(brain, texto)
-                salida.append(limpio)
-                return _p(limpio)
-            juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=pedido, extra=EXTRA_INSTRUCCION, origen="laboratorio-revisar")
+            def limpiar(texto):
+                salida.append(limpiar_envio(brain, texto))
+                return salida[-1]
+            juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=proveedor, extra=EXTRA_INSTRUCCION,
+                                                           origen="laboratorio-revisar", limpiar=limpiar)
             if salida:
                 import hashlib
                 envio_sha = hashlib.sha256(salida[0].encode()).hexdigest()

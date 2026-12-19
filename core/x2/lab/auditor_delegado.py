@@ -110,13 +110,15 @@ def juicio(texto) -> dict:
     return {"veredicto": v, "razon": informe._dato(datos.get("razon", ""), 300) or "", "pistas": pistas, "riesgos": riesgos}
 
 
-def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor"):
+def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor", limpiar=None):
     """(juicio {}, aviso). UN llamado, con «sí». Sin delegado conectado, modo local o «no»: no sale nada.
     `pedido`, `extra` y `origen` los usa /laboratorio revisar (su proveedor ya comprobado, su instrucción extra y su origen)."""
     pedido = pedido or getattr(brain, "delegar_respuesta", None)
     if not callable(pedido):
         return {}, "No hay un delegado conectado (Claude Code por /delegar): el veredicto es solo el del código y el modelo local."
     mensaje = preparar(brain, resumen, extra)
+    if callable(limpiar):
+        mensaje = limpiar(mensaje)                    # el hash, el tamaño y el «sí» son de lo que de verdad sale
     paso = puerta(brain.settings, engine, Request(
         "proveedor", "enviar", "delegado", nivel=RED, origen=origen, sha256=hashlib.sha256(mensaje.encode()).hexdigest(),
         pregunta="¿Mando el RESUMEN de la auditoría (sin tráfico crudo) al delegado para que dé el veredicto?",
