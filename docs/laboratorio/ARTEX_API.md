@@ -48,3 +48,20 @@ Para el auditor: el token se pone a mano en la variable de entorno `ARTEX_API_TO
 * Las trazas de un worker son `activity` (herramienta + resultado), no un HAR. `/api/traffic/export/har` es el tráfico global del proxy y mezcla tareas.
 * La última tarea sale de `tasks[]` ordenando por `created_unix` (no `created_at`, que es texto).
 * `/api/exploration/activity` pagina con `cursor` (`since`); `limit` por defecto 300.
+
+## Crear una tarea (lo que usa `/laboratorio artex correr`) — leído del fuente el 20-dic, solo lectura
+
+Único endpoint que **escribe** y que Asia usa, y solo desde `/laboratorio artex correr` (con tu «sí» antes de cada lanzamiento).
+
+| Ruta | Handler | Cuerpo / respuesta |
+|---|---|---|
+| `POST /api/tasks` | `createTask` `server/server.go:1827` (ruta `:808`) | Cuerpo `createTaskReq` (`server/server.go:1797-1818`): `name`, `description`, `goal`, `llm_profile_id` (o `llm_profile_ids`), `company_ids`, `timeout_seconds`, `intercept_rules` (cerco), `coverage_enabled`, `seed_first_intent`. Responde **201** con el TaskDTO (`id`, `status`…). La tarea **arranca sola** (`launchTask`). |
+| `GET /api/llm/profiles` | `pgListProfiles` `server/server_mgmt.go:2118` | `{"profiles":[{id,name,…}]}` (la clave nunca viaja). Asia busca el perfil llamado «Asia» por nombre. |
+| `GET /api/companies` | `listCompanies` `server/assets.go:104` | array `[{id,name,…}]`. Asia busca «Camelot-lab» por nombre; **no la crea**. |
+| `GET /api/tasks/{id}` | `getTask` `server/server.go:2137` | `status`: created / running / paused / done / failed. Asia sondea esto hasta `done`/`failed`. |
+
+Reglas del servidor que importan:
+* `goal` de al menos **80 caracteres** y con una URL, host o IP (`server/goal_gate.go:29-42`); si no, 400.
+* El cerco por tarea es `intercept_rules[]` (`server/task_intercept.go:14-60`): `{"enabled":true,"action":"allow","kind":"exact_domain","pattern":"app","note":"…"}`. «Allow · Domain (exact)» de la IU = `action:"allow"`, `kind:"exact_domain"`. Otros `kind`: `exact_url`, `exact_ip`, `cidr`, `fuzzy_*`.
+* `company_ids` enlaza el alcance de la empresa y toma una foto de sus activos.
+* Un `POST` necesita el mismo `Authorization: Bearer <jwt>` que el resto de `/api/*`.

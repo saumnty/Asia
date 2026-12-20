@@ -332,9 +332,34 @@ def guardar(brain, engine, ask, texto: str, r, ahora):
 
 # ------------------------------------------------------------------ el comando
 
+_NUEVA = re.compile(r"(?:^|\s)--nueva(?=\s|$)")
+
+
+def extraer_nueva(argumento: str) -> tuple:
+    """(argumento_sin_--nueva, Objetivo | None, error). Con `--nueva` el objetivo es SIEMPRE uno de la lista autorizada (`app` si no dices otro;
+    `--objetivo` acepta su nombre o su URL exacta) y se reescribe como su URL para el resto del flujo."""
+    texto = str(argumento or "")
+    if not _NUEVA.search(texto):
+        return texto, None, ""
+    from core.x2.lab import corrida
+    texto = _NUEVA.sub(" ", texto).strip()
+    partes = re.split(r"(?:^|\s)--objetivo(?:\s+|=)", texto, maxsplit=1)
+    if len(partes) == 1:
+        objetivo = corrida.OBJETIVOS["app"]
+        return f"{partes[0].strip()} --objetivo {objetivo.url}", objetivo, ""
+    resto = partes[1].split()
+    objetivo = corrida.resolver_objetivo(resto[0]) if len(resto) == 1 else None
+    if objetivo is None:
+        return texto, None, "Con --nueva solo vale un objetivo autorizado (hoy: " + ", ".join(sorted(corrida.OBJETIVOS)) + ")."
+    return f"{partes[0].strip()} --objetivo {objetivo.url}", objetivo, ""
+
+
 def _revisar(brain, argumento, engine, ask, arranques) -> str:
     if not flag_2x.activo(brain.settings):
         return FLAG_APAGADO
+    argumento, nueva, error_nueva = extraer_nueva(argumento)
+    if error_nueva:
+        return error_nueva
     carpeta_txt, objetivo, error = partir(argumento)
     if error:
         return error
@@ -362,11 +387,24 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
     arranque = arrancador.asegurar(brain, "artex", engine, ask, arranques)
     sin_cubrir += [a for a in arranque.avisos if a and "modo simulado" not in a]
 
-    # (i) gancho de corrida fresca: hoy solo avisa
-    _, aviso_fresca = corrida_fresca(brain, objetivo)
+    # (i) corrida nueva (`--nueva`): Camelot + tarea nueva en ARTEX, con tu «sí», y se espera a que termine. Sin `--nueva` solo avisa.
+    tarea_nueva = True
+    if nueva is not None:
+        if arranque.listo:
+            from core.x2.lab import corrida
+            tid, aviso_fresca = corrida.lanzar(brain, nueva, engine, ask, arranques)
+            tarea_nueva = tid is not None
+        else:
+            tarea_nueva, aviso_fresca = False, "No lancé la corrida nueva: ARTEX no quedó prendido."
+    else:
+        _, aviso_fresca = corrida_fresca(brain, objetivo)
 
-    # b. ARTEX. Si el arrancador no lo dejó prendido, NO se consulta la API: el motivo ya está dicho una vez (arriba) y no se repite «¿está encendida?».
-    if arranque.avisos and not arranque.listo and "modo simulado" not in " ".join(arranque.avisos):
+    # b. ARTEX. Si el arrancador no lo dejó prendido (o la corrida nueva no terminó), NO se consulta la API: el motivo ya está dicho y no se audita una tarea vieja.
+    if not tarea_nueva:
+        ent, resultados, avisos_artex = None, None, []
+        motivo_artex = "no se consultó: la corrida nueva no terminó (ver «Qué quedó sin cubrir»); no audito una tarea vieja en su lugar."
+        no_consultado = True
+    elif arranque.avisos and not arranque.listo and "modo simulado" not in " ".join(arranque.avisos):
         ent, resultados, avisos_artex = None, None, []
         motivo_artex = "no se consultó: el arranque no lo dejó prendido (ver «Qué quedó sin cubrir»)."
         no_consultado = True
@@ -382,7 +420,10 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
         if ent is not None and not no_consultado:
             sin_cubrir += [f"ARTEX avisó: {a}" for a in ent.avisos[:4]]
     sin_cubrir += [a for a in avisos_artex if a]
-    sin_cubrir.append(aviso_fresca)
+    if nueva is not None and tarea_nueva:
+        arranque.notas.append(aviso_fresca)                  # salió bien: es una nota, no algo sin cubrir
+    else:
+        sin_cubrir.append(aviso_fresca)
 
     # c. cruce
     cruce = cruzar(resultados, texto_fuente) if artex_ok else None

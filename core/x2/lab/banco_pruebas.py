@@ -678,7 +678,7 @@ def revocar(brain) -> str:
     return "Quité el permiso por adelantado: cada comando vuelve a pedir «sí»."
 
 USO = ("Uso: /laboratorio artex preparar (enciende y verifica el laboratorio) · /laboratorio artex apagar · "
-       "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook) · /laboratorio artex revocar · /laboratorio artex auditar [carpeta|api] (caza informes huecos del pentester).")
+       "/laboratorio artex guia (los pasos manuales en la IU de ARTEX) · /laboratorio artex aprobar (permiso permanente de los pasos del runbook) · /laboratorio artex revocar · /laboratorio artex auditar [carpeta|api] (caza informes huecos del pentester) · /laboratorio artex correr <objetivo> [<carpeta_codigo>] (corrida nueva contra un objetivo autorizado; con carpeta, la audita).")
 
 
 def manejar(brain, argumento, engine, ask) -> str:
@@ -693,6 +693,9 @@ def manejar(brain, argumento, engine, ask) -> str:
         return aprobar(brain, engine, ask)
     if accion == "revocar":
         return revocar(brain)
+    if accion == "correr" or accion.startswith("correr "):
+        from core.x2.lab import corrida
+        return corrida.correr(brain, str(argumento).strip()[len("correr"):], engine, ask)
     if accion == "auditar" or accion.startswith("auditar "):
         from core.x2.lab import auditor
         return auditor.auditar(brain, accion[len("auditar"):], engine, ask)
