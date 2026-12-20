@@ -238,3 +238,30 @@ def test_el_hash_aprobado_es_el_del_texto_ya_limpio(tmp_path, monkeypatch):
     correr(brain, tmp_path, con_si(preguntas))
     md = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
     assert hashlib.sha256(c.visto.encode()).hexdigest()[:12] in md and len(c.visto) <= 6000
+
+
+# ------------------------------------------------------------------ punto 1 (bug «claude» pedido pero «sin proveedor seguro»)
+
+def test_con_claude_en_externos_y_sin_cliente_conectado_se_engancha_solo_y_se_acepta(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch)
+    brain.settings["asia_2_x"] = True
+    brain.settings["proveedores_2x"] = {"externos": ["claude"]}
+    brain.cliente_nivel3 = None                      # Asia abierta antes de pedir «claude»
+    proveedor, aviso = revisar.proveedor_seguro(brain)
+    assert proveedor is not None and aviso == ""
+    assert brain.cliente_nivel3.nombre == "claude-code"      # el mismo cliente que engancha el arranque; aquí no se llamó
+
+
+def test_el_diagnostico_dice_exactamente_que_falta(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch)
+    brain.settings["asia_2_x"] = True
+    brain.settings["proveedores_2x"] = {"externos": []}
+    brain.cliente_nivel3 = None
+    _, aviso = revisar.proveedor_seguro(brain)
+    assert "proveedores_2x.externos" in aviso and "cliente_nivel3 no está conectado" in aviso and "SIN segunda opinión" in aviso
+    brain.settings["asia_2_x"] = False
+    assert any("asia_2_x está apagado" in f for f in revisar.diagnostico_proveedor(brain))
+    class Otro:
+        nombre, local = "gemini", False
+    brain.cliente_nivel3 = Otro()
+    assert any("«gemini», no «claude-code»" in f for f in revisar.diagnostico_proveedor(brain))

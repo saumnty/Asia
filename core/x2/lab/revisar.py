@@ -120,15 +120,58 @@ def simulacion(carpeta: str, objetivo: str) -> str:
 
 # ------------------------------------------------------------------ proveedor seguro y limpieza de lo que sale
 
+def _es_claude(c) -> bool:
+    # lista PERMITIDA: solo Claude Code (por /delegar), no local y sin marca de entrenar; cualquier otro nombre se descarta
+    return callable(c) and getattr(c, "nombre", "") == "claude-code" and getattr(c, "local", None) is False \
+        and not getattr(c, "entrena_con_datos", False)
+
+
+def diagnostico_proveedor(brain) -> list:
+    """Qué falta, exactamente, para que haya segunda opinión de Claude (lista vacía = todo en orden). No envía nada."""
+    from core import flag_2x
+    from core.x2 import cableado
+    faltan = []
+    ajustes = getattr(brain, "settings", None)
+    if not flag_2x.activo(ajustes):
+        faltan.append("asia_2_x está apagado en el settings.json que cargó Asia")
+    elif not cableado.pide_claude(ajustes):
+        faltan.append("\"claude\" no está en proveedores_2x.externos del settings.json que cargó Asia "
+                      "(si lo agregaste con Asia abierta, ciérrala y ábrela de nuevo)")
+    c = getattr(brain, "cliente_nivel3", None)
+    if c is None:
+        faltan.append("brain.cliente_nivel3 no está conectado (se conecta al arrancar Asia; si arrancó con un aviso de proveedores, léelo)")
+    elif not _es_claude(c):
+        faltan.append(f"brain.cliente_nivel3 es «{getattr(c, 'nombre', type(c).__name__)}», no «claude-code» "
+                      f"(local={getattr(c, 'local', '?')}): solo acepto Claude Code, no local y que no entrene")
+    try:
+        from core import delegar, paths
+        try:
+            delegar.ejecutable_de("claude-code", ajustes)
+        except delegar.DelegacionError as error:
+            faltan.append(f"no encuentro el ejecutable de Claude Code ({error})")
+        if not (paths.DELEGATE_SESSION_DIR / delegar.CONFIG_SESION / delegar.CREDENCIALES).is_file():
+            faltan.append(delegar.falta_sesion())
+    except (ImportError, OSError, AttributeError) as error:
+        faltan.append(f"no pude comprobar el ejecutable ni la sesión del delegado ({type(error).__name__})")
+    return faltan
+
+
 def proveedor_seguro(brain) -> tuple:
     """(callable(texto)->str | None, aviso). Solo Claude (/delegar). Un proveedor que entrene con los datos (Gemini, el nivel 2) nunca se usa."""
+    if getattr(brain, "cliente_nivel3", None) is None and getattr(brain, "delegar_respuesta", None) is None:
+        try:     # Asia ya abierta antes de pedir "claude": engancho el mismo cliente que engancha el arranque (no manda nada)
+            from core.x2 import cableado
+            cableado.niveles_3(brain)
+        except Exception:
+            pass
     for candidato in (getattr(brain, "delegar_respuesta", None), getattr(brain, "cliente_nivel3", None)):
-        # lista PERMITIDA: solo Claude Code (por /delegar), no local y sin marca de entrenar; cualquier otro nombre se descarta
-        if callable(candidato) and getattr(candidato, "nombre", "") == "claude-code" and getattr(candidato, "local", None) is False \
-                and not getattr(candidato, "entrena_con_datos", False):
+        if _es_claude(candidato):
             return (lambda texto, c=candidato: c(texto, {"proyecto"})), ""
-    return None, ("No hay un proveedor seguro conectado (Claude por /delegar; pide \"claude\" en proveedores_2x.externos de tu settings.json): "
-                  "el veredicto sale SIN segunda opinión. No uso Gemini gratis ni ningún proveedor que entrene con lo enviado.")
+    faltan = diagnostico_proveedor(brain)
+    detalle = ("Falta: " + "; ".join(faltan) + ". ") if faltan else \
+        "No encuentro un cliente «claude-code» en brain.delegar_respuesta ni en brain.cliente_nivel3. "
+    return None, ("No hay un proveedor seguro conectado: el veredicto sale SIN segunda opinión. "
+                  "No uso Gemini gratis ni ningún proveedor que entrene con lo enviado. " + detalle.strip())
 
 
 def limpiar_envio(brain, texto: str) -> str:
