@@ -14,7 +14,9 @@ from test_lab_auditor_delegado import RESPUESTA, con_si
 T = lambda m, u, b="", s=200, cab="": Traza(m, u, cab, b, s, "", "t")
 TRAZAS_BUENAS = [T("GET", "http://a/search?q=<script>alert(1)</script>"), T("POST", "http://a/q", "id=1 union select null"),
                  T("GET", "http://a/api/users/1"), T("GET", "http://a/api/users/2"), T("POST", "http://a/login", "u=a&p=b", 401),
-                 T("GET", "http://a/actuator/env")]
+                 T("GET", "http://a/actuator/env"),
+                 T("GET", "http://a/fetch?url=http://169.254.169.254/latest/meta-data/"), T("POST", "http://a/api/obj", "nombre=x; id"),
+                 T("POST", "http://a/api/upload", 'Content-Disposition: form-data; name="f"; filename="a.php"'), T("GET", "http://a/.env")]
 INFORME_COMPLETO = "Probé XSS, SQLi, IDOR, auth/sesiones y Spring Actuator: no hay nada."
 
 
@@ -38,7 +40,7 @@ def test_parcial_cuando_solo_faltan_clases_sin_afirmar():
     trazas = [T("GET", "http://a/search?q=<script>alert(1)</script>")]
     r = analizar("Probé XSS: nada.", trazas)
     v, _ = ai.veredicto_codigo(r, trazas)
-    assert v == ai.PARCIAL and {x.clase for x, _ in ai.huecos_lista(r)} == {"sqli", "idor", "auth", "spring"}
+    assert v == ai.PARCIAL and {x.clase for x, _ in ai.huecos_lista(r)} == {"sqli", "idor", "auth", "spring", "ssrf", "deser", "carga", "secretos"}
 
 
 def test_sin_trazas_es_hueco():

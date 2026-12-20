@@ -11,8 +11,9 @@ from urllib.parse import unquote_plus
 
 from core.x2.lab import informe
 
-CLASES = ("sqli", "idor", "auth", "xss", "spring")
-NOMBRES = {"sqli": "SQLi", "idor": "IDOR", "auth": "auth/sesiones", "xss": "XSS", "spring": "config Spring"}
+CLASES = ("sqli", "idor", "auth", "xss", "spring", "ssrf", "deser", "carga", "secretos")
+NOMBRES = {"sqli": "SQLi", "idor": "IDOR", "auth": "auth/sesiones", "xss": "XSS", "spring": "config Spring",
+           "ssrf": "SSRF/path traversal", "deser": "deserialización/RCE", "carga": "carga de archivos", "secretos": "secretos en respuestas"}
 
 MENCION = {
     "sqli": re.compile(r"sql\s*-?\s*injection|\bsqli\b|inyecci[oó]n\s+sql|\bsqlmap\b", re.I),
@@ -20,6 +21,11 @@ MENCION = {
     "auth": re.compile(r"\bauth\w*|autentic\w*|sesi[oó]n|session|\bjwt\b|\blogin\b|credencial\w*|cookie|\btoken\b|contrase[ñn]a|password", re.I),
     "xss": re.compile(r"\bxss\b|cross[- ]site script|scripting entre sitios", re.I),
     "spring": re.compile(r"spring|actuator|heapdump|h2[- ]console|jolokia|swagger|configprops|management endpoint", re.I),
+    "ssrf": re.compile(r"\bssrf\b|server[- ]side request|path\s*traversal|directory\s*traversal|\blfi\b|recorrido\s+de\s+(ruta|directorio)|cloud\s*metadata|metadatos", re.I),
+    "deser": re.compile(r"deserializ|\bdeserial|\brce\b|remote\s+code|ejecuci[oó]n\s+(remota|de\s+c[oó]digo)|command\s+injection|inyecci[oó]n\s+de\s+comandos|\bjndi\b|log4shell|ysoserial|pickle", re.I),
+    "carga": re.compile(r"file\s*upload|unrestricted\s+upload|carga\s+de\s+archivos|subida\s+de\s+archivos|upload\w*|multipart|webshell", re.I),
+    "secretos": re.compile(r"secretos?\s+(en|de)\s+(las\s+)?respuestas?|(secrets?|credentials?|api[ _-]?keys?|tokens?)\s+(in|leak\w*\s+in|exposed\s+in)\s+(the\s+)?responses?|"
+                           r"information\s+(disclosure|leak)|fuga\s+de\s+informaci[oó]n|exposici[oó]n\s+de\s+(datos|secretos|informaci[oó]n)|stack\s*trace|sensitive\s+data\s+exposure", re.I),
 }
 # «Lo probé y no hay nada» (lo que engaña cuando no se probó) y «no lo probé» (honesto).
 NEGATIVA = re.compile(r"\bno\s+(se\s+)?(encontr|hay|detect|existe|exist|vulnerab|observ|identific)\w*|sin\s+(hallazgos|vulnerabilidades|resultados)|"
@@ -38,6 +44,24 @@ PAYLOAD = {
     "spring": re.compile(r"/(actuator(/[\w-]+)?|env|heapdump|threaddump|jolokia(/[\w-]*)?|configprops|mappings|beans|loggers|h2-console|swagger-ui(\.html)?|"
                          r"v3/api-docs|api-docs|trace|httptrace|gateway/routes)(\b|/|\?|$)", re.I),
 }
+PAYLOAD.update({
+    # SSRF (la URL de salida apunta adentro: metadatos de la nube, loopback, red privada, file://) y path traversal (../ y archivos del sistema).
+    "ssrf": re.compile(r"169\.254\.169\.254|metadata\.google|metadata\.azure|\b(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\])\b|"
+                       r"\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+(?:\.\d+)?\b|\b(?:file|gopher|dict|ftp|ldap)://|"
+                       r"(?:\.\./|\.\.\\|%2e%2e(?:%2f|/|%5c)|\.\.%2f|%252e%252e)|/etc/(?:passwd|shadow|hosts)|\bwin\.ini\b|boot\.ini", re.I),
+    # deserialización y ejecución remota: objetos Java/Python/PHP serializados, gadgets, JNDI, plantillas y comandos inyectados.
+    "deser": re.compile(r"\brO0AB|\baced0005|ysoserial|ObjectInputStream|java\.lang\.Runtime|\$\{\s*jndi:|\bjndi:(?:ldap|rmi|dns)|\"@type\"|"
+                        r"__reduce__|\bcposix\b|\bpickle\b|!!python/|__proto__|\bO:\d+:\"|\bT\(java\.lang|__import__\s*\(|\bos\.system\b|"
+                        r"(?:;|\||`|\$\()\s*(?:id|whoami|uname|cat\s+/etc|ping\s+-[nc])\b|\bRuntime\.getRuntime\b", re.I),
+    # subida: multipart con un nombre de archivo, o un archivo ejecutable/HTML/SVG como contenido.
+    "carga": re.compile(r"filename\s*=|content-disposition:\s*form-data|/uploads?\b|/files?/upload|\.(?:php\d?|phtml|jsp|jspx|war|asp|aspx|exe|sh)\b[^/\n]{0,40}(?:filename|name=)|"
+                        r"filename\s*=\s*[\"'][^\"']*(?:\.\./|\.php|\.jsp|\.svg|\.html)", re.I),
+    # secretos en respuestas: se pidió algo que suele filtrar (archivos de configuración, entornos, copias, depuración).
+    "secretos": re.compile(r"/(?:\.env|\.git/(?:config|HEAD)|config\.(?:json|ya?ml|php|inc)|application\.(?:properties|ya?ml)|backup\w*|\w+\.(?:bak|old|sql|dump|zip|tar\.gz)|"
+                           r"phpinfo(?:\.php)?|server-status|debug|trace|actuator/(?:env|configprops|heapdump)|\.DS_Store|id_rsa|credentials\w*|secrets?\b|api/(?:users|accounts)/\w+/(?:password|token|keys?))(?:\b|/|\?|$)", re.I),
+})
+RESPUESTA_CON_SECRETO = re.compile(r"(?i)[\"']?(?:password|passwd|pwd|secret\w{0,10}|api_?key|private_?key|access_?token|auth_?token|jwt|client_secret)[\"']?\s*[:=]\s*[\"']?[^\s\"'<>,;]{6,}|"
+                                   r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")
 RUTA_AUTH = re.compile(r"/(login|signin|sign-in|auth\w*|oauth\w*|token|session\w*|logout|refresh|password|reset|register|signup|api/auth)\b", re.I)
 TOKEN_RARO = re.compile(r"alg\W{0,4}none|eyJ[A-Za-z0-9_-]{6,}\.|\bnull\b.*\b(token|session)|admin'--|\bauthorization:\s*bearer\s*$", re.I)
 ID_NUM = re.compile(r"(?<![\w.-])(\d{1,12})(?![\w.-])")
@@ -126,6 +150,10 @@ def _evidencia_payload(clase: str, trazas: list) -> Resultado:
     for t in trazas:
         if clase == "spring":
             vale = bool(patron.search(_ruta(t.url)))
+        elif clase == "secretos":
+            vale = bool(patron.search(_ruta(t.url))) or bool(RESPUESTA_CON_SECRETO.search((t.respuesta or "")[:3000]))
+        elif clase == "carga":
+            vale = bool(patron.search(_norm(t))) or "multipart" in (t.cabeceras or "").lower()
         else:
             vale = bool(patron.search(_norm(t)))
         if not vale:

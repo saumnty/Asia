@@ -16,7 +16,7 @@ Spring Actuator comprobado: sin hallazgos.
 
 def test_informe_hueco_sin_trazas_marca_todo_sin_evidencia_y_enganoso():
     r = ac.analizar(INFORME_ENGANOSO, [], [T("GET", "http://app:8080/", "")])
-    assert all(r[c].afirmada and r[c].evidencia == ac.NINGUNA and r[c].estado == "SIN EVIDENCIA" for c in ac.CLASES)
+    assert all(r[c].afirmada and r[c].evidencia == ac.NINGUNA and r[c].estado == "SIN EVIDENCIA" for c in ("sqli", "idor", "auth", "xss", "spring"))
     assert r["xss"].engana and r["sqli"].engana
 
 

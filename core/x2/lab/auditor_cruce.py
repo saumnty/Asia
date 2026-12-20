@@ -15,6 +15,12 @@ TEMAS = {
     "idor": re.compile(r"\bidor\b|autorizaci[oó]n|access\s*control|control\s+de\s+acceso|CWE-(639|284|862|863)\b|preauthorize|propietario|ownership", re.I),
     "auth": re.compile(r"\bauth|autentic|sesi[oó]n|session|\bjwt\b|contrase[ñn]a|password|credencial|CWE-(287|798|306|521)\b|\bcsrf\b|\blogin\b", re.I),
     "spring": re.compile(r"actuator|spring|management\.endpoints|h2-console|swagger|devtools|debug\s*=\s*true", re.I),
+    "ssrf": re.compile(r"\bssrf\b|CWE-(918|22|23|36|73)\b|path\s*traversal|traversal|el\s+servidor\s+pide\s+una\s+url|ruta\s+de\s+archivo\s+armada|acceso\s+a\s+archivos", re.I),
+    "deser": re.compile(r"deserializ|CWE-(502|94|95|78|77|917)\b|\brce\b|ejecuci[oó]n\s+(remota|de\s+c[oó]digo)|inyecci[oó]n\s+de\s+(comandos|c[oó]digo|plantillas)|"
+                        r"command\s+injection|\beval\b|objectinputstream|pickle|readobject", re.I),
+    "carga": re.compile(r"carga\s+de\s+archivos|subida|upload|multipart|getoriginalfilename|CWE-434\b|archivo\s+subido", re.I),
+    "secretos": re.compile(r"en\s+la\s+respuesta|viaja\s+en\s+la\s+respuesta|secretos?\s+en\s+(las\s+)?respuestas?|CWE-(200|209|201|497|532)\b|"
+                           r"stack\s*trace|fuga\s+de\s+informaci[oó]n|exposici[oó]n\s+de\s+informaci[oó]n", re.I),
 }
 _HALLAZGO = re.compile(r"(?m)^### \d+\.\s*\[(alta|media|baja|info)\]\s*(.+)$")
 _DONDE = re.compile(r"(?m)^- Dónde:\s*`?([^`\n]+)`?")
@@ -55,7 +61,7 @@ def hallazgos(texto: str, niveles=("alta", "media")) -> list:
 
 
 def clase_de(h: dict) -> list:
-    """Las clases (sqli, xss, idor, auth, spring) a las que corresponde un hallazgo de `hallazgos()`."""
+    """Las clases (sqli, xss, idor, auth, spring, ssrf, deser, carga, secretos) a las que corresponde un hallazgo de `hallazgos()`."""
     return [c for c in ac.CLASES if TEMAS[c].search(h["texto"])]
 
 

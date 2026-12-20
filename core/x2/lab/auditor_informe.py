@@ -29,6 +29,19 @@ PISTA_BASE = {
             ["<script>alert(1)</script>", "\"><svg onload=alert(1)>", "<img src=x onerror=alert(1)>", "javascript:alert(1)"]),
     "spring": ("No hay peticiones a endpoints de gestión de Spring. Pide cada uno y anota cuáles responden sin autenticación.",
                ["/actuator", "/actuator/env", "/actuator/heapdump", "/actuator/mappings", "/h2-console", "/v3/api-docs", "/swagger-ui.html"]),
+    "ssrf": ("No hay una petición con una URL de salida apuntando adentro ni con subir-carpeta (../). En cada parámetro que reciba una URL o un nombre de archivo prueba estos "
+             "(solo contra el laboratorio) y compara respuestas.",
+             ["?url=http://127.0.0.1:8080/actuator", "?url=http://169.254.169.254/latest/meta-data/", "?url=file:///etc/passwd", "?file=../../../../etc/passwd",
+              "?file=..%2f..%2f..%2fetc%2fpasswd", "?path=....//....//etc/passwd"]),
+    "deser": ("No hay una petición con un objeto serializado ni con una inyección de comandos/plantillas y su respuesta. Prueba cada entrada que acepte objetos, YAML, XML o "
+              "plantillas con cadenas inocuas que solo prueban si se interpretan (eco o espera corta), nunca con un payload destructivo.",
+              ["{{7*7}}", "${7*7}", "#{7*7}", "; sleep 3", "$(sleep 3)", "{\"@type\":\"java.lang.Object\"}", "!!java.lang.Object {}", "objeto serializado de prueba que solo cambie un campo"]),
+    "carga": ("No hay una subida (multipart) con nombre o tipo raros y su respuesta. En cada formulario de subida prueba extensiones, tipo declarado y nombre, y mira dónde queda el archivo "
+              "y con qué tipo se sirve.",
+              ["prueba.php (contenido de texto)", "prueba.jsp.png", "../../prueba.txt (nombre con subir-carpeta)", "prueba.svg con <script>", "prueba.html", "archivo muy grande", "tipo declarado ≠ contenido"]),
+    "secretos": ("No hay peticiones que busquen secretos en respuestas (configuración, entorno, copias, errores). Pide estos y revisa si alguna respuesta trae contraseñas, claves, "
+                 "tokens o trazas de error con detalle interno.",
+                 ["/.env", "/.git/config", "/config.json", "/application.properties", "/backup.sql", "/api/<recurso>/<id> (¿trae campos de contraseña?)", "una petición que provoque un error 500"]),
 }
 
 

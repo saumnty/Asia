@@ -50,6 +50,12 @@ CATEGORIAS = {
                    "No veo certificados fijados en configuraciones nativas ni el comportamiento real de la red."),
     "plataforma-movil": ("Plataforma móvil (WebView, componentes exportados)", (DART, KOTLIN, JAVA, CONFIG),
                          "Solo AndroidManifest.xml e Info.plist declarados; no veo permisos concedidos en tiempo de ejecución ni Intents entre apps."),
+    "carga-archivos": ("Carga de archivos (subidas)", (PYTHON, JS, JAVA, KOTLIN),
+                       "Veo que se guarda el archivo con el nombre que manda el cliente o sin filtro de tipo en la misma línea; no sé qué comprueba el resto "
+                       "de la app (antivirus, carpeta aislada, límites del servidor)."),
+    "secretos-respuesta": ("Secretos en las respuestas", (PYTHON, JS, JAVA, KOTLIN),
+                           "Solo veo valores con nombre de secreto escritos dentro de la respuesta; un secreto con otro nombre, o un objeto entero que lo "
+                           "lleve dentro, no lo veo."),
     "archivos": ("Acceso a archivos (path traversal)", (PYTHON, JS, JAVA, KOTLIN),
                  "Necesito ver la entrada del usuario y la ruta en la misma línea; si pasan por una variable intermedia, no lo veo."),
 }
@@ -601,6 +607,61 @@ EXISTENTES = {
                   "Con una copia vieja guardada, podría hacer que la app vuelva a un estado anterior (PIN o parámetros más débiles, datos borrados).",
                   "Guarda en la copia una versión y un contador que solo suba, y rechaza restaurar una copia más vieja que lo local."),
 }
+
+# ---------------------------------------------------------------------- carga de archivos y secretos en respuestas (clases propias del cruce de /laboratorio revisar)
+_ATAQUE_CARGA = ("Podría subir un archivo con extensión o nombre peligroso (un script, un HTML con código, un nombre con subir-carpeta) para que el servidor "
+                 "lo guarde donde luego se ejecuta, se sirve a otros o pisa un archivo propio.")
+_FIX_CARGA = ("Genera tú el nombre (un UUID), limita extensión, tipo y tamaño con una lista de permitidos, guarda fuera de la carpeta web y no ejecutes "
+              "ni sirvas lo subido con su tipo original.")
+_ATAQUE_SECRETO_RESP = "Quien llame a ese endpoint (o vea el error) se llevaría contraseñas, claves o tokens que nunca debieron salir del servidor."
+_FIX_SECRETO_RESP = "Devuelve solo los campos necesarios (un objeto de salida aparte), nunca contraseñas, claves ni tokens ajenos, y mensajes de error genéricos."
+REGLAS += [
+    Regla("carga-jvm", "carga-archivos", JVM,
+          _r(r"\.transferTo\s*\([^;\n]{0,160}getOriginalFilename\s*\(\s*\)|"
+             r"\b(?:new\s+File|Paths\.get|Path\.of)\s*\([^)\n]{0,120}getOriginalFilename\s*\(\s*\)|\.resolve\s*\(\s*[A-Za-z_]\w{0,20}\.getOriginalFilename\s*\(\s*\)"),
+          MEDIA, "Archivo subido guardado con el nombre que manda el cliente",
+          _ATAQUE_CARGA, _FIX_CARGA, ("A04:2021", "CWE-434", "CWE-22", "ASVS-V12.1.1"),
+          "Se guarda un archivo subido usando getOriginalFilename() como parte de la ruta.",
+          sin=_r(r"UUID|randomUUID|FilenameUtils\.getName|sanitiz|normalize\(\)")),
+    Regla("carga-py", "carga-archivos", (PYTHON,),
+          _r(r"\brequest\.files(?:\[[^\]\n]{1,40}\]|\.get\s*\([^)\n]{0,40}\))\s*\.save\s*\(|\b(?:file|archivo|upload|f)\.save\s*\([^)\n]{0,120}\.filename|"
+             r"\bos\.path\.join\s*\([^)\n]{0,100}\b(?:file|archivo|upload|f)\.filename"),
+          MEDIA, "Archivo subido guardado sin comprobar nombre ni tipo",
+          _ATAQUE_CARGA, _FIX_CARGA, ("A04:2021", "CWE-434", "CWE-22", "ASVS-V12.1.1"),
+          "Se guarda un archivo subido con .save() usando el nombre que manda el cliente.",
+          sin=_r(r"secure_filename|uuid|allowed_file|ALLOWED_EXTENSIONS")),
+    Regla("carga-js", "carga-archivos", (JS,),
+          _r(r"\bmulter\s*\(\s*(?:\)|\{(?![^}\n]{0,200}fileFilter)[^}\n]{0,200}\}\s*\))|\breq\.files?\.\w{1,30}\.mv\s*\(|"
+             r"\bfs\.(?:writeFile|writeFileSync|rename|renameSync|copyFile)\s*\([^)\n]{0,100}(?:originalname|req\.file\.name|file\.name)"),
+          MEDIA, "Archivo subido guardado sin filtro de tipo ni nombre propio",
+          _ATAQUE_CARGA, _FIX_CARGA, ("A04:2021", "CWE-434", "CWE-22", "ASVS-V12.1.1"),
+          "Se recibe una subida con multer sin fileFilter, o se guarda con el nombre original del cliente.",
+          sin=_r(r"fileFilter|uuid|randomUUID|path\.basename")),
+    Regla("secreto-resp-py", "secretos-respuesta", (PYTHON,),
+          _r(r"(?i)\bjsonify\s*\([^)\n]{0,200}\b(?:password|passwd|secret|api_?key|private_?key|token)\w{0,10}\b|"
+             r"\breturn\s+\{[^}\n]{0,200}[\"'](?:password|passwd|secret\w{0,10}|api_?key|private_?key)[\"']\s*:|"
+             r"\breturn\s+(?:jsonify\s*\(\s*)?(?:dict\s*\(\s*)?os\.environ\b|(?:Response|HttpResponse)\s*\(\s*(?:traceback\.format_exc|str\s*\(\s*e\s*\))"),
+          MEDIA, "Un valor secreto o un error interno viaja en la respuesta",
+          _ATAQUE_SECRETO_RESP, _FIX_SECRETO_RESP, ("A01:2021", "CWE-200", "CWE-209", "ASVS-V8.3.4"),
+          "Se escribe en la respuesta un campo con nombre de secreto, el entorno o el detalle de un error.",
+          sin=_r(r"(?i)\*{3}|redact|mask|\[REDACTED\]")),
+    Regla("secreto-resp-js", "secretos-respuesta", (JS,),
+          _r(r"(?i)\bres\.(?:json|send|status\s*\(\s*\d{3}\s*\)\.(?:json|send))\s*\(\s*(?:\{[^}\n]{0,200}\b(?:password|passwd|secret\w{0,10}|api_?key|private_?key)\b|"
+             r"process\.env\b|(?:err|error|e)\.stack\b)"),
+          MEDIA, "Un valor secreto o un error interno viaja en la respuesta",
+          _ATAQUE_SECRETO_RESP, _FIX_SECRETO_RESP, ("A01:2021", "CWE-200", "CWE-209", "ASVS-V8.3.4"),
+          "Se escribe en la respuesta un campo con nombre de secreto, el entorno o la traza de un error.",
+          sin=_r(r"(?i)redact|mask|\[REDACTED\]|\*{3}")),
+    Regla("secreto-resp-jvm", "secretos-respuesta", JVM,
+          _r(r"(?i)\bResponseEntity\.(?:ok|status\s*\([^)\n]{0,20}\)\.body)\s*\([^;\n]{0,160}\b(?:get)?(?:password|passwd|secret|apiKey|privateKey)\w{0,10}\b|"
+             r"\.put\s*\(\s*\"(?:password|passwd|secret\w{0,10}|api_?key|private_?key)\"\s*,|"
+             r"\bprintStackTrace\s*\(\s*(?:response|resp|res)\.getWriter\s*\(\s*\)"),
+          MEDIA, "Un valor secreto o un error interno viaja en la respuesta",
+          _ATAQUE_SECRETO_RESP, _FIX_SECRETO_RESP, ("A01:2021", "CWE-200", "CWE-209", "ASVS-V8.3.4"),
+          "Se devuelve en la respuesta un campo con nombre de secreto o el detalle de un error.",
+          ambito=_r(r"@RestController|@Controller|@RequestMapping|@GetMapping|@PostMapping|HttpServletResponse|ResponseEntity|call\.respond"),
+          sin=_r(r"(?i)\*{3}|redact|mask|\[REDACTED\]|@JsonIgnore")),
+]
 
 # Alias de reglas existentes que comparten ficha
 EXISTENTES["servidor/comparación"] = EXISTENTES["servidor"]
