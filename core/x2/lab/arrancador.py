@@ -355,6 +355,28 @@ def asegurar(brain, nombre: str, engine, ask, arranques=None) -> Arranque:
     return a
 
 
+def _aislada(h, m) -> str:
+    """'' si el compose de la fila (ya resuelto por `docker compose config`) no publica puertos y todas sus redes son internas; si no, el motivo."""
+    rc, out, _ = m.correr(["docker", "compose", *[x for f in h.archivos for x in ("-f", f)], "config", "--format", "json"], h.carpeta, _entorno(h), 60)
+    try:
+        cfg = json.loads(out) if rc == 0 else None
+    except ValueError:
+        cfg = None
+    if not isinstance(cfg, dict):
+        return "no pude comprobar su compose (`docker compose config`): sin esa comprobación no lo expongo."
+    for nombre, svc in (cfg.get("services") or {}).items():
+        if not isinstance(svc, dict):
+            return "su compose tiene un servicio ilegible."
+        if svc.get("ports"):
+            return f"el servicio «{nombre}» publica puertos: Camelot es vulnerable a propósito y no puede quedar expuesto."
+        if svc.get("network_mode") or not svc.get("networks"):
+            return f"el servicio «{nombre}» no usa una red propia del compose."
+    redes = cfg.get("networks") or {}
+    if not redes or not all(isinstance(r, dict) and r.get("internal") is True for r in redes.values()):
+        return "alguna red de su compose no es `internal: true` (tendría salida a internet)."
+    return ""
+
+
 def _levantar(brain, h, m, engine, ask, a: Arranque):
     if not m.docker_responde():
         exe = m.ubicar_docker_desktop(_docker_fijado(brain)) if not m.docker_desktop_abierto() else ""
@@ -383,6 +405,11 @@ def _levantar(brain, h, m, engine, ask, a: Arranque):
             esperado += PASO_S
         if a.prendio_docker:
             a.notas.append(f"Asia abrió Docker Desktop y `docker info` respondió tras ~{esperado} s.")
+    if h.servicio:
+        motivo = _aislada(h, m)
+        if motivo:
+            a.avisos.append(f"{h.nombre}: no lo levanto, {motivo}")
+            return
     ya_arriba = bool(m.correr(argv_compose(h, "ps"), h.carpeta, _entorno(h), 60)[1].strip())   # ya corría (solo no respondía): no es de Asia
     ok, motivo, _ = _compose(brain, engine, ask, h, m, "up", f"{h.nombre} no responde en {_donde(h)}. Lo levanto con docker compose up -d.")
     if not ok:

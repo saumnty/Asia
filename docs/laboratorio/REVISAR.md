@@ -88,3 +88,10 @@ SQLi, IDOR, auth/sesiones, XSS, config Spring y, nuevas, **SSRF/path traversal**
 
 ### Título de la terminal (20-dic)
 Tras llamar a Claude Code (`/delegar` o segunda opinión) el título de la pestaña ya no queda en «claude»: `delegar.titulo_terminal` lo guarda antes y lo restaura al terminar, también si falla (Windows; sin consola no hace nada).
+
+### Arreglos de la revisión de Opus 5.5 sobre la corrida nueva (20-dic)
+- Con `--nueva` solo se audita la tarea que se lanzó: si la «última tarea» de ARTEX es otra, no se audita.
+- Antes del `up`, el arrancador comprueba el compose de Camelot con `docker compose config --format json`: sin puertos publicados y con todas las redes `internal: true`; si no se puede comprobar, no lo levanta.
+- El token de `corrida.Api` solo viaja al puerto 8787; un Ctrl+C durante la espera no ofrece apagar ARTEX con la tarea viva.
+- El cerco «Allow · Domain (exact)» es una lista de permitidos en ARTEX (con reglas allow, los activos que no coinciden se rechazan: `db/asset_intercept_match.go`); no frena la red de los workers, que sigue siendo la del contenedor de ARTEX.
+- Conocido y sin cambiar: los regex nuevos de evidencia pueden dar algún falso «probado» (p. ej. una IP tipo `10.5` en un cuerpo, o `access_token` en la respuesta de un login), y `repos_permitidos` permite `C:\lab\artex-src` entero (incluye su `data/`).

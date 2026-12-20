@@ -50,6 +50,9 @@ class MundoFalso:
         if argv[-3:] == ["-q", "--status", "running"]:           # el «¿ya corre el contenedor?» no es una acción
             self.sondeos.append(env)
             return 0, "abc123\n" if self.ya_arriba else "", ""
+        if argv[-3:-1] == ["config", "--format"]:                  # la comprobación de aislamiento de Camelot
+            return 0, json.dumps(self.config) if hasattr(self, "config") else json.dumps(
+                {"services": {"app": {"networks": {"lab": None}}, "db": {"networks": {"lab": None}}}, "networks": {"lab": {"internal": True}}}), ""
         self.comandos.append((list(argv), cwd, dict(env)))
         if argv[-1] == "restart":
             self.reiniciado = True
@@ -550,3 +553,16 @@ def test_ubicar_rechaza_rutas_de_red_y_la_ficha_del_permiso_lleva_la_ruta(tmp_pa
     monkeypatch.setattr(arrancador, "_permiso", lambda b, e, a, ficha, *r, **k: visto.append(ficha) or original(b, e, a, ficha, *r, **k))
     arr.asegurar(brain, "artex", engine, con_si([]))
     assert any("C:/Docker/Docker Desktop.exe" in f for f in visto)
+
+
+def test_camelot_no_se_levanta_si_su_compose_publica_puertos_o_tiene_red_abierta(tmp_path, monkeypatch):
+    base = arr.REGISTRO["camelot"]
+    monkeypatch.setitem(arr.REGISTRO, "camelot", arr.Herramienta(**{**base.__dict__, "carpeta": str(tmp_path / "lab" / "camelot")}))
+    for config in ({"services": {"app": {"networks": {"lab": None}, "ports": ["8080:8080"]}}, "networks": {"lab": {"internal": True}}},
+                   {"services": {"app": {"networks": {"lab": None}}}, "networks": {"lab": {}}},
+                   {"services": {"app": {"network_mode": "host"}}, "networks": {"lab": {"internal": True}}}):
+        mundo = MundoFalso(fallan_salud=2)
+        mundo.config = config
+        brain, engine = montar(tmp_path, monkeypatch, mundo)
+        a = arr.asegurar(brain, "camelot", engine, con_si([]))
+        assert not a.listo and mundo.comandos == [] and any("no lo levanto" in x for x in a.avisos)

@@ -175,3 +175,14 @@ def test_el_cuerpo_sale_solo_de_la_fila_autorizada():
     c = corrida.cuerpo_tarea(corrida.OBJETIVOS["app"], 9, 5)
     assert set(c) == {"name", "description", "goal", "llm_profile_id", "company_ids", "intercept_rules"}
     assert c["intercept_rules"][0]["pattern"] == "app" and c["intercept_rules"][0]["action"] == "allow"
+
+
+def test_revisar_nueva_no_audita_si_la_ultima_tarea_de_artex_no_es_la_lanzada(tmp_path, monkeypatch):
+    from test_lab_auditor_api_fixtures import http
+    api = ApiFalsa()
+    brain, _ = preparar(tmp_path, monkeypatch, api, delegar=lambda m: RESPUESTA)
+    brain.http_auditor = http                    # el fixture devuelve otra tarea como la última
+    codigo(tmp_path)
+    brain.ask_auditor = con_si([])
+    texto = cableado.comando(brain, f'/laboratorio revisar "{tmp_path / "codigo"}" --nueva')
+    assert "no audito una tarea ajena" in texto

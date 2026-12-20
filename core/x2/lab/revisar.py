@@ -388,12 +388,12 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
     sin_cubrir += [a for a in arranque.avisos if a and "modo simulado" not in a]
 
     # (i) corrida nueva (`--nueva`): Camelot + tarea nueva en ARTEX, con tu «sí», y se espera a que termine. Sin `--nueva` solo avisa.
-    tarea_nueva = True
+    tarea_nueva, tid_lanzada = True, None
     if nueva is not None:
         if arranque.listo:
             from core.x2.lab import corrida
-            tid, aviso_fresca = corrida.lanzar(brain, nueva, engine, ask, arranques)
-            tarea_nueva = tid is not None
+            tid_lanzada, aviso_fresca = corrida.lanzar(brain, nueva, engine, ask, arranques)
+            tarea_nueva = tid_lanzada is not None
         else:
             tarea_nueva, aviso_fresca = False, "No lancé la corrida nueva: ARTEX no quedó prendido."
     else:
@@ -414,6 +414,10 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
             ent, resultados, avisos_artex, motivo_artex = auditor.analizar_artex(brain, engine, ask, "api")
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
             ent, resultados, avisos_artex, motivo_artex = None, None, [], f"La lectura de ARTEX falló ({type(e).__name__})."
+    if tid_lanzada is not None and ent is not None and resultados is not None and ent.tarea != f"tarea-{tid_lanzada}":
+        # la «última tarea» de ARTEX no es la que se lanzó (otra más nueva): no se audita una tarea ajena
+        ent, resultados, avisos_artex = None, None, []
+        motivo_artex = f"la última tarea de ARTEX no es la #{tid_lanzada} que se lanzó (hay otra más nueva): no audito una tarea ajena."
     artex_ok = resultados is not None
     if not artex_ok:
         sin_cubrir.append(f"ARTEX NO se auditó: {motivo_artex or 'sin datos'}" + " Sin ARTEX el veredicto no puede ser SÓLIDO.")

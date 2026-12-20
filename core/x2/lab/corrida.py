@@ -68,11 +68,12 @@ class Api:
         self.base = base
 
     def _llamar(self, metodo, ruta, cuerpo=None) -> tuple:
-        if not auditor_datos.url_api_valida(self.base) or not ruta.startswith("/api/"):
+        m = auditor_datos._URL_API.match(str(self.base or "").strip())
+        if not m or not ruta.startswith("/api/"):
             return 0, ""
         cabeceras = {"Accept": "application/json"}
         token = os.environ.get(arrancador.VARIABLE_TOKEN, "").strip()
-        if token:
+        if token and m.group(2) == auditor_datos.PUERTO_TOKEN:     # el token solo viaja al puerto de la IU
             cabeceras["Authorization"] = f"Bearer {token}"
         datos = None
         if cuerpo is not None:
@@ -195,6 +196,14 @@ def lanzar(brain, objetivo: Objetivo, engine, ask, arranques: list) -> tuple:
     arrancador._anotar(brain, h_artex, "crear tarea", f"estado {estado}")
     if not _ID_TAREA.match(tid):
         return None, f"ARTEX no creó la tarea (estado {estado}" + (": ¿perfil sin clave o goal rechazado?" if estado == 400 else "") + ")."
+    try:
+        return _esperar_tarea(cliente, m, tid, arranques)
+    except BaseException:                      # Ctrl+C u otro fallo con la tarea viva: no se ofrece apagar nada
+        _conservar(arranques)
+        raise
+
+
+def _esperar_tarea(cliente, m, tid, arranques) -> tuple:
     esperado = 0
     ultimo = ""
     while True:
