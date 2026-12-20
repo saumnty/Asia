@@ -63,7 +63,14 @@ para poder revisar o revertir los cambios.
 - Capa de proveedores: la configuración vive en `settings["proveedores_2_0"]` (ejemplo en docs/PROVEEDORES_2_0.md); tope por defecto de 5 USD al mes con aviso al 80 %; las tarifas siguen en 0 hasta poner las reales.
 - Documentos: pypdf instalado en el `.venv`; límite de 10 MB solo para docx/xlsx/pptx/pdf (1 MB para el resto). Sin embeddings por ahora.
 
-### Estado de 2.x (12-dic-2026)
+### Estado de 2.x (20-dic-2026)
+
+`main` llega solo hasta v2.0 (ec37d25, 15-dic); lo posterior vive en ramas locales sin fusionar ni subir: `laboratorio-revisar` (la más completa:
+cifrado, proveedores-claude, laboratorio fuente/estándares/ARTEX real/auditor con la API real, `/laboratorio revisar` real el 20-dic con arranque
+automático, Ghidra real y modelo sin censura) y, aparte, `maraton-2x` (Brave real simulado, proveedores gratis, CLI-Anything, bots) y `avatar-boxer`
+(sin probar). ✅ solo lo hecho y probado por Santiago o con prueba real; el detalle por rama y los PRÓXIMOS están en docs/planes/HOJA_DE_RUTA.md.
+
+#### Estado anterior (12-dic-2026)
 
 Todo detrás de `asia_2_x` (apagado; `asia_2_0` también). Con datos simulados y sin probar a mano: `/imagen` (solo Pillow),
 texto en vivo, `/dispositivos` (capa 1, sin sockets) y Duet `/avisos`. Shannon (KeygraphHQ, AGPL-3.0) es un mirror de solo

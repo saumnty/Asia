@@ -655,7 +655,7 @@ dice que Gmail no está conectado.
 Quita `asia_2_x` (y cualquier `searxng_url` que no quieras dejar) de tu `settings.json`; si instalaste SearXNG y no lo
 quieres, `docker stop searxng` lo para.
 
-## Cifrado (17-dic, rama `cifrado`; a mano, nada probado por ti)
+## Cifrado (17-dic, rama `cifrado`; C1–C12 probadas a mano por ti ✅, ajustes hechos el 17-dic)
 
 Con `"asia_2_x": true`, en la terminal de Asia (la contraseña se pide oculta: no sirve la ventanita ni la voz). Quita la clave al
 terminar. Usa un archivo de prueba, no uno importante.

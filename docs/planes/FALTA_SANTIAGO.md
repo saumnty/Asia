@@ -252,3 +252,18 @@ sitio: `docs\laboratorio\ARTEX_RUNBOOK.md` (si algo cambia, se edita ahí).
 - **Bloquea el PUNTO 2 (fixtures reales)**: la API de ARTEX en http://127.0.0.1:8787 responde 401 sin token y `ARTEX_API_TOKEN` no está en el entorno. No hay token estático: es un **JWT** que da `POST /api/auth/login` con la contraseña de admin que pusiste al inicializar ARTEX (dura 7 días; ver `docs/laboratorio/ARTEX_API.md`).
 - Cómo sacarlo sin pegarlo en ningún archivo ni en el chat (PowerShell): `$r = Invoke-RestMethod -Method Post http://127.0.0.1:8787/api/auth/login -ContentType application/json -Body (@{password = Read-Host 'Contraseña de ARTEX'} | ConvertTo-Json); $env:ARTEX_API_TOKEN = $r.token`. Si el login pide otro nombre de campo, míralo en `server/auth.go:652` de la fuente. Luego abre Claude Code desde esa misma ventana para que herede la variable.
 - Con eso se capturan lista de tareas, informe, hallazgos, cobertura y trazas de la tarea de Camelot como fixtures redactados y se siguen los PUNTOS 3 y 4.
+
+
+## 20-dic (rama `laboratorio-revisar`): lo que te toca
+
+Nada se instaló; `settings.json` sin tocar. Todo tras `asia_2_x` y simulado salvo `"laboratorio_artex_2x": {"real": true}`.
+
+| Qué | Cómo |
+|---|---|
+| Probar la corrida nueva | `/laboratorio artex correr app` (solo lanza una tarea nueva y espera) o `/laboratorio revisar C:\Projects\Camelot --nueva`. Antes, en la IU de ARTEX debe existir el perfil de modelo **«Asia»** y la empresa **«Camelot-lab»** (Asia no los crea). Te pide «sí» a abrir Docker, levantar Camelot y ARTEX, conectar la red, el login, **crear la tarea** y, al final, a apagar lo que prendió. Gasta tu modelo mientras corre (tope de espera 30 min). |
+| Probar `/laboratorio artex preparar` | ahora acepta las carpetas del registro (`C:\lab\camelot`, `C:\lab\artex-src`). |
+| Ver las 4 clases nuevas | una revisión sin evidencia de SSRF/path traversal, deserialización/RCE, carga de archivos y secretos en respuestas sale en PARCIAL; las pistas para ARTEX están en el informe. |
+| Fusionar ramas | `main` sigue en v2.0 (ec37d25). Lo posterior vive en `laboratorio-revisar` (la más completa) y, aparte, `maraton-2x` y `avatar-boxer`. Nada se fusionó ni se subió: el push y la fusión los haces tú. |
+| Avatar bóxer (rama `avatar-boxer`) | sin probar por ti. |
+| Brave real (rama `maraton-2x`) | falta tu `BRAVE_API_KEY` (variable de entorno), precio y condiciones y la prueba real con ≥ 2 fuentes. |
+| Shannon | solo la fila deshabilitada y la lista de lo que falta (docs/laboratorio/REVISAR.md); no se conecta. |
