@@ -1,0 +1,353 @@
+"""Arrancador genérico de herramientas del laboratorio (2.x): deja prendida la herramienta que /laboratorio revisar necesita y,
+al final, ofrece apagar SOLO lo que Asia prendió.
+
+Una herramienta es una fila del REGISTRO (carpeta compose, archivos compose, contenedor, URL de salud). Para sumar otra (Shannon…)
+se agrega una fila con `registrar(Herramienta(...))`: ver docs/laboratorio/REVISAR.md. Nada de esto abre puertos: los comandos salen
+de la fila (nunca del texto de un usuario), con `-f` de archivos .yml sueltos dentro de C:\\lab, y la salud/login solo van a 127.0.0.1.
+
+Flujo de `asegurar`: salud → (¿Docker Desktop corre? si no, tu «sí» para abrirlo) → tu «sí» para `docker compose up -d` → espera con
+tope → si responde vacío/000, un `restart` con tu «sí». `cerrar` pregunta si apaga lo que Asia prendió (y solo eso) y borra el token.
+
+Token: si falta o la API da 401, se pide usuario y contraseña con entrada OCULTA (core/x2/secreto.py), un único login a
+127.0.0.1:<puerto>/api/auth/login, y el JWT queda SOLO en la variable ARTEX_API_TOKEN de ESTE proceso: nunca en disco, bitácora, informe
+ni mensaje; se quita al terminar la revisión. La contraseña no se guarda ni se vuelve a usar.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from core.permissions import EJECUTAR, RED, Request
+from core.x2.comun import puerta
+from core.x2.lab import auditor_datos, banco_pruebas
+
+TOPE_SALUD_S = 120            # cuánto espero a que la herramienta responda antes de rendirme (o de pedir el restart)
+TOPE_DOCKER_S = 120           # lo mismo para que Docker Desktop esté listo
+PASO_S = 5
+VARIABLE_TOKEN = "ARTEX_API_TOKEN"
+
+_NOMBRE = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
+_YML = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$")
+_LOOPBACK = re.compile(r"^http://(localhost|127\.0\.0\.1):(\d{2,5})(/[A-Za-z0-9_./-]*)?$")
+
+
+@dataclass(frozen=True)
+class Herramienta:
+    nombre: str
+    carpeta: str                    # donde están los compose (dentro de C:\lab)
+    archivos: tuple                 # docker-compose*.yml, en orden de `-f`
+    contenedor: str                 # solo informativo (mensajes)
+    salud: str                      # http://127.0.0.1:<puerto>/<ruta> sin sesión
+    login: str = ""                 # ruta del login (vacío = no necesita token)
+    sonda_sesion: str = "/api/tasks"    # ruta que da 401 sin sesión
+
+
+REGISTRO = {
+    "artex": Herramienta("artex", "C:/lab/artex-src", ("docker-compose.yml", "docker-compose.desktop.yml"), "artex-src-artex-1",
+                         "http://127.0.0.1:8787/api/health", login="/api/auth/login"),
+    # Shannon y las demás: ver docs/laboratorio/REVISAR.md («Sumar una herramienta»). Aún sin conectar a propósito.
+}
+
+
+def registrar(h: Herramienta):
+    """Suma una herramienta al registro (las pruebas y futuras herramientas). No arranca nada."""
+    REGISTRO[h.nombre] = h
+
+
+def invalida(h: Herramienta, raiz: Path) -> str:
+    """Motivo por el que la fila no vale (vacío = vale): nombre sencillo, carpeta dentro de C:\\lab, .yml sueltos y salud en loopback."""
+    if not _NOMBRE.match(h.nombre):
+        return "nombre de herramienta no válido"
+    if not banco_pruebas._dentro(h.carpeta, raiz):
+        return f"la carpeta no está dentro de {raiz}"
+    if not h.archivos or not all(_YML.match(a) for a in h.archivos):
+        return "los archivos compose tienen que ser .yml sueltos, sin rutas"
+    if not _LOOPBACK.match(h.salud):
+        return "la URL de salud solo puede ser http://127.0.0.1 o localhost con puerto"
+    if h.login and not h.login.startswith("/api/"):
+        return "la ruta de login tiene que empezar por /api/"
+    return ""
+
+
+def argv_compose(h: Herramienta, verbo: str) -> list:
+    if verbo not in ("up", "restart", "stop"):
+        raise ValueError(verbo)
+    return ["docker", "compose", *[x for a in h.archivos for x in ("-f", a)], verbo, *(["-d"] if verbo == "up" else [])]
+
+
+# ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas con brain.mundo_arrancador)
+
+class Mundo(banco_pruebas.Ejecutor):
+    """Lo que toca el equipo: salud, Docker y login. Las pruebas ponen uno falso en `brain.mundo_arrancador`."""
+
+    def salud(self, url: str) -> int:
+        if not _LOOPBACK.match(url):
+            return 0
+        try:
+            abrir = urllib.request.build_opener(urllib.request.ProxyHandler({}), auditor_datos._SinRedirecciones).open
+            with abrir(urllib.request.Request(url, method="GET"), timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as error:
+            return error.code
+        except (urllib.error.URLError, OSError, ValueError):
+            return 0
+
+    def docker_responde(self) -> bool:
+        rc, _, _ = self.correr(["docker", "info"], None, banco_pruebas.entorno_limpio(), 20)
+        return rc == 0
+
+    def abrir_docker_desktop(self) -> bool:
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), "C:/Program Files"):
+            exe = Path(base or "C:/Program Files") / "Docker" / "Docker" / "Docker Desktop.exe"
+            if exe.is_file():
+                try:
+                    subprocess.Popen([str(exe)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     creationflags=banco_pruebas.NO_VENTANA | getattr(subprocess, "DETACHED_PROCESS", 0))
+                    return True
+                except OSError:
+                    return False
+        return False
+
+    def login(self, base: str, ruta: str, usuario: str, clave: str) -> tuple:
+        """(estado, token|None). POST de un solo intento a 127.0.0.1; sin proxy, sin redirecciones, respuesta con tope."""
+        if not auditor_datos.url_api_valida(base) or not ruta.startswith("/api/"):
+            return 0, None
+        cuerpo = json.dumps({"username": usuario, "password": clave}).encode("utf-8")
+        peticion = urllib.request.Request(base.rstrip("/") + ruta, data=cuerpo, method="POST",
+                                          headers={"Content-Type": "application/json", "Accept": "application/json"})
+        abrir = urllib.request.build_opener(urllib.request.ProxyHandler({}), auditor_datos._SinRedirecciones).open
+        try:
+            with abrir(peticion, timeout=10) as r:
+                datos = json.loads(r.read(65536).decode("utf-8", "replace"))
+                token = datos.get("token") if isinstance(datos, dict) else None
+                return r.status, token if isinstance(token, str) and token.count(".") == 2 else None
+        except urllib.error.HTTPError as error:
+            return error.code, None
+        except (urllib.error.URLError, OSError, ValueError):
+            return 0, None
+
+
+def mundo(brain):
+    return getattr(brain, "mundo_arrancador", None) or Mundo()
+
+
+@dataclass
+class Arranque:
+    herramienta: str
+    ya_corria: bool = False
+    prendio_herramienta: bool = False
+    prendio_docker: bool = False
+    token_puesto: bool = False
+    listo: bool = False
+    avisos: list = field(default_factory=list)
+    notas: list = field(default_factory=list)       # lo que se hizo, para el informe
+
+
+# ------------------------------------------------------------------ permisos y bitácora
+
+def _anotar(brain, h: Herramienta, accion: str, resultado: str):
+    """Una línea por acción real: fecha, herramienta, acción y resultado. Nunca salidas, usuario, contraseña ni token."""
+    from datetime import datetime
+    from core.permissions import audit
+    ruta = banco_pruebas.ruta_bitacora(brain).with_name("arrancador_lab.jsonl")
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(json.dumps(audit.redacted({"fecha": datetime.now().isoformat(timespec="seconds"), "herramienta": h.nombre,
+                                               "accion": accion, "resultado": resultado}), ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def _permiso(brain, engine, ask, ficha: str, detalle: str, nivel=EJECUTAR):
+    return puerta(brain.settings, engine, Request("comando", "ejecutar", ficha, nivel=nivel, origen="laboratorio-arrancador", detalle=detalle), ask)
+
+
+def _esperar_salud(h, m, tope=TOPE_SALUD_S) -> bool:
+    esperado = 0
+    while True:
+        if 200 <= m.salud(h.salud) < 400:
+            return True
+        if esperado >= tope:
+            return False
+        m.esperar(PASO_S)
+        esperado += PASO_S
+
+
+def _compose(brain, engine, ask, h, m, verbo: str, detalle: str):
+    """(ok, motivo). Un `docker compose -f … <verbo>` de la fila, con tu «sí»."""
+    argv = argv_compose(h, verbo)
+    paso = _permiso(brain, engine, ask, " ".join(argv), f"{detalle} Corre en tu PC dentro de {h.carpeta}; no instala ni descarga nada ni abre puertos fuera de 127.0.0.1.")
+    if not paso:
+        return False, paso.motivo or f"No dijiste que sí a `docker compose {verbo}`."
+    rc, _, err = m.correr(argv, h.carpeta, banco_pruebas.entorno_limpio(), 180)
+    _anotar(brain, h, f"compose {verbo}", "ok" if rc == 0 else f"código {rc}")
+    return (rc == 0), ("" if rc == 0 else f"`docker compose {verbo}` falló (código {rc}): {err.strip()[:160]}")
+
+
+# ------------------------------------------------------------------ arrancar
+
+def asegurar(brain, nombre: str, engine, ask) -> Arranque:
+    """Deja la herramienta respondiendo (o dice por qué no). No revienta: todo lo que falla vuelve como aviso."""
+    a = Arranque(nombre)
+    h = REGISTRO.get(nombre)
+    if h is None:
+        a.avisos.append(f"No conozco la herramienta «{nombre}» del laboratorio.")
+        return a
+    motivo = invalida(h, banco_pruebas.raiz_lab(brain))
+    if motivo:
+        a.avisos.append(f"{nombre}: la fila del registro no vale ({motivo}); no arranco nada.")
+        return a
+    if not banco_pruebas.modo_real(brain):
+        a.avisos.append(f"{nombre}: modo simulado, no arranco nada.")
+        return a
+    m = mundo(brain)
+    try:
+        if 200 <= m.salud(h.salud) < 400:
+            a.ya_corria = a.listo = True
+            a.notas.append(f"{nombre} ya estaba corriendo (no lo prendí yo, así que no lo apagaré).")
+        else:
+            _levantar(brain, h, m, engine, ask, a)
+        if a.listo and h.login:
+            _asegurar_token(brain, h, m, engine, ask, a)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        a.listo = False
+        a.avisos.append(f"{nombre}: el arranque falló ({type(error).__name__}).")
+    return a
+
+
+def _levantar(brain, h, m, engine, ask, a: Arranque):
+    if not m.docker_responde():
+        paso = _permiso(brain, engine, ask, "abrir Docker Desktop", "Docker no responde. Abro Docker Desktop (el programa de tu PC); no instala nada.")
+        if not paso:
+            a.avisos.append(f"{h.nombre}: Docker no está corriendo y " + (paso.motivo or "no dijiste que sí a abrir Docker Desktop."))
+            return
+        if not m.abrir_docker_desktop():
+            _anotar(brain, h, "abrir Docker Desktop", "no se pudo")
+            a.avisos.append(f"{h.nombre}: no encontré Docker Desktop para abrirlo; ábrelo tú y reintenta.")
+            return
+        a.prendio_docker = True
+        _anotar(brain, h, "abrir Docker Desktop", "ok")
+        esperado = 0
+        while not m.docker_responde():
+            if esperado >= TOPE_DOCKER_S:
+                a.avisos.append(f"{h.nombre}: Docker Desktop no quedó listo en {TOPE_DOCKER_S} s.")
+                return
+            m.esperar(PASO_S)
+            esperado += PASO_S
+        a.notas.append("Asia abrió Docker Desktop.")
+    ok, motivo = _compose(brain, engine, ask, h, m, "up", f"{h.nombre} no responde en {h.salud}. Lo levanto con docker compose up -d.")
+    if not ok:
+        a.avisos.append(f"{h.nombre}: {motivo}")
+        return
+    a.prendio_herramienta = True
+    if _esperar_salud(h, m):
+        a.listo = True
+        a.notas.append(f"Asia levantó {h.nombre} (docker compose up -d) y respondió.")
+        return
+    # responde vacío / 000: un restart, con tu «sí»
+    ok, motivo = _compose(brain, engine, ask, h, m, "restart", f"{h.nombre} no respondió en {TOPE_SALUD_S} s tras el up (vacío/000). Lo reinicio una vez.")
+    if not ok:
+        a.avisos.append(f"{h.nombre}: no respondió y {motivo}")
+        return
+    if _esperar_salud(h, m):
+        a.listo = True
+        a.notas.append(f"Asia levantó {h.nombre} (up + un restart) y respondió.")
+    else:
+        a.avisos.append(f"{h.nombre}: no respondió en {h.salud} ni tras el restart ({TOPE_SALUD_S} s + {TOPE_SALUD_S} s). Revisa `docker compose logs` en {h.carpeta}.")
+
+
+# ------------------------------------------------------------------ token
+
+def _sonda(brain, h, base: str) -> int:
+    http = getattr(brain, "http_auditor", None)
+    estado, _ = http(h.sonda_sesion) if http else auditor_datos.pedir_http(base, h.sonda_sesion)
+    return estado
+
+
+def _asegurar_token(brain, h, m, engine, ask, a: Arranque):
+    base = h.salud.split("/api/", 1)[0]
+    if _sonda(brain, h, base) not in (401, 403):
+        return                                          # con token válido (o sin auth): nada que hacer
+    from core.x2 import secreto
+    pedir = getattr(brain, "pedir_secreto_arrancador", None) or secreto.pedir
+    paso = _permiso(brain, engine, ask, f"login en {base}{h.login}",
+                    f"{h.nombre} pide sesión y {VARIABLE_TOKEN} falta o no vale. Te pido usuario y contraseña ocultos y hago UN login a 127.0.0.1; "
+                    "el token queda solo en la memoria de Asia (nunca en disco) y se borra al terminar.", nivel=RED)
+    if not paso:
+        a.avisos.append(f"{h.nombre}: sin sesión (401) y " + (paso.motivo or "no dijiste que sí al login") + f". Pon {VARIABLE_TOKEN} tú mismo y reintenta.")
+        return
+    usuario = pedir(f"Usuario de {h.nombre} (oculto): ")
+    clave = pedir(f"Contraseña de {h.nombre} (oculta): ") if usuario else None
+    if not usuario or not clave:
+        a.avisos.append(f"{h.nombre}: sin sesión (401) y no pude pedir usuario/contraseña ocultos (¿sin terminal?). Pon {VARIABLE_TOKEN} tú mismo y reintenta.")
+        return
+    estado, token = m.login(base, h.login, usuario, clave)
+    usuario = clave = None
+    _anotar(brain, h, "login", f"estado {estado}")
+    if not token:
+        a.avisos.append(f"{h.nombre}: el login no dio token (estado {estado}" + (": demasiados intentos, espera un rato" if estado == 429 else "") + "); sigo sin sesión.")
+        return
+    anterior = os.environ.get(VARIABLE_TOKEN)
+    os.environ[VARIABLE_TOKEN] = token
+    token = None
+    a.token_puesto = True
+    a.notas.append(f"Inicié sesión en {h.nombre} con tu usuario y contraseña; el token vive solo en la memoria de Asia durante esta revisión.")
+    if _sonda(brain, h, base) in (401, 403):
+        _quitar_token()
+        a.token_puesto = False
+        a.avisos.append(f"{h.nombre}: el token que obtuve tampoco fue aceptado; sigo sin sesión.")
+        if anterior:
+            os.environ[VARIABLE_TOKEN] = anterior   # el que había antes, tal cual (no lo toqué)
+
+
+def _quitar_token():
+    os.environ.pop(VARIABLE_TOKEN, None)
+
+
+# ------------------------------------------------------------------ cerrar
+
+def cerrar(brain, arranques, engine, ask) -> list:
+    """Quita el token que Asia puso y pregunta si apaga lo que Asia prendió (solo eso). Devuelve líneas para el informe/pantalla."""
+    L = []
+    for a in arranques:
+        if a.token_puesto:
+            _quitar_token()
+            a.token_puesto = False
+            L.append(f"{a.herramienta}: borré de la memoria el token que había pedido.")
+        h = REGISTRO.get(a.herramienta)
+        if h is None or not (a.prendio_herramienta or a.prendio_docker):
+            continue
+        m = mundo(brain)
+        if a.prendio_herramienta:
+            ok, motivo = _apagar(brain, engine, ask, h, m, ["docker", "compose", *[x for f in h.archivos for x in ("-f", f)], "stop"],
+                                 f"La revisión terminó. ¿Apago {h.nombre}? Solo lo que Asia prendió: `docker compose stop` de {h.nombre}.", h.carpeta)
+            L.append(f"{h.nombre}: " + ("lo apagué (lo había prendido Asia)." if ok else f"lo dejo prendido ({motivo})"))
+        if a.prendio_docker:
+            ok, motivo = _apagar(brain, engine, ask, h, m, ["docker", "desktop", "stop"],
+                                 "¿Cierro también Docker Desktop? Lo abrió Asia en esta revisión.", None)
+            L.append("Docker Desktop: " + ("lo cerré (lo había abierto Asia)." if ok else f"lo dejo abierto ({motivo})"))
+    return L
+
+
+def _apagar(brain, engine, ask, h, m, argv, detalle, cwd):
+    paso = _permiso(brain, engine, ask, " ".join(argv), detalle)
+    if not paso:
+        return False, paso.motivo or "no dijiste que sí"
+    rc, _, err = m.correr(argv, cwd, banco_pruebas.entorno_limpio(), 120)
+    _anotar(brain, h, " ".join(argv[:3] + argv[-1:]), "ok" if rc == 0 else f"código {rc}")
+    return rc == 0, "" if rc == 0 else f"falló con código {rc}: {err.strip()[:120]}"
+
+
+def simulacion(nombre: str = "artex") -> str:
+    h = REGISTRO.get(nombre)
+    if h is None:
+        return ""
+    return (f"  1b. {nombre}: si no responde en {h.salud}, con tu «sí» en cada acción: abrir Docker Desktop (si no corre), "
+            f"`docker compose up -d` en {h.carpeta} (esperando hasta {TOPE_SALUD_S} s; si responde vacío, un restart) y, si pide sesión, "
+            "usuario/contraseña ocultos para sacar el token (solo en memoria). Al final te pregunto si apago lo que Asia prendió.")

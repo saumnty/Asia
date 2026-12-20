@@ -7,6 +7,7 @@ from core.x2.lab import auditor_clases as ac, revisar
 from test_lab_auditor_api_fixtures import http
 from test_lab_auditor_datos import cerebro
 from test_lab_auditor_delegado import con_si
+from test_lab_arrancador import MundoFalso
 
 TOKEN = "eyJhbGciOiJIUzI1NiJ9.TOKENSECRETO12345.firmafirma99"
 NOMBRE = "Rodolfo Quispe"
@@ -39,6 +40,7 @@ def montar(tmp_path, monkeypatch, delegar=None, api=http, **extra):
     monkeypatch.setenv("ARTEX_API_TOKEN", TOKEN)
     brain, engine, _ = cerebro(tmp_path, http_auditor=api, chat_auditor=lambda p: "{}", **extra)
     brain.memory = SimpleNamespace(load=lambda: {"nombre": NOMBRE})
+    brain.mundo_arrancador = MundoFalso()      # ARTEX «ya corre»: las pruebas nunca tocan Docker ni la red de verdad
     if delegar is not None:
         brain.cliente_nivel3 = ClaudeFalso(delegar)
     return brain, engine

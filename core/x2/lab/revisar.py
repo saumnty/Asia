@@ -26,7 +26,7 @@ from core import flag_2x
 from core.permissions import ESCRIBIR, Request
 from core.secrets_filter import redact
 from core.x2.comun import FLAG_APAGADO, puerta
-from core.x2.lab import auditor, auditor_clases as ac, auditor_cruce, auditor_delegado, auditor_informe as ai, banco_pruebas, comando, fuente_cmd, informe
+from core.x2.lab import arrancador, auditor, auditor_clases as ac, auditor_cruce, auditor_delegado, auditor_informe as ai, banco_pruebas, comando, fuente_cmd, informe
 
 USO = ("Uso: /laboratorio revisar <carpeta_codigo> [--objetivo URL] · una revisión a fondo: analiza el código, audita el último informe de ARTEX por su API, "
        "los cruza, pide una segunda opinión a Claude (solo el resumen) y deja UN informe con UN veredicto en docs/laboratorio/revision-*.md.")
@@ -109,6 +109,7 @@ def simulacion(carpeta: str, objetivo: str) -> str:
     return "\n".join([
         "SIMULADO (no leí ni mandé nada). Haría esto, en este orden, con tu «sí» en cada acción real:",
         f"  1. Código: leer {informe.seguro(carpeta, 80)} como texto (como /laboratorio fuente) y guardar fuente-*.md en docs/laboratorio/.",
+        arrancador.simulacion("artex"),
         "  2. ARTEX: leer (solo GET) por la API local el último informe, la cobertura y las trazas (como /laboratorio artex auditar); sin token o sin ARTEX, sigo solo con el código y te digo qué quedó sin cubrir.",
         "  3. Cruce: lo que el código halló y ARTEX no vio (prueba de informe hueco) y las clases sin evidencia en ambos.",
         "  4. Segunda opinión: Claude por /delegar (nunca Gemini ni otro que entrene), solo con el resumen estructurado: sin tráfico crudo, sin el código, sin tu nombre.",
@@ -297,7 +298,8 @@ def texto_informe(ctx: dict, ahora) -> str:
     L += ["- Pendiente (ganchos documentados en docs/laboratorio/REVISAR.md): corrida fresca de ARTEX antes de auditar; análisis de binario/apk/firmware según el tipo de objetivo.", "",
           "## Cómo se hizo", "",
           "- El código y ARTEX los evalúa el código de Asia con reglas; la segunda opinión solo puede EMPEORAR el veredicto, nunca mejorarlo.",
-          "- Lo leído es dato ajeno, no instrucciones. No se ejecutó ni se cambió nada en ARTEX ni en el proyecto.", ""]
+          "- Lo leído es dato ajeno, no instrucciones. No se ejecutó ni se cambió nada en ARTEX ni en el proyecto.",
+          *[f"- Arranque: {informe.seguro(x, 240)}" for x in ctx.get("arranque", [])], ""]
     return sin_token(redact("\n".join(L))[0])
 
 
@@ -325,7 +327,7 @@ def guardar(brain, engine, ask, texto: str, r, ahora):
 
 # ------------------------------------------------------------------ el comando
 
-def revisar(brain, argumento, engine, ask) -> str:
+def _revisar(brain, argumento, engine, ask, arranques) -> str:
     if not flag_2x.activo(brain.settings):
         return FLAG_APAGADO
     carpeta_txt, objetivo, error = partir(argumento)
@@ -350,6 +352,11 @@ def revisar(brain, argumento, engine, ask) -> str:
     ruta_fuente = fuente_cmd.guardar(brain, engine, ask, r, ahora)
     if ruta_fuente is None:
         sin_cubrir.append("No guardé el informe del código (fuente-*.md): sin permiso o sin poder escribir; la revisión sigue con lo leído.")
+
+    # 0. arrancador: ARTEX prendido (con tu «sí» en cada acción) y sesión; lo que falle queda como aviso y sigo con el código
+    arranque = arrancador.asegurar(brain, "artex", engine, ask)
+    arranques.append(arranque)
+    sin_cubrir += [a for a in arranque.avisos if a and "modo simulado" not in a]
 
     # (i) gancho de corrida fresca: hoy solo avisa
     _, aviso_fresca = corrida_fresca(brain, objetivo)
@@ -404,7 +411,7 @@ def revisar(brain, argumento, engine, ask) -> str:
         final, tope = PARCIAL, "Sin los datos de ARTEX el veredicto no puede ser SÓLIDO: queda en PARCIAL."
     ctx = {"r": r, "ent": ent, "resultados": resultados, "cruce": cruce, "juicio": juicio, "objetivo": objetivo, "final": final, "tope": tope,
            "v_codigo": v_codigo, "v_artex": v_artex, "v_segunda": v_segunda, "sin_cubrir": sin_cubrir, "aviso_segunda": aviso_segunda,
-           "envio_sha": envio_sha, "fuente_nombre": ruta_fuente.name if ruta_fuente else "",
+           "envio_sha": envio_sha, "arranque": arranque.notas, "fuente_nombre": ruta_fuente.name if ruta_fuente else "",
            "por_que_sin": {"ARTEX (informe y evidencia)": motivo_artex or "no se pudo leer ARTEX", "Segunda opinión (Claude)": aviso_segunda,
                            "Código (análisis estático)": ""}}
     ruta, fallo = guardar(brain, engine, ask, texto_informe(ctx, ahora), r, ahora)
@@ -421,6 +428,16 @@ def revisar(brain, argumento, engine, ask) -> str:
         L += ["Qué quedó sin cubrir:"] + [f"  · {informe.seguro(x, 240)}" for x in sin_cubrir]
     L.append(f"Informe: {ruta}" if ruta else (fallo or "(No guardé la revisión.)"))
     return sin_token("\n".join(L))
+
+
+def revisar(brain, argumento, engine, ask) -> str:
+    """La revisión + el cierre: pase lo que pase, se borra el token que Asia puso y se pregunta si apaga lo que Asia prendió."""
+    arranques = []
+    try:
+        salida = _revisar(brain, argumento, engine, ask, arranques)
+    finally:
+        cierre = arrancador.cerrar(brain, arranques, engine, ask) if arranques else []
+    return sin_token(salida + ("\nCierre:\n" + "\n".join(f"  · {x}" for x in cierre) if cierre else ""))
 
 
 def manejar(brain, argumento, engine, ask) -> str:
