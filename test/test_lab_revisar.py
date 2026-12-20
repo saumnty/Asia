@@ -41,6 +41,7 @@ def montar(tmp_path, monkeypatch, delegar=None, api=http, **extra):
     brain, engine, _ = cerebro(tmp_path, http_auditor=api, chat_auditor=lambda p: "{}", **extra)
     brain.memory = SimpleNamespace(load=lambda: {"nombre": NOMBRE})
     brain.mundo_arrancador = MundoFalso()      # ARTEX «ya corre»: las pruebas nunca tocan Docker ni la red de verdad
+    brain.bitacora_artex_lab = tmp_path / "logs" / "artex_lab.jsonl"      # la bitácora de las pruebas nunca es la real
     if delegar is not None:
         brain.cliente_nivel3 = ClaudeFalso(delegar)
     return brain, engine

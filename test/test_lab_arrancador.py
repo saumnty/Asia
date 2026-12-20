@@ -29,8 +29,13 @@ class MundoFalso:
     def docker_responde(self):
         return self.docker
 
-    def abrir_docker_desktop(self):
+    def ubicar_docker_desktop(self, fijada=""):
+        self.fijada = fijada
+        return getattr(self, "exe", "C:/Docker/Docker Desktop.exe")
+
+    def abrir_docker_desktop(self, exe=""):
         self.abierto += 1
+        self.abrio_con = exe
         self.docker = True
         return True
 
@@ -336,3 +341,89 @@ def test_la_fila_no_acepta_localhost_ni_puerto_imposible_ni_enlaces(tmp_path, mo
     for malo in ({"salud": "http://localhost:8787/api/health"}, {"salud": "http://127.0.0.1:99999/x"}):
         h = con_fila(tmp_path, **malo)
         assert arr.invalida(h, tmp_path / "lab"), malo
+
+
+# ------------------------------------------------------------------ dónde está Docker Desktop
+
+def _exe(carpeta):
+    carpeta.mkdir(parents=True, exist_ok=True)
+    f = carpeta / "Docker Desktop.exe"
+    f.write_text("x")
+    return str(f)
+
+
+def _ubicar(**kw):
+    kw.setdefault("entorno", {})
+    kw.setdefault("registro", lambda: [])
+    kw.setdefault("cual", lambda _: None)
+    return arr.ubicar_docker_desktop(**kw)
+
+
+def test_ubicar_docker_desktop_en_el_orden_pedido(tmp_path):
+    fijo = _exe(tmp_path / "fijo")
+    reg = _exe(tmp_path / "reg")
+    pf = _exe(tmp_path / "pf" / "Docker" / "Docker")
+    local = _exe(tmp_path / "local" / "Programs" / "DockerDesktop")
+    entorno = {"ProgramFiles": str(tmp_path / "pf"), "LOCALAPPDATA": str(tmp_path / "local")}
+    assert _ubicar(fijada=fijo, entorno=entorno, registro=lambda: [str(tmp_path / "reg")]) == fijo
+    assert _ubicar(entorno=entorno, registro=lambda: [str(tmp_path / "reg")]) == reg
+    assert _ubicar(entorno=entorno) == pf
+    assert _ubicar(entorno={"LOCALAPPDATA": str(tmp_path / "local")}) == local
+
+
+def test_ubicar_docker_desktop_deduce_de_docker_en_el_path_subiendo_de_resources_bin(tmp_path):
+    raiz = tmp_path / "Apps" / "DockerDesktop"
+    exe = _exe(raiz)
+    (raiz / "resources" / "bin").mkdir(parents=True)
+    assert _ubicar(cual=lambda _: str(raiz / "resources" / "bin" / "docker.exe")) == exe
+
+
+def test_ubicar_docker_desktop_solo_acepta_un_archivo_llamado_docker_desktop_exe(tmp_path):
+    otro = tmp_path / "malo.exe"
+    otro.write_text("x")
+    assert _ubicar(fijada=str(otro)) == ""
+    assert _ubicar(fijada="Docker Desktop.exe") == ""           # relativa: no vale
+    assert _ubicar(fijada=str(tmp_path / "no-existe" / "Docker Desktop.exe")) == ""
+
+
+def test_sin_programa_prueba_docker_desktop_start_y_lo_dice_en_el_permiso(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch)
+
+    class SinExe(MundoFalso):
+        exe = ""
+
+        def correr(self, argv, cwd, env, tope):
+            if argv[:3] == ["docker", "desktop", "start"]:
+                self.comandos.append((argv, cwd, env))
+                self.docker = True
+                return 0, "", ""
+            return super().correr(argv, cwd, env, tope)
+    mundo = SinExe(docker=False, fallan_salud=2)
+    mundo.abrir_docker_desktop = lambda exe="": arr.Mundo.abrir_docker_desktop(mundo, exe)
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
+    preguntas = []
+    a = arr.asegurar(brain, "artex", engine, con_si(preguntas))
+    assert a.listo and a.prendio_docker
+    assert any(c[0] == ["docker", "desktop", "start"] for c in mundo.comandos)
+    assert any("docker desktop start" in str(p) for p in preguntas)
+
+
+def test_la_ruta_fijada_en_settings_llega_al_buscador_y_a_la_pregunta(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(docker=False, fallan_salud=2)
+    mundo.exe = "C:/mia/Docker Desktop.exe"
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
+    brain.settings["laboratorio_artex_2x"]["docker_desktop"] = "C:/mia/Docker Desktop.exe"
+    preguntas = []
+    arr.asegurar(brain, "artex", engine, con_si(preguntas))
+    assert mundo.fijada == "C:/mia/Docker Desktop.exe" and mundo.abrio_con == "C:/mia/Docker Desktop.exe"
+    assert any("C:/mia/Docker Desktop.exe" in str(p) for p in preguntas)
+
+
+def test_si_no_se_pudo_abrir_el_aviso_dice_como_fijar_la_ruta(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(docker=False, fallan_salud=2)
+    mundo.abrir_docker_desktop = lambda exe="": False
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
+    a = arr.asegurar(brain, "artex", engine, con_si([]))
+    assert not a.listo and any("docker_desktop" in x for x in a.avisos)

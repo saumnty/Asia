@@ -28,7 +28,7 @@ from core.x2.comun import puerta
 from core.x2.lab import auditor_datos, banco_pruebas
 
 TOPE_SALUD_S = 120            # cuánto espero a que la herramienta responda antes de rendirme (o de pedir el restart)
-TOPE_DOCKER_S = 120           # lo mismo para que Docker Desktop esté listo
+TOPE_DOCKER_S = 180           # lo mismo para que Docker Desktop esté listo (el primer arranque del día tarda)
 PASO_S = 5
 VARIABLE_TOKEN = "ARTEX_API_TOKEN"
 
@@ -91,6 +91,66 @@ def argv_compose(h: Herramienta, verbo: str) -> list:
 
 # ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas con brain.mundo_arrancador)
 
+_EXE_DESKTOP = "docker desktop.exe"
+
+
+def _es_exe_desktop(ruta) -> bool:
+    try:
+        p = Path(ruta)
+        return p.is_absolute() and p.name.lower() == _EXE_DESKTOP and p.is_file()
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _desde_registro() -> list:
+    """Carpetas que Docker anota en el registro (HKLM y HKCU, `Docker Inc.\\Docker\\1.0`). Sin winreg (no Windows) no hay nada."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    salida = []
+    for raiz in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for vista in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(raiz, r"SOFTWARE\Docker Inc.\Docker\1.0", 0, winreg.KEY_READ | vista) as clave:
+                    for nombre in ("AppPath", "InstallPath", "InstallDir", "BinPath"):
+                        try:
+                            valor, _ = winreg.QueryValueEx(clave, nombre)
+                        except OSError:
+                            continue
+                        if isinstance(valor, str) and valor:
+                            salida.append(valor)
+            except OSError:
+                continue
+    return salida
+
+
+def ubicar_docker_desktop(fijada: str = "", entorno=None, registro=None, cual=None) -> str:
+    """Dónde está «Docker Desktop.exe», en este orden: la ruta que fijaste en settings (`laboratorio_artex_2x.docker_desktop`), el registro de
+    Docker, Program Files, %LOCALAPPDATA%\\Programs\\DockerDesktop y, por último, deducida de `docker` en el PATH subiendo de resources\\bin.
+    Solo vale un archivo llamado «Docker Desktop.exe». Devuelve «» si no está (entonces se prueba `docker desktop start`)."""
+    entorno = os.environ if entorno is None else entorno
+    candidatos = []
+    if fijada:
+        candidatos.append(fijada)
+    for base in (registro() if callable(registro) else _desde_registro()):
+        p = Path(base)
+        candidatos += [base if p.suffix.lower() == ".exe" else p / "Docker Desktop.exe", p.parent / "Docker Desktop.exe"]
+    for var in ("ProgramFiles", "ProgramW6432"):
+        if entorno.get(var):
+            candidatos.append(Path(entorno[var]) / "Docker" / "Docker" / "Docker Desktop.exe")
+    candidatos.append(Path("C:/Program Files/Docker/Docker/Docker Desktop.exe"))
+    if entorno.get("LOCALAPPDATA"):
+        candidatos.append(Path(entorno["LOCALAPPDATA"]) / "Programs" / "DockerDesktop" / "Docker Desktop.exe")
+    docker = (cual or shutil.which)("docker")
+    if docker:
+        candidatos += [padre / "Docker Desktop.exe" for padre in list(Path(docker).parents)[:4]]
+    for c in candidatos:
+        if _es_exe_desktop(c):
+            return str(c)
+    return ""
+
+
 class Mundo(banco_pruebas.Ejecutor):
     """Lo que toca el equipo: salud, Docker y login. Las pruebas ponen uno falso en `brain.mundo_arrancador`."""
 
@@ -114,17 +174,21 @@ class Mundo(banco_pruebas.Ejecutor):
         rc, out, _ = self.correr(["tasklist", "/FI", "IMAGENAME eq Docker Desktop.exe", "/NH"], None, banco_pruebas.entorno_limpio(), 20)
         return rc == 0 and "docker desktop.exe" in out.lower()
 
-    def abrir_docker_desktop(self) -> bool:
-        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), "C:/Program Files"):
-            exe = Path(base or "C:/Program Files") / "Docker" / "Docker" / "Docker Desktop.exe"
-            if exe.is_file():
-                try:
-                    subprocess.Popen([str(exe)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     creationflags=banco_pruebas.NO_VENTANA | getattr(subprocess, "DETACHED_PROCESS", 0))
-                    return True
-                except OSError:
-                    return False
-        return False
+    def ubicar_docker_desktop(self, fijada: str = "") -> str:
+        """Ruta de «Docker Desktop.exe» o «» (ver `ubicar_docker_desktop`). Solo mira: no abre nada."""
+        return ubicar_docker_desktop(fijada)
+
+    def abrir_docker_desktop(self, exe: str = "") -> bool:
+        """Abre el programa que `ubicar_docker_desktop` encontró; si no hay ruta, prueba `docker desktop start` (CLI reciente)."""
+        if exe:
+            try:
+                subprocess.Popen([exe], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 creationflags=banco_pruebas.NO_VENTANA | getattr(subprocess, "DETACHED_PROCESS", 0))
+                return True
+            except OSError:
+                return False
+        rc, _, _ = self.correr(["docker", "desktop", "start"], None, banco_pruebas.entorno_limpio(), 60)
+        return rc == 0
 
     def login(self, base: str, ruta: str, usuario: str, clave: str) -> tuple:
         """(estado, token|None). POST de un solo intento a 127.0.0.1; sin proxy, sin redirecciones, respuesta con tope."""
@@ -143,6 +207,15 @@ class Mundo(banco_pruebas.Ejecutor):
             return error.code, None
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
             return 0, None
+
+
+def _docker_fijado(brain) -> str:
+    """`laboratorio_artex_2x.docker_desktop` de tu settings (solo lectura): la ruta de «Docker Desktop.exe» si la quieres fijar."""
+    try:
+        ruta = (brain.settings.get("laboratorio_artex_2x") or {}).get("docker_desktop", "")
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    return ruta if isinstance(ruta, str) else ""
 
 
 def mundo(brain):
@@ -245,15 +318,18 @@ def asegurar(brain, nombre: str, engine, ask, arranques=None) -> Arranque:
 
 def _levantar(brain, h, m, engine, ask, a: Arranque):
     if not m.docker_responde():
-        paso = _permiso(brain, engine, ask, "abrir Docker Desktop", "Docker no responde. Abro Docker Desktop (el programa de tu PC); no instala nada.")
+        exe = m.ubicar_docker_desktop(_docker_fijado(brain)) if not m.docker_desktop_abierto() else ""
+        como = f"el programa de tu PC ({exe})" if exe else "con `docker desktop start` (no encontré el programa en las rutas habituales)"
+        paso = _permiso(brain, engine, ask, "abrir Docker Desktop", f"Docker no responde. Abro Docker Desktop: {como}; no instala nada.")
         if not paso:
             a.avisos.append(f"{h.nombre}: Docker no está corriendo y " + (paso.motivo or "no dijiste que sí a abrir Docker Desktop."))
             return
         if m.docker_desktop_abierto():
             a.notas.append("Docker Desktop ya estaba abierto (no lo abrí yo); espero a que quede listo.")
-        elif not m.abrir_docker_desktop():
+        elif not m.abrir_docker_desktop(exe):
             _anotar(brain, h, "abrir Docker Desktop", "no se pudo")
-            a.avisos.append(f"{h.nombre}: no encontré Docker Desktop para abrirlo; ábrelo tú y reintenta.")
+            a.avisos.append(f"{h.nombre}: no pude abrir Docker Desktop (ni con su ruta ni con `docker desktop start`). Ábrelo tú, o fija la ruta en "
+                            "settings: \"laboratorio_artex_2x\": {\"docker_desktop\": \"C:\\\\…\\\\Docker Desktop.exe\"}.")
             return
         else:
             a.prendio_docker = True
@@ -261,12 +337,12 @@ def _levantar(brain, h, m, engine, ask, a: Arranque):
         esperado = 0
         while not m.docker_responde():
             if esperado >= TOPE_DOCKER_S:
-                a.avisos.append(f"{h.nombre}: Docker Desktop no quedó listo en {TOPE_DOCKER_S} s.")
+                a.avisos.append(f"{h.nombre}: Docker Desktop no quedó listo (`docker info`) en {TOPE_DOCKER_S} s; el primer arranque puede tardar más: espera a que diga «running» y reintenta.")
                 return
             m.esperar(PASO_S)
             esperado += PASO_S
         if a.prendio_docker:
-            a.notas.append("Asia abrió Docker Desktop.")
+            a.notas.append(f"Asia abrió Docker Desktop y `docker info` respondió tras ~{esperado} s.")
     ya_arriba = bool(m.correr(argv_compose(h, "ps"), h.carpeta, _entorno(h), 60)[1].strip())   # ya corría (solo no respondía): no es de Asia
     ok, motivo, _ = _compose(brain, engine, ask, h, m, "up", f"{h.nombre} no responde en {h.salud}. Lo levanto con docker compose up -d.")
     if not ok:
