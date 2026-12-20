@@ -360,15 +360,21 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
     # (i) gancho de corrida fresca: hoy solo avisa
     _, aviso_fresca = corrida_fresca(brain, objetivo)
 
-    # b. ARTEX
-    try:
-        ent, resultados, avisos_artex, motivo_artex = auditor.analizar_artex(brain, engine, ask, "api")
-    except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
-        ent, resultados, avisos_artex, motivo_artex = None, None, [], f"La lectura de ARTEX falló ({type(e).__name__})."
+    # b. ARTEX. Si el arrancador no lo dejó prendido, NO se consulta la API: el motivo ya está dicho una vez (arriba) y no se repite «¿está encendida?».
+    if arranque.avisos and not arranque.listo and "modo simulado" not in " ".join(arranque.avisos):
+        ent, resultados, avisos_artex = None, None, []
+        motivo_artex = "no se consultó: el arranque no lo dejó prendido (ver «Qué quedó sin cubrir»)."
+        no_consultado = True
+    else:
+        no_consultado = False
+        try:
+            ent, resultados, avisos_artex, motivo_artex = auditor.analizar_artex(brain, engine, ask, "api")
+        except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
+            ent, resultados, avisos_artex, motivo_artex = None, None, [], f"La lectura de ARTEX falló ({type(e).__name__})."
     artex_ok = resultados is not None
     if not artex_ok:
         sin_cubrir.append(f"ARTEX NO se auditó: {motivo_artex or 'sin datos'}" + " Sin ARTEX el veredicto no puede ser SÓLIDO.")
-        if ent is not None:
+        if ent is not None and not no_consultado:
             sin_cubrir += [f"ARTEX avisó: {a}" for a in ent.avisos[:4]]
     sin_cubrir += [a for a in avisos_artex if a]
     sin_cubrir.append(aviso_fresca)

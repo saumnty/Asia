@@ -427,3 +427,43 @@ def test_si_no_se_pudo_abrir_el_aviso_dice_como_fijar_la_ruta(tmp_path, monkeypa
     brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
     a = arr.asegurar(brain, "artex", engine, con_si([]))
     assert not a.listo and any("docker_desktop" in x for x in a.avisos)
+
+
+# ------------------------------------------------------------------ si no arranca, se detiene (no consulta la API ni repite el aviso)
+
+def test_si_docker_no_arranca_no_consulta_la_api_y_lo_dice_una_sola_vez(tmp_path, monkeypatch):
+    from test_lab_revisar import codigo, correr, montar as montar_rev
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(docker=False, nunca=True)
+    mundo.abrir_docker_desktop = lambda exe="": False
+    llamadas = []
+    brain, engine = montar_rev(tmp_path, monkeypatch, api=lambda ruta: llamadas.append(ruta) or (200, "[]"))
+    brain.mundo_arrancador = mundo
+    brain.raiz_lab_artex = tmp_path / "lab"
+    codigo(tmp_path)
+    texto = correr(brain, tmp_path, ask=con_si([]))
+    assert llamadas == []                                           # no tocó la API de ARTEX
+    assert "no pude abrir Docker Desktop" in texto and texto.count("no pude abrir Docker Desktop") == 1
+    assert "¿está encendida" not in texto and "ARTEX avisó" not in texto
+    assert "VEREDICTO ÚNICO: PARCIAL" in texto
+    md = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    assert md.count("no pude abrir Docker Desktop") == 1 and "no se consultó" in md
+
+
+def test_si_compose_up_falla_tampoco_consulta_la_api(tmp_path, monkeypatch):
+    from test_lab_revisar import codigo, correr, montar as montar_rev
+    fila(tmp_path, monkeypatch)
+
+    class UpFalla(MundoFalso):
+        def correr(self, argv, cwd, env, tope):
+            if argv[-2:] == ["up", "-d"]:
+                self.comandos.append((argv, cwd, env))
+                return 1, "", "x"
+            return super().correr(argv, cwd, env, tope)
+    llamadas = []
+    brain, engine = montar_rev(tmp_path, monkeypatch, api=lambda ruta: llamadas.append(ruta) or (200, "[]"))
+    brain.mundo_arrancador = UpFalla(nunca=True)
+    brain.raiz_lab_artex = tmp_path / "lab"
+    codigo(tmp_path)
+    texto = correr(brain, tmp_path, ask=con_si([]))
+    assert llamadas == [] and "falló (código 1)" in texto and "¿está encendida" not in texto
