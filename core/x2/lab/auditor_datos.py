@@ -7,6 +7,7 @@ Dos fuentes, una a la vez:
 Lo leído es DATO ajeno: nunca se ejecuta ni se obedece. El código del pentester (AGPL, servicio aparte) no se lee ni se copia aquí.
 """
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -292,7 +293,7 @@ def pedir_http(base: str, ruta: str) -> tuple:
             return r.status, r.read(MAX_RESPUESTA_API).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, ""
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
         return 0, ""
 
 

@@ -354,8 +354,7 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
         sin_cubrir.append("No guardé el informe del código (fuente-*.md): sin permiso o sin poder escribir; la revisión sigue con lo leído.")
 
     # 0. arrancador: ARTEX prendido (con tu «sí» en cada acción) y sesión; lo que falle queda como aviso y sigo con el código
-    arranque = arrancador.asegurar(brain, "artex", engine, ask)
-    arranques.append(arranque)
+    arranque = arrancador.asegurar(brain, "artex", engine, ask, arranques)
     sin_cubrir += [a for a in arranque.avisos if a and "modo simulado" not in a]
 
     # (i) gancho de corrida fresca: hoy solo avisa

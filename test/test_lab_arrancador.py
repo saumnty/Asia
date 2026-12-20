@@ -13,8 +13,9 @@ USUARIO, CLAVE = "ARTEX", "clave-secretisima-77"
 class MundoFalso:
     """Lo que ve el arrancador. `sanos` = cuántas sondas de salud fallan antes de responder (None = nunca)."""
 
-    def __init__(self, docker=True, fallan_salud=0, nunca=False, login=(200, TOKEN), restart_cura=True):
+    def __init__(self, docker=True, fallan_salud=0, nunca=False, login=(200, TOKEN), restart_cura=True, ya_arriba=False, desktop_abierto=False):
         self.docker, self.fallan, self.nunca, self.login_resp, self.restart_cura = docker, fallan_salud, nunca, login, restart_cura
+        self.ya_arriba, self.desktop_abierto, self.sondeos = ya_arriba, desktop_abierto, []
         self.comandos, self.abierto, self.esperas, self.logins, self.reiniciado = [], 0, 0, [], False
 
     def salud(self, url):
@@ -33,7 +34,13 @@ class MundoFalso:
         self.docker = True
         return True
 
+    def docker_desktop_abierto(self):
+        return self.desktop_abierto
+
     def correr(self, argv, cwd, env, timeout):
+        if argv[-3:] == ["-q", "--status", "running"]:           # el «¿ya corre el contenedor?» no es una acción
+            self.sondeos.append(env)
+            return 0, "abc123\n" if self.ya_arriba else "", ""
         self.comandos.append((list(argv), cwd, dict(env)))
         if argv[-1] == "restart":
             self.reiniciado = True
@@ -249,3 +256,83 @@ def test_revisar_aunque_algo_reviente_borra_el_token_que_puso(tmp_path, monkeypa
     except RuntimeError:
         pass
     assert arr.VARIABLE_TOKEN not in os.environ
+
+
+def test_la_ip_de_publicacion_se_fuerza_a_loopback_en_up_restart_y_stop(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch, bind_env="ARTEX_BIND_ADDR")
+    mundo = MundoFalso(nunca=True)
+    brain, engine = montar(tmp_path, monkeypatch, mundo)
+    monkeypatch.setenv("ARTEX_BIND_ADDR", "0.0.0.0")
+    a = arr.asegurar(brain, "artex", engine, con_si([]))
+    arr.cerrar(brain, [a], engine, con_si([]))
+    assert len(mundo.comandos) >= 3 and all(env.get("ARTEX_BIND_ADDR") == "127.0.0.1" for _, _, env in mundo.comandos)
+    assert all(env.get("ARTEX_BIND_ADDR") == "127.0.0.1" for env in mundo.sondeos)
+
+
+def test_si_el_contenedor_ya_corria_aunque_no_respondiera_no_se_ofrece_apagarlo(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(fallan_salud=2, ya_arriba=True)
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
+    a = arr.asegurar(brain, "artex", engine, con_si([]))
+    assert a.listo and not a.prendio_herramienta
+    n = len(mundo.comandos)
+    assert arr.cerrar(brain, [a], engine, con_si([])) == [] and len(mundo.comandos) == n
+
+
+def test_si_docker_desktop_ya_estaba_abierto_no_lo_abre_ni_lo_cierra(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(docker=False, desktop_abierto=True, fallan_salud=1)
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
+    mundo.docker_responde = lambda: mundo.esperas >= 1
+    a = arr.asegurar(brain, "artex", engine, con_si([]))
+    assert a.listo and mundo.abierto == 0 and not a.prendio_docker
+    assert not any(c[0][:2] == ["docker", "desktop"] for c in mundo.comandos)
+
+
+def test_una_excepcion_rara_a_mitad_igual_se_registra_y_cerrar_borra_el_token(tmp_path, monkeypatch):
+    import os
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso()
+    llamadas = []
+    def http(ruta):
+        llamadas.append(ruta)
+        if os.environ.get(arr.VARIABLE_TOKEN) == TOKEN:
+            raise KeyboardInterrupt()                      # Ctrl+C justo tras poner el token
+        return 401, ""
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=http, secretos=[USUARIO, CLAVE])
+    arranques = []
+    try:
+        arr.asegurar(brain, "artex", engine, con_si([]), arranques)
+    except KeyboardInterrupt:
+        pass
+    assert len(arranques) == 1 and arranques[0].token_puesto and TOKEN == os.environ[arr.VARIABLE_TOKEN]
+    arr.cerrar(brain, arranques, engine, con_si([]))
+    assert arr.VARIABLE_TOKEN not in os.environ
+
+
+def test_el_token_que_ya_tenias_se_te_devuelve_al_cerrar(tmp_path, monkeypatch):
+    import os
+    fila(tmp_path, monkeypatch)
+    brain, engine = montar(tmp_path, monkeypatch, MundoFalso(), http=lambda r: (200, "[]") if os.environ.get(arr.VARIABLE_TOKEN) == TOKEN else (401, ""),
+                           secretos=[USUARIO, CLAVE])
+    monkeypatch.setenv(arr.VARIABLE_TOKEN, "caducado.token.mio")
+    a = arr.asegurar(brain, "artex", engine, con_si([]))
+    assert a.token_puesto and os.environ[arr.VARIABLE_TOKEN] == TOKEN
+    arr.cerrar(brain, [a], engine, con_si([]))
+    assert os.environ[arr.VARIABLE_TOKEN] == "caducado.token.mio"
+
+
+def test_el_error_de_docker_no_lleva_su_stderr_al_aviso(tmp_path, monkeypatch):
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(nunca=True)
+    mundo.correr_orig = mundo.correr
+    mundo.correr = lambda argv, cwd, env, t: (1, "", r"error en C:\Users\Rodolfo Quispe\.docker\x") if argv[-1] == "-d" else mundo.correr_orig(argv, cwd, env, t)
+    brain, engine = montar(tmp_path, monkeypatch, mundo)
+    a = arr.asegurar(brain, "artex", engine, con_si([]))
+    assert any("falló (código 1)" in x for x in a.avisos) and "Rodolfo" not in json.dumps(a.avisos)
+
+
+def test_la_fila_no_acepta_localhost_ni_puerto_imposible_ni_enlaces(tmp_path, monkeypatch):
+    for malo in ({"salud": "http://localhost:8787/api/health"}, {"salud": "http://127.0.0.1:99999/x"}):
+        h = con_fila(tmp_path, **malo)
+        assert arr.invalida(h, tmp_path / "lab"), malo
