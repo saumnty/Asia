@@ -30,7 +30,7 @@ ARTEX apagado, sin token (`ARTEX_API_TOKEN`), sin permiso o sin informe: la part
 **Por qué la misma carpeta puede dar SÓLIDO en el código y PARCIAL antes** (Camelot, 19-dic vs 20-dic): el código era idéntico (mismo hash, 0 hallazgos graves). El 19-dic ARTEX sí dio datos y cinco clases (SQLi, IDOR, auth/sesiones, XSS, config Spring) quedaron sin evidencia en ambos lados → el código salió PARCIAL por ese cruce. El 20-dic ARTEX no respondió, no hubo cruce y el código solo (sin hallazgos graves) dio SÓLIDO; el veredicto único fue PARCIAL por el tope «sin ARTEX no es SÓLIDO». Ambos son correctos; ahora el informe lo explica en la fila del código.
 
 ## Ganchos (pendientes, ya con su sitio)
-1. **Corrida fresca de ARTEX antes de auditar** (headless): `revisar.corrida_fresca(brain, objetivo)`. Hoy solo avisa que no lanza nada. Para enchufarla: pon `brain.corrida_fresca_artex = fn(objetivo) -> (bool, aviso)` (debe pedir su propio «sí» al motor, no tocar `config\settings.json` ni devolver tokens). El `--objetivo` ya se valida (http/https, sin usuario ni consulta) y se anota en el informe.
+1. **Corrida fresca de ARTEX antes de auditar**: YA existe con `--nueva` (ver «Corrida nueva de ARTEX»). Sin `--nueva`, `revisar.corrida_fresca(brain, objetivo)` solo avisa que no lanza nada. Para enchufarla: pon `brain.corrida_fresca_artex = fn(objetivo) -> (bool, aviso)` (debe pedir su propio «sí» al motor, no tocar `config\settings.json` ni devolver tokens). El `--objetivo` ya se valida (http/https, sin usuario ni consulta) y se anota en el informe.
 2. **Análisis de binario / apk / firmware según el tipo de objetivo**: `revisar.tipo_de_objetivo(ruta)` detecta el tipo por contenido y `revisar.ANALIZADORES` es la tabla tipo → función `fn(brain, ruta, engine, ask) -> (resultado, motivo)`. Hoy solo existe `"codigo"`; para otros tipos el comando te manda a `/laboratorio apk|binario|firmware`, que ya tienen sus lectores. Falta definir cómo se cruzan sus hallazgos con las clases de ARTEX.
 
 ## Arranque automático de herramientas (arrancador)
@@ -61,6 +61,30 @@ arrancador.registrar(arrancador.Herramienta(
     nombre="shannon", carpeta="C:/lab/shannon", archivos=("docker-compose.yml",), contenedor="shannon-1",
     salud="http://127.0.0.1:PUERTO/ruta-de-salud", login=""))        # login="" = no necesita token
 ```
-Luego llamar `arrancador.asegurar(brain, "shannon", engine, ask)` donde esa herramienta se use, y pasar el `Arranque` a `arrancador.cerrar(...)` (como hace `revisar`). De fábrica **solo está ARTEX**; una prueba lo garantiza.
+Luego llamar `arrancador.asegurar(brain, "shannon", engine, ask)` donde esa herramienta se use, y pasar el `Arranque` a `arrancador.cerrar(...)` (como hace `revisar`). De fábrica están **ARTEX y Camelot** (Shannon solo como fila deshabilitada, ver abajo); una prueba lo garantiza.
 
 Pruebas: `test/test_lab_arrancador.py` (mundo falso: nunca toca Docker, red ni settings reales).
+
+### Camelot en el registro (20-dic)
+Fila `camelot`: carpeta `C:\lab\camelot`, archivo `compose.yml` (no `docker-compose.yml`), red interna `camelot_lab` (no sale a internet, no publica puertos). Como no tiene URL de salud, su salud es **«el contenedor `app` está arriba»** (`docker compose ps -q --status running app`). Al terminar, `arrancador.cerrar` te pregunta si apaga lo que Asia prendió (solo eso). La primera subida puede construir la imagen (hasta 15 min de tope para el `up`).
+
+### Las carpetas del registro cuentan como permitidas (20-dic)
+`core/laboratorio/reporte.repos_permitidos` suma, con `asia_2_x`, la carpeta de cada fila VÁLIDA del registro (hoy `C:\lab\artex-src` y `C:\lab\camelot`) a `laboratorio_repos` (solo C:\Asia). No abre rutas arbitrarias: una fila que no pasa `invalida` (carpeta fuera de `C:\lab`, etc.) no suma nada, y las subcarpetas y el padre `C:\lab` siguen sin valer.
+
+### Corrida nueva de ARTEX (20-dic): `/laboratorio artex correr <objetivo> [<carpeta_codigo>]` y `/laboratorio revisar <carpeta> --nueva`
+Módulo `core/x2/lab/corrida.py`. SIMULADO salvo `asia_2_x` + `"laboratorio_artex_2x": {"real": true}`.
+1. **Solo objetivos de la lista autorizada** (`corrida.OBJETIVOS`): hoy solo `app` (`http://app:8080`, dentro de `camelot_lab`). Lo que escribas es una clave de esa lista (su nombre o su URL exacta); nada se convierte en host ni orden.
+2. Arranca Camelot y ARTEX con el arrancador (tu «sí» en cada acción), conecta ARTEX a la red `camelot_lab` (`docker network connect`, con «sí») y busca por la API el perfil **«Asia»** y la empresa **«Camelot-lab»** (no los crea: si faltan, se detiene y lo dice).
+3. **Tu «sí» antes de lanzar**: `POST /api/tasks` con cerco `Allow · Domain (exact)` = `app`, perfil y empresa. El endpoint está documentado en `ARTEX_API.md` («Crear una tarea»).
+4. Espera a que la tarea termine (`GET /api/tasks/{id}`): tope de 30 min, sondeo cada 20 s. Si no termina o queda en pausa, lo dice, **no audita una tarea vieja en su lugar** y no ofrece apagar nada (apagar mataría la tarea).
+5. Con carpeta de código (o con `revisar --nueva`) encadena la revisión normal sobre esa tarea (la última de ARTEX). `--objetivo` con `--nueva` solo acepta un objetivo autorizado.
+Pruebas: `test/test_lab_corrida.py` (API y Docker falsos).
+
+### Clases del cruce (20-dic): 9
+SQLi, IDOR, auth/sesiones, XSS, config Spring y, nuevas, **SSRF/path traversal**, **deserialización/RCE**, **carga de archivos** y **secretos en respuestas** (los 4 riesgos que trajo la segunda opinión). Cada una tiene su evidencia en las trazas (`auditor_clases.PAYLOAD`), su tema para cruzar con `/laboratorio fuente` (`auditor_cruce.TEMAS`), su pista con cadenas inocuas para ARTEX (`auditor_informe.PISTA_BASE`) y reglas en `/laboratorio fuente` (SSRF, path traversal y deserialización ya existían; se sumaron las categorías `carga-archivos` y `secretos-respuesta`). Efecto esperado: una revisión sin evidencia de estas cuatro baja a PARCIAL aunque antes diera SÓLIDO.
+
+### Shannon: fila deshabilitada (20-dic)
+`arrancador.DESHABILITADAS["shannon"]`: NO está en el registro, no se puede arrancar y `asegurar` responde con lo que falta: su compose real revisado y fijado en `C:\lab\shannon`, el puerto/URL de salud en 127.0.0.1, su forma de login (si pide sesión), una red interna que no salga a internet y la revisión de seguridad de Opus 5.5 sobre esa fila. Sigue como mirror de solo lectura (AGPL-3.0; `docs/planes/SHANNON_NOTA.md`).
+
+### Título de la terminal (20-dic)
+Tras llamar a Claude Code (`/delegar` o segunda opinión) el título de la pestaña ya no queda en «claude»: `delegar.titulo_terminal` lo guarda antes y lo restaura al terminar, también si falla (Windows; sin consola no hace nada).
