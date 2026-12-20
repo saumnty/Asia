@@ -97,19 +97,19 @@ _EXE_DESKTOP = "docker desktop.exe"
 def _es_exe_desktop(ruta) -> bool:
     try:
         p = Path(ruta)
-        return p.is_absolute() and p.name.lower() == _EXE_DESKTOP and p.is_file()
+        return p.is_absolute() and not str(p.drive).startswith("\\\\") and p.name.lower() == _EXE_DESKTOP and p.is_file()   # sin rutas de red (UNC)
     except (OSError, ValueError, TypeError):
         return False
 
 
 def _desde_registro() -> list:
-    """Carpetas que Docker anota en el registro (HKLM y HKCU, `Docker Inc.\\Docker\\1.0`). Sin winreg (no Windows) no hay nada."""
+    """Carpetas que Docker anota en el registro (solo HKLM, `Docker Inc.\\Docker\\1.0`). Sin winreg (no Windows) no hay nada."""
     try:
         import winreg
     except ImportError:
         return []
     salida = []
-    for raiz in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+    for raiz in (winreg.HKEY_LOCAL_MACHINE,):          # HKCU lo puede escribir cualquier proceso del usuario: no se mira
         for vista in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
             try:
                 with winreg.OpenKey(raiz, r"SOFTWARE\Docker Inc.\Docker\1.0", 0, winreg.KEY_READ | vista) as clave:
@@ -319,8 +319,9 @@ def asegurar(brain, nombre: str, engine, ask, arranques=None) -> Arranque:
 def _levantar(brain, h, m, engine, ask, a: Arranque):
     if not m.docker_responde():
         exe = m.ubicar_docker_desktop(_docker_fijado(brain)) if not m.docker_desktop_abierto() else ""
-        como = f"el programa de tu PC ({exe})" if exe else "con `docker desktop start` (no encontré el programa en las rutas habituales)"
-        paso = _permiso(brain, engine, ask, "abrir Docker Desktop", f"Docker no responde. Abro Docker Desktop: {como}; no instala nada.")
+        como = (f"el programa de tu PC ({exe})" if exe else "ya está abierto; solo espero a que quede listo" if m.docker_desktop_abierto()
+                else "con `docker desktop start` (no encontré el programa en las rutas habituales)")
+        paso = _permiso(brain, engine, ask, f"abrir Docker Desktop: {exe or 'docker desktop start'}", f"Docker no responde. Abro Docker Desktop: {como}; no instala nada.")
         if not paso:
             a.avisos.append(f"{h.nombre}: Docker no está corriendo y " + (paso.motivo or "no dijiste que sí a abrir Docker Desktop."))
             return

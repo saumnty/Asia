@@ -467,3 +467,16 @@ def test_si_compose_up_falla_tampoco_consulta_la_api(tmp_path, monkeypatch):
     codigo(tmp_path)
     texto = correr(brain, tmp_path, ask=con_si([]))
     assert llamadas == [] and "falló (código 1)" in texto and "¿está encendida" not in texto
+
+
+def test_ubicar_rechaza_rutas_de_red_y_la_ficha_del_permiso_lleva_la_ruta(tmp_path, monkeypatch):
+    assert not arr._es_exe_desktop("\\\\servidor\\share\\Docker Desktop.exe")
+    fila(tmp_path, monkeypatch)
+    mundo = MundoFalso(docker=False, fallan_salud=2)
+    brain, engine = montar(tmp_path, monkeypatch, mundo, http=lambda r: (200, "[]"))
+    visto = []
+    from core.x2.lab import arrancador
+    original = arrancador._permiso
+    monkeypatch.setattr(arrancador, "_permiso", lambda b, e, a, ficha, *r, **k: visto.append(ficha) or original(b, e, a, ficha, *r, **k))
+    arr.asegurar(brain, "artex", engine, con_si([]))
+    assert any("C:/Docker/Docker Desktop.exe" in f for f in visto)
