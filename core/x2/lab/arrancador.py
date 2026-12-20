@@ -47,12 +47,24 @@ class Herramienta:
     login: str = ""                 # ruta del login (vacío = no necesita token)
     sonda_sesion: str = "/api/tasks"    # ruta que da 401 sin sesión
     bind_env: str = ""              # variable del compose que fija la IP de publicación (se fuerza a 127.0.0.1)
+    servicio: str = ""              # si no publica ningún puerto: el servicio cuyo contenedor «arriba» es la salud (y `salud` va vacía)
+    red: str = ""                   # la red interna del compose (solo informativa y para validar que no es host/bridge)
+    tope_up_s: int = 180            # lo que se espera al `compose up` (una app que se construye tarda más)
 
 
 REGISTRO = {
     "artex": Herramienta("artex", "C:/lab/artex-src", ("docker-compose.yml", "docker-compose.desktop.yml"), "artex-src-artex-1",
                          "http://127.0.0.1:8787/api/health", login="/api/auth/login", bind_env="ARTEX_BIND_ADDR"),
-    # Shannon y las demás: ver docs/laboratorio/REVISAR.md («Sumar una herramienta»). Aún sin conectar a propósito.
+    # Camelot: el objetivo de prueba. Sin puertos publicados: vive en una red interna (camelot_lab) y su salud es «contenedor app arriba».
+    "camelot": Herramienta("camelot", "C:/lab/camelot", ("compose.yml",), "camelot-app-1", "", servicio="app", red="camelot_lab", tope_up_s=900),
+    # Shannon: SOLO la fila y lo que le falta, deshabilitada (ver DESHABILITADAS y docs/laboratorio/REVISAR.md). No está en el registro.
+}
+
+# Herramientas conocidas que NO se arrancan: nombre → lo que falta antes de poder habilitarlas. `asegurar` las rechaza con ese motivo.
+DESHABILITADAS = {
+    "shannon": "deshabilitada: sigue como mirror de solo lectura. Antes de habilitarla falta: su compose real revisado y fijado en C:\\lab\\shannon, "
+               "el puerto/URL de salud en 127.0.0.1, su forma de login (si pide sesión), una red interna que no salga a internet y la revisión de "
+               "seguridad de Opus 5.5 sobre esa fila. Nada de eso existe todavía.",
 }
 
 
@@ -73,9 +85,15 @@ def invalida(h: Herramienta, raiz: Path) -> str:
         return f"la carpeta no está dentro de {raiz} (ni por enlaces)"
     if not h.archivos or not all(_YML.match(a) for a in h.archivos):
         return "los archivos compose tienen que ser .yml sueltos, sin rutas"
-    m = _LOOPBACK.match(h.salud)
-    if not m or not 1 <= int(m.group(1)) <= 65535:
-        return "la URL de salud solo puede ser http://127.0.0.1:puerto"
+    if h.servicio:
+        if h.salud or not _NOMBRE.match(h.servicio) or not _NOMBRE.match(h.red) or h.red in ("host", "bridge", "none"):
+            return "una herramienta sin puertos pide servicio sencillo, red interna propia y la salud vacía"
+        if not 60 <= h.tope_up_s <= 1800:
+            return "tope del up fuera de rango"
+    else:
+        m = _LOOPBACK.match(h.salud)
+        if not m or not 1 <= int(m.group(1)) <= 65535:
+            return "la URL de salud solo puede ser http://127.0.0.1:puerto"
     if h.bind_env and not re.match(r"^[A-Z][A-Z0-9_]{1,40}$", h.bind_env):
         return "bind_env no válido"
     if h.login and not h.login.startswith("/api/"):
@@ -83,10 +101,17 @@ def invalida(h: Herramienta, raiz: Path) -> str:
     return ""
 
 
-def argv_compose(h: Herramienta, verbo: str) -> list:
+def argv_compose(h: Herramienta, verbo: str, servicio: str = "") -> list:
     if verbo not in ("up", "restart", "stop", "ps"):
         raise ValueError(verbo)
-    return ["docker", "compose", *[x for a in h.archivos for x in ("-f", a)], verbo, *(["-d"] if verbo == "up" else ["-q", "--status", "running"] if verbo == "ps" else [])]
+    return ["docker", "compose", *[x for a in h.archivos for x in ("-f", a)], verbo,
+            *(["-d"] if verbo == "up" else ["-q", "--status", "running", *([servicio] if servicio else [])] if verbo == "ps" else [])]
+
+
+def carpetas_permitidas(raiz=None) -> list:
+    """Las carpetas de las filas VÁLIDAS del registro (dentro de C:\\lab). Solo esas: nada que no esté en `REGISTRO`."""
+    raiz = Path(raiz or banco_pruebas.RAIZ_LAB)
+    return [Path(h.carpeta).resolve() for h in REGISTRO.values() if not invalida(h, raiz)]
 
 
 # ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas con brain.mundo_arrancador)
@@ -165,6 +190,11 @@ class Mundo(banco_pruebas.Ejecutor):
             return error.code
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
             return 0
+
+    def contenedor_arriba(self, h) -> bool:
+        """¿Corre el contenedor del servicio de la fila? (`docker compose ps -q --status running <servicio>` con salida)."""
+        rc, out, _ = self.correr(argv_compose(h, "ps", h.servicio), h.carpeta, banco_pruebas.entorno_limpio(), 60)
+        return rc == 0 and bool(out.strip())
 
     def docker_responde(self) -> bool:
         rc, _, _ = self.correr(["docker", "info"], None, banco_pruebas.entorno_limpio(), 20)
@@ -255,10 +285,19 @@ def _permiso(brain, engine, ask, ficha: str, detalle: str, nivel=EJECUTAR):
     return puerta(brain.settings, engine, Request("comando", "ejecutar", ficha, nivel=nivel, origen="laboratorio-arrancador", detalle=detalle), ask)
 
 
+def _responde(h, m) -> bool:
+    """Con URL de salud: responde 2xx/3xx. Sin puertos: el contenedor del servicio está arriba."""
+    return m.contenedor_arriba(h) if h.servicio else 200 <= m.salud(h.salud) < 400
+
+
+def _donde(h) -> str:
+    return f"el contenedor «{h.servicio}»" if h.servicio else h.salud
+
+
 def _esperar_salud(h, m, tope=TOPE_SALUD_S) -> bool:
     esperado = 0
     while True:
-        if 200 <= m.salud(h.salud) < 400:
+        if _responde(h, m):
             return True
         if esperado >= tope:
             return False
@@ -277,7 +316,7 @@ def _compose(brain, engine, ask, h, m, verbo: str, detalle: str):
     paso = _permiso(brain, engine, ask, " ".join(argv), f"{detalle} Corre en tu PC dentro de {h.carpeta}; no instala ni descarga nada y publica solo en 127.0.0.1" + (f" (fuerzo {h.bind_env}=127.0.0.1)" if h.bind_env else "; esta fila no tiene variable para fijarlo: revisa su compose") + ".")
     if not paso:
         return False, paso.motivo or f"No dijiste que sí a `docker compose {verbo}`.", ""
-    rc, out, _ = m.correr(argv, h.carpeta, _entorno(h), 180)
+    rc, out, _ = m.correr(argv, h.carpeta, _entorno(h), h.tope_up_s if verbo == "up" else 180)
     _anotar(brain, h, f"compose {verbo}", "ok" if rc == 0 else f"código {rc}")
     # sin el stderr de docker: suele traer rutas con tu nombre de usuario (el detalle queda en `docker compose logs`)
     return (rc == 0), ("" if rc == 0 else f"`docker compose {verbo}` falló (código {rc}); mira `docker compose logs` en {h.carpeta}"), out
@@ -292,7 +331,7 @@ def asegurar(brain, nombre: str, engine, ask, arranques=None) -> Arranque:
         arranques.append(a)          # antes de la primera acción: `cerrar` siempre sabe qué hay que deshacer
     h = REGISTRO.get(nombre)
     if h is None:
-        a.avisos.append(f"No conozco la herramienta «{nombre}» del laboratorio.")
+        a.avisos.append(f"{nombre}: {DESHABILITADAS[nombre]}" if nombre in DESHABILITADAS else f"No conozco la herramienta «{nombre}» del laboratorio.")
         return a
     motivo = invalida(h, banco_pruebas.raiz_lab(brain))
     if motivo:
@@ -303,7 +342,7 @@ def asegurar(brain, nombre: str, engine, ask, arranques=None) -> Arranque:
         return a
     m = mundo(brain)
     try:
-        if 200 <= m.salud(h.salud) < 400:
+        if _responde(h, m):
             a.ya_corria = a.listo = True
             a.notas.append(f"{nombre} ya estaba corriendo (no lo prendí yo, así que no lo apagaré).")
         else:
@@ -345,7 +384,7 @@ def _levantar(brain, h, m, engine, ask, a: Arranque):
         if a.prendio_docker:
             a.notas.append(f"Asia abrió Docker Desktop y `docker info` respondió tras ~{esperado} s.")
     ya_arriba = bool(m.correr(argv_compose(h, "ps"), h.carpeta, _entorno(h), 60)[1].strip())   # ya corría (solo no respondía): no es de Asia
-    ok, motivo, _ = _compose(brain, engine, ask, h, m, "up", f"{h.nombre} no responde en {h.salud}. Lo levanto con docker compose up -d.")
+    ok, motivo, _ = _compose(brain, engine, ask, h, m, "up", f"{h.nombre} no responde en {_donde(h)}. Lo levanto con docker compose up -d.")
     if not ok:
         a.avisos.append(f"{h.nombre}: {motivo}")
         return
@@ -363,7 +402,7 @@ def _levantar(brain, h, m, engine, ask, a: Arranque):
         a.listo = True
         a.notas.append(f"Asia levantó {h.nombre} (up + un restart) y respondió.")
     else:
-        a.avisos.append(f"{h.nombre}: no respondió en {h.salud} ni tras el restart ({TOPE_SALUD_S} s + {TOPE_SALUD_S} s). Revisa `docker compose logs` en {h.carpeta}.")
+        a.avisos.append(f"{h.nombre}: no respondió en {_donde(h)} ni tras el restart ({TOPE_SALUD_S} s + {TOPE_SALUD_S} s). Revisa `docker compose logs` en {h.carpeta}.")
 
 
 # ------------------------------------------------------------------ token
@@ -454,6 +493,6 @@ def simulacion(nombre: str = "artex") -> str:
     h = REGISTRO.get(nombre)
     if h is None:
         return ""
-    return (f"  1b. {nombre}: si no responde en {h.salud}, con tu «sí» en cada acción: abrir Docker Desktop (si no corre), "
+    return (f"  1b. {nombre}: si no responde en {_donde(h)}, con tu «sí» en cada acción: abrir Docker Desktop (si no corre), "
             f"`docker compose up -d` en {h.carpeta} (esperando hasta {TOPE_SALUD_S} s; si responde vacío, un restart) y, si pide sesión, "
             "usuario/contraseña ocultos para sacar el token (solo en memoria). Al final te pregunto si apago lo que Asia prendió.")

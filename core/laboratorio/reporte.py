@@ -26,7 +26,20 @@ PRIMERO = {"exposicion": 0, "gitleaks": 0, "detect-secrets": 0, "pip-audit": 1} 
 def repos_permitidos(settings=None) -> list[Path]:
     getter = getattr(settings, "get", None)
     repos = (getter(REPOS_SETTING, None) if getter else None) or REPOS_POR_DEFECTO
-    return [Path(r).resolve() for r in repos if isinstance(r, str) and r.strip()]
+    lista = [Path(r).resolve() for r in repos if isinstance(r, str) and r.strip()]
+    return lista + [c for c in _del_registro_del_lab(settings) if c not in lista]
+
+
+def _del_registro_del_lab(settings) -> list:
+    """Con asia_2_x, las carpetas de las herramientas del registro del arrancador (C:\\lab\\…): son del laboratorio aunque no estén
+    en `laboratorio_repos`. Solo las filas válidas del registro; ninguna otra ruta se abre."""
+    try:
+        from core import flag_2x
+        from core.x2.lab import arrancador
+
+        return arrancador.carpetas_permitidas() if flag_2x.activo(settings) else []
+    except Exception:
+        return []
 
 
 def repo_permitido(repo, settings=None) -> Path | None:

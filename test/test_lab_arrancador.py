@@ -1,5 +1,6 @@
 """Arrancador del laboratorio (punto 2): prende ARTEX con tu «sí» en cada acción, saca el token sin dejarlo en disco ni logs y
 ofrece apagar solo lo que Asia prendió. Todo con un mundo falso: nunca toca Docker, la red ni Settings reales."""
+from pathlib import Path
 import json
 
 from core.x2.lab import arrancador as arr, revisar
@@ -41,6 +42,9 @@ class MundoFalso:
 
     def docker_desktop_abierto(self):
         return self.desktop_abierto
+
+    def contenedor_arriba(self, h):
+        return self.salud("") == 200
 
     def correr(self, argv, cwd, env, timeout):
         if argv[-3:] == ["-q", "--status", "running"]:           # el «¿ya corre el contenedor?» no es una acción
@@ -221,7 +225,73 @@ def test_sumar_otra_herramienta_es_una_fila_del_registro(tmp_path, monkeypatch):
 
 
 def test_shannon_no_viene_conectado_de_fabrica():
-    assert set(arr.REGISTRO) == {"artex"}
+    assert set(arr.REGISTRO) == {"artex", "camelot"}
+    assert "shannon" in arr.DESHABILITADAS
+
+
+def test_shannon_esta_deshabilitada_y_dice_que_falta(tmp_path, monkeypatch):
+    mundo = MundoFalso()
+    brain, engine = montar(tmp_path, monkeypatch, mundo)
+    preguntas = []
+    a = arr.asegurar(brain, "shannon", engine, con_si(preguntas))
+    assert not a.listo and mundo.comandos == [] and preguntas == []
+    assert any("deshabilitada" in x and "falta" in x and "mirror de solo lectura" in x for x in a.avisos)
+
+
+def test_la_fila_de_camelot_es_valida_y_sin_puertos():
+    h = arr.REGISTRO["camelot"]
+    assert arr.invalida(h, Path("C:/lab")) == ""
+    assert h.archivos == ("compose.yml",) and h.red == "camelot_lab" and h.servicio == "app" and h.salud == ""
+    assert arr.argv_compose(h, "ps", h.servicio) == ["docker", "compose", "-f", "compose.yml", "ps", "-q", "--status", "running", "app"]
+
+
+def test_una_fila_sin_puertos_no_acepta_red_del_host_ni_salud_url(tmp_path):
+    base = arr.REGISTRO["camelot"]
+    for cambios in ({"red": "host"}, {"red": ""}, {"salud": "http://127.0.0.1:80/x"}, {"servicio": "a b"}):
+        h = arr.Herramienta(**{**base.__dict__, "carpeta": str(tmp_path / "lab" / "camelot"), **cambios})
+        assert arr.invalida(h, tmp_path / "lab")
+
+
+def test_camelot_se_prende_con_su_compose_y_su_salud_es_el_contenedor_app(tmp_path, monkeypatch):
+    base = arr.REGISTRO["camelot"]
+    monkeypatch.setitem(arr.REGISTRO, "camelot", arr.Herramienta(**{**base.__dict__, "carpeta": str(tmp_path / "lab" / "camelot")}))
+    mundo = MundoFalso(fallan_salud=2)
+    brain, engine = montar(tmp_path, monkeypatch, mundo)
+    preguntas = []
+    a = arr.asegurar(brain, "camelot", engine, con_si(preguntas))
+    assert a.listo and a.prendio_herramienta and not a.token_puesto and mundo.logins == []
+    assert mundo.comandos[0][0] == ["docker", "compose", "-f", "compose.yml", "up", "-d"] and mundo.esperas >= 1
+    antes = len(preguntas)
+    cierre = arr.cerrar(brain, [a], engine, con_si(preguntas))
+    assert len(preguntas) == antes + 1 and any("lo apagué" in x for x in cierre) and mundo.comandos[-1][0][-1] == "stop"
+
+
+def test_camelot_ya_arriba_no_se_toca_ni_se_apaga(tmp_path, monkeypatch):
+    base = arr.REGISTRO["camelot"]
+    monkeypatch.setitem(arr.REGISTRO, "camelot", arr.Herramienta(**{**base.__dict__, "carpeta": str(tmp_path / "lab" / "camelot")}))
+    mundo = MundoFalso()
+    brain, engine = montar(tmp_path, monkeypatch, mundo)
+    a = arr.asegurar(brain, "camelot", engine, con_si([]))
+    assert a.listo and a.ya_corria and mundo.comandos == [] and arr.cerrar(brain, [a], engine, con_si([])) == []
+
+
+def test_las_carpetas_del_registro_cuentan_como_permitidas_solo_con_la_bandera_y_nada_mas():
+    from core.laboratorio import reporte
+
+    camelot, artex = Path("C:/lab/camelot").resolve(), Path("C:/lab/artex-src").resolve()
+    con = reporte.repos_permitidos({"asia_2_x": True})
+    assert camelot in con and artex in con and Path("C:/Asia").resolve() in con
+    assert Path("C:/lab").resolve() not in con and Path("C:/lab/otra").resolve() not in con and Path("C:/lab/camelot/src").resolve() not in con
+    sin = reporte.repos_permitidos({"asia_2_x": False})
+    assert camelot not in sin and artex not in sin
+
+
+def test_una_fila_invalida_no_suma_su_carpeta(monkeypatch):
+    from core.laboratorio import reporte
+
+    base = arr.REGISTRO["camelot"]
+    monkeypatch.setitem(arr.REGISTRO, "mala", arr.Herramienta(**{**base.__dict__, "nombre": "mala", "carpeta": "C:/Users/x/robo"}))
+    assert Path("C:/Users/x/robo").resolve() not in reporte.repos_permitidos({"asia_2_x": True})
 
 
 # ------------------------------------------------------------------ dentro de /laboratorio revisar
