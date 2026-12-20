@@ -166,7 +166,8 @@ def test_sin_token_o_artex_apagado_hace_la_parte_de_codigo_y_dice_que_quedo_sin_
         codigo(carpeta)
         texto = correr(brain, carpeta)
         assert "ARTEX NO se auditó" in texto and "VEREDICTO ÚNICO: PARCIAL" in texto and "Qué quedó sin cubrir" in texto
-        assert enviados == [], "sin datos de ARTEX no hay resumen que consultar"
+        assert len(enviados) == 1, "sin ARTEX la segunda opinión igual sale, con el resumen del código (y tu «sí»)"
+        assert "no se pudo consultar" in enviados[0] and TOKEN not in enviados[0] and str(carpeta) not in enviados[0]
         md = next((carpeta / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
         assert "no se pudo leer" in md and "Consulta SQL" in md and TOKEN not in md + texto
         assert list((carpeta / "informes").glob("fuente-*.md"))
@@ -268,3 +269,32 @@ def test_el_diagnostico_dice_exactamente_que_falta(tmp_path, monkeypatch):
         nombre, local = "gemini", False
     brain.cliente_nivel3 = Otro()
     assert any("«gemini», no «claude-code»" in f for f in revisar.diagnostico_proveedor(brain))
+
+
+def test_sin_artex_la_segunda_opinion_pide_si_dice_que_no_lleva_evidencia_y_sin_si_no_sale_nada(tmp_path, monkeypatch):
+    enviados = []
+    brain, engine = montar(tmp_path, monkeypatch, delegar=lambda m: enviados.append(m) or RESPUESTA, api=_sin_datos(0))
+    codigo(tmp_path)
+    preguntas = []
+    texto = correr(brain, tmp_path, ask=con_si(preguntas))
+    envio = [p for p in preguntas if "Un solo llamado" in str(p)]
+    assert len(envio) == 1 and "NO lleva evidencia dinámica" in str(envio[0]) and len(enviados) == 1
+    assert "Veredicto del proveedor" in next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    assert "VEREDICTO ÚNICO: PARCIAL" in texto
+    # sin «sí»: no sale nada
+    otro = tmp_path / "otro"
+    otro.mkdir()
+    sale = []
+    brain2, _ = montar(otro, monkeypatch, delegar=lambda m: sale.append(m) or RESPUESTA, api=_sin_datos(0))
+    codigo(otro)
+    correr(brain2, otro, ask=lambda p, d: ("no", ""))
+    assert sale == []
+
+
+def test_el_informe_sin_artex_explica_por_que_el_veredicto_del_codigo_no_es_comparable(tmp_path, monkeypatch):
+    brain, engine = montar(tmp_path, monkeypatch, api=_sin_datos(0))
+    (tmp_path / "codigo").mkdir()
+    (tmp_path / "codigo" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    correr(brain, tmp_path)
+    md = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    assert "no es comparable con el de una revisión que sí tuvo ARTEX" in md

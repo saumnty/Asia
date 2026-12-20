@@ -110,7 +110,7 @@ def juicio(texto) -> dict:
     return {"veredicto": v, "razon": informe._dato(datos.get("razon", ""), 300) or "", "pistas": pistas, "riesgos": riesgos}
 
 
-def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor", limpiar=None):
+def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor", limpiar=None, detalle: str = ""):
     """(juicio {}, aviso). UN llamado, con «sí». Sin delegado conectado, modo local o «no»: no sale nada.
     `pedido`, `extra` y `origen` los usa /laboratorio revisar (su proveedor ya comprobado, su instrucción extra y su origen)."""
     pedido = pedido or getattr(brain, "delegar_respuesta", None)
@@ -122,8 +122,8 @@ def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen
     paso = puerta(brain.settings, engine, Request(
         "proveedor", "enviar", "delegado", nivel=RED, origen=origen, sha256=hashlib.sha256(mensaje.encode()).hexdigest(),
         pregunta="¿Mando el RESUMEN de la auditoría (sin tráfico crudo) al delegado para que dé el veredicto?",
-        detalle=f"Un solo llamado, {len(mensaje)} caracteres, respuesta de ≤ {tope(brain)} tokens. Lleva por clase: lo que el informe afirma, "
-                f"el nivel de evidencia y 2 renglones «método ruta → estado». No lleva cuerpos, cabeceras, cookies ni claves."), ask, red=True)
+        detalle=f"Un solo llamado, {len(mensaje)} caracteres, respuesta de ≤ {tope(brain)} tokens. " + (detalle or
+                "Lleva por clase: lo que el informe afirma, el nivel de evidencia y 2 renglones «método ruta → estado». No lleva cuerpos, cabeceras, cookies ni claves.")), ask, red=True)
     if not paso:
         return {}, paso.motivo or "No dijiste que sí: no mandé nada; queda el veredicto del código y el modelo local."
     try:

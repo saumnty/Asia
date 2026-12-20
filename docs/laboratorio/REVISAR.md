@@ -25,6 +25,9 @@ Solo el resumen estructurado: por clase, lo que ARTEX afirmó, el nivel de evide
 
 ## Si falta algo
 ARTEX apagado, sin token (`ARTEX_API_TOKEN`), sin permiso o sin informe: la parte de código sale igual y el informe lista en «Qué quedó sin cubrir» lo que faltó. No revienta.
+**Si el arrancador no logra dejar ARTEX prendido** (Docker no abre, `up` falla, no responde): la revisión **no consulta la API**; lo dice una sola vez («Qué quedó sin cubrir») y sigue con el código.
+**Sin ARTEX, la segunda opinión igual sale** (con tu «sí» y el aviso de que no lleva evidencia dinámica): solo título y gravedad de los hallazgos del código y la línea «ARTEX no se pudo consultar». El veredicto único queda en PARCIAL como máximo.
+**Por qué la misma carpeta puede dar SÓLIDO en el código y PARCIAL antes** (Camelot, 19-dic vs 20-dic): el código era idéntico (mismo hash, 0 hallazgos graves). El 19-dic ARTEX sí dio datos y cinco clases (SQLi, IDOR, auth/sesiones, XSS, config Spring) quedaron sin evidencia en ambos lados → el código salió PARCIAL por ese cruce. El 20-dic ARTEX no respondió, no hubo cruce y el código solo (sin hallazgos graves) dio SÓLIDO; el veredicto único fue PARCIAL por el tope «sin ARTEX no es SÓLIDO». Ambos son correctos; ahora el informe lo explica en la fila del código.
 
 ## Ganchos (pendientes, ya con su sitio)
 1. **Corrida fresca de ARTEX antes de auditar** (headless): `revisar.corrida_fresca(brain, objetivo)`. Hoy solo avisa que no lanza nada. Para enchufarla: pon `brain.corrida_fresca_artex = fn(objetivo) -> (bool, aviso)` (debe pedir su propio «sí» al motor, no tocar `config\settings.json` ni devolver tokens). El `--objetivo` ya se valida (http/https, sin usuario ni consulta) y se anota en el informe.
@@ -36,11 +39,14 @@ ARTEX apagado, sin token (`ARTEX_API_TOKEN`), sin permiso o sin informe: la part
 
 Flujo (ARTEX hoy):
 1. Salud (`GET http://127.0.0.1:8787/api/health`). Si responde 2xx/3xx → no toca nada y no apagará nada al final.
-2. Si no responde: ¿Docker responde (`docker info`, solo lectura)? Si no, **tu «sí»** y abre Docker Desktop; espera hasta 120 s.
+2. Si no responde: ¿Docker responde (`docker info`, solo lectura)? Si no, **tu «sí»** y abre Docker Desktop (ver «Dónde busca Docker Desktop»); espera `docker info` hasta 180 s.
 3. **Tu «sí»** → `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d` en `C:\lab\artex-src`; espera la salud hasta 120 s (cada 5 s).
 4. Si sigue vacío/000: **tu «sí»** y un solo `restart`; otra espera de 120 s. Si no responde, avisa y la revisión sigue solo con el código.
 5. Token: si `ARTEX_API_TOKEN` falta o `GET /api/tasks` da 401/403 → **tu «sí»**, usuario y contraseña con **entrada oculta** (`core/x2/secreto.py`; sin terminal no se pide y se avisa), UN `POST /api/auth/login` a 127.0.0.1 (sin proxy ni redirecciones, un solo intento: respeta el límite de intentos de ARTEX) y el JWT queda solo en la variable `ARTEX_API_TOKEN` **de este proceso**: nunca en disco, bitácora, informe ni mensaje; los procesos que lanza Asia (docker) no lo heredan (`entorno_limpio`). Si la API lo rechaza, se quita.
 6. Al terminar la revisión (aunque algo falle): se borra el token que Asia puso y se pregunta **«¿apago lo que prendí?»**: `docker compose stop` de la herramienta (solo si la levantó Asia) y, aparte, `docker desktop stop` (solo si Asia abrió Docker Desktop). Si dices que no, queda prendido.
+
+### Dónde busca Docker Desktop
+En este orden, y solo vale un archivo llamado `Docker Desktop.exe`: 1) la ruta que fijes en settings `"laboratorio_artex_2x": {"docker_desktop": "C:\\…\\Docker Desktop.exe"}` (opcional; el permiso te muestra la ruta usada); 2) el registro (`HKLM`/`HKCU` `SOFTWARE\\Docker Inc.\\Docker\\1.0`); 3) `%ProgramFiles%\\Docker\\Docker`; 4) `%LOCALAPPDATA%\\Programs\\DockerDesktop`; 5) deducida de `docker` en el PATH subiendo de `resources\\bin`; 6) si no está, `docker desktop start` (CLI reciente).
 
 Revisión de Opus 5.5 (arreglada): el arranque se registra antes de la primera acción (Ctrl+C o un error raro igual borran el token y ofrecen apagar); `ARTEX_BIND_ADDR=127.0.0.1` se fuerza en up/restart/stop (`Herramienta.bind_env`; el entorno gana al `.env` del compose); si el contenedor o Docker Desktop ya corrían (aunque no respondieran) no se ofrece apagarlos; el stderr de docker no entra al informe; la fila solo acepta `127.0.0.1` y carpetas dentro de `C:\lab` aun por enlaces; el token que ya tenías se te devuelve.
 

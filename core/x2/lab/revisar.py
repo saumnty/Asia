@@ -38,6 +38,8 @@ NO_ENTRENAN = "Claude (por /delegar) no entrena con lo que se le manda"
 EXTRA_INSTRUCCION = (
     " Además del veredicto, añade \"riesgos\": hasta 5 textos cortos (clave \"riesgos\", lista de cadenas) con riesgos o clases que NI los hallazgos del código "
     "NI la evidencia de ARTEX cubren; si no ves ninguno, lista vacía. No pidas el código ni el tráfico: solo tienes este resumen.")
+EXTRA_SIN_ARTEX = (" ARTEX NO pudo consultarse: no hay evidencia dinámica de ninguna clase. Opina solo sobre lo que ves del código y di qué clases "
+                   "quedan sin probar; no des SÓLIDO.")
 _RUTA = re.compile(r"\S*[/\\]\S*|\S+:\d+")                # rutas relativas y archivo:línea que algunos títulos traen
 _JWT = re.compile(r"eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*")
 
@@ -219,7 +221,8 @@ def veredicto_codigo(r, cruce, artex_ok: bool) -> tuple:
         return PARCIAL, ["Clases sin evidencia ni en el código ni en ARTEX: " + ", ".join(ac.NOMBRES[c] for c in cruce["sin_ambos"]) + "."]
     if not artex_ok:
         return (PARCIAL, [f"El código tiene {len(graves)} hallazgo(s) de gravedad alta o media y sin ARTEX no sé si se probaron."]) if graves \
-            else (SOLIDO, ["El código no mostró hallazgos de gravedad alta o media (una lectura estática no prueba que esté bien)."])
+            else (SOLIDO, ["El código no mostró hallazgos de gravedad alta o media (una lectura estática no prueba que esté bien). Sin ARTEX no se cruzaron las "
+                   "clases sin evidencia: por eso este valor no es comparable con el de una revisión que sí tuvo ARTEX, y el veredicto único queda en PARCIAL."])
     return SOLIDO, ["Lo que el código halló, ARTEX lo cubrió con evidencia; no quedan clases sin evidencia en ambos."]
 
 
@@ -248,6 +251,8 @@ def resumen_para_proveedor(r, cruce, ent, resultados) -> str:
         L.append("- el código halló y ARTEX no vio: " + (", ".join(ac.NOMBRES[c["clase"]] for c in cruce["no_vio"]) or "nada"))
         L.append("- sin evidencia en ninguno de los dos: " + (", ".join(ac.NOMBRES[c] for c in cruce["sin_ambos"]) or "nada"))
     codigo = "\n".join(L)[:TOPE_CODIGO_ENVIO]
+    if resultados is None:
+        return (codigo + "\n## ARTEX\n- no se pudo consultar (la herramienta no estaba prendida o no dio datos): no hay evidencia dinámica de ninguna clase")[:TOPE_ENVIO]
     return (codigo + "\n" + auditor_delegado.resumen_estructurado(resultados, ent.cobertura))[:TOPE_ENVIO]
 
 
@@ -384,22 +389,22 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
 
     # d. segunda opinión
     juicio, aviso_segunda, envio_sha = {}, "", ""
-    if not artex_ok:
-        aviso_segunda = "sin datos de ARTEX no hay resumen que consultar."
-    else:
-        proveedor, aviso_segunda = proveedor_seguro(brain)
-        if proveedor is not None:
-            resumen = resumen_para_proveedor(r, cruce, ent, resultados)
-            salida = []
+    proveedor, aviso_segunda = proveedor_seguro(brain)
+    if proveedor is not None:
+        resumen = resumen_para_proveedor(r, cruce, ent, resultados)
+        salida = []
 
-            def limpiar(texto):
-                salida.append(limpiar_envio(brain, texto))
-                return salida[-1]
-            juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=proveedor, extra=EXTRA_INSTRUCCION,
-                                                           origen="laboratorio-revisar", limpiar=limpiar)
-            if salida:
-                import hashlib
-                envio_sha = hashlib.sha256(salida[0].encode()).hexdigest()
+        def limpiar(texto):
+            salida.append(limpiar_envio(brain, texto))
+            return salida[-1]
+        extra = EXTRA_INSTRUCCION if artex_ok else EXTRA_INSTRUCCION + EXTRA_SIN_ARTEX
+        detalle = "" if artex_ok else ("ARTEX no pudo consultarse, así que NO lleva evidencia dinámica: solo títulos y gravedad de los hallazgos del código "
+                                       "(sin rutas, líneas ni fragmentos), sin tráfico, sin cabeceras, cookies ni claves.")
+        juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=proveedor, extra=extra,
+                                                       origen="laboratorio-revisar", limpiar=limpiar, detalle=detalle)
+        if salida:
+            import hashlib
+            envio_sha = hashlib.sha256(salida[0].encode()).hexdigest()
     if not juicio:
         sin_cubrir.append(f"Sin segunda opinión: {aviso_segunda}")
 
