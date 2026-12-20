@@ -859,6 +859,43 @@ def _commits_con_contenido(prep: Preparacion) -> str:
 
 # ---------------------------------------------------------------- ejecutor
 
+def _titulo_leer() -> str | None:
+    """El título actual de la ventana de la terminal (solo Windows); None si no hay consola o no se puede leer."""
+    if os.name != "nt":
+        return None
+
+    try:
+        import ctypes
+
+        buffer = ctypes.create_unicode_buffer(1024)
+        largo = ctypes.windll.kernel32.GetConsoleTitleW(buffer, len(buffer))
+        return buffer.value if largo else None
+    except Exception:
+        return None
+
+
+def _titulo_poner(titulo: str) -> None:
+    try:
+        import ctypes
+
+        ctypes.windll.kernel32.SetConsoleTitleW(titulo)
+    except Exception:
+        pass
+
+
+@contextmanager
+def titulo_terminal(leer=None, poner=None):
+    """Guarda el título de la terminal y lo restaura al salir, también si falla: Claude Code lo deja en «claude»."""
+    leer, poner = leer or _titulo_leer, poner or _titulo_poner
+    antes = leer()
+
+    try:
+        yield
+    finally:
+        if antes:
+            poner(antes)
+
+
 def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
     """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida). Al volver,
     de la forma que sea (también si se cancela con Ctrl+C), no queda vivo nada de lo que lanzó: en Windows corre
@@ -872,7 +909,7 @@ def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
     opciones = {"creationflags": CREATE_SUSPENDED} if job else {"start_new_session": True}
 
     try:
-        with tempfile.TemporaryFile() as registro:
+        with tempfile.TemporaryFile() as registro, titulo_terminal():
             proceso = subprocess.Popen(comando, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=registro,
                                        stderr=subprocess.STDOUT, **opciones)
             try:
