@@ -695,3 +695,15 @@ Antes: `$env:OPENROUTER_API_KEY = "tu clave"` (solo en esa ventana). Techo supue
 | F1 | `scripts\x2\probar_openrouter_real.ps1` y escribe `si` | Respuesta «56»; «Respondió el modelo: …:free»; consumo del día +1 en `data\openrouter\estado.json`; una línea sin texto en `logs\` de envíos externos; la clave no sale | ______ |
 | F2 | En Asia con `asia_2_x`: `/proveedores` | Muestra «OpenRouter: último modelo que respondió: …» | ______ |
 | F3 | `scripts\x2\probar_openrouter_real.ps1 --modelo openai/gpt-4o` | «no es :free»: no envía nada | ______ |
+
+### Paso G · bots que conversan (x2-conectar; solo tu modelo local, sin red)
+
+Con `"asia_2_x": true`. Los dos bots de ejemplo (`investigador` y `critico`) no usan credenciales ni herramientas.
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| G1 | `/bots listar` y `/bots ver critico` | Lista con rol y acciones; en «ver», credenciales «ninguna» y modelo local | ______ |
+| G2 | `/bots reunion ¿conviene cifrar mis apuntes?` y `sí` | Pregunta una vez; el diálogo sale turno a turno `[investigador · ronda 1]`, `[critico · ronda 1]`…; 2 rondas; termina con «Reunión terminada» | ______ |
+| G3 | `/bots reunion rondas=9 con=investigador,critico tema libre` | Se queda en 4 rondas como máximo | ______ |
+| G4 | `/bots crear tutor \| profesor de mates \| Explica paso a paso, sin dar el resultado.` y luego `/bots hablar tutor ¿qué es un número primo?` | Crea el bot (en `data\bots\definiciones.json`, no en settings) y contesta | ______ |
+| G5 | Mira `data\bots\investigador.jsonl` | Líneas con hora, evento, huella y largo; **sin texto** | ______ |

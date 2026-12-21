@@ -407,6 +407,22 @@ class _Local(Proveedor):
         return self.chat("\n\n".join(m["content"] for m in mensajes))
 
 
+def completador_local(brain, engine, tokens=TOKENS_JUEZ):
+    """(completador, "") con tu modelo local solamente, o (None, motivo). Lo usan /debate y /bots reunion."""
+    chat = getattr(brain, "chat_local_2x", None)
+
+    if chat is None:
+        from core.maraton.modelo import ChatLocal, ModeloNoLocal
+
+        try:
+            chat = ChatLocal(brain.settings, max_tokens=tokens)        # nunca sale: se niega si el host no es local
+        except ModeloNoLocal as error:
+            return None, str(error)
+
+    return pv.crear(brain.settings, engine, [_Local(chat)], {"cadenas": {"general": ["ollama"]}, "timeout": 600.0},
+                    getattr(brain, "registro_2x", None)), ""
+
+
 def comando_debate(brain, resto, engine, ask) -> str:
     palabras, opciones = resto.split(), {}
 
@@ -419,18 +435,11 @@ def comando_debate(brain, resto, engine, ask) -> str:
     if not problema:
         return USO
 
-    chat = getattr(brain, "chat_local_2x", None)
+    completador, error = completador_local(brain, engine)
 
-    if chat is None:
-        from core.maraton.modelo import ChatLocal, ModeloNoLocal
+    if completador is None:
+        return error
 
-        try:
-            chat = ChatLocal(brain.settings, max_tokens=TOKENS_JUEZ)    # nunca sale: se niega si el host no es local
-        except ModeloNoLocal as error:
-            return str(error)
-
-    completador = pv.crear(brain.settings, engine, [_Local(chat)], {"cadenas": {"general": ["ollama"]}, "timeout": 600.0},
-                           getattr(brain, "registro_2x", None))
     criterios = opciones["criterios"].split(",") if "criterios" in opciones else None
     return informe(debatir(brain.settings, completador, problema, rondas=opciones.get("rondas", RONDAS),
                            criterios=criterios, ask=ask))

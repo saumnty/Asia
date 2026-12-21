@@ -22,6 +22,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/cli aprobar C:\\ruta\\del\\cli"),
          ("/proveedores", "lista los proveedores gratis y cuál está activo; claves solo del entorno, simulado sin ellas",
           "/proveedores"),
+         ("/bots", "bots con nombre, rol y herramientas limitadas que conversan con tu modelo local; lo que se dicen es dato, no orden",
+          "/bots reunion rondas=2 ¿conviene cifrar mis apuntes?"),
          ("/vigia", "revisa tus repos de archivo y resume lo nuevo; nunca aplica", "/vigia resumen"),
          ("/avisos", "vigías que buscan solos y avisan solo si hay algo nuevo; también clasifica tu correo (simulado)",
           "/avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva"),

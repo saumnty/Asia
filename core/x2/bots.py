@@ -45,6 +45,8 @@ class Bot:
     credenciales: dict = field(default_factory=dict, repr=False)      # {nombre lógico: NOMBRE de variable de entorno}
     permisos: frozenset = frozenset()
     acciones: tuple = ()
+    rol: str = ""                   # para qué sirve en una conversación (texto, dato)
+    instrucciones: str = ""         # cómo debe hablar y qué debe cuidar (texto tuyo, acotado)
 
     def __post_init__(self):
         if not NOMBRE.match(str(self.nombre)):
@@ -71,6 +73,8 @@ class Bot:
 
         object.__setattr__(self, "permisos", permisos)
         object.__setattr__(self, "proposito", " ".join(str(self.proposito).split())[:300])
+        object.__setattr__(self, "rol", " ".join(str(self.rol).split())[:120])
+        object.__setattr__(self, "instrucciones", " ".join("".join(c for c in str(self.instrucciones) if c.isprintable()).split())[:600])
 
     def accion(self, nombre) -> AccionBot | None:
         return next((a for a in self.acciones if a.nombre == nombre), None)
@@ -194,7 +198,8 @@ def desde_settings(settings) -> list:
     for d in lista if isinstance(lista, list) else []:
         try:
             bots.append(Bot(d["nombre"], d.get("proposito", ""), d.get("credenciales") or {}, frozenset(d.get("permisos") or ()),
-                            tuple(AccionBot(a["nombre"], a["permiso"], a.get("descripcion", "")) for a in d["acciones"])))
+                            tuple(AccionBot(a["nombre"], a["permiso"], a.get("descripcion", "")) for a in d["acciones"]),
+                            d.get("rol", ""), d.get("instrucciones", "")))
         except (ErrorBot, KeyError, TypeError, AttributeError):
             continue
 
