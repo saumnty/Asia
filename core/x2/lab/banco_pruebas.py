@@ -463,10 +463,25 @@ def _por_permiso_permanente(brain, engine, paso: Paso, rb: Runbook, req: Request
     return True, ""
 
 
+def aviso_descarga(ficha) -> str:
+    """Qué dice la pregunta sobre la red: `docker compose up` baja las imágenes que falten (y con --build, las base y paquetes);
+    un pull baja siempre; lo demás no descarga. Nunca se afirma «no descarga» de lo que sí puede hacerlo."""
+    palabras = str(ficha).replace("=", " ").split()
+
+    if "pull" in palabras:
+        return "Esto DESCARGA de internet (puede pesar mucho)."
+
+    if "compose" in palabras and "up" in palabras:
+        return ("Si faltan imágenes, Docker las DESCARGA de internet (puede pesar mucho)"
+                + ("; con --build también baja imágenes base y paquetes" if "--build" in palabras else "") + ".")
+
+    return "No instala ni descarga nada."
+
+
 def _pedir(brain, engine, ask, paso: Paso, rb: Runbook):
     """(permitido, motivo, quién): permiso permanente del runbook si cubre el paso; si no, pregunta al motor."""
     req = Request("comando", "ejecutar", paso.ficha(), nivel=EJECUTAR, origen="laboratorio-artex",
-                  detalle=f"Paso «{paso.id}» del runbook: {paso.ficha()}. Corre en tu PC; no instala ni descarga nada.")
+                  detalle=f"Paso «{paso.id}» del runbook: {paso.ficha()}. Corre en tu PC. {aviso_descarga(paso.ficha())}")
     previo = _por_permiso_permanente(brain, engine, paso, rb, req)
     if previo is not None:
         return previo[0], previo[1], "runbook-permanente"

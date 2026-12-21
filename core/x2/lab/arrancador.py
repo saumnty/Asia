@@ -339,7 +339,7 @@ def _entorno(h) -> dict:
 def _compose(brain, engine, ask, h, m, verbo: str, detalle: str):
     """(ok, motivo, salida). Un `docker compose -f … <verbo>` de la fila, con tu «sí»."""
     argv = argv_compose(h, verbo)
-    paso = _permiso(brain, engine, ask, " ".join(argv), f"{detalle} Corre en tu PC dentro de {h.carpeta}; no instala ni descarga nada y publica solo en 127.0.0.1" + (f" (fuerzo {h.bind_env}=127.0.0.1)" if h.bind_env else "; esta fila no tiene variable para fijarlo: revisa su compose") + ".")
+    paso = _permiso(brain, engine, ask, " ".join(argv), f"{detalle} Corre en tu PC dentro de {h.carpeta}. {banco_pruebas.aviso_descarga(' '.join(argv))} Publica solo en 127.0.0.1" + (f" (fuerzo {h.bind_env}=127.0.0.1)" if h.bind_env else "; esta fila no tiene variable para fijarlo: revisa su compose") + ".")
     if not paso:
         return False, paso.motivo or f"No dijiste que sí a `docker compose {verbo}`.", ""
     rc, out, _ = m.correr(argv, h.carpeta, _entorno(h), h.tope_up_s if verbo == "up" else 180)
