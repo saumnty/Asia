@@ -254,11 +254,38 @@ def frase_completa(texto) -> str:
     return texto.rstrip(" ,;:") + "…"
 
 
+MARCA_DATO = re.compile(r"[<＜‹]\s*/?\s*dato\b[^>›\n]*[>›]?", re.IGNORECASE)
+COPIA = 0.8
+
+
+def sin_marcas(texto) -> str:
+    """Quita de lo que dice un bot las marcas <dato de="..."> / </dato> (también ya neutralizadas como «‹dato…›»): son del montaje, no del diálogo."""
+    return " ".join(MARCA_DATO.sub(" ", str(texto or "")).split()) if MARCA_DATO.search(str(texto or "")) else str(texto or "")
+
+
+def copia_de(texto, previos, bot) -> str:
+    """El bot de otro turno al que `texto` se parece demasiado (copia casi literal), o «»."""
+    from difflib import SequenceMatcher
+
+    nuevo = _norm(texto)
+
+    for q, t in previos:
+        if q == bot.nombre or q.startswith("tema"):
+            continue
+
+        otro = _norm(t)
+
+        if min(len(nuevo), len(otro)) >= 40 and (SequenceMatcher(None, nuevo, otro).ratio() >= COPIA or nuevo in otro or otro in nuevo):
+            return q
+
+    return ""
+
+
 def _norm(texto) -> str:
     return " ".join(re.sub(r"[^\w\s]", "", str(texto).lower()).split())
 
 
-def _mensajes(bot: bt.Bot, tema: str, previos: list, ronda: int = 1, rondas: int = 1, repetia: bool = False, pedir: str = "") -> list:
+def _mensajes(bot: bt.Bot, tema: str, previos: list, ronda: int = 1, rondas: int = 1, repetia: bool = False, pedir: str = "", copiaba: str = "") -> list:
     """Lo que ve el bot: lo que dijeron LOS DEMÁS (como dato) y, aparte, lo suyo de antes. Así responde a ellos y no a sí mismo."""
     ajenos = [(q, t) for q, t in previos if q != bot.nombre and not q.startswith("tema")]
     propios_ = [t for q, t in previos if q == bot.nombre]
@@ -277,6 +304,9 @@ def _mensajes(bot: bt.Bot, tema: str, previos: list, ronda: int = 1, rondas: int
     if repetia:
         partes.append("Tu respuesta anterior era igual a la de antes: contesta de otra manera, a lo que dijo el otro bot.")
 
+    if copiaba:
+        partes.append(f"Tu respuesta anterior copiaba lo que dijo «{copiaba}». No lo copies: di algo propio, desde tu rol, que no esté ya dicho.")
+
     if pedir:
         partes.append(pedir)
 
@@ -292,7 +322,7 @@ def _decir(completador, mensajes, ask, tope) -> str:
     except ErrorProveedores:
         return ""
 
-    return frase_completa(debate.limpio(debate.sin_rotulos(getattr(r, "texto", r)), tope))
+    return frase_completa(sin_marcas(debate.limpio(sin_marcas(debate.sin_rotulos(getattr(r, "texto", r))), tope)))
 
 
 def _turno(completador, bot, tema, previos, ask, ronda=1, rondas=1) -> str:
@@ -306,6 +336,14 @@ def _turno(completador, bot, tema, previos, ask, ronda=1, rondas=1) -> str:
         texto = _decir(completador, _mensajes(bot, tema, previos, ronda, rondas, repetia=True), ask, MAX_TURNO)
 
         if _norm(texto) in antes:
+            return ""
+
+    otro = copia_de(texto, previos, bot) if texto else ""
+
+    if otro:
+        texto = _decir(completador, _mensajes(bot, tema, previos, ronda, rondas, copiaba=otro), ask, MAX_TURNO)
+
+        if not texto or copia_de(texto, previos, bot):
             return ""
 
     if texto and es_critico(bot) and sin_riesgo(texto):
