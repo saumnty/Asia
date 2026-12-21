@@ -122,3 +122,20 @@ def test_script_de_prueba_real_sin_clave_no_hace_red(tmp_path):
     r = subprocess.run([sys.executable, "-I", str(raiz / "test" / "manual" / "probar_brave_real.py"), "--si"],
                        capture_output=True, text=True, env=entorno, cwd=tmp_path, timeout=60)
     assert r.returncode == 3 and "BRAVE_API_KEY" in r.stdout
+
+
+def test_el_script_real_corre_con_el_motor_de_permisos_real_y_red_grabada(tmp_path, capsys):
+    """Antes fallaba con '_Motor' no tiene 'authorize': el script usa PermissionEngine y la misma ruta que Asia."""
+    import importlib.util
+    from pathlib import Path
+
+    ruta = Path(__file__).resolve().parents[1] / "test" / "manual" / "probar_brave_real.py"
+    spec = importlib.util.spec_from_file_location("probar_brave_real_t", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    t = TransporteGrabado({BRAVE_URL: brave("https://a.test/1", "https://b.test/2")})
+    motor = PermissionEngine(folders=[tmp_path], config_path=tmp_path / "permisos.json", audit_path=tmp_path / "audit.jsonl")
+    codigo = modulo.main(["--si"], engine=motor, transporte=t, entorno={"BRAVE_API_KEY": CLAVE}, tope=tope(tmp_path))
+    salida = capsys.readouterr().out
+    assert codigo == 0 and "OK: búsqueda real" in salida and len(t.llamadas) == 1
+    assert CLAVE not in salida
