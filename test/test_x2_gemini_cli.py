@@ -293,7 +293,7 @@ def test_el_proveedor_de_openrouter_para_la_cadena_usa_el_modelo_que_ya_respondi
 def test_los_scripts_de_instalacion_piden_si_antes_de_instalar_y_no_tocan_settings():
     raiz = Path(__file__).resolve().parents[1]
     instalar = (raiz / "scripts" / "x2" / "instalar_gemini_cli.ps1").read_text(encoding="utf-8")
-    assert instalar.index("Read-Host") < instalar.index("install -g") and "-notin" in instalar
+    assert instalar.index("Read-Host") < instalar.index("& $npm install -g") and "-notin" in instalar
     assert "Set-Content -Path $ajustes" in instalar and "gemini-sesion" in instalar and "Set-Content -Path config" not in instalar
     sesion = (raiz / "scripts" / "x2" / "iniciar_sesion_gemini_cli.ps1").read_text(encoding="utf-8")
     assert "GEMINI_API_KEY" in sesion and "gemini-sesion" in sesion and "$env:HOME = $sesion" in sesion
