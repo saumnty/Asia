@@ -94,3 +94,12 @@ def test_el_aviso_del_enrutador_lleva_el_motivo_exacto():
     nube = enr.para(SimpleNamespace(nube=True, nombre="critico"))
     assert nube.completar([{"role": "user", "content": "hola"}]).texto == "Local."
     assert "falta OPENROUTER_API_KEY" in avisos[0] and "no está pedido o conectado" not in avisos[0]
+
+
+def test_cableado_sin_modelo_tambien_elige_un_free(tmp_path):
+    sin_modelo = SimpleNamespace(nombre="openrouter", disponible=lambda: False)
+    b = brain(PEDIDO, tmp_path)
+    b.cliente_nivel2 = [sin_modelo]
+    esc, motivo = br.openrouter_para_bots(b, PermissionEngine(folders=[tmp_path]), entorno={"OPENROUTER_API_KEY": CLAVE},
+                                          transporte_modelos=lista_grabada(), transporte=Post())
+    assert esc is not None and esc.nivel2[0].interior.modelo() == "grande/b:free"

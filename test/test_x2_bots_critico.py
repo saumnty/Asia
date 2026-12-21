@@ -43,3 +43,8 @@ def test_un_bot_que_no_es_critico_no_se_toca():
     br.reunion(SimpleNamespace(), modelo, [br.ejemplos()[0], br.ejemplos()[0].__class__(**{**br.ejemplos()[0].__dict__, "nombre": "otro"})],
                "tema", 1, lambda p, d: ("sí", "texto"), lineas.append)
     assert not any("sin aporte" in l for l in lineas) and len(modelo.recibidos) == 3
+
+
+def test_formas_en_pasado_si_y_un_riesgo_largo_con_no_veo_problemas_no():
+    assert br.sin_riesgo("No encontré problemas.") and br.sin_riesgo("No he encontrado fallos.")
+    assert not br.sin_riesgo("No veo problemas graves, pero el riesgo real es que el respaldo no se pruebe nunca: " + "restaura uno cada mes. " * 10)

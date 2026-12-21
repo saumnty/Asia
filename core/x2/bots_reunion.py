@@ -56,7 +56,7 @@ CRITICO = ("Debes nombrar al menos UN riesgo concreto en lo dicho: qué falla, p
            "respuesta no vale. No inventes fallos ni uses reproches genéricos (escala, equipos, clientes) que no encajan con una sola "
            "persona en su PC. Sin insultos. Máximo cuatro frases.")
 
-SIN_PROBLEMAS = re.compile(r"\b(?:no\s+(?:encuentro|hallo|veo|detecto|hay)\s+(?:ning[uú]n\s+|mayores\s+)?(?:problemas?|fallos?|riesgos?)|"
+SIN_PROBLEMAS = re.compile(r"\b(?:no\s+(?:he\s+)?(?:encuentro|encontrado|encontr[eé]|hallo|veo|detecto|hay)\s+(?:ning[uú]n\s+|mayores\s+)?(?:problemas?|fallos?|riesgos?)|"
                            r"sin\s+(?:problemas|fallos|riesgos)\s+(?:aparentes|graves|reales))\b", re.IGNORECASE)
 PIDE_RIESGO = ("Tu respuesta anterior decía que no hay problemas. No vale: nombra al menos UN riesgo concreto (qué falla, por qué y cómo "
                "comprobarlo), aunque sea el más pequeño.")
@@ -69,7 +69,8 @@ def es_critico(bot) -> bool:
 
 def sin_riesgo(texto) -> bool:
     """El crítico dijo que no hay problemas: no nombró ningún riesgo concreto."""
-    return bool(SIN_PROBLEMAS.match(re.sub(r"^[\W_]+", "", str(texto or ""))))      # si EMPIEZA así; un riesgo con una aclaración después, vale
+    texto = str(texto or "")
+    return len(texto) <= 220 and bool(SIN_PROBLEMAS.match(re.sub(r"^[\W_]+", "", texto)))      # si EMPIEZA así; un riesgo con una aclaración después, vale
 
 
 def _accion_charla() -> tuple:
@@ -279,7 +280,7 @@ def copia_de(texto, previos, bot) -> str:
 
         otro = _norm(t)
 
-        if min(len(nuevo), len(otro)) >= 40 and (SequenceMatcher(None, nuevo, otro).ratio() >= COPIA or nuevo in otro or otro in nuevo):
+        if min(len(nuevo), len(otro)) >= 40 and (SequenceMatcher(None, nuevo, otro).ratio() >= COPIA):
             return q
 
     return ""
@@ -481,8 +482,8 @@ def openrouter_para_bots(brain, engine, entorno=None, transporte_modelos=None, t
     Sin eso, el motivo dice exactamente qué poner. Tu «sí» lo sigue pidiendo el Escalador en cada envío."""
     dado = escalador_openrouter(brain, engine)
 
-    if dado is not None:
-        return dado, ""
+    if dado is not None and all(getattr(c, "disponible", lambda: True)() for c in (dado.nivel2 if isinstance(dado.nivel2, list) else [dado.nivel2])):
+        return dado, ""            # ya cableado Y con modelo; si no tiene modelo, se sigue y se elige un :free
 
     from core.x2 import cableado, niveles, openrouter_real as orr
     from core.x2 import proveedores as pv
