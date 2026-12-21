@@ -719,5 +719,5 @@ En settings (tú, a mano): `"traduccion_en_vivo_2x": true`; opcional `"traduccio
 | H1 | `scripts\x2\probar_traduccion_vivo.ps1 --timing` | Simulado: 2 subtítulos 🌐 en español y la tabla de latencia por etapa; «OK» | ______ |
 | H2 | Pon un video en inglés (YouTube, 1 o 2 min), escribe `/silencio` y abre `/reunion` (con `traduccion_en_vivo_2x` y `timing: true`) | Subtítulos 🌐 en español, marcados «traducido en vivo · sin revisar», con ⏱ por tramo; al terminar, la tabla (Whisper, traducción, total) | ______ |
 | H3 | Lo mismo con `/ventana` abierta | Los subtítulos salen en la ventanita; la onda sigue | ______ |
-| H4 | `dir C:\Asia\data` y busca `.wav`/`.txt` nuevos | Ninguno: ni audio ni subtítulos en disco | ______ |
+| H4 | `dir C:\Asia\data` y busca archivos .wav o .txt nuevos | Ninguno: ni audio ni subtítulos en disco | ______ |
 | H5 | Fuera de `/silencio`, o con `asia_2_x` apagado | No pasa nada (ni subtítulos ni carga de modelos) | ______ |
