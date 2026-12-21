@@ -95,3 +95,22 @@ Tras llamar a Claude Code (`/delegar` o segunda opinión) el título de la pesta
 - El token de `corrida.Api` solo viaja al puerto 8787; un Ctrl+C durante la espera no ofrece apagar ARTEX con la tarea viva.
 - El cerco «Allow · Domain (exact)» es una lista de permitidos en ARTEX (con reglas allow, los activos que no coinciden se rechazan: `db/asset_intercept_match.go`); no frena la red de los workers, que sigue siendo la del contenedor de ARTEX.
 - Conocido y sin cambiar: los regex nuevos de evidencia pueden dar algún falso «probado» (p. ej. una IP tipo `10.5` en un cuerpo, o `access_token` en la respuesta de un login), y `repos_permitidos` permite `C:\lab\artex-src` entero (incluye su `data/`).
+
+### Por tipo de proyecto (20-dic, rama `x2-conectar`)
+
+`/laboratorio revisar <carpeta> [--apk <archivo.apk>]` mira la carpeta y decide (`core/x2/lab/revisar_tipo.py`):
+
+| Tipo | Cómo se reconoce | Qué se revisa |
+|---|---|---|
+| web | `package.json` (sin react-native/expo), `index.html`, Flask/Django/FastAPI, Spring web, PHP/Rails/Go | código + ARTEX + Claude (como siempre) |
+| Android | `com.android.application` en un `build.gradle`, `AndroidManifest.xml`, React Native/Expo/Capacitor | código + APK compilado + Ghidra en tus librerías nativas + Claude |
+| Flutter | `pubspec.yaml` con `flutter:` (gana a Android y a web: Flutter trae carpetas `android/` y `web/`) | igual que Android, con el aviso de Dart AOT |
+| no reconocido | ninguna señal | como hasta hoy (código + ARTEX + Claude): no se cambia lo que ya funcionaba |
+
+- **ARTEX no se ofrece** en un proyecto móvil (es un pentester web): no se prende Docker, `--nueva` no lanza nada y el informe lo dice.
+- **El APK**: el de `--apk <ruta>`, o el más reciente de release que haya en `build/app/outputs`, `app/build/outputs` o `android/app/build/outputs`. Se lee con el mismo lector y los mismos permisos que `/laboratorio apk`; no se instala ni se ejecuta.
+- **Ghidra**: solo en librerías nativas que parezcan tuyas. `libflutter.so` (el motor), `libapp.so` (Dart AOT, casi no se lee), React Native, Unity y similares se saltan. Máximo 2; cada una pide su «sí»; se saca UNA copia a una carpeta temporal (con tope de tamaño y de compresión) que se borra al terminar. Sin Ghidra y JDK portables en `C:\herramientas`, solo avisa.
+- **Frida**: «pendiente: requiere emulador o VM». No se ejecuta nada.
+- **UN veredicto** (el peor de código, APK y Claude) y la tabla de fuentes. Sin evidencia dinámica no pasa de PARCIAL.
+- A Claude solo va el resumen estructurado: títulos y gravedad del código y del APK, sin rutas, líneas ni fragmentos, ni tu nombre.
+
