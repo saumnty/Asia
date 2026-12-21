@@ -146,3 +146,34 @@ def test_encender_red_local_pide_segundo_si_y_escucha_en_todas(tmp_path):
     srv, motivo = sv.encender(ajustes, engine, lambda p, d: ("no", "texto") if "red local" in p else ("sí", "texto"),
                               ruta_token=tmp_path / "t.key", fabrica=F, log=tmp_path / "l")
     assert srv is None
+
+
+# ---- revisión de seguridad de Opus (21-dic)
+
+def test_un_get_sin_cabecera_no_cuenta_como_intento_ni_bloquea(tmp_path):
+    emp, s = montar(tmp_path)
+    for _ in range(sv.MAX_FALLOS * 3):
+        assert pedir(s, "GET", "/x").codigo == 401
+    assert pedir(s, "GET", "/static/no-existe.js").codigo == 404 and pedir(s, "GET", "/favicon.ico").codigo == 404
+    assert pedir(s, "GET", "/estado", token=CLAVE).codigo == 200
+
+
+def test_el_veto_del_motor_no_deja_preguntas_pendientes_ni_depende_de_una_ruta(tmp_path):
+    engine = PermissionEngine(folders=[tmp_path])
+    engine.attended = True
+    antes = engine.pending
+    autorizar = sv.motor_autorizar({"asia_2_x": True}, engine)
+    assert autorizar("POST /preguntar", "abc123") == "" and engine.pending is antes
+    assert sv.motor_autorizar({}, engine)("POST /forma", "x")                      # sin el flag, veto
+    assert sv.motor_autorizar({"asia_2_x": True}, PermissionEngine(folders=[tmp_path], mode="local"))("POST /forma", "x")
+
+
+def test_el_contador_dañado_falla_cerrado(tmp_path):
+    from core.x2 import contador_claude as cc
+    f = tmp_path / "c.json"
+    f.write_text("{no es json", encoding="utf-8")
+    ok, motivo = cc.puede({"asia_2_x": True}, f)
+    assert not ok and "dañado" in motivo
+    cc.registrar("delegar", f)
+    assert f.read_text(encoding="utf-8") == "{no es json"                      # no lo pisa
+    assert "dañado" in cc.resumen({}, f)

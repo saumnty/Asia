@@ -58,11 +58,16 @@ def topes(settings) -> dict:
 
 
 def _leer(ruta) -> dict:
-    try:
-        datos = json.loads(Path(ruta).read_text(encoding="utf-8"))["dias"]
+    ruta = Path(ruta)
+
+    if not ruta.exists():
+        return {}
+
+    try:        # un archivo que existe y no se lee falla CERRADO (ValueError): no se llama a Claude sin poder contar
+        datos = json.loads(ruta.read_text(encoding="utf-8"))["dias"]
         return {d: v for d, v in datos.items() if isinstance(v, dict)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {}
+        raise ValueError("el contador de llamadas a Claude está dañado") from None
 
 
 def _ruta(ruta):
@@ -88,7 +93,12 @@ def conteo(ruta=None, hoy: date | None = None) -> dict:
 
 def puede(settings, ruta=None, hoy=None) -> tuple:
     """(True, aviso_o_"") o (False, motivo). No registra nada."""
-    tope, cuenta = topes(settings), conteo(ruta, hoy)
+    tope = topes(settings)
+
+    try:
+        cuenta = conteo(ruta, hoy)
+    except ValueError:
+        return False, "No llamo a Claude: el archivo del contador (data/claude/contador.json) está dañado; bórralo o arréglalo."
 
     for clave, etiqueta in (("dia", "de hoy"), ("semana", "de esta semana")):
         if cuenta[clave] >= tope[clave]:
@@ -107,7 +117,11 @@ def registrar(tipo=None, ruta=None, hoy=None):
     archivo = _ruta(ruta)
 
     with _candado:
-        dias = _leer(archivo)
+        try:
+            dias = _leer(archivo)
+        except ValueError:
+            return
+
         fila = dias.setdefault(hoy.isoformat(), {})
         fila[tipo] = int(fila.get(tipo, 0)) + 1
         corte = (hoy - timedelta(days=CONSERVAR_DIAS)).isoformat()
@@ -121,7 +135,13 @@ def registrar(tipo=None, ruta=None, hoy=None):
 
 
 def resumen(settings, ruta=None, hoy=None) -> str:
-    tope, c = topes(settings), conteo(ruta, hoy)
+    tope = topes(settings)
+
+    try:
+        c = conteo(ruta, hoy)
+    except ValueError:
+        return "Claude (tu plan): contador dañado; no llamo hasta que lo arregles."
+
     por = ", ".join(f"{NOMBRES[t]} {c['por_tipo_dia'][t]}" for t in TIPOS)
     linea = f"Claude (tu plan): hoy {c['dia']}/{tope['dia']} ({por}) · semana {c['semana']}/{tope['semana']}"
     permitido, aviso = puede(settings, ruta, hoy)

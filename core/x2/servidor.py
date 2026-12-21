@@ -35,6 +35,8 @@ from pathlib import Path
 
 from core import paths
 from core.permissions import EJECUTAR, LEER, RED, Request
+from core import flag_2x
+from core.x2 import comun
 from core.x2.comun import puerta
 from core.x2.emparejar import bitacora
 
@@ -196,6 +198,9 @@ class Servicio:
             if archivo is not None:
                 return archivo
 
+            if ruta.startswith("/static/") or ruta == "/favicon.ico":       # lo que la app pide y no existe: 404, no un intento fallido
+                return Respuesta(404, {"error": "no existe"})
+
         if (metodo, ruta) == ("POST", "/emparejar") and self.emparejador is not None:
             return self._emparejar(peticion, cabeceras)
 
@@ -243,7 +248,9 @@ class Servicio:
             if self.emparejador is not None and (dispositivo := self.emparejador.verificar(dado)):
                 return dispositivo
 
-        self._fallo(ip, "token")
+        if cabeceras.get("authorization"):          # sin cabecera (un <img> de otra web, el favicon) no cuenta como intento
+            self._fallo(ip, "token")
+
         return None
 
     def _emparejar(self, peticion, cabeceras) -> Respuesta:
@@ -415,9 +422,16 @@ def motor_autorizar(settings, engine):
     """El veto por petición: el motor de permisos decide si un cliente puede preguntar o cambiar la forma. Sin nadie
     que conteste (ask=None), todo lo que el motor preguntaría se niega: un cliente remoto no aprueba nada."""
     def autorizar(accion, dispositivo):
-        paso = puerta(settings, engine, Request("servidor", "leer", f"{accion} de {dispositivo}", nivel=LEER,
-                                                origen="servidor"), None, red=True)
-        return "" if paso else (paso.motivo or "el motor de permisos lo veta")
+        # engine.veto no deja ninguna pregunta pendiente: desde el hilo HTTP no puede anular la que contestas en la terminal.
+        if not flag_2x.activo(settings):
+            return comun.FLAG_APAGADO
+
+        if comun.modo(settings) == "local" or getattr(engine, "mode", "normal") == "local":
+            return comun.MODO_LOCAL
+
+        objetivo = "".join(c for c in f"{accion}:{dispositivo}" if c.isalnum() or c in " :_-")      # sin «/»: no es una ruta
+        decision = engine.veto(Request("servidor", "leer", objetivo, nivel=LEER, origen="servidor"))
+        return "" if decision is None else (decision.motivo or "el motor de permisos lo veta")
 
     return autorizar
 
