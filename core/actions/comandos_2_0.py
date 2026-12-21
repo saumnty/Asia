@@ -217,6 +217,12 @@ class Comandos2Actions:
             from core.x2 import cableado
 
             cableado.proveedores(self, engine, self.sesion_permisos().ask)
+        if flag_2x.activo(self.settings):          # 2.x: Wikipedia + Brave, verificador y confirmación (core/x2/aprender_2x.py)
+            from core.x2 import aprender_2x
+
+            return aprender_2x.crear(self, engine, config, libro, transporte, Descargador(engine, transporte, config),
+                                     self.extraction_model(), self.personal_data())
+
         return Aprendiz(engine, BuscadorWeb(None, engine, libro, transporte, config),
                         Descargador(engine, transporte, config), None, modelo_extraccion=self.extraction_model(),
                         config=config, datos_personales=self.personal_data())

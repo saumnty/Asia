@@ -278,16 +278,25 @@ class Aprendiz:
         diagnostico = []
         hechos = verificar(descargas.paginas, consulta.texto, self.modelo_extraccion, self.config,
                            diagnostico=diagnostico) if self.modelo_extraccion and descargas.paginas else []
+        hechos = self.filtrar(hechos, ask)
         informe = Informe(ok=True, estado="hecho", hechos=hechos, busqueda=busqueda, descargas=descargas,
                           diagnostico=diagnostico, **base)
 
         for hecho in hechos:
-            id_ = self.almacen.guardar(hecho, consulta.texto, modo) if hecho.aprendible else None
+            id_ = self.guardar_hecho(hecho, consulta.texto, modo, ask) if hecho.aprendible else None
             (informe.aprendidos if id_ else informe.sin_verificar).append(id_ or hecho)
 
         informe.mensaje = self._resumen(informe)
         informe.segundos = time.monotonic() - inicio
         return informe
+
+    def filtrar(self, hechos: list, ask=None) -> list:
+        """Gancho: lo que se propone tras verificar. Aquí, todo (2.x lo afina en core/x2/aprender_2x.py)."""
+        return hechos
+
+    def guardar_hecho(self, hecho, consulta: str, modo: str, ask=None):
+        """Gancho: guarda un hecho aprendible. Devuelve su id o None."""
+        return self.almacen.guardar(hecho, consulta, modo)
 
     def _resumen(self, informe: Informe) -> str:
         lineas = []

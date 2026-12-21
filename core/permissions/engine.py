@@ -1127,7 +1127,7 @@ class PermissionEngine:
         if request.herramienta == "delegado" and level == RED:
             return True     # y un "sí en esta sesión" no deja permiso
         # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.
-        if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar"):
+        if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar", "guardar-hecho"):
             return True
         # Un archivo de dentro con otro nombre fuera: un permiso con su clave de dentro no basta.
         if level in (LEER, ESCRIBIR) and self._pide_enlazado_fuera(request):
@@ -1147,6 +1147,9 @@ class PermissionEngine:
             # La oferta tras "no lo encontré" de /buscar (core/actions/comandos_2_0.py): la consulta exacta va en el
             # detalle y cada petición de red se pregunta aparte.
             return "¿Lo investigo en la web?"
+
+        if (request.herramienta, request.accion) == ("aprendizaje", "guardar-hecho") and request.pregunta:
+            return request.pregunta        # 2.x (core/x2/aprender_2x.py): un sí/no por hecho; nunca deja permiso
 
         if request.herramienta == "asia" and request.accion == HIDE_WINDOWS:
             # Minimizar se deshace con /mostrar (core/hide_windows.py), no con /deshacer: sin el aviso de
