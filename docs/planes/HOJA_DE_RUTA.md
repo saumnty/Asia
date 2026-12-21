@@ -225,7 +225,9 @@ ASIA 2.0 ✅ (etiqueta v2.0, ec37d25, 15-dic; push hecho)
         ✅ 8-dic: respaldo de Gemini en la extracción de aprender (2.x)
         🔄 14-dic: niveles en Brain (/preguntar, /subir); simulado, sin probar por Santiago; sin cliente
            real. M, aprendizaje y delegación siguen sin usar la capa
-        ⬜ cliente real de OpenRouter probado y tarifas reales
+        🔄 20-dic, cliente real de OpenRouter (rama x2-conectar, `core/x2/openrouter_real.py`): solo modelos :free, 0 USD, tope de pedidos al día, 429 sin
+           reintentos, nada sensible ni tu nombre, con tu «sí» y bitácora; /proveedores muestra qué modelo respondió. Simulado: falta tu
+           prueba real (`scripts\x2\probar_openrouter_real.ps1`, filas F de PRUEBAS_SEMANA) y las tarifas reales
         ✅ 12-dic, tu jerarquía: fácil = Ollama local; sencillo = Gemini gratis
            (nunca datos sensibles ni emocionales, solo con tu sí, con tope y
            bitácora); muy difícil = Claude Code por delegación con tu sí
@@ -301,19 +303,24 @@ ESTADO REAL AL 20-dic-2026  (✅ = hecho Y probado por ti o con prueba real en t
     opinión en /laboratorio revisar (20-dic); sin Gemini gratis para nada sensible
  🔄 Avatar bóxer (rama avatar-boxer, NO fusionada): ficha de referencia, diseño (2x_DISENO.md, sección 23) y script paramétrico de
     Blender (Asia no lo ejecuta); SIN probar por ti
- 🔄 Brave real (rama maraton-2x, NO fusionada): código con tope de consultas y de gasto, clave solo del entorno y ≥ 2 fuentes
-    independientes; simulado, sin clave; falta tu prueba real (ver PRÓXIMOS)
+ 🔄 Brave real (fusionada en la rama x2-conectar, sin push): código con tope de consultas y de gasto, clave solo del entorno y ≥ 2 fuentes
+    independientes; script `scripts\x2\probar_brave_real.ps1` (una consulta); simulado, sin clave; falta tu prueba real (E1, ver PRÓXIMOS)
+ 🔄 20-dic, rama x2-conectar (sin push, sin tocar settings.json ni defaults.json, nada instalado; todo simulado salvo tu prueba): `/bots` con rol,
+    instrucciones y herramientas limitadas (reunión de 2 o 3 bots por turnos, en vivo, lo dicho es dato) · Z5 traducción en vivo (Whisper en
+    inglés → qwen3 local → subtítulos, con `--timing`) · `/laboratorio revisar` por tipo de proyecto (web, Android, Flutter con APK, Ghidra en
+    libs tuyas y Frida pendiente) · el auditor marca «débil» si duda (IP con 4 números, access_token de un login) y no lee `data/` de artex-src
  🔄 Otros de maraton-2x (simulados, sin tu prueba): registro de proveedores gratis y /proveedores, capa CLI-Anything, crear/instalar
     MCP y skills solo con aprobación, esqueleto de bots personalizados
 
 PRÓXIMOS (20-dic)
- ⬜ Brave real: precio y condiciones, BRAVE_API_KEY en el entorno y prueba real con ≥ 2 fuentes independientes (código en maraton-2x;
-    el simulado de /buscar --web del 12-dic ya existe)
- ⬜ Z5 traducción en vivo: escucha una conversación en inglés (audio de la reunión) y muestra subtítulos en español en la ventanita;
+ ⬜ Brave real: precio y condiciones, BRAVE_API_KEY en el entorno y prueba real con ≥ 2 fuentes independientes (código en x2-conectar:
+    `scripts\x2\probar_brave_real.ps1`; el simulado de /buscar --web del 12-dic ya existe)
+ 🔄 Z5 traducción en vivo (código y prueba simulada en x2-conectar, `scripts\x2\probar_traduccion_vivo.ps1 --timing`; falta tu prueba con un video, filas H): escucha una conversación en inglés (audio de la reunión) y muestra subtítulos en español en la ventanita;
     todo local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y ~1,7 GB de RAM libre va con retraso de unos segundos;
     mejor con el servidor L. Pide tu «sí»: Z3 probado con audio real, medir qwen3 traduciendo y la prueba en una reunión
     📄 diseño: 2x_DISENO.md, sección 8
- ⬜ Esqueleto de bots personalizados con credenciales limitadas (el esqueleto simulado está en maraton-2x; sin credenciales reales)
+ 🔄 Bots personalizados (x2-conectar): `/bots crear | listar | ver | hablar | reunion`, 2 bots de ejemplo inocuos; credenciales solo las que declara cada
+    bot (nombre de variable); falta tu prueba (filas G). Sin credenciales reales ni herramientas con efecto
  ⬜ App de escritorio: el orbe es la forma base de Asia y el bóxer es su avatar; la app alterna entre los dos
 
 ASIA 2.x · después del núcleo

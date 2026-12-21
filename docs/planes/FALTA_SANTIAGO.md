@@ -265,5 +265,9 @@ Nada se instaló; `settings.json` sin tocar. Todo tras `asia_2_x` y simulado sal
 | Ver las 4 clases nuevas | una revisión sin evidencia de SSRF/path traversal, deserialización/RCE, carga de archivos y secretos en respuestas sale en PARCIAL; las pistas para ARTEX están en el informe. |
 | Fusionar ramas | `main` sigue en v2.0 (ec37d25). Lo posterior vive en `laboratorio-revisar` (la más completa) y, aparte, `maraton-2x` y `avatar-boxer`. Nada se fusionó ni se subió: el push y la fusión los haces tú. |
 | Avatar bóxer (rama `avatar-boxer`) | sin probar por ti. |
-| Brave real (rama `maraton-2x`) | falta tu `BRAVE_API_KEY` (variable de entorno), precio y condiciones y la prueba real con ≥ 2 fuentes. |
+| Brave real (rama `x2-conectar`) | falta tu `BRAVE_API_KEY` (variable de entorno), precio y condiciones y la prueba: `scripts\x2\probar_brave_real.ps1` (1 consulta de las 1000 gratis). |
+| OpenRouter real (rama `x2-conectar`) | tu `OPENROUTER_API_KEY` (variable de entorno) y tu «sí»: `scripts\x2\probar_openrouter_real.ps1` (solo `:free`, 0 USD; el techo de 50 pedidos al día es un supuesto: confírmalo en tu cuenta). |
+| `/bots` (rama `x2-conectar`) | prueba las filas G de PRUEBAS_SEMANA: usa tu modelo local; si quieres un bot con credencial, se declara a mano en `bots_2x` (solo el nombre de la variable). |
+| Z5 traducción en vivo (rama `x2-conectar`) | pon `"traduccion_en_vivo_2x": true` tú mismo, abre un video en inglés y `/silencio`; Whisper y qwen3 conviven en RAM (avisa antes). Filas H. |
+| `/laboratorio revisar` por tipo | para un proyecto Flutter o Android: `/laboratorio revisar <carpeta> [--apk <archivo>]`; Ghidra pide un «sí» por cada librería nativa tuya. Frida sigue pendiente (emulador o VM). |
 | Shannon | solo la fila deshabilitada y la lista de lo que falta (docs/laboratorio/REVISAR.md); no se conecta. |
