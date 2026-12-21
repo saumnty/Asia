@@ -58,7 +58,7 @@ def _activo(brain):
     return getattr(brain, "servidor_activo_2x", None)
 
 
-def encender(brain, engine, ask) -> str:
+def encender(brain, engine, ask, pregunta=None) -> str:
     """"" si queda encendido (o ya lo estaba); si no, el motivo."""
     global _BUS
 
@@ -79,7 +79,7 @@ def encender(brain, engine, ask) -> str:
         fabrica=getattr(brain, "fabrica_servidor_2x", sv._Local), emparejador=emparejador, bus=bus, estatico=WEB,
         forma=leer_forma(ruta / "forma.json" if ruta else None),
         guardar_forma=lambda f: guardar_forma(f, ruta / "forma.json" if ruta else None),
-        log=ruta / "servidor.jsonl" if ruta else None)
+        log=ruta / "servidor.jsonl" if ruta else None, pregunta=pregunta)
 
     if servidor is None:
         return motivo
@@ -172,7 +172,8 @@ def comando_escritorio(brain, resto, engine, ask) -> str:
     if resto.strip():
         return "Uso: /escritorio (abre la app de Asia en tu navegador; forma: /forma orbe|boxer)."
 
-    motivo = encender(brain, engine, ask)
+    solo_aqui = " (solo este equipo)" if not sv.ajustes(brain.settings)["red_local"] else ""
+    motivo = encender(brain, engine, ask, f"¿Abro la app de Asia en tu navegador{solo_aqui}?")
 
     if motivo:
         return f"No abro la app: {motivo}"

@@ -437,7 +437,7 @@ def motor_autorizar(settings, engine):
 
 
 def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_token=None, fabrica=_Local,
-             emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None):
+             emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None, pregunta=None):
     """(servidor, "") tras tu «sí», o (None, motivo). No arranca el bucle: quien llama decide servir_forever().
 
     El token no se crea ni se lee antes del «sí». Con "red_local": true en tus ajustes hace falta además un segundo «sí»
@@ -446,7 +446,7 @@ def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_to
     puerto = puerto or ajuste["puerto"]
     paso = puerta(settings, engine, Request(
         "servicio", "ejecutar", f"{DIRECCION}:{puerto}", nivel=EJECUTAR, origen="servidor",
-        pregunta=f"¿Enciendo el servicio de Asia en {DIRECCION}:{puerto}?",
+        pregunta=pregunta or f"¿Enciendo el servicio de Asia en {DIRECCION}:{puerto}?",
         detalle="Solo este equipo, con token. No ejecuta ni lee archivos."), ask, red=True)
 
     if not paso:

@@ -1216,6 +1216,13 @@ class PermissionEngine:
                 and decision.nivel == EJECUTAR:
             return request.pregunta
 
+        # Servicio local de Asia (core/x2/servidor.py, /escritorio y /servidor encender): la frase es la de quien llama («¿Abro la app de
+        # Asia en tu navegador (solo este equipo)?»), no «Corre el código que escribió servidor». Solo cambia el texto: la decisión, la regla,
+        # el nivel y la bitácora siguen siendo los de siempre. La pregunta de la red local (nivel RED) conserva su aviso.
+        if (request.herramienta, request.accion, request.origen) == ("servicio", "ejecutar", "servidor") and request.pregunta \
+                and decision.nivel == EJECUTAR:
+            return request.pregunta
+
         # OpenRouter y Gemini CLI (core/x2/openrouter_real.py, gemini_cli.py): la frase dice QUÉ modelo y por qué (p. ej. el relevo tras un 429),
         # no solo «¿Lo envío a openrouter?». Solo el texto: el aviso de «no se puede deshacer», la regla y la bitácora siguen igual.
         if request.herramienta.startswith("proveedor") and request.accion == "enviar" and request.objetivo in ("openrouter", "gemini-cli") \
