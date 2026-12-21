@@ -2,6 +2,7 @@
 #  - Pide tu «si» escrito antes de `npm install -g @google/gemini-cli` (baja de internet; necesita Node.js 20 o más).
 #  - Crea la carpeta de sesión de Asia (no tu carpeta personal) con la telemetría y las estadísticas de uso APAGADAS.
 #  - Al final imprime las líneas que tú pones en config\settings.json (el script NO lo toca).
+param([string]$Version = "")      # opcional: -Version 0.1.2 fija la versión que se instala (sin ella, la última)
 $ErrorActionPreference = "Stop"
 $sesion = Join-Path $env:LOCALAPPDATA "Asia\delegado\gemini-sesion"
 
@@ -17,7 +18,8 @@ if ($ya) {
     Write-Host "Voy a correr: npm install -g @google/gemini-cli   (descarga de internet; deja el programa en la carpeta global de npm)"
     $r = Read-Host "Escribe «si» para instalarlo"
     if ($r.Trim().ToLower() -notin @("si", "sí")) { Write-Host "Cancelado: no se instaló nada."; exit 2 }
-    & $npm install -g "@google/gemini-cli"
+    $paqueteNpm = if ($Version) { "@google/gemini-cli@$Version" } else { "@google/gemini-cli" }
+    & $npm install -g $paqueteNpm
     if ($LASTEXITCODE -ne 0) { Write-Host "npm falló (código $LASTEXITCODE): no sigo."; exit 1 }
 }
 

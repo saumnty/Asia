@@ -13,6 +13,7 @@ Nivel 1: el modelo de tu Ollama. Nivel 2: Gemini gratis. Nivel 3: Claude Code po
 - Los clientes de nivel 2 y 3 los pone quien llama. Hoy Asia no conecta ninguno (solo las pruebas, con falsos):
   no sale nada a la red desde aquí.
 """
+import re
 from dataclasses import dataclass
 
 from providers.capa import ErrorProveedores, Proveedor, RegistroGastos, estimar_tokens, hash_prompt
@@ -286,6 +287,13 @@ class Escalador:
 
         preguntado = []
         clientes = list(self.nivel2) if isinstance(self.nivel2, (list, tuple)) else [self.nivel2]
+
+        if tipo == "codigo":                # lo que lleva código no sale por quien no lo acepta (Gemini CLI: nunca código de tus apps)
+            clientes = [c for c in clientes if not getattr(c, "sin_codigo", False)]
+
+            if not clientes:
+                return Resultado(motivo=f"{NO_SE_ENVIO} Ningún proveedor del nivel 2 acepta código."), False
+
         config = {**self.config, "cadenas": {d: [c.nombre for c in clientes] for d in ("general", "codigo")}}
         completador = pv.crear(self.settings, self.engine, [_SoloConSi(c, preguntado) for c in clientes], config,
                                self.registro, self.reloj)
@@ -295,7 +303,7 @@ class Escalador:
                  f"Quedan {queda:.2f} USD del tope de este mes.")
 
         def preguntar(pregunta, detalle):
-            nombrados = [c.nombre for c in clientes if c.nombre in str(pregunta)]
+            nombrados = [c.nombre for c in clientes if re.search(rf"(?<![\w-]){re.escape(c.nombre)}(?![\w-])", str(pregunta))]
             preguntado.extend(nombrados or [True])            # si la pregunta no nombra a nadie, vale para todos (como antes)
             respuesta = ask(pregunta, self._previa(quien, envio))
             return respuesta

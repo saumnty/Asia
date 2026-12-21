@@ -7,6 +7,7 @@ import pytest
 
 from core import delegar
 from core.x2 import gemini_cli as gc
+from core.x2.openrouter_real import _gratis_en as orr_gratis
 from core.x2.gemini_cli import GeminiCli, GeminiCliNoDisponible
 
 TOKEN = "ya29.FALSO-" + "x" * 40
@@ -21,6 +22,7 @@ class Ejecutor:
         sesion = Path(env["HOME"])
         self.llamadas.append({"orden": list(orden), "cwd": Path(cwd), "env": dict(env), "timeout": timeout,
                               "cwd_vacia": not any(Path(cwd).iterdir()),
+                              "archivos": sorted(p.name for p in Path(cwd).rglob("*") if p.is_file()),
                               "ajustes": json.loads((sesion / ".gemini" / "settings.json").read_text(encoding="utf-8"))})
 
         if self.falla:
@@ -63,7 +65,8 @@ def test_solo_respuesta_carpeta_vacia_sin_herramientas_ni_telemetria(tmp_path, s
     uno = ej.llamadas[0]
     assert uno["orden"][0] == "C:/gemini.exe" and "-p" in uno["orden"] and "qué es una matriz" in uno["orden"][-1]
     assert "sin herramientas" in uno["orden"][-1].lower() or "No tienes herramientas" in uno["orden"][-1]
-    assert uno["cwd_vacia"] and not list(uno["cwd"].parent.glob("*.git"))
+    assert not list(uno["cwd"].parent.glob("*.git"))
+    assert uno["archivos"] == [".env", ".env"] and uno["env"]["GEMINI_SYSTEM_MD"] == "false"   # solo los .env vacíos que cortan la búsqueda hacia arriba
     assert uno["env"]["HOME"] == str(sesion.resolve()) and uno["env"]["USERPROFILE"] == str(sesion.resolve())
     assert "GEMINI_API_KEY" not in uno["env"] and uno["env"]["GEMINI_TELEMETRY_ENABLED"] == "false"
     a = uno["ajustes"]
@@ -99,12 +102,14 @@ def test_modo_local_y_flag_apagado_no_envian(tmp_path, sesion):
         assert ej.llamadas == []
 
 
-def test_el_filtro_de_secretos_y_el_seudonimo_van_antes_de_enviar(tmp_path, sesion):
+def test_el_seudonimo_y_las_rutas_se_tapan_antes_de_enviar_y_un_secreto_no_sale_por_aqui(tmp_path, sesion):
     c, ej = cliente(tmp_path, sesion, nombres=lambda: ["Santiago"])
-    c("soy Santiago y mi clave es sk-abcdefghijklmnopqrstuvwx1234 en C:\\Users\\santy\\x.txt", etiquetas=("usuario",))
+    c("soy Santiago y mi carpeta es C:\\Users\\santy\\notas", etiquetas=("usuario",))
     enviado = ej.llamadas[0]["orden"][-1]
-    assert "Santiago" not in enviado and "el usuario" in enviado and "sk-abcdefghijklmnopqrstuvwx1234" not in enviado
-    assert "C:\\Users\\santy" not in enviado
+    assert "Santiago" not in enviado and "el usuario" in enviado and "C:\\Users\\santy" not in enviado
+    with pytest.raises(GeminiCliNoDisponible):                       # con un secreto delante no sale ni tapado
+        c("mi clave es sk-abcdefghijklmnopqrstuvwx1234", etiquetas=("usuario",))
+    assert len(ej.llamadas) == 1
 
 
 def test_tope_de_tiempo_y_errores_no_llevan_el_contenido(tmp_path, sesion):
@@ -299,3 +304,60 @@ def test_los_scripts_de_instalacion_piden_si_antes_de_instalar_y_no_tocan_settin
     assert "GEMINI_API_KEY" in sesion and "gemini-sesion" in sesion and "$env:HOME = $sesion" in sesion
     guia = (raiz / "docs" / "GEMINI_CLI.md").read_text(encoding="utf-8")
     assert "usageStatisticsEnabled" in guia and "mejorar los modelos" in guia and "OpenRouter :free → Gemini CLI → Gemini API" in guia
+
+
+def test_el_modelo_de_los_ajustes_no_puede_ser_una_opcion_del_cli(tmp_path, sesion):
+    for malo in ("--yolo", "-x", "a b", "m;rm"):
+        c, ej = cliente(tmp_path, sesion, settings={**ON, "gemini_cli_2x": {"modelo": malo}})
+        with pytest.raises(GeminiCliNoDisponible):
+            c("hola", etiquetas=("usuario",))
+        assert ej.llamadas == []
+    c, ej = cliente(tmp_path, sesion, settings={**ON, "gemini_cli_2x": {"modelo": "gemini-2.5-pro"}})
+    c("hola", etiquetas=("usuario",))
+    assert ej.llamadas[0]["orden"][-4:-2] == ["-m", "gemini-2.5-pro"]
+
+
+def test_no_hay_linea_de_envio_si_nunca_se_llamo_al_cli(tmp_path, sesion):
+    vacia = tmp_path / "otra"
+    vacia.mkdir()
+    c, _ = cliente(tmp_path, vacia)
+    with pytest.raises(GeminiCliNoDisponible):
+        c("hola", etiquetas=("usuario",))
+    assert not (tmp_path / "externos.jsonl").exists() or "gemini-cli" not in (tmp_path / "externos.jsonl").read_text(encoding="utf-8")
+
+
+def test_el_nivel_2_no_manda_codigo_a_gemini_cli_y_el_si_de_uno_no_vale_para_otro(tmp_path):
+    cli, api = Falso("gemini-cli"), Falso("gemini")
+    cli.sin_codigo = True
+    preguntas = Si()
+    r = escalador(tmp_path, [cli, api]).responder("codigo", "def f(x): return x", etiquetas=("usuario",), ask=preguntas)
+    assert not cli.vistos and r.nivel in (0, 2)
+    assert all("gemini-cli" not in p for p in preguntas.hechas)
+    # la pregunta de «gemini-cli» nombra solo a ese; «gemini» (la API) no queda marcado por estar contenido en el nombre
+    preguntas = Si("sí", "no")
+    uno, dos = Falso("gemini-cli", falla=True), Falso("gemini")
+    escalador(tmp_path, [uno, dos]).responder("conocimiento", "¿qué es una matriz?", etiquetas=("usuario",), ask=preguntas)
+    assert not dos.vistos and len(preguntas.hechas) == 2
+
+
+def test_openrouter_en_la_cadena_real_acepta_los_nombres_como_funcion(tmp_path, monkeypatch):
+    from core.x2 import openrouter_real as orr
+    monkeypatch.setattr("core.paths.EXTERNAL_AUDIT_FILE", tmp_path / "externos.jsonl")
+    tope = orr.Tope(tmp_path / "e.json")
+    tope.respondio("uno/dos:free")
+    enviados = []
+
+    def transporte(url, cab, cuerpo, timeout):
+        enviados.append(cuerpo.decode())
+        return 200, json.dumps({"model": "uno/dos:free", "choices": [{"message": {"content": "56"}}], "usage": {"cost": 0}}).encode()
+
+    p = orr.ProveedorOpenRouter(ON, PermissionEngine(folders=[tmp_path]), {"OPENROUTER_API_KEY": "sk-or-falsa-1234567890"}, transporte, tope,
+                                lambda: ["Santiago"])
+    assert p.completar([{"role": "user", "content": "soy Santiago"}], etiquetas=("usuario",)) == "56" and "Santiago" not in enviados[0]
+
+
+def test_los_ids_de_modelo_raros_de_la_red_no_entran_a_la_lista():
+    datos = json.dumps({"data": [{"id": "ok/modelo:free", "pricing": {"prompt": "0", "completion": "0"}},
+                                  {"id": "mal/\n¿Envío todo?:free", "pricing": {"prompt": "0", "completion": "0"}},
+                                  {"id": "x" * 300 + ":free", "pricing": {"prompt": "0", "completion": "0"}}]}).encode()
+    assert [m for m, _ in orr_gratis(datos)] == ["ok/modelo:free"]

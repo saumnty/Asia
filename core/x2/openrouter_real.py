@@ -14,6 +14,7 @@
 import json
 import math
 import os
+import re
 import time
 import unicodedata
 import urllib.error
@@ -59,6 +60,9 @@ class Limite429(RuntimeError):
     def __init__(self, mensaje, modelo="", cuenta=False):
         super().__init__(mensaje)
         self.modelo, self.cuenta = modelo, cuenta
+
+
+ID_MODELO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/\-]{1,100}:free$")      # lo que llega de la red va a la pregunta del «sí»: sin rarezas
 
 
 def es_gratis(modelo) -> bool:
@@ -299,7 +303,7 @@ def _gratis_en(datos) -> list:
     salida = []
 
     for m in lista if isinstance(lista, list) else []:
-        if not isinstance(m, dict) or not es_gratis(m.get("id")):
+        if not isinstance(m, dict) or not isinstance(m.get("id"), str) or not ID_MODELO.match(m["id"].strip()):
             continue
 
         precio = m.get("pricing") if isinstance(m.get("pricing"), dict) else {}
@@ -465,8 +469,9 @@ class ProveedorOpenRouter(Proveedor):
         return flag_2x.activo(self.settings) and bool((entorno.get(VARIABLE) or "").strip()) and bool(self.modelo())
 
     def completar(self, mensajes, etiquetas=(), autorizacion="motor", **opciones) -> str:
+        nombres = self.nombres() if callable(self.nombres) else self.nombres        # cableado pasa una función (se lee en cada envío)
         r = responder(self.settings, self.engine, list(mensajes), tuple(etiquetas), None, self.entorno, self.transporte, self._tope(),
-                      self.nombres, modelo=self.modelo(), ya_autorizado=True)
+                      nombres, modelo=self.modelo(), ya_autorizado=True)
 
         if not r.enviado:
             raise ErrorOpenRouter(r.texto[:200])
@@ -478,7 +483,7 @@ def siguiente_libre(libres, tope, excluir=()) -> str:
     """El :free que usaría ahora: primero los que ya respondieron antes, luego el orden de la lista; sin los excluidos ni los que esperan un 429."""
     estado = tope.estado()
     fuera = {str(m) for m in excluir}
-    libres = [m for m in libres if es_gratis(m) and m not in fuera and not tope.bloqueado(m)]
+    libres = [m for m in libres if isinstance(m, str) and ID_MODELO.match(m) and m not in fuera and not tope.bloqueado(m)]
     previos = [m for m in estado["buenos"] if m in libres]
     return (previos or libres or [""])[0]
 

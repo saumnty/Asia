@@ -203,7 +203,7 @@ def _mensajes(bot: bt.Bot, tema: str, previos: list, ronda: int = 1, rondas: int
                                                                     or "(nadie ha hablado todavía: abre tú)")]
 
     if propios_:
-        partes.append("Lo que tú ya dijiste (no lo repitas):\n" + "\n".join(f"- {t[:300]}" for t in propios_[-2:]))
+        partes.append("Lo que tú ya dijiste (no lo repitas):\n" + "\n".join(debate._dato(bot.nombre, t[:300]) for t in propios_[-2:]))
 
     if ajenos and propios_ or ronda > 1:
         partes.append(f"Es la ronda {ronda} de {rondas}. Responde a lo que dijeron los demás: coincide, discrepa o completa, "

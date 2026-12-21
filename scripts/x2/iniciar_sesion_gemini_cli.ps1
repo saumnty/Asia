@@ -21,6 +21,9 @@ $env:GEMINI_TELEMETRY_ENABLED = "false"
 
 $vacia = Join-Path ([System.IO.Path]::GetTempPath()) ("asia-gemini-login-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $vacia | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $vacia ".gemini") | Out-Null
+Set-Content -Path (Join-Path $vacia ".env") -Value "" ; Set-Content -Path (Join-Path $vacia ".gemini\.env") -Value ""     # corta la búsqueda de .env hacia arriba
+$env:GEMINI_SYSTEM_MD = "false"
 Set-Location $vacia
 Write-Host "Se abre Gemini CLI en la sesión de Asia ($sesion). Entra con Google y escribe /quit al terminar."
 & $node (Join-Path $paquete $bin)

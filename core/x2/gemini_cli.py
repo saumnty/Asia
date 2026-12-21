@@ -22,6 +22,7 @@ El permiso («sí») lo pide el motor por cada proveedor de la cadena, como siem
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -55,6 +56,7 @@ INSTRUCCION = ("Eres Asia, el asistente personal del usuario: responde como Asia
 HERRAMIENTAS = ("run_shell_command", "read_file", "write_file", "replace", "list_directory", "glob", "search_file_content", "grep", "grep_search",
                 "read_many_files", "web_fetch", "google_web_search", "save_memory", "write_todos", "activate_skill", "ask_user",
                 "enter_plan_mode", "exit_plan_mode", "shell", "edit", "read_many")
+MODELO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,63}$")
 CREDENCIALES = ("oauth_creds.json",)          # lo que deja el inicio de sesión con Google
 
 
@@ -179,6 +181,7 @@ class GeminiCli(Proveedor):
     """El proveedor del escalón 2 «gemini-cli». `ejecutor`, `localizar` y `sesion` se inyectan en las pruebas."""
 
     nombre, local = NOMBRE, False
+    sin_codigo = True               # el nivel 2 no le manda lo que lleva código (nunca el de tus apps)
     acepta_etiquetas = True
     audita = True                   # la Capa le pasa las etiquetas y él mismo deja su línea en external_audit.jsonl
     origen = ORIGEN
@@ -203,8 +206,8 @@ class GeminiCli(Proveedor):
         if not etiquetas or not etiquetas <= PUBLICAS or etiquetas & {pv._plano_texto(e) for e in SIEMPRE_FUERA}:
             raise GeminiCliNoDisponible("sus etiquetas no son de lo tuyo público (solo lo que tecleaste): no se envió nada")
 
-        if sensible.motivo(texto) in ("cifrado", "emocional", "de salud", "reservado") or sensible.es_emocional(texto):
-            raise GeminiCliNoDisponible("parece sensible o emocional: eso nunca sale por aquí")
+        if sensible.motivo(texto) or sensible.motivo(niveles.para_enviar(texto)) or sensible.es_emocional(texto):
+            raise GeminiCliNoDisponible("parece sensible, emocional o lleva un secreto: eso no sale por aquí")
 
     def _preparar(self, texto, etiquetas) -> str:
         self._negar(texto, etiquetas)
@@ -231,7 +234,7 @@ class GeminiCli(Proveedor):
     def __call__(self, texto, etiquetas=None) -> str:
         envio = self._preparar(texto, etiquetas)
         ejecutor = self.ejecutor or delegar.ejecutor_real
-        ok = False
+        ok, lanzado = False, []
 
         try:
             base = self.localizar(self.settings) if self.localizar else orden_base(self.settings)
@@ -248,7 +251,7 @@ class GeminiCli(Proveedor):
         contenedor = Path(tempfile.mkdtemp(prefix="asia-gemini-", dir=ruta_base))
 
         try:
-            respuesta = self._correr(envio, contenedor, base, sesion, ejecutor)
+            respuesta = self._correr(envio, contenedor, base, sesion, ejecutor, lanzado)
             ok = True
             return respuesta
         except GeminiCliNoDisponible:
@@ -259,16 +262,23 @@ class GeminiCli(Proveedor):
         finally:
             shutil.rmtree(contenedor, ignore_errors=True)
 
-            try:
-                log_external_send(NOMBRE, None, set(etiquetas or ()), [{"role": "user", "content": envio}], "motor de permisos", ok=ok, origen=ORIGEN)
-            except OSError:
-                pass
+            if lanzado:                     # solo si de verdad se llamó al CLI (un candado ocupado o un GEMINI.md arriba no cuentan)
+                try:
+                    log_external_send(NOMBRE, None, set(etiquetas or ()), [{"role": "user", "content": envio}], "motor de permisos", ok=ok,
+                                      origen=ORIGEN)
+                except OSError:
+                    pass
 
-    def _correr(self, envio, contenedor, base, sesion, ejecutor) -> str:
+    def _correr(self, envio, contenedor, base, sesion, ejecutor, lanzado=None) -> str:
         trabajo, temporal = contenedor / "trabajo", contenedor / "tmp"
 
-        for carpeta in (trabajo, temporal):
+        for carpeta in (trabajo, temporal, trabajo / ".gemini"):
             carpeta.mkdir(parents=True)
+
+        # El CLI busca .env hacia arriba desde la carpeta de trabajo (y puede cargar GEMINI_API_KEY, un proyecto de Google Cloud o un
+        # GEMINI_SYSTEM_MD de TU carpeta personal). Uno vacío aquí detiene esa búsqueda.
+        (trabajo / ".gemini" / ".env").write_text("", encoding="utf-8")
+        (trabajo / ".env").write_text("", encoding="utf-8")
 
         if _en_repo(trabajo.resolve()):
             self._anotar("no_listo", envio)
@@ -289,18 +299,26 @@ class GeminiCli(Proveedor):
         env = minimal_env(contenedor)
         env.update({"HOME": str(sesion), "USERPROFILE": str(sesion), "APPDATA": str(sesion / "AppData" / "Roaming"),
                     "LOCALAPPDATA": str(sesion / "AppData" / "Local"), "TEMP": str(temporal), "TMP": str(temporal), "TMPDIR": str(temporal),
-                    "GEMINI_TELEMETRY_ENABLED": "false", "NO_COLOR": "1", "GEMINI_SANDBOX": "false", "DEBUG": ""})
+                    "GEMINI_TELEMETRY_ENABLED": "false", "NO_COLOR": "1", "GEMINI_SANDBOX": "false", "DEBUG": "", "GEMINI_SYSTEM_MD": "false"})
 
         for var in ("APPDATA", "LOCALAPPDATA"):
             Path(env[var]).mkdir(parents=True, exist_ok=True)
 
         modelo = str(_config(self.settings).get("modelo") or "").strip()
+
+        if modelo and not MODELO.match(modelo):         # un valor como «--yolo» se leería como una opción del CLI
+            self._anotar("no_listo", envio)
+            raise GeminiCliNoDisponible(f"{CLAVE}.modelo no parece el nombre de un modelo: no se envió nada")
+
         orden = [*base, *(["-m", modelo] if modelo else []), "-p", f"{INSTRUCCION}\n\n{envio}"]
         secretos, salida, codigo, resultado = _tokens(sesion), "", None, "ok"
 
         try:
             with delegar.candado_de_sesion(sesion):
                 try:
+                    if lanzado is not None:
+                        lanzado.append(True)
+
                     codigo, salida = ejecutor(orden, trabajo, env, _tope_s(self.settings))
                 except (delegar.TiempoAgotado, subprocess.TimeoutExpired):
                     resultado = "tiempo"

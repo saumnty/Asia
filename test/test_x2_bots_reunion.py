@@ -159,7 +159,7 @@ def test_cada_bot_recibe_lo_que_dijeron_los_demas_y_lo_suyo_aparte():
     ronda2_investigador = modelo.recibidos[2][1]["content"]
     assert "Crítica del crítico uno." in ronda2_investigador and "Es la ronda 2 de 2" in ronda2_investigador
     assert "Lo que tú ya dijiste" in ronda2_investigador and "Aporte del investigador uno." in ronda2_investigador
-    assert 'dato de="investigador"' not in ronda2_investigador              # lo propio no va como dato de otro
+    assert ronda2_investigador.count('dato de="investigador"') == 1         # lo propio, una vez y como dato (no en crudo)
 
 
 def test_si_un_bot_repite_igual_se_le_pide_otra_vez_y_si_insiste_calla():
