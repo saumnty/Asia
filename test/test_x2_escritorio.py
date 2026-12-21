@@ -141,3 +141,13 @@ def test_ventana_sin_pywebview_dice_que_falta_y_con_el_modulo_solo_abre_la_direc
         assert "Falta pywebview" in ev.abrir()
     finally:
         builtins.__import__ = real
+
+
+def test_el_texto_del_marcador_del_boxer_no_queda_bajo_los_botones_ni_el_estado():
+    """Lote 21-dic: los botones (.forma, bottom 10px, ~36 px) y el estado (bottom 48px, ~20 px) ocupan los últimos ~70 px del lienzo."""
+    js = (es.WEB / "boxer.js").read_text(encoding="utf-8")
+    css = (es.WEB / "app.css").read_text(encoding="utf-8")
+    ys = [int(n) for n in re.findall(r"fillText\([^;]*?, ?h - (\d+)\)", js)]
+    assert ys and min(ys) >= 76, ys
+    assert "Marcador del bóxer: falta el modelo" in js and "(ver LEEME.txt)" in js
+    assert int(re.search(r"\.estado \{[^}]*bottom:(\d+)px", css)[1]) + 22 < min(ys)

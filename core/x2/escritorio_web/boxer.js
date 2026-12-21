@@ -36,7 +36,9 @@ export class Boxer {
     [-1, 1].forEach(l => { ctx.beginPath(); ctx.ellipse(l * u * 0.5, -u * 0.25, u * 0.12, u * 0.12 * parpadeo, 0, 0, 6.2832); ctx.fill(); });
     ctx.restore();
     ctx.fillStyle = "#A39E90"; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(this.modo === "marcador" ? "Marcador del bóxer: falta el modelo (ver LEEME.txt)" : "Modelo y three.js presentes: falta enchufar el cargador", cx, h - 14);
+    // Encima del estado (bottom 48px) y de los botones Orbe/Bóxer (bottom 10px): abajo del todo se pisaban. Dos líneas por si la ventana es estrecha.
+    const [l1, l2] = this.modo === "marcador" ? ["Marcador del bóxer: falta el modelo", "(ver LEEME.txt)"] : ["Modelo y three.js presentes:", "falta enchufar el cargador"];
+    ctx.fillText(l1, cx, h - 96); ctx.fillText(l2, cx, h - 78);
     requestAnimationFrame(x => this.cuadro(x));
   }
 }
