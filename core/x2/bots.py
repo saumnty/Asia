@@ -47,6 +47,7 @@ class Bot:
     acciones: tuple = ()
     rol: str = ""                   # para qué sirve en una conversación (texto, dato)
     instrucciones: str = ""         # cómo debe hablar y qué debe cuidar (texto tuyo, acotado)
+    nube: bool = False              # puede hablar por OpenRouter :free en temas no sensibles (con tu «sí»); si no, tu modelo local
 
     def __post_init__(self):
         if not NOMBRE.match(str(self.nombre)):
