@@ -10,6 +10,7 @@ from core.x2 import openrouter_real as orr, providers_open as po
 ON = {"asia_2_x": True}
 CLAVE = "sk-or-secreta-1234567890abcdef"
 ENTORNO = {"OPENROUTER_API_KEY": CLAVE}
+CON_MODELO = {**ON, "openrouter_2x": {"modelo": "meta-llama/x:free"}}
 
 
 class Ajustes(dict):
@@ -37,7 +38,7 @@ def bitacora(tmp_path, monkeypatch):
 def pedir(tmp_path, ajustes=None, t=None, etiquetas=(), entorno=ENTORNO, ask=lambda p, d: ("sí", "texto"), **kw):
     t = t or Transporte()
     tope = kw.pop("tope", None) or orr.Tope(tmp_path / "estado.json")
-    r = orr.responder(Ajustes(ajustes or ON), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "¿7 por 8?"}], etiquetas,
+    r = orr.responder(Ajustes(ajustes or CON_MODELO), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "¿7 por 8?"}], etiquetas,
                       ask, entorno, t, tope, **kw)
     return r, t, tope
 
@@ -120,7 +121,7 @@ def test_429_de_limite_diario_bloquea_hasta_manana(tmp_path):
 
 def test_secretos_y_nombre_se_tapan_antes_de_salir(tmp_path):
     t = Transporte()
-    orr.responder(Ajustes(ON), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "soy Santiago, clave sk-abcdefghijklmnopqrstuvwx123"}],
+    orr.responder(Ajustes(CON_MODELO), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "soy Santiago, clave sk-abcdefghijklmnopqrstuvwx123"}],
                   (), lambda p, d: ("sí", "texto"), ENTORNO, t, orr.Tope(tmp_path / "e.json"), nombres=["Santiago"])
     assert "Santiago" not in t.enviado and "sk-abcdefghijklmnopqrstuvwx123" not in t.enviado and "el usuario" in t.enviado
 
@@ -167,7 +168,7 @@ def test_etiquetas_con_acentos_o_sinonimos_tampoco_salen(tmp_path, etiqueta):
 
 def test_tu_nombre_de_settings_se_tapa_aunque_quien_llama_no_lo_pase(tmp_path):
     t = Transporte()
-    ajustes = Ajustes({**ON, "proveedores_2x": {"nombres": ["Santiago"]}})
+    ajustes = Ajustes({**CON_MODELO, "proveedores_2x": {"nombres": ["Santiago"]}})
     orr.responder(ajustes, PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "soy Santiago"}], (), lambda p, d: ("sí", "texto"),
                   ENTORNO, t, orr.Tope(tmp_path / "e.json"))
     assert "Santiago" not in t.enviado
@@ -192,3 +193,97 @@ def test_el_candado_no_deja_pasar_dos_a_la_vez_y_se_limpia(tmp_path):
     assert not (tmp_path / "e.lock").exists()
     with pytest.raises(orr.ErrorOpenRouter):
         tope.reservar()
+
+
+LISTA = json.dumps({"data": [
+    {"id": "a/pequeno:free", "context_length": 8000, "pricing": {"prompt": "0", "completion": "0"}},
+    {"id": "b/grande:free", "context_length": 128000, "pricing": {"prompt": "0", "completion": "0"}},
+    {"id": "c/de-pago", "context_length": 999999, "pricing": {"prompt": "0.1", "completion": "0.1"}},
+    {"id": "d/falso:free", "context_length": 1, "pricing": {"prompt": "0.5", "completion": "0"}},
+]}).encode()
+
+
+def test_sin_modelo_en_settings_no_sale_nada_ni_hay_uno_fijo(tmp_path):
+    r, t, _ = pedir(tmp_path, ajustes=ON)
+    assert r.simulado and t.llamadas == 0 and "no hay modelo elegido" in r.texto
+    assert not hasattr(orr, "MODELO_POR_DEFECTO")
+
+
+def test_la_lista_trae_solo_free_de_precio_cero_con_mas_contexto_primero():
+    llamadas = []
+
+    def get(url, cab, timeout):
+        llamadas.append((url, dict(cab)))
+        return 200, LISTA
+
+    libres, origen = orr.modelos_gratis({}, get)
+    assert libres == ["b/grande:free", "a/pequeno:free"] and "pública" in origen
+    assert llamadas == [(orr.URL_MODELOS, {})]          # sin clave no manda ninguna cabecera
+
+
+def test_con_clave_usa_primero_los_que_permite_tu_cuenta_y_si_falla_la_publica():
+    vistas = []
+
+    def get(url, cab, timeout):
+        vistas.append(url)
+        return (200, LISTA) if url == orr.URL_MODELOS_USUARIO else (404, b"")
+
+    libres, origen = orr.modelos_gratis(ENTORNO, get)
+    assert vistas == [orr.URL_MODELOS_USUARIO] and "cuenta" in origen and libres[0] == "b/grande:free"
+
+    vistas.clear()
+
+    def get2(url, cab, timeout):
+        vistas.append(url)
+        return (404, b"") if url == orr.URL_MODELOS_USUARIO else (200, LISTA)
+
+    assert orr.modelos_gratis(ENTORNO, get2)[1].startswith("lista pública") and len(vistas) == 2
+
+
+def test_el_404_muestra_el_cuerpo_sin_la_clave_y_sin_proponer_relajar_la_politica(tmp_path):
+    cuerpo = json.dumps({"error": {"message": f"No endpoints found matching your data policy ({CLAVE})", "code": 404}}).encode()
+
+    with pytest.raises(RuntimeError) as e:
+        pedir(tmp_path, t=Transporte(estado=404, cuerpo=cuerpo))
+
+    texto = str(e.value)
+    assert "404" in texto and "No endpoints found matching your data policy" in texto and CLAVE not in texto
+    assert "No la toco" in texto and "otro modelo :free" in texto
+    assert not any(p in texto.lower() for p in ("activa", "habilita", "permite que", "relaja tu", "cambia tu política"))
+
+
+def test_un_error_sin_cuerpo_util_sigue_diciendo_el_codigo(tmp_path):
+    with pytest.raises(RuntimeError) as e:
+        pedir(tmp_path, t=Transporte(estado=500, cuerpo=b"<html>caido</html>"))
+
+    assert "HTTP 500" in str(e.value) and CLAVE not in str(e.value)
+
+
+def test_el_script_elige_un_free_de_la_lista_y_pregunta_con_red_grabada(tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+
+    ruta = Path(__file__).resolve().parents[1] / "test" / "manual" / "probar_openrouter_real.py"
+    spec = importlib.util.spec_from_file_location("probar_or_t", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    t = Transporte(modelo="b/grande:free")
+    motor = PermissionEngine(folders=[tmp_path], config_path=tmp_path / "permisos.json", audit_path=tmp_path / "audit.jsonl")
+    codigo = modulo.main(["--si"], engine=motor, transporte=t, transporte_modelos=lambda u, c, to: (200, LISTA), entorno=ENTORNO,
+                         tope=orr.Tope(tmp_path / "estado.json"))
+    salida = capsys.readouterr().out
+    assert codigo == 0 and "Elijo el primero de la lista" in salida and "b/grande:free" in salida and t.llamadas == 1
+    assert CLAVE not in salida and json.loads(t.enviado)["model"] == "b/grande:free"
+
+
+def test_el_script_listar_no_pregunta_nada(tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+
+    ruta = Path(__file__).resolve().parents[1] / "test" / "manual" / "probar_openrouter_real.py"
+    spec = importlib.util.spec_from_file_location("probar_or_t2", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    t = Transporte()
+    codigo = modulo.main(["--listar"], transporte=t, transporte_modelos=lambda u, c, to: (200, LISTA), entorno=ENTORNO)
+    assert codigo == 0 and t.llamadas == 0 and "a/pequeno:free" in capsys.readouterr().out

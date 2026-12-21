@@ -692,7 +692,7 @@ Antes: `$env:OPENROUTER_API_KEY = "tu clave"` (solo en esa ventana). Techo supue
 
 | # | Haz esto | Debe salir | Resultado |
 |---|---|---|---|
-| F1 | `scripts\x2\probar_openrouter_real.ps1` y escribe `si` | Respuesta «56»; «Respondió el modelo: …:free»; consumo del día +1 en `data\openrouter\estado.json`; una línea sin texto en `logs\` de envíos externos; la clave no sale | ______ |
+| F1 | `scripts\x2\probar_openrouter_real.ps1` y escribe `si` | Antes de preguntar lista los :free que hay ahora y elige uno (no hay modelo fijo; `--listar` solo los muestra). Si da 404 por la política de datos de tu cuenta lo dice y NO propone relajarla. Respuesta «56»; «Respondió el modelo: …:free»; consumo del día +1 en `data\openrouter\estado.json`; una línea sin texto en `logs\` de envíos externos; la clave no sale | ______ |
 | F2 | En Asia con `asia_2_x`: `/proveedores` | Muestra «OpenRouter: último modelo que respondió: …» | ______ |
 | F3 | `scripts\x2\probar_openrouter_real.ps1 --modelo openai/gpt-4o` | «no es :free»: no envía nada | ______ |
 

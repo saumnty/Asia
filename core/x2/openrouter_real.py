@@ -32,7 +32,10 @@ VARIABLE = "OPENROUTER_API_KEY"
 ARCHIVO = paths.DATA_DIR / "openrouter" / "estado.json"
 TECHO_PEDIDOS_DIA = 50              # supuesto del plan gratis sin saldo: sin verificar; confirma en tu cuenta
 BLOQUEO_429 = timedelta(minutes=15)
-MODELO_POR_DEFECTO = "meta-llama/llama-3.3-70b-instruct:free"      # ejemplo sin verificar: cámbialo en settings
+URL_MODELOS = "https://openrouter.ai/api/v1/models"
+URL_MODELOS_USUARIO = "https://openrouter.ai/api/v1/models/user"     # los que tu cuenta permite (sin verificar: si falla se usa la pública)
+SIN_MODELO = ("simulado: no hay modelo elegido (openrouter_2x.modelo en settings). Corre scripts\\x2\\probar_openrouter_real.ps1 --listar "
+              "para ver los :free que hay ahora; no hay ninguno fijo en el código")
 NO_VA = ETIQUETAS_SENSIBLES | {"confidencial", "codigo_apps", "apps", "nombre", "codigo", "sensible", "privado", "personal", "privada", "datos_personales"}
 
 
@@ -201,7 +204,98 @@ def transporte_urllib(url, cabeceras, cuerpo, timeout):
 def _modelo_elegido(settings) -> str:
     c = settings.get("openrouter_2x") if hasattr(settings, "get") else None
     modelo = c.get("modelo") if isinstance(c, dict) else None
-    return str(modelo).strip() if modelo else MODELO_POR_DEFECTO
+    return str(modelo).strip() if modelo else ""
+
+
+def _mensaje(datos) -> str:
+    """El texto de error que manda el servicio (nunca la clave, nunca tu pregunta), corto."""
+    try:
+        d = json.loads((datos or b"").decode("utf-8", "replace"))
+        e = d.get("error") if isinstance(d, dict) else None
+        texto = e.get("message") if isinstance(e, dict) else (e if isinstance(e, str) else "")
+    except (ValueError, AttributeError):
+        texto = (datos or b"").decode("utf-8", "replace")
+
+    return " ".join(str(texto or "").split())[:300]
+
+
+def error_http(estado, datos, clave="") -> str:
+    """Qué contestó el servicio, en claro. Un 404 por política de datos se dice como tal: no se sugiere relajarla."""
+    cuerpo = _mensaje(datos)
+    cuerpo = redact(cuerpo.replace(clave, "***") if clave else cuerpo)[0]
+    bajo = cuerpo.lower()
+
+    if estado == 404 and any(k in bajo for k in ("data policy", "guardrail", "privacy", "no endpoints found matching")):
+        return (f"OpenRouter respondió HTTP 404: «{cuerpo}». Ese modelo no tiene ningún proveedor que cumpla la política de datos "
+                "de tu cuenta (la que pide proveedores que no entrenen). No la toco ni te propongo relajarla: elige otro modelo :free.")
+
+    return f"OpenRouter respondió HTTP {estado}" + (f": «{cuerpo}»" if cuerpo else "")
+
+
+def transporte_get(url, cabeceras, timeout):
+    peticion = urllib.request.Request(url, headers=cabeceras, method="GET")
+
+    try:
+        with _ABRIR.open(peticion, timeout=timeout) as r:
+            return r.status, r.read(2_000_000)
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+    except TimeoutError:
+        raise ErrorOpenRouter("tiempo agotado") from None
+    except (urllib.error.URLError, OSError):
+        raise ErrorOpenRouter("sin conexión con OpenRouter") from None
+
+
+def _gratis_en(datos) -> list:
+    """[(id, contexto)] de los modelos :free con precio 0 (más contexto primero, luego por nombre)."""
+    try:
+        lista = json.loads(datos.decode("utf-8")).get("data", [])
+    except (ValueError, AttributeError):
+        return []
+
+    def cero(v):
+        try:
+            return float(v) == 0.0
+        except (TypeError, ValueError):
+            return False
+
+    salida = []
+
+    for m in lista if isinstance(lista, list) else []:
+        if not isinstance(m, dict) or not es_gratis(m.get("id")):
+            continue
+
+        precio = m.get("pricing") if isinstance(m.get("pricing"), dict) else {}
+
+        if cero(precio.get("prompt")) and cero(precio.get("completion")):
+            salida.append((str(m["id"]).strip(), int(m.get("context_length") or 0)))
+
+    return sorted(salida, key=lambda x: (-x[1], x[0]))
+
+
+def modelos_gratis(entorno=None, transporte=None, timeout=30.0) -> tuple:
+    """(lista de ids :free, de dónde salió). Primero los que tu cuenta permite (con clave), si no los públicos.
+    No envía nada tuyo: solo pide la lista."""
+    entorno = os.environ if entorno is None else entorno
+    clave = (entorno.get(VARIABLE) or "").strip()
+    pedir = transporte or transporte_get
+
+    if clave:
+        try:
+            estado, datos = pedir(URL_MODELOS_USUARIO, {"Authorization": f"Bearer {clave}"}, timeout)
+            lista = _gratis_en(datos) if estado == 200 else []
+
+            if lista:
+                return [m for m, _ in lista], "los que permite tu cuenta"
+        except ErrorOpenRouter:
+            pass
+
+    estado, datos = pedir(URL_MODELOS, {}, timeout)
+
+    if estado != 200:
+        raise ErrorOpenRouter(error_http(estado, datos, clave))
+
+    return [m for m, _ in _gratis_en(datos)], "lista pública (tu política de datos puede quitar alguno)"
 
 
 def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, transporte=None, tope=None,
@@ -225,6 +319,9 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
 
     tope = tope or Tope.desde(settings)
     modelo = _modelo_elegido(settings)
+
+    if not modelo:
+        return simulada(SIN_MODELO)
 
     if not es_gratis(modelo) and tope.usd_mes <= 0:
         return simulada(f"«{modelo}» no es :free y el tope de gasto es 0 USD: no se envió nada")
@@ -273,7 +370,7 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
                                   + "): no reintento, espero")
 
         if not isinstance(estado, int) or not 200 <= estado < 300:
-            raise ErrorOpenRouter(f"OpenRouter respondió HTTP {estado}")
+            raise ErrorOpenRouter(error_http(estado, datos, clave))
 
         try:
             d = json.loads(datos.decode("utf-8"))
