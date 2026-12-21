@@ -272,3 +272,20 @@ Nada se instaló; `settings.json` sin tocar. Todo tras `asia_2_x` y simulado sal
 | Z5 traducción en vivo (rama `x2-conectar`) | pon `"traduccion_en_vivo_2x": true` tú mismo, abre un video en inglés y `/silencio`; Whisper y qwen3 conviven en RAM (avisa antes). Filas H. |
 | `/laboratorio revisar` por tipo | para un proyecto Flutter o Android: `/laboratorio revisar <carpeta> [--apk <archivo>]`; Ghidra pide un «sí» por cada librería nativa tuya. Frida sigue pendiente (emulador o VM). |
 | Shannon | solo la fila deshabilitada y la lista de lo que falta (docs/laboratorio/REVISAR.md); no se conecta. |
+
+
+## Escritorio, servidor, aprendizaje, contador, bots y cortafuegos (21-dic, rama `x2-escritorio`)
+
+Nada se instaló, no hay push, `settings.json`, `defaults.json` y `config/apps.json` sin tocar. Todo detrás de `asia_2_x`.
+
+| Qué | Cómo |
+|---|---|
+| Probar la app | `/escritorio` (te pide «sí» para encender el servicio en 127.0.0.1:8765, abre el navegador y trae un código de un solo uso). `/forma boxer` y `/forma orbe`. |
+| Avatar bóxer real | decides si pones `vendor/three.module.min.js`, `vendor/GLTFLoader.js` y `modelo/boxer.glb` en `core/x2/escritorio_web/` (LEEME.txt). Hoy sale un marcador que lo dice. La rama `avatar-boxer` (Blender) no está fusionada. |
+| Ventana propia | `scripts\x2\instalar_pywebview.ps1` (sin `-Si` solo informa; con `-Si` instala pywebview con pip). Luego `.venv\Scripts\python.exe -m core.x2.escritorio_ventana`. |
+| Red local | solo si pones `"servidor_2x": {"red_local": true}` (y, opcional, `"puerto"`); Asia pregunta un segundo «sí». Va sin cifrar (HTTP): solo en una red tuya. `/servidor dispositivos` y `/servidor revocar <id|todos>`. |
+| Autoaprendizaje | sigue apagado: `"aprendizaje": {"activo": true}` lo enciendes tú. Opcional: `"aprendizaje_2x": {"confirmar": true, "min_fuentes": 2}`. El verificador necesita `openrouter` (o gemini-cli/gemini) en `proveedores_2x.externos`; sin él no se propone ningún hecho. |
+| Tope de Claude | opcional: `"claude_tope_2x": {"dia": 20, "semana": 80, "aviso": 0.8}` (esos son los valores si no pones nada). Ve el conteo en `/proveedores`. No es el contador de tu plan: Claude Code y el chat de Claude gastan del mismo plan. |
+| Bots con nube | `/bots nube critico on` (OpenRouter :free, temas no sensibles, con tu «sí»). |
+| Cortafuegos de Ghidra | PowerShell **como administrador**: `.\scripts\x2\firewall_ghidra.ps1` (crea), `-Estado` (mira), `-Quitar` (deshace). |
+| Decepticon | espejo archivado (344 MB), no se ejecuta. Si quieres su benchmark: pregúntame antes (tamaño y licencia sin verificar). |

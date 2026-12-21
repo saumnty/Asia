@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (20-dic-2026)
+# Asia · Hoja de ruta (21-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -326,7 +326,29 @@ PRÓXIMOS (20-dic)
     📄 diseño: 2x_DISENO.md, sección 8
  🔄 Bots personalizados (x2-conectar): `/bots crear | listar | ver | hablar | reunion`, 2 bots de ejemplo inocuos; credenciales solo las que declara cada
     bot (nombre de variable); falta tu prueba (filas G). Sin credenciales reales ni herramientas con efecto
- ⬜ App de escritorio: el orbe es la forma base de Asia y el bóxer es su avatar; la app alterna entre los dos
+ 🔄 App de escritorio (21-dic, rama `x2-escritorio`, sin probar por ti): `/escritorio` abre en tu navegador la casa de Asia
+    (core/x2/escritorio_web: chat, estado de la voz, avisos y la forma); `/forma orbe|boxer` o el botón alternan. El ORBE es la forma
+    base (el orbe amarillo, completo); el BÓXER es el avatar y hoy es un MARCADOR (falta three.js y el modelo glTF, que decides tú:
+    LEEME.txt de la carpeta). Sigue a `show_state` y a los avisos de Duet. Ventana propia opcional: `scripts\x2\instalar_pywebview.ps1`
+    (informa; solo instala con `-Si`).
+ 🔄 O1 servidor local REAL (21-dic, `core/x2/servidor.py` + `emparejar.py`; sin probar por ti): solo 127.0.0.1; red local solo con
+    `servidor_2x.red_local` en tu settings Y un segundo «sí»; emparejado con código de un solo uso, token por dispositivo (en disco solo
+    el hash), `/servidor dispositivos|revocar|codigo|apagar`, bitácora `logs/servidor.jsonl` sin tokens ni textos; cada petición pasa por
+    el motor. La app es su primer cliente. Hueco para Cloudflare (`# CLOUDFLARE` en `encender`); nada de túneles todavía.
+ 🔄 Autoaprendizaje 2.x (21-dic; `aprendizaje.activo` sigue APAGADO): Wikipedia y Brave siempre juntas (≥2 fuentes independientes,
+    Brave con su tope mensual); verificador de nivel 2 (OpenRouter :free → Gemini CLI → Gemini API, un «sí» por proveedor) que solo
+    puede vetar (cita que no respalda, sujeto/objeto invertidos; si duda no se propone; nada sensible); modo con confirmación sí/no
+    por hecho (`/aprender confirmar on|off`, por defecto encendido en 2.x). Nada usa a Claude.
+ 🔄 Contador y tope de Claude (21-dic, `core/x2/contador_claude.py`): llamadas por día y semana (delegar, segunda opinión, nivel 3),
+    tope `claude_tope_2x` (20/día y 80/semana por defecto, aviso al 80 %), `/proveedores` lo muestra; en disco solo números.
+ 🔄 Bots (21-dic): contexto «asistente personal local de UNA persona, en Windows; no es un producto con usuarios», crítico que debe
+    hallar un problema real o justificar que no hay, y `/bots nube <bot> on|off` (OpenRouter :free solo en temas no sensibles, con tu «sí»).
+ 🔄 Cortafuegos de Ghidra (21-dic): `scripts\x2\firewall_ghidra.ps1` (administrador, `-Quitar` lo deshace) y `/laboratorio` dice en el
+    informe si la regla está. Lo corres tú.
+ 📄 Modo código (21-dic, SOLO DISEÑO): docs/planes/MODO_CODIGO.md (sesión persistente de Claude Code, jerarquía, contexto, riesgos y
+    plan por fases para el prompt 4). Nada implementado.
+ 📄 Decepticon (2.x, solo anotado, 21-dic): espejo en C:\archivo_repos\PurpleAILAB__Decepticon.git (Apache-2.0, 344 MB), sin ejecutar ni
+    instalar. Ideas para el Laboratorio, benchmark (`hinted` por defecto; `blind` para medir sin pistas) y riesgos: DECEPTICON_NOTA.md.
 
 ASIA 2.x · después del núcleo
  🔄 Mejoras pequeñas detrás del flag asia_2_x (apagado, sin clave en defaults.json; 6-dic)
@@ -496,6 +518,7 @@ ASIA 2.x · después del núcleo
            una petición y se descargan solos, como hoy con Ollama
            ✅ módulo simulado (core/x2/servidor.py): solo 127.0.0.1, token y
               permiso para encender; sin comando, nunca se ha abierto el puerto
+           🔄 21-dic: ya es real (emparejado, token por dispositivo, red local opcional, `/servidor`); falta tu prueba
         ⬜ O2 entrada desde cualquier dispositivo (celular, laptop, lentes)
            por T (Cloudflare Tunnel + Access): sin abrir puertos, con tu
            cuenta
