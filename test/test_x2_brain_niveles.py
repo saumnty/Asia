@@ -68,13 +68,13 @@ def test_si_el_manejador_responde_no_se_sube_nada(tmp_path):
     assert claude.vistos == []
 
 
-def test_sensible_y_dificil_desde_un_manejador_va_a_claude_sin_preguntar_y_no_se_guarda(tmp_path):
-    claude, gemini, ask = Claude(), Gemini(), Preguntas()
+def test_sensible_y_dificil_desde_un_manejador_va_a_claude_con_tu_si_y_no_se_guarda(tmp_path):
+    claude, gemini, ask = Claude(), Gemini(), Preguntas("sí")
     brain = montar(tmp_path, ask, cliente_nivel3=claude, cliente_nivel2=gemini)
     texto = "es confidencial: escribe una función que ordene una lista"
     assert cableado.por_niveles(brain, "generate_code", texto, {}, lambda: "") .startswith("respuesta de claude")
     assert [v[0] for v in claude.vistos] == [texto] and claude.vistos[0][1] == {"usuario"}
-    assert gemini.vistos == [] and ask.hechas == []
+    assert gemini.vistos == [] and len(ask.hechas) == 1
     assert brain.ultimo_nivel_2x == 3
     assert Ejemplos(base=tmp_path / "maestro").todos() == []            # lo sensible nunca es ejemplo
 
@@ -141,8 +141,8 @@ def test_en_silencio_o_reunion_no_sube(tmp_path):
     assert claude.vistos == []
 
 
-def test_lo_sensible_que_sube_sin_preguntar_avisa_en_ese_turno(tmp_path):
-    brain = montar(tmp_path, Preguntas(), cliente_nivel3=Claude())
+def test_lo_sensible_que_sube_avisa_en_ese_turno_que_fue_con_tu_si(tmp_path):
+    brain = montar(tmp_path, Preguntas("sí"), cliente_nivel3=Claude())
     r = cableado.por_niveles(brain, "generate_code", "es confidencial: haz algo", {}, lambda: "")
-    assert r.startswith("respuesta de claude") and "sin preguntarte" in r
+    assert r.startswith("respuesta de claude") and "con tu sí" in r and "sin preguntarte" not in r
 

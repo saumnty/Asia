@@ -1231,6 +1231,12 @@ class PermissionEngine:
                 and decision.nivel == EJECUTAR:
             return request.pregunta
 
+        # Lo sensible y difícil que sube a Claude (core/x2/niveles.py, `_claude_directo`): la frase dice qué es, no «¿Pago 0.01 USD en
+        # claude-sensible?» (va por tu plan, no se paga). Solo cambia el texto: la decisión, el nivel y la bitácora siguen igual.
+        if (request.herramienta, request.accion, request.objetivo) == ("proveedor", "enviar", "claude-sensible") \
+                and request.pregunta and request.origen == "asia":
+            return request.pregunta
+
         # OpenRouter y Gemini CLI (core/x2/openrouter_real.py, gemini_cli.py): la frase dice QUÉ modelo y por qué (p. ej. el relevo tras un 429),
         # no solo «¿Lo envío a openrouter?». Solo el texto: el aviso de «no se puede deshacer», la regla y la bitácora siguen igual.
         if request.herramienta.startswith("proveedor") and request.accion == "enviar" and request.objetivo in ("openrouter", "gemini-cli") \

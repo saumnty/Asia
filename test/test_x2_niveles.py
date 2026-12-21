@@ -298,13 +298,23 @@ class Claude:
 
 @pytest.mark.parametrize("texto", ["es confidencial: el plan de la reunión con la empresa", "cuál es mi diagnóstico de la receta",
                                    f"mi llave es {CLAVE}, ¿cómo la roto?"])
-def test_sensible_y_dificil_va_a_claude_sin_preguntar_y_nunca_a_gemini(tmp_path, texto):
-    gemini, claude, ask = Gemini(), Claude(), Preguntas("no")
+def test_sensible_y_dificil_va_a_claude_solo_con_tu_si_y_nunca_a_gemini(tmp_path, texto):
+    """Desde el 21-dic: siempre pregunta, también en lo sensible."""
+    gemini, claude, ask = Gemini(), Claude(), Preguntas("sí")
     r = montar(tmp_path, nivel2=gemini, nivel3=claude).responder("conocimiento", texto, ask=ask)
 
-    assert r.nivel == 3 and r.texto == "respuesta de claude" and not ask.hechas
+    assert r.nivel == 3 and r.texto == "respuesta de claude" and len(ask.hechas) == 1
+    assert "sensible y difícil" in ask.hechas[0][0] and "sin secretos ni tu nombre" in ask.hechas[0][1]
     assert not gemini.vistos and len(claude.vistos) == 1
     assert CLAVE not in claude.vistos[0]                         # el filtro de secretos sigue activo
+
+
+@pytest.mark.parametrize("respuesta", ["no", None])
+def test_sensible_y_dificil_sin_tu_si_no_sale_nada(tmp_path, respuesta):
+    claude, gemini = Claude(), Gemini()
+    ask = Preguntas(respuesta) if respuesta else Preguntas()
+    r = montar(tmp_path, nivel2=gemini, nivel3=claude).responder("conocimiento", "es confidencial: el plan de la reunión", ask=ask)
+    assert r.nivel == 0 and not claude.vistos and not gemini.vistos and len(ask.hechas) == 1
 
 
 def test_sensible_pero_facil_se_queda_en_local(tmp_path):
@@ -355,13 +365,13 @@ def test_sin_cliente_de_claude_dice_que_no_envio_nada(tmp_path):
 def test_el_nombre_y_las_rutas_no_salen_hacia_claude(tmp_path):
     claude = Claude(texto="Hola Santiago, listo")
     r = montar(tmp_path, nivel3=claude, nombres=lambda: ["Santiago"]).responder(
-        "conocimiento", r"es confidencial: soy Santiago y mi archivo es C:\Users\santy\secreto.txt", ask=Preguntas())
+        "conocimiento", r"es confidencial: soy Santiago y mi archivo es C:\Users\santy\secreto.txt", ask=Preguntas("sí"))
     assert "Santiago" not in claude.vistos[0] and "santy" not in claude.vistos[0]
     assert "Hola Santiago" in r.texto                              # al mostrar se restaura
 
 
 def test_claude_caido_no_inventa(tmp_path):
-    r = montar(tmp_path, nivel3=Claude(falla=True)).responder("conocimiento", "es confidencial: el plan", ask=Preguntas())
+    r = montar(tmp_path, nivel3=Claude(falla=True)).responder("conocimiento", "es confidencial: el plan", ask=Preguntas("sí"))
     assert r.nivel == 0 and "falló" in r.motivo
 
 

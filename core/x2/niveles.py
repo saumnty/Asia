@@ -7,9 +7,9 @@ Nivel 1: el modelo de tu Ollama. Nivel 2: Gemini gratis. Nivel 3: Claude Code po
 - Se sube solo si el local falla dos veces o si lo pides, **siempre con tu «sí»**, viendo lo que se enviaría. Sin
   nadie presente no se sube nunca.
 - Nivel 2: tope de 5 USD/mes y de llamadas al mes; bitácora en logs/external_audit.jsonl (sin el texto).
-- Decisión de Santiago (16-dic): lo **sensible y difícil** (salud, reservado, archivos o proyectos suyos, tras fallar el local dos
-  veces o si él lo pide) va **a Claude sin preguntarle**, nunca a Gemini gratis, con el filtro de secretos activo, por el motor
-  de permisos y con bitácora. **Nunca** sale lo emocional, las reuniones, la memoria ni el modo confidencial local.
+- Decisión de Santiago (16-dic, cambiada el 21-dic): lo **sensible y difícil** (salud, reservado, archivos o proyectos suyos, tras
+  fallar el local dos veces o si él lo pide) va **solo a Claude y con su «sí» cada vez** (antes iba sin preguntarle), nunca a Gemini
+  gratis, con el filtro de secretos activo, por el motor de permisos y con bitácora. **Nunca** sale lo emocional, las reuniones, la memoria ni el modo confidencial local.
 - Los clientes de nivel 2 y 3 los pone quien llama. Hoy Asia no conecta ninguno (solo las pruebas, con falsos):
   no sale nada a la red desde aquí.
 """
@@ -36,7 +36,7 @@ NUNCA_SALEN = frozenset({"emocional", "reunion", "memoria", "secreto", "afecto",
 SENSIBLES_QUE_PASAN = ("de salud", "reservado", "un secreto")      # «emocional» no está: no sale jamás
 ETIQUETAS_CLAUDE = frozenset({"usuario", "publica", "archivo", "proyecto"})      # lista permitida: lo ajeno (web, correo) no sube nivel
 TOPE_CLAUDE = 6000                                                # sin vista previa que leer, el tope es por tamaño
-SIN_CLIENTE_CLAUDE = ("Esto es delicado y difícil: por tu decisión iría a Claude sin preguntarte, pero no hay un cliente de Claude "
+SIN_CLIENTE_CLAUDE = ("Esto es delicado y difícil: iría a Claude (con tu sí), pero no hay un cliente de Claude "
                       "conectado (está en simulado). No se envió nada; nunca va a Gemini.")
 PUBLICAS = frozenset({"usuario", "publica"})                    # lo único que puede ver el nivel 2
 DE_CODIGO = PUBLICAS | {"archivo", "proyecto"}                  # el nivel 3 trabaja sobre tu repo
@@ -202,7 +202,7 @@ class Escalador:
             if ask is None or not getattr(self.engine, "attended", True):
                 return Resultado(motivo=("" if lo_pido else "El modelo local falló dos veces. ") + SIN_PERSONA)
 
-            resultado = self._claude_directo(texto, etiquetas)
+            resultado = self._claude_directo(texto, etiquetas, ask)
             resultado.motivo = ("" if lo_pido else "El modelo local falló dos veces. ") + resultado.motivo
             resultado.motivo = resultado.motivo.strip()
             return resultado
@@ -260,7 +260,8 @@ class Escalador:
         return self.nivel3(envio)
 
     def _claude_sin_preguntar(self) -> bool:
-        """Tu decisión del 16-dic está encendida (por defecto sí): `proveedores_2x.claude_sensible_dificil` en false la quita."""
+        """Si lo sensible y difícil va a Claude (con tu «sí» cada vez, desde el 21-dic ya no sin preguntar); `proveedores_2x.claude_sensible_dificil`
+        en false quita esa ruta."""
         config = self.settings.get("proveedores_2x") if hasattr(self.settings, "get") else None
         return not (isinstance(config, dict) and config.get("claude_sensible_dificil") is False)
 
@@ -325,7 +326,7 @@ class Escalador:
 
         return Resultado(pv.con_nombre(_limpio(dada.texto), self.nombres()), 2), True
 
-    def _claude_directo(self, texto, etiquetas) -> Resultado:
+    def _claude_directo(self, texto, etiquetas, ask=None) -> Resultado:
         """Sensible y difícil: a Claude sin pregunta, pero por el motor (que registra y puede negarse), sin secretos ni rutas, sin
         tu nombre, con bitácora. Gemini no se toca nunca aquí."""
         if self.nivel3 is None:
@@ -337,20 +338,10 @@ class Escalador:
             return Resultado(motivo=f"{NO_SE_ENVIO} Pasa de {TOPE_CLAUDE} caracteres.")
 
         mensajes = [{"role": "user", "content": envio}]
-        decision = []
-
-        def sin_preguntar(pregunta, detalle):               # tu decisión permanente; el motor igual lo anota y puede negarse
-            if "claude-sensible" not in f"{pregunta} {detalle}":       # solo ESTA pregunta; cualquier otra del motor, no
-                return "no", "texto"
-
-            decision.append(True)
-            return "sí", "texto"
-
         permiso = self.engine.authorize(
             Request("proveedor", "enviar", "claude-sensible", etiquetas=frozenset(etiquetas) | {"sensible"}, importe=IMPORTE_NIVEL_3,
-                    sha256=prompt_hash(mensajes),
-                    detalle="Sensible y difícil: va a Claude sin preguntarte (decisión tuya del 16-dic). Sin secretos ni tu nombre."),
-            sin_preguntar)
+                    sha256=prompt_hash(mensajes), pregunta="Esto es sensible y difícil: ¿lo envío a Claude (tu plan)?",
+                    detalle=self._previa("Sensible y difícil: va a Claude Code solo con tu «sí», sin secretos ni tu nombre.", envio)), ask)
 
         if not permiso.permitido:
             return Resultado(motivo=NO_SE_ENVIO)
@@ -364,14 +355,14 @@ class Escalador:
         except Exception as error:
             return Resultado(motivo=f"Claude falló ({_motivo_fallo(error)}).")
         finally:
-            log_external_send("claude-code", None, set(etiquetas) | {"sensible"}, mensajes, "decisión permanente", ok=ok,
+            log_external_send("claude-code", None, set(etiquetas) | {"sensible"}, mensajes, "con tu sí", ok=ok,
                               origen=getattr(self.nivel3, "origen", None))
             registro.registrar("claude-code", estimar_tokens(envio), 0, 0.0, hash_prompt(mensajes), externo=True)
 
         if not ok:
             return Resultado(motivo="Claude no devolvió nada.")
 
-        return Resultado(pv.con_nombre(dada, self.nombres()), 3, "Fue a Claude sin preguntarte, por tu decisión: sin secretos ni tu nombre.")
+        return Resultado(pv.con_nombre(dada, self.nombres()), 3, "Fue a Claude con tu sí: sin secretos ni tu nombre.")
 
     def _nivel_3(self, texto, etiquetas, ask) -> Resultado:
         if self.nivel3 is None:

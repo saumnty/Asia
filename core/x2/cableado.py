@@ -210,7 +210,7 @@ def por_niveles(brain, accion, texto, params, ejecutar):
     """Lo que Brain llama en CADA manejador (Brain.llamar_manejador). Con asia_2_x: elige el tipo y el techo con core/x2/tareas.py
     (queda en `brain.plan_2x`) y corre el manejador de siempre en tu modelo local, que es el nivel 1. Solo si el manejador
     devuelve una cadena VACÍA (la señal medible de fallo; `None` es «charla» y no sube) y la tarea puede salir, se pasa por
-    el Escalador de core/x2/niveles.py: Gemini/Claude con tu «sí», o Claude sin preguntar si es sensible y difícil. Nunca sale
+    el Escalador de core/x2/niveles.py: Gemini/Claude con tu «sí», o Claude con tu «sí» (también si es sensible y difícil). Nunca sale
     contenido de archivos ni del proyecto por aquí (el manejador solo manda lo que tecleaste). Sin asia_2_x: `ejecutar()` tal cual."""
     settings = getattr(brain, "settings", None)
 
@@ -241,8 +241,8 @@ def por_niveles(brain, accion, texto, params, ejecutar):
                                       nombres=lambda: pv.nombres_del_usuario(brain), ejemplos=niveles._ejemplos(brain))
         dado = escalador.responder(plan.tipo, texto, etiquetas=etiquetas, ask=ask)
         brain.ultimo_nivel_2x = dado.nivel
-        if dado.nivel == 3 and "sin preguntarte" in dado.motivo:
-            return f"{dado.texto}\n(Esto lo respondió Claude por tu decisión del 16-dic, sin preguntarte; quedó en la bitácora.)"
+        if dado.nivel == 3 and "con tu sí" in dado.motivo:
+            return f"{dado.texto}\n(Esto lo respondió Claude con tu sí, por ser sensible y difícil; quedó en la bitácora.)"
 
         return dado.texto if dado.nivel else (dado.motivo or resultado)
 
