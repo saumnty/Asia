@@ -124,6 +124,7 @@ class Respuesta:
     texto: str
     proveedor: str
     simulado: bool
+    modelo: str = ""        # el modelo que de verdad respondió (lo dice el servicio), "" si no se sabe
 
 
 def completar(settings, engine, mensajes, dificultad, etiquetas=(), ask=None, transporte=None, entorno=None,
@@ -172,6 +173,9 @@ def listar(settings, entorno=None, registro=REGISTRO) -> str:
 
     activo = eleccion.proveedor.nombre if eleccion.proveedor else "-"
     lineas.append(f"Activo para tareas sencillas: {activo}" + (" (simulado)" if eleccion.simulado else ""))
+    from core.x2 import openrouter_real
+
+    lineas.append(openrouter_real.resumen(settings))
     lineas.append("Fácil → Ollama local · sencillo → nube gratis (nada sensible) · muy difícil → Claude Code (con tu «sí»).")
     return "\n".join(lineas)
 

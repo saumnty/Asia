@@ -1,0 +1,258 @@
+"""2.x · OpenRouter real, solo modelos «:free», tope de gasto 0 USD y de pedidos por día. Solo con asia_2_x; simulado por defecto.
+
+- La clave sale SOLO de OPENROUTER_API_KEY (nunca de settings, de un archivo ni de un log; los errores no la llevan).
+- Mismo escalón que Gemini gratis: nunca va lo sensible, emocional, confidencial, el código de tus apps ni tu nombre
+  (se cambia por «el usuario»); pasa por el filtro de secretos, pide tu «sí» por el motor y deja bitácora sin texto.
+- Solo modelos que terminan en «:free». Con `settings["openrouter_2x"]["usd_mes"]` > 0 (tú lo subes) se admiten otros, con
+  ese tope mensual; el valor por defecto es 0 y un valor ilegible también vale 0. `pedidos_dia` solo puede bajar el techo.
+- Límite diario o error 429: el pedido se cuenta ANTES de enviarse, un 429 bloquea más envíos un rato (o el resto del día
+  si el servicio habla de límite diario) y NUNCA se reintenta solo. Un solo intento por pregunta.
+- Anota qué modelo respondió (el que devuelve el servicio) en data/openrouter/estado.json; /proveedores lo muestra.
+"""
+import json
+import math
+import os
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from core import flag_2x, paths
+from core.audit import log_external_send
+from core.permissions import RED, Request
+from core.secrets_filter import redact
+from core.x2 import proveedores as pv
+from core.x2.comun import puerta
+from core.x2.providers_open import ETIQUETAS_SENSIBLES, Respuesta
+
+URL = "https://openrouter.ai/api/v1/chat/completions"
+VARIABLE = "OPENROUTER_API_KEY"
+ARCHIVO = paths.DATA_DIR / "openrouter" / "estado.json"
+TECHO_PEDIDOS_DIA = 50              # supuesto del plan gratis sin saldo: sin verificar; confirma en tu cuenta
+BLOQUEO_429 = timedelta(minutes=15)
+MODELO_POR_DEFECTO = "meta-llama/llama-3.3-70b-instruct:free"      # ejemplo sin verificar: cámbialo en settings
+NO_VA = ETIQUETAS_SENSIBLES | {"confidencial", "codigo_apps", "apps", "nombre", "codigo"}
+SIN_CLAVE = "simulado: falta OPENROUTER_API_KEY en el entorno; no se envió nada"
+
+
+class ErrorOpenRouter(RuntimeError):
+    """Nunca lleva la clave ni el contenido."""
+
+
+def es_gratis(modelo) -> bool:
+    return isinstance(modelo, str) and modelo.strip().endswith(":free") and len(modelo.strip()) > 5
+
+
+def _numero(valor, techo, por_defecto):
+    try:
+        n = float(valor)
+    except (TypeError, ValueError):
+        return por_defecto
+
+    return por_defecto if math.isnan(n) or n < 0 else min(n, techo)
+
+
+class Tope:
+    """Pedidos del día, gasto del mes, bloqueo por 429 y último modelo, en un archivo (falla cerrado si está dañado)."""
+
+    def __init__(self, archivo=None, pedidos_dia=None, usd_mes=None, reloj=datetime.now):
+        self.archivo = Path(archivo or ARCHIVO)
+        self.pedidos_dia = int(_numero(pedidos_dia, TECHO_PEDIDOS_DIA, TECHO_PEDIDOS_DIA))
+        self.usd_mes = _numero(usd_mes, 1000.0, 0.0)        # el que lo sube eres tú; ilegible = 0
+        self.reloj = reloj
+
+    @classmethod
+    def desde(cls, settings, archivo=None, reloj=datetime.now):
+        c = settings.get("openrouter_2x") if hasattr(settings, "get") else None
+        c = c if isinstance(c, dict) else {}
+        return cls(archivo, c.get("pedidos_dia"), c.get("usd_mes"), reloj)
+
+    def _leer(self) -> dict:
+        ahora = self.reloj()
+        base = {"dia": ahora.strftime("%Y-%m-%d"), "pedidos": 0, "mes": ahora.strftime("%Y-%m"), "usd": 0.0,
+                "bloqueado_hasta": "", "modelo": "", "modelo_en": ""}
+
+        if not self.archivo.exists():
+            return base
+
+        try:
+            d = json.loads(self.archivo.read_text(encoding="utf-8"))
+            pedidos, usd = int(d.get("pedidos", 0)), float(d.get("usd", 0.0))
+
+            if pedidos < 0 or usd < 0 or math.isnan(usd):
+                raise ValueError
+        except (OSError, ValueError, TypeError, AttributeError):
+            raise ErrorOpenRouter("el archivo de consumo está dañado: no envío hasta que lo revises") from None
+
+        if d.get("dia") == base["dia"]:
+            base["pedidos"] = pedidos
+
+        if d.get("mes") == base["mes"]:
+            base["usd"] = usd
+
+        for k in ("bloqueado_hasta", "modelo", "modelo_en"):
+            base[k] = str(d.get(k) or "")
+
+        return base
+
+    def _guardar(self, d):
+        self.archivo.parent.mkdir(parents=True, exist_ok=True)
+        temporal = self.archivo.with_suffix(".tmp")
+        temporal.write_text(json.dumps(d), encoding="utf-8")
+        os.replace(temporal, self.archivo)
+
+    def estado(self) -> dict:
+        try:
+            return self._leer()
+        except ErrorOpenRouter:
+            return {"pedidos": self.pedidos_dia, "usd": 0.0, "bloqueado_hasta": "", "modelo": "", "modelo_en": ""}
+
+    def reservar(self):
+        """Cuenta un pedido o lanza ErrorOpenRouter sin contarlo si ya no cabe o hay bloqueo."""
+        d = self._leer()
+
+        if d["bloqueado_hasta"] and self.reloj().isoformat(timespec="seconds") < d["bloqueado_hasta"]:
+            raise ErrorOpenRouter(f"el servicio me dijo 429: espero hasta {d['bloqueado_hasta'][11:16]} (sin reintentar)")
+
+        if d["pedidos"] + 1 > self.pedidos_dia:
+            raise ErrorOpenRouter(f"tope de {self.pedidos_dia} pedidos por día")
+
+        d["pedidos"] += 1
+        self._guardar(d)
+
+    def bloquear(self, hasta_manana=False):
+        d = self._leer()
+        ahora = self.reloj()
+        d["bloqueado_hasta"] = ((ahora + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                                if hasta_manana else ahora + BLOQUEO_429).isoformat(timespec="seconds")
+        self._guardar(d)
+
+    def respondio(self, modelo, usd=0.0):
+        d = self._leer()
+        d["modelo"], d["modelo_en"] = str(modelo)[:120], self.reloj().isoformat(timespec="seconds")
+        d["usd"] = round(d["usd"] + max(0.0, float(usd or 0.0)), 6)
+        self._guardar(d)
+
+
+def transporte_urllib(url, cabeceras, cuerpo, timeout):
+    """(estado, bytes). Un error HTTP devuelve su código y su cuerpo (solo para leer el motivo del 429)."""
+    peticion = urllib.request.Request(url, data=cuerpo, headers=cabeceras, method="POST")
+
+    try:
+        with urllib.request.urlopen(peticion, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as error:
+        try:
+            return error.code, error.read()[:4000]
+        except OSError:
+            return error.code, b""
+    except TimeoutError:
+        raise ErrorOpenRouter("tiempo agotado") from None
+    except (urllib.error.URLError, OSError):
+        raise ErrorOpenRouter("sin conexión con OpenRouter") from None
+
+
+def _modelo_elegido(settings) -> str:
+    c = settings.get("openrouter_2x") if hasattr(settings, "get") else None
+    modelo = c.get("modelo") if isinstance(c, dict) else None
+    return str(modelo).strip() if modelo else MODELO_POR_DEFECTO
+
+
+def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, transporte=None, tope=None,
+              nombres=(), timeout=60.0) -> Respuesta:
+    """Una pregunta a OpenRouter, un solo intento. Devuelve Respuesta(texto, proveedor, simulado, modelo)."""
+    entorno = os.environ if entorno is None else entorno
+
+    def simulada(motivo):
+        return Respuesta(f"[simulado:openrouter] {motivo}", "openrouter", True)
+
+    if not flag_2x.activo(settings):
+        return simulada("asia_2_x apagado: sin red")
+
+    if {str(e).strip().lower() for e in (etiquetas or ())} & NO_VA:
+        return simulada("es delicado: nunca va a la nube gratis, se queda en local")
+
+    clave = (entorno.get(VARIABLE) or "").strip()
+
+    if not clave:
+        return simulada(SIN_CLAVE)
+
+    tope = tope or Tope.desde(settings)
+    modelo = _modelo_elegido(settings)
+
+    if not es_gratis(modelo) and tope.usd_mes <= 0:
+        return simulada(f"«{modelo}» no es :free y el tope de gasto es 0 USD: no se envió nada")
+
+    try:
+        if not es_gratis(modelo) and tope.estado()["usd"] >= tope.usd_mes:
+            return simulada(f"tope de {tope.usd_mes:.2f} USD al mes alcanzado")
+
+        tope._leer()            # falla cerrado si el archivo de consumo está dañado
+    except ErrorOpenRouter as error:
+        return simulada(str(error))
+
+    enviados = [{**m, "content": pv.sin_nombre(redact(str(m.get("content", "")))[0], list(nombres))} for m in mensajes]
+    paso = puerta(settings, engine, Request("proveedor:openrouter", "enviar", "openrouter", nivel=RED, origen="asia",
+                                             pregunta=f"¿Envío esto a OpenRouter ({modelo}, nube gratis)?",
+                                             detalle=" ".join(str(m["content"]) for m in enviados)[:1500]), ask, red=True)
+
+    if not paso:
+        return Respuesta("No enviado: " + (paso.motivo or "sin tu «sí»"), "openrouter", True)
+
+    try:
+        tope.reservar()                 # se cuenta antes de enviar, también si falla
+    except ErrorOpenRouter as error:
+        return Respuesta(f"No enviado: {error}", "openrouter", True)
+
+    cuerpo = json.dumps({"model": modelo, "messages": [{"role": m.get("role", "user"), "content": m["content"]} for m in enviados]})
+    cabeceras = {"Authorization": f"Bearer {clave}", "Content-Type": "application/json"}
+    ok = False
+
+    try:
+        try:
+            estado, datos = (transporte or transporte_urllib)(URL, cabeceras, cuerpo.encode("utf-8"), timeout)
+        except ErrorOpenRouter:
+            raise
+        except Exception as error:      # solo el tipo: un transporte ajeno podría llevar cabeceras
+            raise ErrorOpenRouter(f"fallo de transporte ({type(error).__name__})") from None
+
+        if estado == 429:
+            diario = b"per-day" in (datos or b"").lower() or b"daily" in (datos or b"").lower()
+            tope.bloquear(hasta_manana=diario)
+            raise ErrorOpenRouter("OpenRouter respondió 429 (límite " + ("diario" if diario else "por minuto")
+                                  + "): no reintento, espero")
+
+        if not isinstance(estado, int) or not 200 <= estado < 300:
+            raise ErrorOpenRouter(f"OpenRouter respondió HTTP {estado}")
+
+        try:
+            d = json.loads(datos.decode("utf-8"))
+            texto = d["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            raise ErrorOpenRouter("respuesta de OpenRouter inválida") from None
+
+        quien = str(d.get("model") or modelo)
+        usd = _numero((d.get("usage") or {}).get("cost") if isinstance(d.get("usage"), dict) else 0, 1000.0, 0.0)
+
+        if es_gratis(modelo) and not es_gratis(quien):
+            raise ErrorOpenRouter("el servicio respondió con un modelo que no es :free: descarto la respuesta")
+
+        tope.respondio(quien, usd if not es_gratis(quien) else 0.0)
+        ok = True
+        return Respuesta(str(texto) if isinstance(texto, str) else "", "openrouter", False, quien)
+    except ErrorOpenRouter as error:
+        raise RuntimeError(str(error).replace(clave, "***")) from None
+    finally:
+        try:
+            log_external_send("openrouter", modelo, {str(e) for e in etiquetas}, enviados, "motor", secrets=0, ok=ok)
+        except OSError:
+            pass
+
+
+def resumen(settings, tope=None) -> str:
+    """Una línea para /proveedores: qué modelo respondió la última vez y cuánto queda del día."""
+    tope = tope or Tope.desde(settings)
+    e = tope.estado()
+    ultimo = f"último modelo que respondió: {e['modelo']} ({e['modelo_en'][:16].replace('T', ' ')})" if e["modelo"] \
+        else "aún no ha respondido ninguno"
+    return f"OpenRouter: {ultimo} · pedidos hoy {e['pedidos']}/{tope.pedidos_dia} · gasto del mes {e['usd']:.2f}/{tope.usd_mes:.2f} USD"

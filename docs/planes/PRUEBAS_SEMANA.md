@@ -685,3 +685,13 @@ Antes, en la ventana donde la corras: `$env:BRAVE_API_KEY = "tu clave"` (nunca e
 |---|---|---|---|
 | E1 | `scripts\x2\probar_brave_real.ps1` y escribe `si` | Una consulta real sobre Hermite; ≥2 fuentes de dominios distintos; «OK»; el consumo sube en 1 (`data\brave\consumo.json`); la clave no sale en pantalla ni en logs | ______ |
 | E2 | Lo mismo sin `BRAVE_API_KEY` | «Falta BRAVE_API_KEY…»; no sale a internet | ______ |
+
+### Paso F · OpenRouter real (**sale a internet; solo modelos `:free`, 0 USD, 1 pedido del día**)
+
+Antes: `$env:OPENROUTER_API_KEY = "tu clave"` (solo en esa ventana). Techo supuesto del plan gratis: 50 pedidos al día (sin verificar; mira tu cuenta).
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| F1 | `scripts\x2\probar_openrouter_real.ps1` y escribe `si` | Respuesta «56»; «Respondió el modelo: …:free»; consumo del día +1 en `data\openrouter\estado.json`; una línea sin texto en `logs\` de envíos externos; la clave no sale | ______ |
+| F2 | En Asia con `asia_2_x`: `/proveedores` | Muestra «OpenRouter: último modelo que respondió: …» | ______ |
+| F3 | `scripts\x2\probar_openrouter_real.ps1 --modelo openai/gpt-4o` | «no es :free»: no envía nada | ______ |

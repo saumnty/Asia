@@ -1,0 +1,159 @@
+"""2.x · OpenRouter real con transporte falso: solo :free, tope diario, 429 sin bucle, nada sensible, sin clave en salidas."""
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+from core.permissions import PermissionEngine
+from core.x2 import openrouter_real as orr, providers_open as po
+
+ON = {"asia_2_x": True}
+CLAVE = "sk-or-secreta-1234567890abcdef"
+ENTORNO = {"OPENROUTER_API_KEY": CLAVE}
+
+
+class Ajustes(dict):
+    pass
+
+
+class Transporte:
+    def __init__(self, estado=200, modelo="meta-llama/x:free", cuerpo=None):
+        self.estado, self.modelo, self.cuerpo, self.llamadas, self.enviado = estado, modelo, cuerpo, 0, None
+
+    def __call__(self, url, cabeceras, cuerpo, timeout):
+        self.llamadas += 1
+        self.enviado = cuerpo.decode()
+        if self.cuerpo is not None:
+            return self.estado, self.cuerpo
+        return self.estado, json.dumps({"model": self.modelo, "choices": [{"message": {"content": "56"}}],
+                                        "usage": {"cost": 0}}).encode()
+
+
+@pytest.fixture(autouse=True)
+def bitacora(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.paths.EXTERNAL_AUDIT_FILE", tmp_path / "externos.jsonl")
+
+
+def pedir(tmp_path, ajustes=None, t=None, etiquetas=(), entorno=ENTORNO, ask=lambda p, d: ("sí", "texto"), **kw):
+    t = t or Transporte()
+    tope = kw.pop("tope", None) or orr.Tope(tmp_path / "estado.json")
+    r = orr.responder(Ajustes(ajustes or ON), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "¿7 por 8?"}], etiquetas,
+                      ask, entorno, t, tope, **kw)
+    return r, t, tope
+
+
+def test_sin_clave_o_flag_apagado_no_hay_red(tmp_path):
+    r, t, _ = pedir(tmp_path, entorno={})
+    assert r.simulado and t.llamadas == 0
+    r, t, _ = pedir(tmp_path, ajustes={"otra": 1})
+    assert r.simulado and t.llamadas == 0
+
+
+def test_responde_y_anota_el_modelo_que_respondio(tmp_path):
+    r, t, tope = pedir(tmp_path, t=Transporte(modelo="otro/modelo:free"))
+    assert not r.simulado and r.texto == "56" and r.modelo == "otro/modelo:free"
+    assert "otro/modelo:free" in orr.resumen(Ajustes(ON), tope)
+
+
+def test_sin_si_no_se_envia(tmp_path):
+    r, t, _ = pedir(tmp_path, ask=lambda p, d: ("no", "texto"))
+    assert t.llamadas == 0 and r.texto.startswith("No enviado")
+
+
+@pytest.mark.parametrize("etiqueta", ["emocional", "confidencial", "codigo_apps", "nombre", "salud"])
+def test_lo_delicado_nunca_sale(tmp_path, etiqueta):
+    r, t, _ = pedir(tmp_path, etiquetas=(etiqueta,))
+    assert r.simulado and t.llamadas == 0
+
+
+def test_modelo_no_free_con_tope_cero_no_sale(tmp_path):
+    r, t, _ = pedir(tmp_path, ajustes={**ON, "openrouter_2x": {"modelo": "openai/gpt-4o"}})
+    assert r.simulado and t.llamadas == 0 and "0 USD" in r.texto
+
+
+def test_modelo_no_free_con_tope_que_yo_subo_si_sale(tmp_path):
+    ajustes = {**ON, "openrouter_2x": {"modelo": "openai/gpt-4o", "usd_mes": 1}}
+    r, t, _ = pedir(tmp_path, ajustes=ajustes, t=Transporte(modelo="openai/gpt-4o"), tope=orr.Tope(tmp_path / "e.json", usd_mes=1))
+    assert not r.simulado and t.llamadas == 1
+
+
+def test_el_servicio_responde_con_modelo_de_pago_se_descarta(tmp_path):
+    with pytest.raises(RuntimeError, match=":free"):
+        pedir(tmp_path, t=Transporte(modelo="caro/modelo"))
+
+
+def test_tope_diario_corta_sin_enviar(tmp_path):
+    tope = orr.Tope(tmp_path / "e.json", pedidos_dia=2)
+    for _ in range(2):
+        pedir(tmp_path, tope=tope)
+    r, t, _ = pedir(tmp_path, tope=tope)
+    assert t.llamadas == 0 and "tope de 2 pedidos" in r.texto
+
+
+def test_pedidos_dia_de_settings_solo_baja_el_techo(tmp_path):
+    assert orr.Tope.desde({"openrouter_2x": {"pedidos_dia": 99999}}).pedidos_dia == orr.TECHO_PEDIDOS_DIA
+    assert orr.Tope.desde({"openrouter_2x": {"pedidos_dia": 3}}).pedidos_dia == 3
+
+
+def test_429_no_reintenta_y_bloquea(tmp_path):
+    t = Transporte(estado=429, cuerpo=b"rate limited")
+    tope = orr.Tope(tmp_path / "e.json")
+    with pytest.raises(RuntimeError, match="429"):
+        pedir(tmp_path, t=t, tope=tope)
+    assert t.llamadas == 1
+    r, t2, _ = pedir(tmp_path, tope=tope)
+    assert t2.llamadas == 0 and "429" in r.texto
+
+
+def test_429_de_limite_diario_bloquea_hasta_manana(tmp_path):
+    ahora = datetime(2026, 12, 20, 10, 0)
+    tope = orr.Tope(tmp_path / "e.json", reloj=lambda: ahora)
+    with pytest.raises(RuntimeError, match="diario"):
+        pedir(tmp_path, t=Transporte(estado=429, cuerpo=b"Rate limit exceeded: free-models-per-day"), tope=tope)
+    manana = orr.Tope(tmp_path / "e.json", reloj=lambda: ahora + timedelta(hours=5))
+    r, t, _ = pedir(tmp_path, tope=manana)
+    assert t.llamadas == 0
+    otro_dia = orr.Tope(tmp_path / "e.json", reloj=lambda: ahora + timedelta(days=1, hours=1))
+    r, t, _ = pedir(tmp_path, tope=otro_dia)
+    assert t.llamadas == 1
+
+
+def test_secretos_y_nombre_se_tapan_antes_de_salir(tmp_path):
+    t = Transporte()
+    orr.responder(Ajustes(ON), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "soy Santiago, clave sk-abcdefghijklmnopqrstuvwx123"}],
+                  (), lambda p, d: ("sí", "texto"), ENTORNO, t, orr.Tope(tmp_path / "e.json"), nombres=["Santiago"])
+    assert "Santiago" not in t.enviado and "sk-abcdefghijklmnopqrstuvwx123" not in t.enviado and "el usuario" in t.enviado
+
+
+def test_la_clave_no_aparece_en_errores_ni_en_la_bitacora(tmp_path):
+    def malo(url, cabeceras, cuerpo, timeout):
+        raise ValueError(cabeceras["Authorization"])
+    with pytest.raises(RuntimeError) as e:
+        pedir(tmp_path, t=malo)
+    assert CLAVE not in str(e.value)
+    assert CLAVE not in (tmp_path / "externos.jsonl").read_text(encoding="utf-8")
+
+
+def test_archivo_de_consumo_danado_falla_cerrado(tmp_path):
+    (tmp_path / "e.json").write_text("{no es json", encoding="utf-8")
+    r, t, _ = pedir(tmp_path, tope=orr.Tope(tmp_path / "e.json"))
+    assert t.llamadas == 0 and "dañado" in r.texto
+
+
+def test_proveedores_lista_el_modelo_que_respondio(tmp_path, monkeypatch):
+    monkeypatch.setattr(orr, "ARCHIVO", tmp_path / "estado.json")
+    pedir(tmp_path, t=Transporte(modelo="uno/dos:free"), tope=orr.Tope(tmp_path / "estado.json"))
+    assert "uno/dos:free" in po.listar(Ajustes(ON), {})
+
+
+def test_script_de_prueba_real_sin_clave_no_hace_red(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[1]
+    entorno = {k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"}
+    r = subprocess.run([sys.executable, "-I", str(raiz / "test" / "manual" / "probar_openrouter_real.py"), "--si"],
+                       capture_output=True, text=True, env=entorno, cwd=tmp_path, timeout=60)
+    assert r.returncode == 3 and "OPENROUTER_API_KEY" in r.stdout
