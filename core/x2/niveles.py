@@ -129,13 +129,14 @@ class _SoloConSi(Proveedor):
     def __init__(self, cliente, preguntado):
         self.cliente, self.preguntado = cliente, preguntado
         self.nombre, self.local = cliente.nombre, cliente.local
+        self.audita = getattr(cliente, "audita", False)        # la Capa le pasa las etiquetas si él se audita solo
 
     def disponible(self) -> bool:
         return self.cliente.disponible()
 
     def completar(self, mensajes, **opciones) -> str:
-        if not self.preguntado:
-            raise PermissionError(SIN_SI)
+        if not self.preguntado or (self.cliente.nombre not in self.preguntado and True not in self.preguntado):
+            raise PermissionError(SIN_SI)         # cada proveedor de la cadena tiene que haber pasado por SU pregunta
 
         return self.cliente.completar(mensajes, **opciones)
 
@@ -158,7 +159,7 @@ class Escalador:
                  nombres=None, ejemplos=None):
         self.settings, self.engine, self.local = settings, engine, local
         self.ejemplos = ejemplos            # core/x2/ejemplos.Ejemplos o None: sin él no se guarda ni se usa ningún ejemplo
-        self.nivel2, self.nivel3 = nivel2, nivel3
+        self.nivel2, self.nivel3 = nivel2, nivel3        # nivel2: un proveedor o una LISTA en orden (OpenRouter :free → Gemini CLI → Gemini API)
         self.nombres = nombres or (lambda: [])      # tu nombre no sale: va «el usuario» y se restaura al mostrar
         self.registro, self.reloj = registro, reloj
         config = dict(config or {})
@@ -284,14 +285,18 @@ class Escalador:
             return Resultado(motivo=MUY_LARGO), False
 
         preguntado = []
-        completador = pv.crear(self.settings, self.engine, [_SoloConSi(self.nivel2, preguntado)], self.config,
+        clientes = list(self.nivel2) if isinstance(self.nivel2, (list, tuple)) else [self.nivel2]
+        config = {**self.config, "cadenas": {d: [c.nombre for c in clientes] for d in ("general", "codigo")}}
+        completador = pv.crear(self.settings, self.engine, [_SoloConSi(c, preguntado) for c in clientes], config,
                                self.registro, self.reloj)
         queda = max(0.0, completador.config["presupuesto"]["mes"] - completador.gastado_mes())
-        quien = (f"Nivel 2: {self.nivel2.nombre}. La capa gratis puede usar lo enviado para mejorar sus productos. "
+        orden = " → ".join(c.nombre for c in clientes)
+        quien = (f"Nivel 2: {orden}. Cada uno pide tu «sí» aparte; la capa gratis puede usar lo enviado para mejorar sus productos. "
                  f"Quedan {queda:.2f} USD del tope de este mes.")
 
         def preguntar(pregunta, detalle):
-            preguntado.append(True)
+            nombrados = [c.nombre for c in clientes if c.nombre in str(pregunta)]
+            preguntado.extend(nombrados or [True])            # si la pregunta no nombra a nadie, vale para todos (como antes)
             respuesta = ask(pregunta, self._previa(quien, envio))
             return respuesta
 

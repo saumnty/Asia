@@ -89,16 +89,45 @@ def proveedores(brain, engine, ask, externos=None, chat_local=None, registro=Non
     return pv.enganchar(brain, completador, ask)
 
 
-def niveles_2(brain, externos=None) -> bool:
-    """El cliente del nivel 2 de /preguntar y /subir: el Gemini que pediste en settings, con tu nombre tapado.
-    Sin él (o sin su clave) el nivel 2 queda sin cliente y no sale nada. `externos` se inyecta en las pruebas."""
+ORDEN_NIVEL_2 = ("openrouter", "gemini-cli", "gemini")        # primero lo gratis sin cuenta tuya, luego tu plan, luego la API gratis
+
+
+def pide(settings, nombre) -> bool:
+    """El nombre está en settings["proveedores_2x"]["externos"] (con asia_2_x encendido)."""
+    config = settings.get(CLAVE) if flag_2x.activo(settings) else None
+    pedidos = config.get("externos") if isinstance(config, dict) else None
+    return isinstance(pedidos, list) and nombre in pedidos
+
+
+def niveles_2(brain, externos=None, openrouter=None, gemini_cli=None) -> bool:
+    """El cliente del nivel 2 de /preguntar y /subir, en este orden y solo los que pediste en settings: OpenRouter :free → Gemini CLI
+    (tu plan de Google AI Pro, solo respuesta) → Gemini API gratis. Cada uno con tu nombre tapado y pidiendo su propio «sí».
+    Sin ninguno (o sin su clave o sesión) el nivel 2 queda sin cliente y no sale nada. `externos`, `openrouter` y `gemini_cli`
+    se inyectan en las pruebas. Con uno solo, el cliente es ese; con varios, una lista en orden."""
+    from core.x2 import gemini_cli as gc
+    from core.x2 import openrouter_real
+
     pedidos = externos if externos is not None else [EXTERNOS[n]() for n in externos_pedidos(brain.settings)]
+    nombres = lambda: pv.nombres_del_usuario(brain)
+    cadena = {}
+
+    if pide(brain.settings, "openrouter") or openrouter is not None:
+        cadena["openrouter"] = openrouter or openrouter_real.ProveedorOpenRouter(brain.settings, nombres=nombres)
+
+    if pide(brain.settings, "gemini-cli") or gemini_cli is not None:
+        cadena["gemini-cli"] = gemini_cli or gc.GeminiCli(brain.settings, nombres)
+
     gemini = next((p for p in pedidos if p.nombre == "gemini"), None)
 
-    if gemini is None:
+    if gemini is not None:
+        cadena["gemini"] = gemini
+
+    lista = [pv.SinNombre(cadena[n], nombres) for n in ORDEN_NIVEL_2 if n in cadena]
+
+    if not lista:
         return False
 
-    brain.cliente_nivel2 = pv.SinNombre(gemini, lambda: pv.nombres_del_usuario(brain))
+    brain.cliente_nivel2 = lista[0] if len(lista) == 1 else lista
     return True
 
 
@@ -124,7 +153,8 @@ def niveles_3(brain, cliente=None) -> bool:
 def arrancar(brain) -> str | None:
     """Lo llama el launcher al arrancar el modo interactivo (con asia_2_x). Sin proveedores pedidos no crea nada, ni
     siquiera el motor. Devuelve un aviso si no pudo; si todo va bien, None."""
-    if not externos_pedidos(brain.settings) and not pide_claude(brain.settings):
+    if not externos_pedidos(brain.settings) and not pide_claude(brain.settings) \
+            and not any(pide(brain.settings, n) for n in ("openrouter", "gemini-cli")):
         return None
 
     try:

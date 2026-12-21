@@ -721,3 +721,14 @@ En settings (tú, a mano): `"traduccion_en_vivo_2x": true`; opcional `"traduccio
 | H3 | Lo mismo con `/ventana` abierta | Los subtítulos salen en la ventanita; la onda sigue | ______ |
 | H4 | `dir C:\Asia\data` y busca archivos .wav o .txt nuevos | Ninguno: ni audio ni subtítulos en disco | ______ |
 | H5 | Fuera de `/silencio`, o con `asia_2_x` apagado | No pasa nada (ni subtítulos ni carga de modelos) | ______ |
+
+### Paso K · Gemini CLI por tu plan de Google AI Pro (x2-conectar; **instala por npm y sale a internet**; solo respuesta, sin herramientas)
+Asia no instala nada: lo corres tú. Orden del escalón 2: OpenRouter :free, luego Gemini CLI, luego Gemini API gratis; cada uno pide su «sí». Guía y cómo apagar la telemetría: `docs\GEMINI_CLI.md`.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| K1 | `scripts\x2\instalar_gemini_cli.ps1` y escribe `si` | Instala `@google/gemini-cli`, crea la sesión de Asia y te imprime las líneas para `config\settings.json` (no lo toca) | ______ |
+| K2 | `scripts\x2\iniciar_sesion_gemini_cli.ps1`, «Login with Google» con tu cuenta del plan y, al terminar, escribe quit con la barra delante | «OK: la sesión quedó guardada» | ______ |
+| K3 | Pon las líneas en `config\settings.json` (a mano) y pregunta algo público: `/subir qué es una matriz` | Un «sí» por cada proveedor de la cadena, en orden; responde; en `logs\delegaciones.jsonl` hay una línea `gemini-cli:solo-respuesta` sin texto | ______ |
+| K4 | Pregunta algo emocional o con tu nombre y una clave inventada | Lo emocional no sale; lo otro sale con «el usuario» y sin la clave (míralo en el «sí» antes de aceptar) | ______ |
+| K5 | Revisa en tu cuenta de Google la opción de no usar tus datos para mejorar los modelos (ver el apartado de datos en `docs\GEMINI_CLI.md`) | La dejaste apagada | ______ |

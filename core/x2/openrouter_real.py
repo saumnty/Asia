@@ -26,8 +26,9 @@ from core.audit import log_external_send
 from core.permissions import RED, Request
 from core.secrets_filter import redact
 from core.x2 import proveedores as pv
-from core.x2.comun import puerta
+from core.x2.comun import Puerta, puerta
 from core.x2.providers_open import ETIQUETAS_SENSIBLES, Respuesta
+from providers.capa import Proveedor
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 VARIABLE = "OPENROUTER_API_KEY"
@@ -335,9 +336,10 @@ def modelos_gratis(entorno=None, transporte=None, timeout=30.0) -> tuple:
 
 
 def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, transporte=None, tope=None,
-              nombres=None, timeout=60.0, modelo=None, motivo_relevo="") -> Respuesta:
+              nombres=None, timeout=60.0, modelo=None, motivo_relevo="", ya_autorizado=False) -> Respuesta:
     """Una pregunta a OpenRouter, un solo intento. Devuelve Respuesta(texto, proveedor, simulado, modelo, enviado).
-    `modelo` fuerza uno (el relevo tras un 429); `motivo_relevo` va delante de la pregunta del «sí»."""
+    `modelo` fuerza uno (el relevo tras un 429); `motivo_relevo` va delante de la pregunta del «sí». `ya_autorizado`: la Capa ya pidió el «sí»
+    de este proveedor por el motor (no se vuelve a preguntar); lo demás (secretos, nombre, tope, solo :free) se aplica igual."""
     entorno = os.environ if entorno is None else entorno
 
     def simulada(motivo):
@@ -376,7 +378,7 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
         nombres = [str(n) for n in (c.get("nombres") if isinstance(c, dict) and isinstance(c.get("nombres"), list) else [])]
 
     enviados = [{**m, "content": pv.sin_nombre(redact(str(m.get("content", "")))[0], list(nombres))} for m in mensajes]
-    paso = puerta(settings, engine, Request("proveedor:openrouter", "enviar", "openrouter", nivel=RED, origen="asia",
+    paso = Puerta(True) if ya_autorizado else puerta(settings, engine, Request("proveedor:openrouter", "enviar", "openrouter", nivel=RED, origen="asia",
                                              pregunta=(f"{motivo_relevo} ¿Lo intento con {modelo} (nube gratis)?" if motivo_relevo
                                                        else f"¿Envío esto a OpenRouter ({modelo}, nube gratis)?"),
                                              detalle=" ".join(str(m["content"]) for m in enviados)[:1500]), ask, red=True)
@@ -439,6 +441,37 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
             log_external_send("openrouter", modelo, {str(e) for e in etiquetas}, enviados, "motor", secrets=0, ok=ok)
         except OSError:
             pass
+
+
+class ProveedorOpenRouter(Proveedor):
+    """OpenRouter como primer paso del escalón 2 (core/x2/cableado.py). La Capa ya pidió tu «sí» por el motor; aquí van el filtro de
+    secretos, tu nombre, solo :free, el tope diario y el 429 por modelo. Sin modelo elegido en settings, usa el que ya respondió antes;
+    si no hay ninguno, no está disponible (la prueba real, scripts\\x2\\probar_openrouter_real.ps1, elige uno y lo recuerda)."""
+    nombre, local = "openrouter", False
+    audita = True
+
+    def __init__(self, settings, engine=None, entorno=None, transporte=None, tope=None, nombres=None):
+        self.settings, self.engine, self.entorno, self.transporte, self.tope, self.nombres = settings, engine, entorno, transporte, tope, nombres
+
+    def _tope(self):
+        return self.tope or Tope.desde(self.settings)
+
+    def modelo(self) -> str:
+        elegido = _modelo_elegido(self.settings)
+        return elegido or next(iter(self._tope().estado()["buenos"]), "")
+
+    def disponible(self) -> bool:
+        entorno = os.environ if self.entorno is None else self.entorno
+        return flag_2x.activo(self.settings) and bool((entorno.get(VARIABLE) or "").strip()) and bool(self.modelo())
+
+    def completar(self, mensajes, etiquetas=(), autorizacion="motor", **opciones) -> str:
+        r = responder(self.settings, self.engine, list(mensajes), tuple(etiquetas), None, self.entorno, self.transporte, self._tope(),
+                      self.nombres, modelo=self.modelo(), ya_autorizado=True)
+
+        if not r.enviado:
+            raise ErrorOpenRouter(r.texto[:200])
+
+        return r.texto
 
 
 def siguiente_libre(libres, tope, excluir=()) -> str:
