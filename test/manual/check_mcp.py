@@ -120,7 +120,9 @@ def main(argv=None, ask=preguntar) -> int:
     preguntas = []
 
     def contando(pregunta, detalle=""):
-        preguntas.append(pregunta)
+        if "¿Arranco el servidor MCP" not in pregunta:          # arrancar el servidor se pregunta antes de todo: no cuenta como pregunta de la llamada
+            preguntas.append(pregunta)
+
         return ask(pregunta, detalle)
 
     # Tus carpetas de trabajo son la actual, no la "raiz" del servidor: un repo de fuera pregunta, como en Asia.
