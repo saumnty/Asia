@@ -17,7 +17,7 @@ GOOGLE_KEY = "AIza" + "S" * 35
         ("usa sk-proj-" + "a1B2" * 8, "clave de OpenAI"),
         ("sk-ant-api03-" + "x" * 30, "clave de Anthropic"),
         ("token ghp_" + "A" * 36, "token de GitHub"),
-        ("AKIAABCDEFGHIJKLMNOP es de AWS", "clave de AWS"),
+        ("AKIA" + "ABCDEFGHIJKLMNOP" + " es de AWS", "clave de AWS"),
         ("xoxb-1234567890-abcdef", "token de Slack"),
         ("Authorization: Bearer abcdefghijklmnopqrstuvwxyz123", "token Bearer"),
         ("DATABASE_PASSWORD=hunter2hunter2", "variable secreta (.env)"),
