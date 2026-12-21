@@ -16,7 +16,7 @@ from core.web.consulta import con_contenido, preparar_consulta
 FROM_LOCAL = "De la copia local de Wikipedia (sin verificar que siga vigente):"
 FROM_WEB = "De la Wikipedia en la web (sin verificar), porque la copia local no lo tenía:"
 OFFLINE = "[Sin internet: solo miré la copia local de Wikipedia.]"
-SIN_SI = "[No consulté la Wikipedia web: falta tu sí. /wikipedia sesion lo deja libre hasta que cierres Asia.]"
+SIN_SI = "[No consulté la Wikipedia web: falta tu sí (o una regla tuya lo prohíbe). /wikipedia sesion lo deja libre hasta que cierres Asia.]"
 NOT_ON_WEB = "[Tampoco lo encontré en la Wikipedia web.]"
 RESULTS = 3
 

@@ -78,15 +78,17 @@ class Comandos2Actions:
 
     def run_wikipedia(self, text, engine, ask) -> str:
         """/wikipedia sesion: un solo «sí» para consultar es/en.wikipedia.org hasta que cierres Asia; /wikipedia no lo quita.
-        Sin él (el valor por defecto) cada consulta pregunta; nada sale sin tu «sí»."""
+        Sin él (el valor por defecto) «¿quién es X?» y «… en wikipedia» NO consultan la web y lo dicen; nada sale sin tu «sí»."""
         palabras = without_accents((text or "").strip().lower()).split()[1:]
 
         if palabras == ["no"] or palabras == ["off"]:
             puente.wikipedia_en_sesion(False)
-            return "Wikipedia vuelve a preguntar cada vez."
+            fija = puente.wikipedia_sin_preguntar(getattr(self, "settings", None))
+            return ("Quité tu sí de esta sesión, pero tu settings.json deja Wikipedia libre (web.wikipedia_sin_preguntar: true); eso solo lo cambias tú."
+                    if fija else "Listo: Wikipedia no se consulta sin tu sí.")
 
         if palabras != ["sesion"]:
-            estado = "sí, sin volver a preguntar" if puente.wikipedia_sin_preguntar(getattr(self, "settings", None)) else "no: pregunta cada vez"
+            estado = "libre, sin preguntar" if puente.wikipedia_sin_preguntar(getattr(self, "settings", None)) else "no se consulta sin tu sí"
             return f"Consulta a Wikipedia (es, en): {estado}. /wikipedia sesion lo deja libre hasta que cierres Asia; /wikipedia no lo quita."
 
         pedido = Request("web", "wikipedia-sesion", "wikipedia.org", nivel=RED, etiquetas=frozenset({PUBLICA}), origen="asia",

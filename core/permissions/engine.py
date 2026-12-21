@@ -1117,6 +1117,9 @@ class PermissionEngine:
         # Autorizar u olvidar un aparato de tu red pide tu sí cada vez (14.4): ni «en esta sesión» ni «siempre».
         if request.herramienta == "dispositivos":
             return True
+        # /wikipedia sesion: el «sí» vale por la sesión y lo da el propio comando; un «siempre» no deja el permiso puesto.
+        if request.herramienta == "web" and request.accion == "wikipedia-sesion":
+            return True
         # El «sí» previo de un programado de tipo acción (2.x) es de ese programado y de ninguno más.
         if request.herramienta == "x2-programado-aprobar":
             return True

@@ -32,3 +32,14 @@ def test_el_modo_abierto_lo_elegiste_tu_y_no_pregunta_lo_tuyo_pero_si_lo_local(t
 def test_en_modo_local_no_sale_nada_de_red(tmp_path):
     motor = PermissionEngine(folders=[tmp_path], mode="local")
     assert motor.check(Request("proveedor", "enviar", "gemini", etiquetas=frozenset({"usuario"}))).efecto != LIBRE
+
+
+def test_un_siempre_o_en_esta_sesion_no_deja_libre_wikipedia_sesion(tmp_path):
+    from core.permissions.rules import Request as R
+    motor = PermissionEngine(folders=[tmp_path])
+    pedido = R("web", "wikipedia-sesion", "wikipedia.org", nivel="red", etiquetas=frozenset({"publica"}), origen="asia", pregunta="¿Dejo?")
+    for respuesta in ("sí, siempre", "sí, en esta sesión"):
+        assert motor.authorize(pedido, lambda p, d, r=respuesta: (r, "texto")).permitido
+        vistas = []
+        motor.authorize(pedido, lambda p, d: vistas.append(p) or ("no", "texto"))
+        assert len(vistas) == 1                                     # sigue preguntando cada vez que se teclea el comando
