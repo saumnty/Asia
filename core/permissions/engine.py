@@ -1206,6 +1206,13 @@ class PermissionEngine:
                 and request.pregunta and request.origen == "asia" and "sensible" not in request.etiquetas:
             return request.pregunta
 
+        # Reunión de bots (core/x2/bots_reunion.py): solo conversan con tu modelo local, sin herramientas, claves ni archivos. La frase
+        # es la de quien llama («¿Inicio la reunión de N bots sobre…?», no el número del tema). Solo cambia el texto: la decisión,
+        # la regla, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.accion, request.origen) == ("bots", "ejecutar", "asia") and request.pregunta \
+                and decision.nivel == EJECUTAR:
+            return request.pregunta
+
         if request.origen != "asia" and decision.nivel != LEER:
             text = f"{request.origen} pide: {text}"
 
