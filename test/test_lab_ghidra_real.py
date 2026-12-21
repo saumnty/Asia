@@ -164,3 +164,41 @@ def test_un_binario_no_falsifica_el_resultado(tmp_path, monkeypatch):
     r = runner_falso(tmp_path, Lanzador(registro=falso))
     salida = r("ghidra", [], archivo(tmp_path))
     assert not any("FALSO" in h for h in salida["hallazgos"]) and any("sin completar" in h for h in salida["hallazgos"])
+
+
+# ---------------------------------------------------------------- cortafuegos (scripts/x2/firewall_ghidra.ps1)
+
+JAVA = r"C:\herramientas\jdk\bin\java.exe"
+REGLA_ES = (f"Nombre de regla:                       {g.REGLA_FIREWALL}\nHabilitada:                           Sí\nDirección:                            Salida\n"
+            f"Programa:                             {JAVA}\nAcción:                               Bloquear\n")
+
+
+def test_cortafuegos_activa_con_la_regla_en_espanol_e_ingles():
+    assert g.cortafuegos(JAVA, lambda o: (0, REGLA_ES)) == "activa"
+    ingles = REGLA_ES.replace("Sí", "Yes").replace("Salida", "Out").replace("Bloquear", "Block").replace("Habilitada", "Enabled")
+    assert g.cortafuegos(JAVA, lambda o: (0, ingles)) == "activa"
+
+
+def test_cortafuegos_sin_regla_apagada_otro_programa_o_error():
+    assert g.cortafuegos(JAVA, lambda o: (1, "No hay reglas que coincidan con los criterios especificados.")) == "no"
+    assert g.cortafuegos(JAVA, lambda o: (0, REGLA_ES.replace("Sí", "No"))) == "no"
+    assert g.cortafuegos(JAVA, lambda o: (0, REGLA_ES.replace("Bloquear", "Permitir"))) == "no"
+    assert g.cortafuegos(JAVA, lambda o: (0, REGLA_ES.replace(JAVA, r"D:\otro\java.exe"))) == "no"
+    assert g.cortafuegos(JAVA, lambda o: (5, "")) == "?"
+
+    def falla(o):
+        raise OSError("sin netsh")
+    assert g.cortafuegos(JAVA, falla) == "?"
+
+
+@pytest.mark.parametrize("estado, texto", [("activa", "BLOQUEADA"), ("no", "firewall_ghidra.ps1"), ("?", "no pude comprobar")])
+def test_el_informe_de_ghidra_dice_el_estado_del_cortafuegos(tmp_path, estado, texto):
+    r = runner_falso(tmp_path)
+    r.firewall = lambda java: estado
+    assert texto in r.aislamiento and "Job Object" in r.aislamiento
+
+
+def test_el_script_del_firewall_es_reversible_y_solo_toca_ese_java():
+    s = (Path(__file__).resolve().parents[1] / "scripts" / "x2" / "firewall_ghidra.ps1").read_text(encoding="utf-8")
+    assert g.REGLA_FIREWALL in s and "-Quitar" in s and "Remove-NetFirewallRule" in s
+    assert "-Direction Outbound" in s and "-Action Block" in s and "-Program $java" in s and "IsInRole" in s

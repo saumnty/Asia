@@ -201,13 +201,44 @@ def hallazgos_de(texto: str, nonce: str = "") -> list:
     return salida
 
 
+REGLA_FIREWALL = "Asia - Ghidra java.exe sin salida de red"
+
+
+def cortafuegos(java, ejecutar=None) -> str:
+    """"activa" si una regla de SALIDA habilitada bloquea ese java.exe, "no" si no hay, "?" si no se pudo mirar. Solo lee
+    (netsh no pide administrador para mostrar reglas) y no cambia nada."""
+    import re
+    import subprocess
+
+    def real(orden):
+        r = subprocess.run(orden, capture_output=True, timeout=15, check=False, shell=False)
+        return r.returncode, r.stdout.decode("cp850", "replace") + r.stderr.decode("cp850", "replace")
+
+    try:
+        codigo, salida = (ejecutar or real)(["netsh", "advfirewall", "firewall", "show", "rule", f"name={REGLA_FIREWALL}", "verbose"])
+    except (OSError, subprocess.SubprocessError):
+        return "?"
+
+    if REGLA_FIREWALL.lower() not in salida.lower():
+        return "no" if codigo in (0, 1) else "?"
+
+    bloque = salida.lower()
+    mismo = str(java).lower() in bloque
+    bloquea = re.search(r"\b(block|bloquear)\b", bloque) is not None
+    sale = re.search(r"\b(out|salida)\b", bloque) is not None
+    apagada = re.search(r"(enabled|habilitada)\s*:\s*(no)\b", bloque) is not None
+    return "activa" if mismo and bloquea and sale and not apagada else "no"
+
+
 class GhidraRunner:
     """Se inyecta como `brain.runner_ghidra`. `sandbox` y `red` los lee el adaptador antes de lanzar nada."""
 
     red = False
 
-    def __init__(self, inst: Instalacion, ram_mb=RAM_MAX_MB, tiempo_s=TIEMPO_MAX_S, lanzar=lanzar_en_job, job=crear_job):
+    def __init__(self, inst: Instalacion, ram_mb=RAM_MAX_MB, tiempo_s=TIEMPO_MAX_S, lanzar=lanzar_en_job, job=crear_job,
+                 firewall=None):
         self.inst, self.ram_mb, self.tiempo_s, self._lanzar, self._job = inst, ram_mb, tiempo_s, lanzar, job
+        self.firewall = firewall            # (java.exe) -> "activa" | "no" | "?"; en las pruebas se inyecta
         self.ultimo = {}
 
     @property
@@ -218,8 +249,22 @@ class GhidraRunner:
             _cerrar_job(job)
         return bool(job)
 
-    aislamiento = ("proceso aparte con tope de RAM y de tiempo (Job Object), carpetas temporales que se borran y sin shell; "
-                   "NO hay cortafuegos del sistema: no se le da red, pero no está bloqueada a nivel de Windows")
+    BASE_AISLAMIENTO = "proceso aparte con tope de RAM y de tiempo (Job Object), carpetas temporales que se borran y sin shell"
+
+    @property
+    def aislamiento(self) -> str:
+        """Lo anterior más lo que dice el cortafuegos de Windows ahora mismo (scripts\\x2\\firewall_ghidra.ps1 pone la regla)."""
+        estado = (self.firewall or cortafuegos)(self.inst.java)
+
+        if estado == "activa":
+            red = f"cortafuegos de Windows: la salida de red de {self.inst.java.name} está BLOQUEADA por la regla «{REGLA_FIREWALL}»"
+        elif estado == "no":
+            red = ("sin cortafuegos propio: no se le da red, pero Windows no la bloquea (corre scripts\\x2\\firewall_ghidra.ps1 "
+                   "como administrador para bloquear la salida de su java.exe)")
+        else:
+            red = "no pude comprobar el cortafuegos de Windows: no doy por bloqueada su salida de red"
+
+        return f"{self.BASE_AISLAMIENTO}; {red}"
 
     def __call__(self, nombre, orden, ruta):
         if nombre != "ghidra":
