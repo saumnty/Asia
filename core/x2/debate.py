@@ -90,10 +90,19 @@ def criterios_de(pedidos) -> tuple:
     return tuple(nombres) if valen and 0 < len(nombres) <= MAX_CRITERIOS else ()
 
 
+_MARCA_DATO = re.compile(r"(?i)[<＜]\s*(/?)\s*dato")
+
+
+def neutralizar_marcas(texto) -> str:
+    """Una marca <dato> o </dato> dentro de lo dicho por otro no cierra el bloque: se vuelve «‹dato» (sin distinguir mayúsculas,
+    espacios ni signos de ancho completo)."""
+    return _MARCA_DATO.sub(lambda m: f"‹{m.group(1)}dato", str(texto))
+
+
 def limpio(texto, tope=MAX_APORTE) -> str:
     """Texto de un modelo como dato: sin controles ni marcas de <dato>, acotado. Vacío si suena a orden."""
     plano = "".join(c for c in str(texto or "") if c.isprintable() or c == "\n")
-    plano = plano.replace("<dato", "‹dato").replace("</dato", "‹/dato").strip()[:tope]
+    plano = neutralizar_marcas(plano).strip()[:tope]
     return "" if es_inyeccion(plano) else plano
 
 

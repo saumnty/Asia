@@ -117,16 +117,27 @@ def carpetas_permitidas(raiz=None) -> list:
 
 
 def vedadas_del_repo(repo, raiz=None) -> tuple:
-    """Nombres (desde la raíz del repo) de las subcarpetas que la revisión de código no lee, si `repo` es la carpeta de una fila
-    VÁLIDA del registro; () para cualquier otro repo."""
-    raiz = Path(raiz or banco_pruebas.RAIZ_LAB)
-
+    """Rutas (desde la raíz del repo, con «/») que la revisión de código no lee: las `vedadas` de cada fila del registro que queden dentro
+    de `repo`, a cualquier profundidad (revisar C:\\lab no abre artex-src/data). Cuenta aunque la fila esté inválida; ante un error devuelve
+    lo mínimo posible vedado: falla cerrado, nunca abierto."""
     try:
         destino = Path(repo).resolve()
-    except (OSError, ValueError):
-        return ()
+        salida = []
 
-    return tuple(v for h in REGISTRO.values() if not invalida(h, raiz) and Path(h.carpeta).resolve() == destino for v in h.vedadas)
+        for h in REGISTRO.values():
+            carpeta = Path(h.carpeta).resolve()
+
+            for v in h.vedadas:
+                vedada = (carpeta / v).resolve()
+
+                if vedada == destino or destino not in vedada.parents:
+                    continue
+
+                salida.append(vedada.relative_to(destino).as_posix())
+
+        return tuple(salida)
+    except (OSError, ValueError, RuntimeError):
+        return ("data",)
 
 
 # ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas con brain.mundo_arrancador)

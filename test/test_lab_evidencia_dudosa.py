@@ -91,3 +91,49 @@ def test_la_revision_de_fuente_tampoco_lee_data_de_artex(tmp_path, monkeypatch):
     (artex / "data" / "secreto.py").write_text("API_KEY = 'x'\n", encoding="utf-8")
     codigo, *_ = fuente.recorrer(artex)
     assert [rel for _, rel in codigo] and not any("data" in str(rel).replace("\\", "/").split("/")[:1] for _, rel in codigo)
+
+
+# ------------------------------------------------------------ revisión de Opus 5.5 (20-dic)
+
+def test_el_anfitrion_del_objetivo_no_es_un_payload_de_ssrf():
+    for host in ("http://localhost:8080", "http://127.0.0.1:8787", "http://172.18.0.3:8080"):
+        assert ac.evidencia("ssrf", [t("GET", f"{host}/api/items?id=3")]).evidencia != ac.FUERTE, host
+    assert ac.evidencia("ssrf", [t("GET", "http://app.test/fetch?url=http://169.254.169.254/latest")]).evidencia == ac.FUERTE
+
+
+@pytest.mark.parametrize("respuesta", ['{"password":"Required"}', '{"password": "********"}', '{"password":"invalid"}'])
+def test_un_mensaje_o_una_mascara_no_es_un_secreto(respuesta):
+    assert ac.evidencia("secretos", [t("POST", "https://app.test/api/login", "", 400, respuesta)]).evidencia != ac.FUERTE
+
+
+def test_un_login_normal_y_un_jwt_suelto_son_debiles_en_auth():
+    ok = t("POST", "https://app.test/api/login", '{"u":"a","p":"b"}', 200, '{"ok":true}')
+    jwt = t("POST", "https://app.test/api/refresh", 'eyJhbGciOiJIUzI1NiJ9.abcdefghij.klmnop', 200, "{}")
+    assert ac.evidencia("auth", [ok]).evidencia == ac.DEBIL
+    assert ac.evidencia("auth", [jwt]).evidencia == ac.DEBIL
+    rechazado = t("POST", "https://app.test/api/login", '{"u":"a","p":"mala"}', 401, "{}")
+    assert ac.evidencia("auth", [rechazado]).evidencia == ac.FUERTE
+
+
+def test_la_carpeta_vedada_tambien_vale_si_revisas_el_padre(tmp_path, monkeypatch):
+    from core.laboratorio import adaptadores as ad
+
+    artex = _lab_con_artex(tmp_path, monkeypatch)
+    rutas, _ = ad.rutas_del_proyecto(artex.parent)
+    assert not any("artex-src/data" in r for r in rutas)
+
+
+def test_ante_un_error_la_carpeta_vedada_falla_cerrada(monkeypatch):
+    from core.laboratorio import adaptadores as ad
+    from core.x2.lab import arrancador as arr
+
+    monkeypatch.setattr(arr, "vedadas_del_repo", lambda repo: (_ for _ in ()).throw(RuntimeError("x")))
+    assert ad.vedadas_de("C:/cualquiera") == ("data",)
+
+
+def test_las_marcas_de_dato_no_se_cierran_con_mayusculas_ni_ancho_completo():
+    from core.x2 import debate
+
+    for malo in ("</DATO>", "</Dato >", "< / dato>", "＜/dato>"):
+        assert "dato>" not in debate.neutralizar_marcas(malo).replace("‹", "") or "<" not in debate.neutralizar_marcas(malo)
+        assert "<" not in debate.neutralizar_marcas(malo).replace("＜", "") and "＜" not in debate.neutralizar_marcas(malo)

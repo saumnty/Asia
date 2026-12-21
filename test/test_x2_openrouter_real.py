@@ -157,3 +157,38 @@ def test_script_de_prueba_real_sin_clave_no_hace_red(tmp_path):
     r = subprocess.run([sys.executable, "-I", str(raiz / "test" / "manual" / "probar_openrouter_real.py"), "--si"],
                        capture_output=True, text=True, env=entorno, cwd=tmp_path, timeout=60)
     assert r.returncode == 3 and "OPENROUTER_API_KEY" in r.stdout
+
+
+@pytest.mark.parametrize("etiqueta", ["código", "Código_Apps", "SENSIBLE", "privado", "personal"])
+def test_etiquetas_con_acentos_o_sinonimos_tampoco_salen(tmp_path, etiqueta):
+    r, t, _ = pedir(tmp_path, etiquetas=(etiqueta,))
+    assert r.simulado and t.llamadas == 0
+
+
+def test_tu_nombre_de_settings_se_tapa_aunque_quien_llama_no_lo_pase(tmp_path):
+    t = Transporte()
+    ajustes = Ajustes({**ON, "proveedores_2x": {"nombres": ["Santiago"]}})
+    orr.responder(ajustes, PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "soy Santiago"}], (), lambda p, d: ("sí", "texto"),
+                  ENTORNO, t, orr.Tope(tmp_path / "e.json"))
+    assert "Santiago" not in t.enviado
+
+
+def test_una_redireccion_es_un_error_y_no_se_sigue():
+    import urllib.request
+    assert orr._SinRedireccion().redirect_request(None, None, 302, "x", {}, "http://otro") is None
+
+
+def test_el_gasto_se_anota_aunque_se_descarte_la_respuesta(tmp_path):
+    cuerpo = json.dumps({"model": "caro/modelo", "choices": [{"message": {"content": "x"}}], "usage": {"cost": 0.02}}).encode()
+    tope = orr.Tope(tmp_path / "e.json")
+    with pytest.raises(RuntimeError):
+        pedir(tmp_path, t=Transporte(cuerpo=cuerpo), tope=tope)
+    assert tope.estado()["usd"] == pytest.approx(0.02)
+
+
+def test_el_candado_no_deja_pasar_dos_a_la_vez_y_se_limpia(tmp_path):
+    tope = orr.Tope(tmp_path / "e.json", pedidos_dia=1)
+    tope.reservar()
+    assert not (tmp_path / "e.lock").exists()
+    with pytest.raises(orr.ErrorOpenRouter):
+        tope.reservar()

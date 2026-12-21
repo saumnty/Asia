@@ -60,13 +60,28 @@ PAYLOAD.update({
     "secretos": re.compile(r"/(?:\.env|\.git/(?:config|HEAD)|config\.(?:json|ya?ml|php|inc)|application\.(?:properties|ya?ml)|backup\w*|\w+\.(?:bak|old|sql|dump|zip|tar\.gz)|"
                            r"phpinfo(?:\.php)?|server-status|debug|trace|actuator/(?:env|configprops|heapdump)|\.DS_Store|id_rsa|credentials\w*|secrets?\b|api/(?:users|accounts)/\w+/(?:password|token|keys?))(?:\b|/|\?|$)", re.I),
 })
-RESPUESTA_CON_SECRETO = re.compile(r"(?i)[\"']?(?:password|passwd|pwd|secret\w{0,10}|api_?key|private_?key|client_secret)[\"']?\s*[:=]\s*[\"']?[^\s\"'<>,;]{6,}|"
-                                   r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b")
+CLAVE_SECRETA = re.compile(r"(?i)[\"']?(?:password|passwd|pwd|secret|api_?key|private_?key|client_secret)[\"']?\s*[:=]\s*[\"']?(?P<v>[^\s\"'<>,;]{6,})")
+MARCA_SECRETA = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b")
+VALOR_DUDOSO = re.compile(r"(?i)^(?:[*xX.•#-]+|required|invalid|missing|incorrect|empty|null|none|undefined|hidden|redacted|masked|true|false|string|password|secret|changeme|wrong)$")
+
+
+def secreto_en(respuesta: str) -> str:
+    """«fuerte» si hay una clave privada, una clave AWS o un valor que no parece un mensaje o una máscara; «dudoso» si solo hay la palabra
+    (password: «Required», «********»); «» si nada. Si duda, no sube a probado."""
+    if MARCA_SECRETA.search(respuesta):
+        return "fuerte"
+    valores = [m.group("v") for m in CLAVE_SECRETA.finditer(respuesta)]
+    if any(not VALOR_DUDOSO.match(v) for v in valores):
+        return "fuerte"
+    return "dudoso" if valores else ""
+
+
 # Fichas de sesión (access_token, jwt, eyJ…): un login legítimo las devuelve, así que no prueban un secreto expuesto.
 # Si dudan, solo suben a «débil» (hubo petición pero no se prueba la fuga): nunca a «probado».
 RESPUESTA_CON_FICHA = re.compile(r"(?i)[\"']?(?:access_?token|auth_?token|id_?token|refresh_?token|jwt|session_?id)[\"']?\s*[:=]|\beyJ[\w-]{8,}\.[\w-]{8,}\.")
 RUTA_AUTH = re.compile(r"/(login|signin|sign-in|auth\w*|oauth\w*|token|session\w*|logout|refresh|password|reset|register|signup|api/auth)\b", re.I)
-TOKEN_RARO = re.compile(r"alg\W{0,4}none|eyJ[A-Za-z0-9_-]{6,}\.|\bnull\b.*\b(token|session)|admin'--|\bauthorization:\s*bearer\s*$", re.I)
+TOKEN_RARO = re.compile(r"alg\W{0,4}none|\bnull\b.{0,20}\b(?:token|session)|admin'--|\bauthorization:\s*bearer\s*$", re.I)
+TOKEN_JWT = re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.")
 ID_NUM = re.compile(r"(?<![\w.-])(\d{1,12})(?![\w.-])")
 ID_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 PARAM_ID = re.compile(r"([?&](?:id|user_?id|account_?id|order_?id|uid|doc_?id|file_?id|owner)=)([^&#\s]+)", re.I)
@@ -110,7 +125,8 @@ class Resultado:
 
 
 def _norm(t) -> str:
-    base = f"{t.url[:1500]} {t.cuerpo[:1500]}"                      # tope: un solo texto enorme no frena la auditoría
+    url = re.sub(r"(?i)^[a-z][a-z0-9+.-]*://[^/?#\s]*", "", t.url[:1500])        # el anfitrión del objetivo no es un payload
+    base = f"{url} {t.cuerpo[:1500]}"                      # tope: un solo texto enorme no frena la auditoría
     return f"{base} {unquote_plus(base)}"
 
 
@@ -155,9 +171,10 @@ def _evidencia_payload(clase: str, trazas: list) -> Resultado:
             vale = bool(patron.search(_ruta(t.url)))
         elif clase == "secretos":
             cuerpo_resp = (t.respuesta or "")[:3000]
-            vale = bool(patron.search(_ruta(t.url))) or bool(RESPUESTA_CON_SECRETO.search(cuerpo_resp))
+            secreto = secreto_en(cuerpo_resp)
+            vale = bool(patron.search(_ruta(t.url))) or secreto == "fuerte"
 
-            if not vale and RESPUESTA_CON_FICHA.search(cuerpo_resp):         # ficha de sesión: dudoso, solo «débil»
+            if not vale and (secreto == "dudoso" or RESPUESTA_CON_FICHA.search(cuerpo_resp)):         # dudoso: solo «débil»
                 r.n += 1
                 continue
         elif clase == "carga":
@@ -200,9 +217,9 @@ def _evidencia_auth(trazas: list) -> Resultado:
     for t in trazas:
         plantilla = _plantilla(_ruta(t.url))
         (con if CRED.search(t.cabeceras) else sin).setdefault(plantilla, []).append(t)
-    def sumar(t):
+    def sumar(t, fuerte=True):
         r.n += 1
-        if t.estado is not None:
+        if t.estado is not None and fuerte:
             r.n_respuesta += 1
             if len(r.ejemplos) < MAX_EJEMPLOS:
                 r.ejemplos.append(ejemplo(t))
@@ -212,9 +229,15 @@ def _evidencia_auth(trazas: list) -> Resultado:
         intento = RUTA_AUTH.search(_ruta(t.url)) and t.metodo in ("POST", "PUT", "PATCH") and t.cuerpo
         sin_cred = plantilla in con and plantilla in sin and t in sin[plantilla]
         raro = TOKEN_RARO.search(_norm(t)) or (t.estado in (401, 403) and not CRED.search(t.cabeceras))
-        if (intento or sin_cred or raro) and id(t) not in vistos:
+        jwt_suelto = TOKEN_JWT.search(_norm(t))
+        if id(t) in vistos:
+            continue
+        if raro or sin_cred or (intento and t.estado in (400, 401, 403, 429)):      # un intento rechazado sí muestra que se probó
             vistos.add(id(t))
             sumar(t)
+        elif intento or jwt_suelto:                                                 # un login normal o un JWT corriente: dudoso
+            vistos.add(id(t))
+            sumar(t, fuerte=False)
     return r
 
 

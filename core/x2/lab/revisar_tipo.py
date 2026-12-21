@@ -230,6 +230,10 @@ def ghidra_en_librerias(brain, engine, ask, apk_ruta: Path, a, flutter: bool) ->
         sin.append("Ghidra no está conectado (faltan Ghidra y el JDK portables en C:\\herramientas): no abrí " + ", ".join(u.rsplit('/', 1)[-1] for u in util) + ".")
         return [], sin
 
+    if comando._huella(apk_ruta) != getattr(a, "huella", None):
+        sin.append("El APK cambió después de leerlo: no abrí sus librerías con Ghidra.")
+        return [], sin
+
     salidas = []
     for entrada in util:
         carpeta = Path(tempfile.mkdtemp(prefix="asia_apklib_"))
@@ -246,6 +250,8 @@ def ghidra_en_librerias(brain, engine, ask, apk_ruta: Path, a, flutter: bool) ->
             salidas.append(f"{entrada}: " + informe.seguro(texto, 600))
         finally:
             shutil.rmtree(carpeta, ignore_errors=True)       # la copia temporal no se queda
+            if carpeta.exists():
+                sin.append(f"No pude borrar la copia temporal de {entrada.rsplit('/', 1)[-1]} ({carpeta}): bórrala a mano.")
 
     return salidas, sin
 
@@ -267,6 +273,7 @@ def leer_apk(brain, engine, ask, ruta: Path) -> tuple:
         return None, f"El lector de APK falló ({type(error).__name__})."
     if huella is None or comando._huella(ruta) != huella:
         return None, "El APK cambió mientras lo leía (o no pude verificarlo): no confío en este análisis."
+    analisis.huella = huella            # para comprobar que sigue siendo el mismo archivo antes de sacar una librería
     return analisis, ""
 
 

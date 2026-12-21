@@ -390,7 +390,7 @@ def vedadas_de(repo) -> tuple:
 
         return tuple(v.lower() for v in arrancador.vedadas_del_repo(repo))
     except Exception:
-        return ()
+        return ("data",)            # falla cerrado: ante un error, data/ no se lee
 
 
 def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool, vedadas=()) -> bool:

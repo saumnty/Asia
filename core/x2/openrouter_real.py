@@ -12,6 +12,8 @@
 import json
 import math
 import os
+import time
+import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
@@ -31,7 +33,11 @@ ARCHIVO = paths.DATA_DIR / "openrouter" / "estado.json"
 TECHO_PEDIDOS_DIA = 50              # supuesto del plan gratis sin saldo: sin verificar; confirma en tu cuenta
 BLOQUEO_429 = timedelta(minutes=15)
 MODELO_POR_DEFECTO = "meta-llama/llama-3.3-70b-instruct:free"      # ejemplo sin verificar: cámbialo en settings
-NO_VA = ETIQUETAS_SENSIBLES | {"confidencial", "codigo_apps", "apps", "nombre", "codigo"}
+NO_VA = ETIQUETAS_SENSIBLES | {"confidencial", "codigo_apps", "apps", "nombre", "codigo", "sensible", "privado", "personal", "privada", "datos_personales"}
+
+
+def _sin_acentos(texto) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", str(texto)) if not unicodedata.combining(c)).strip().lower()
 SIN_CLAVE = "simulado: falta OPENROUTER_API_KEY en el entorno; no se envió nada"
 
 
@@ -95,6 +101,34 @@ class Tope:
 
         return base
 
+    def _bloqueo(self):
+        """Candado exclusivo en un archivo vecino (dos procesos no pasan juntos el tope). Uno viejo (>10 s) se da por muerto."""
+        candado = self.archivo.with_suffix(".lock")
+        candado.parent.mkdir(parents=True, exist_ok=True)
+
+        class _C:
+            def __enter__(_s):
+                for _ in range(100):
+                    try:
+                        os.close(os.open(candado, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                        return _s
+                    except FileExistsError:
+                        try:
+                            if time.time() - candado.stat().st_mtime > 10:
+                                candado.unlink()
+                        except OSError:
+                            pass
+                        time.sleep(0.05)
+                raise ErrorOpenRouter("otro proceso tiene el archivo de consumo: no envío ahora")
+
+            def __exit__(_s, *a):
+                try:
+                    candado.unlink()
+                except OSError:
+                    pass
+
+        return _C()
+
     def _guardar(self, d):
         self.archivo.parent.mkdir(parents=True, exist_ok=True)
         temporal = self.archivo.with_suffix(".tmp")
@@ -109,6 +143,10 @@ class Tope:
 
     def reservar(self):
         """Cuenta un pedido o lanza ErrorOpenRouter sin contarlo si ya no cabe o hay bloqueo."""
+        with self._bloqueo():
+            self._reservar()
+
+    def _reservar(self):
         d = self._leer()
 
         if d["bloqueado_hasta"] and self.reloj().isoformat(timespec="seconds") < d["bloqueado_hasta"]:
@@ -134,12 +172,20 @@ class Tope:
         self._guardar(d)
 
 
+class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None             # un 3xx es un error: la clave (Authorization) no viaja a otro anfitrión
+
+
+_ABRIR = urllib.request.build_opener(_SinRedireccion())
+
+
 def transporte_urllib(url, cabeceras, cuerpo, timeout):
     """(estado, bytes). Un error HTTP devuelve su código y su cuerpo (solo para leer el motivo del 429)."""
     peticion = urllib.request.Request(url, data=cuerpo, headers=cabeceras, method="POST")
 
     try:
-        with urllib.request.urlopen(peticion, timeout=timeout) as r:
+        with _ABRIR.open(peticion, timeout=timeout) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as error:
         try:
@@ -159,7 +205,7 @@ def _modelo_elegido(settings) -> str:
 
 
 def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, transporte=None, tope=None,
-              nombres=(), timeout=60.0) -> Respuesta:
+              nombres=None, timeout=60.0) -> Respuesta:
     """Una pregunta a OpenRouter, un solo intento. Devuelve Respuesta(texto, proveedor, simulado, modelo)."""
     entorno = os.environ if entorno is None else entorno
 
@@ -169,7 +215,7 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
     if not flag_2x.activo(settings):
         return simulada("asia_2_x apagado: sin red")
 
-    if {str(e).strip().lower() for e in (etiquetas or ())} & NO_VA:
+    if {_sin_acentos(e) for e in (etiquetas or ())} & {_sin_acentos(n) for n in NO_VA}:
         return simulada("es delicado: nunca va a la nube gratis, se queda en local")
 
     clave = (entorno.get(VARIABLE) or "").strip()
@@ -190,6 +236,10 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
         tope._leer()            # falla cerrado si el archivo de consumo está dañado
     except ErrorOpenRouter as error:
         return simulada(str(error))
+
+    if nombres is None:                 # sin lista explícita, los de settings; tu nombre no sale tal cual por olvido de quien llama
+        c = settings.get("proveedores_2x") if hasattr(settings, "get") else None
+        nombres = [str(n) for n in (c.get("nombres") if isinstance(c, dict) and isinstance(c.get("nombres"), list) else [])]
 
     enviados = [{**m, "content": pv.sin_nombre(redact(str(m.get("content", "")))[0], list(nombres))} for m in mensajes]
     paso = puerta(settings, engine, Request("proveedor:openrouter", "enviar", "openrouter", nivel=RED, origen="asia",
@@ -235,6 +285,7 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
         usd = _numero((d.get("usage") or {}).get("cost") if isinstance(d.get("usage"), dict) else 0, 1000.0, 0.0)
 
         if es_gratis(modelo) and not es_gratis(quien):
+            tope.respondio(quien, usd)              # el gasto que diga el servicio se anota aunque se descarte la respuesta
             raise ErrorOpenRouter("el servicio respondió con un modelo que no es :free: descarto la respuesta")
 
         tope.respondio(quien, usd if not es_gratis(quien) else 0.0)

@@ -31,7 +31,9 @@ PENSAR = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 
 def prompt_de(texto: str) -> str:
-    plano = str(texto).replace("<dato", "‹dato").replace("</dato", "‹/dato")
+    from core.x2 import debate
+
+    plano = debate.neutralizar_marcas(texto)
     return f"{INSTRUCCION}\n\n<dato de=\"audio\">\n{plano}\n</dato>"
 
 

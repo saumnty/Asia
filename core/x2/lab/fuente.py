@@ -196,7 +196,7 @@ def recorrer(carpeta: Path):
         quedan = []
         for d in dirs:
             ruta = Path(actual) / d
-            if d in CARPETAS_FUERA or (not rel_dir and d.lower() in vedadas) or _enlace(ruta) or ignorado(rel_dir + (d,), True, reglas):
+            if d in CARPETAS_FUERA or "/".join((*rel_dir, d)).lower() in vedadas or _enlace(ruta) or ignorado(rel_dir + (d,), True, reglas):
                 continue
             reglas_por_carpeta[rel_dir + (d,)] = reglas + _reglas_gitignore(ruta, rel_dir + (d,))
             quedan.append(d)
