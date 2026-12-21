@@ -183,7 +183,7 @@
         ]
     },
     "web": {
-        "wikipedia_sin_preguntar": true
+        "wikipedia_sin_preguntar": false
     },
     "aprendizaje": {
         "activo": false,

@@ -76,6 +76,31 @@ class Comandos2Actions:
         libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
         return manejar(text, libro) or "Uso: /gastos"
 
+    def run_wikipedia(self, text, engine, ask) -> str:
+        """/wikipedia sesion: un solo «sí» para consultar es/en.wikipedia.org hasta que cierres Asia; /wikipedia no lo quita.
+        Sin él (el valor por defecto) cada consulta pregunta; nada sale sin tu «sí»."""
+        palabras = without_accents((text or "").strip().lower()).split()[1:]
+
+        if palabras == ["no"] or palabras == ["off"]:
+            puente.wikipedia_en_sesion(False)
+            return "Wikipedia vuelve a preguntar cada vez."
+
+        if palabras != ["sesion"]:
+            estado = "sí, sin volver a preguntar" if puente.wikipedia_sin_preguntar(getattr(self, "settings", None)) else "no: pregunta cada vez"
+            return f"Consulta a Wikipedia (es, en): {estado}. /wikipedia sesion lo deja libre hasta que cierres Asia; /wikipedia no lo quita."
+
+        pedido = Request("web", "wikipedia-sesion", "wikipedia.org", nivel=RED, etiquetas=frozenset({PUBLICA}), origen="asia",
+                         pregunta="¿Dejo que Asia consulte Wikipedia (es y en) esta sesión sin volver a preguntar?",
+                         detalle="Sale el tema de tu pregunta (sin datos tuyos) a es/en.wikipedia.org por https, y cada consulta queda en la bitácora. "
+                                 "Vale hasta que cierres Asia; /wikipedia no lo quita antes.")
+        resultado = engine.authorize(pedido, ask)
+
+        if not resultado.permitido:
+            return "No: Wikipedia sigue preguntando cada vez."
+
+        puente.wikipedia_en_sesion(True)
+        return "Listo: Wikipedia queda libre hasta que cierres Asia (/wikipedia no lo quita)."
+
     def run_saber(self, text, engine, ask) -> str:
         from core import conocimiento
 

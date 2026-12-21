@@ -79,13 +79,26 @@ def modo(settings) -> str:
         return "normal"
 
 
+_WIKIPEDIA_SESION = False       # tu «sí» a /wikipedia sesion: solo vive en este proceso (hasta que cierres Asia)
+
+
+def wikipedia_en_sesion(valor: bool | None = None) -> bool:
+    """Lee (o pone) el «sí por sesión» de Wikipedia. Solo lo pone /wikipedia sesion, tras tu respuesta."""
+    global _WIKIPEDIA_SESION
+
+    if valor is not None:
+        _WIKIPEDIA_SESION = bool(valor)
+
+    return _WIKIPEDIA_SESION
+
+
 def wikipedia_sin_preguntar(settings) -> bool:
-    """web.wikipedia_sin_preguntar, solo si es true de verdad (sin ajustes, o si fallan, no)."""
+    """web.wikipedia_sin_preguntar (apagado por defecto desde el 21-dic) o tu «sí por sesión»; sin ajustes, o si fallan, solo el segundo."""
     try:
         web = settings.get("web")
-        return isinstance(web, dict) and web.get("wikipedia_sin_preguntar") is True
+        return (isinstance(web, dict) and web.get("wikipedia_sin_preguntar") is True) or _WIKIPEDIA_SESION
     except Exception:
-        return False
+        return _WIKIPEDIA_SESION
 
 
 def motor(settings=None) -> PermissionEngine:

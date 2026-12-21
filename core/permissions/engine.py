@@ -1216,6 +1216,12 @@ class PermissionEngine:
                 and decision.nivel == EJECUTAR:
             return request.pregunta
 
+        # /wikipedia sesion (core/actions/comandos_2_0.py): la frase es la de quien llama («¿Dejo que Asia consulte Wikipedia…?»), no
+        # «¿Consulto wikipedia.org?». Solo cambia el texto: la decisión, la regla, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.accion, request.origen) == ("web", "wikipedia-sesion", "asia") and request.pregunta \
+                and decision.nivel == RED:
+            return request.pregunta
+
         # Servicio local de Asia (core/x2/servidor.py, /escritorio y /servidor encender): la frase es la de quien llama («¿Abro la app de
         # Asia en tu navegador (solo este equipo)?»), no «Corre el código que escribió servidor». Solo cambia el texto: la decisión, la regla,
         # el nivel y la bitácora siguen siendo los de siempre. La pregunta de la red local (nivel RED) conserva su aviso.
