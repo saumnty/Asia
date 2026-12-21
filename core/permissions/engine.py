@@ -987,8 +987,10 @@ class PermissionEngine:
             return PREGUNTAR, "nivel:ejecutar", "ejecutar pregunta"
 
         if level == RED:
-            if request.accion == "enviar" and not self._carries_local(request, level):
-                return LIBRE, f"red-{self.mode}", "solo sale lo que escribiste o es público"
+            # Desde el 21-dic nada sale sin tu «sí», aunque solo lleve lo que escribiste o algo público (auditoría RED_SIN_SI). La única
+            # excepción es el modo abierto: lo eliges tú, expresamente, para que no pregunte.
+            if request.accion == "enviar" and self.mode == "abierto" and not self._carries_local(request, level):
+                return LIBRE, f"red-{self.mode}", "modo abierto: solo sale lo que escribiste o es público"
             return PREGUNTAR, "nivel:red", "sale contenido de esta máquina, se consulta o se descarga algo"
 
         return PREGUNTAR, "nivel:dinero", "lo que cuesta dinero pregunta siempre"

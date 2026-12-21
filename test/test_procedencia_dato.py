@@ -26,7 +26,7 @@ def test_orden_de_restriccion():
 
 def test_el_motor_no_deja_salir_web_ni_herramienta_sin_preguntar(tmp_path):
     engine = PermissionEngine(folders=[tmp_path], audit_path=tmp_path / "permisos.jsonl")
-    assert engine.check(Request("proveedor", "enviar", "gemini", etiquetas=frozenset({"usuario"}))).efecto == LIBRE
+    assert engine.check(Request("proveedor", "enviar", "gemini", etiquetas=frozenset({"usuario"}))).efecto == PREGUNTAR      # nada sale sin sí
     for etiqueta in (WEB, HERRAMIENTA):
         decision = engine.check(Request("proveedor", "enviar", "gemini", etiquetas=frozenset({"usuario", etiqueta})))
         assert decision.efecto == PREGUNTAR, etiqueta
