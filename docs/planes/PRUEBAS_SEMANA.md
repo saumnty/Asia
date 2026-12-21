@@ -676,3 +676,12 @@ terminar. Usa un archivo de prueba, no uno importante.
 | C12 | Escribe `encripta C:\pruebas\nota.txt` | Hace lo mismo que `/cifra` (frase fija, sin modelo) | ______ |
 
 Si olvidas una contraseña de prueba: no hay forma de recuperarla; es lo esperado.
+
+### Paso E · Brave real (x2-conectar; **sale a internet y gasta 1 consulta del mes gratis**)
+
+Antes, en la ventana donde la corras: `$env:BRAVE_API_KEY = "tu clave"` (nunca en settings ni en logs). Tope duro: 1000 consultas al mes, 0 USD.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| E1 | `scripts\x2\probar_brave_real.ps1` y escribe `si` | Una consulta real sobre Hermite; ≥2 fuentes de dominios distintos; «OK»; el consumo sube en 1 (`data\brave\consumo.json`); la clave no sale en pantalla ni en logs | ______ |
+| E2 | Lo mismo sin `BRAVE_API_KEY` | «Falta BRAVE_API_KEY…»; no sale a internet | ______ |

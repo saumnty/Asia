@@ -1,4 +1,5 @@
 """2.x · Brave real con tope. Transporte grabado: ninguna llamada de verdad."""
+import os
 import json
 from datetime import datetime
 
@@ -109,3 +110,15 @@ def test_clave_en_la_config_se_ignora_y_se_avisa_sin_mostrarla(engine, tmp_path)
     r = br.buscar(aj, engine, "x", si, t, {"BRAVE_API_KEY": CLAVE}, tope(tmp_path), etiquetas=U)
     assert any("api_key" in a for a in r.informe.avisos) and "OTRA-CLAVE" not in str(r.informe.avisos)
     assert t.llamadas[0]["headers"]["X-Subscription-Token"] == CLAVE
+
+
+def test_script_de_prueba_real_sin_clave_no_hace_red(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[1]
+    entorno = {k: v for k, v in os.environ.items() if k != "BRAVE_API_KEY"}
+    r = subprocess.run([sys.executable, "-I", str(raiz / "test" / "manual" / "probar_brave_real.py"), "--si"],
+                       capture_output=True, text=True, env=entorno, cwd=tmp_path, timeout=60)
+    assert r.returncode == 3 and "BRAVE_API_KEY" in r.stdout
