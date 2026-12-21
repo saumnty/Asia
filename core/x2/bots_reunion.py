@@ -15,6 +15,7 @@ conversan con tu modelo LOCAL (core/x2/debate.completador_local); si hicieran al
 """
 import dataclasses
 import json
+import os
 import re
 from types import SimpleNamespace
 from datetime import datetime
@@ -344,8 +345,9 @@ class Enrutador:
     """El completador de una reunión: tu modelo local para todos, salvo los bots con la opción «nube», que usan OpenRouter :free
     solo si el tema no es delicado, OpenRouter está pedido y conectado, y dices que sí. Si no, hablan con el local y se avisa una vez."""
 
-    def __init__(self, local, escalador, salida=print):
+    def __init__(self, local, escalador, salida=print, motivo_sin=""):
         self.local, self.escalador, self.salida, self._avisado = local, escalador, salida, set()
+        self.motivo_sin = motivo_sin or "OpenRouter no está pedido o conectado"
 
     def completar(self, *args, **kwargs):
         return self.local.completar(*args, **kwargs)
@@ -368,7 +370,7 @@ class Enrutador:
                 texto = "\n\n".join(str(m.get("content", "")) for m in mensajes)
 
                 if enrutador.escalador is None:
-                    enrutador._aviso(bot, "OpenRouter no está pedido o conectado")
+                    enrutador._aviso(bot, enrutador.motivo_sin)
                 elif sensible.motivo(texto) or sensible.es_emocional(texto):
                     enrutador._aviso(bot, "el tema parece delicado y eso nunca sale")
                 else:
@@ -398,6 +400,46 @@ def escalador_openrouter(brain, engine):
 
     return niveles.Escalador(brain.settings, engine, lambda t: "", dado, None, getattr(brain, "registro_2x", None),
                              nombres=lambda: pv.nombres_del_usuario(brain))
+
+
+def openrouter_para_bots(brain, engine, entorno=None, transporte_modelos=None, transporte=None) -> tuple:
+    """(Escalador | None, motivo). Con OpenRouter pedido en settings (`proveedores_2x.externos`) y su clave en el entorno, usa el modelo
+    de `openrouter_2x.modelo` o, si no hay, elige un :free de la lista pública como hace probar_openrouter_real. No escribe settings.
+    Sin eso, el motivo dice exactamente qué poner. Tu «sí» lo sigue pidiendo el Escalador en cada envío."""
+    dado = escalador_openrouter(brain, engine)
+
+    if dado is not None:
+        return dado, ""
+
+    from core.x2 import cableado, niveles, openrouter_real as orr
+    from core.x2 import proveedores as pv
+
+    if not cableado.pide(brain.settings, "openrouter"):
+        return None, ('OpenRouter no está pedido: en config/settings.json pon "proveedores_2x": {"externos": ["openrouter"]} '
+                      '(y, si quieres uno fijo, "openrouter_2x": {"modelo": "<un modelo>:free"})')
+
+    entorno = os.environ if entorno is None else entorno
+
+    if not (entorno.get(orr.VARIABLE) or "").strip():
+        return None, f"falta la variable de entorno {orr.VARIABLE} (en esta ventana: $env:{orr.VARIABLE} = '...'; nunca en settings)"
+
+    nombres = lambda: pv.nombres_del_usuario(brain)
+    interno = orr.ProveedorOpenRouter(brain.settings, engine, entorno, transporte, nombres=nombres)
+
+    if not interno.modelo():
+        try:
+            libres, _ = orr.modelos_gratis(entorno, transporte_modelos)
+            elegido = orr.siguiente_libre(libres, orr.Tope.desde(brain.settings))
+        except orr.ErrorOpenRouter as error:
+            return None, f'no pude pedir la lista de modelos :free ({str(error)[:100]}); pon "openrouter_2x": {{"modelo": "<un modelo>:free"}} en settings.json'
+
+        if not elegido:
+            return None, 'no hay ningún modelo :free libre ahora; pon "openrouter_2x": {"modelo": "<un modelo>:free"} en settings.json'
+
+        interno.modelo = lambda: elegido            # solo para esta reunión: no se escribe en settings
+
+    cliente = pv.SinNombre(interno, nombres)
+    return niveles.Escalador(brain.settings, engine, lambda t: "", [cliente], None, getattr(brain, "registro_2x", None), nombres=nombres), ""
 
 
 OPCION = re.compile(r"^(rondas|con)=(\S+)$", re.IGNORECASE)
@@ -480,7 +522,8 @@ def comando_bots(brain, resto, engine, ask) -> str:
     salida = getattr(brain, "salida_2x", None) or (lambda linea: print(linea, flush=True))
 
     if any(b.nube for b in escogidos):
-        completador = Enrutador(completador, escalador_openrouter(brain, engine), salida)
+        escalador, motivo = openrouter_para_bots(brain, engine)
+        completador = Enrutador(completador, escalador, salida, motivo)
 
     if verbo == "hablar":
         return hablar(settings, completador, escogidos[0], tema, ask)
