@@ -19,6 +19,7 @@ from core.x2 import auditoria_cli
 from core.x2 import avisos
 from core.x2 import cifrado_cmd
 from core.x2 import cli_anything
+from core.x2 import providers_open
 from core.x2 import comandos
 from core.x2 import comun
 from core.x2 import debate
@@ -144,7 +145,7 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 # "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
 OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "/reversa": comandos.comando_reversa,
-         "/modelos": modelos.comando_modelos, "/cli": cli_anything.comando_cli, "/avisos": avisos.comando_avisos,
+         "/modelos": modelos.comando_modelos, "/cli": cli_anything.comando_cli, "/proveedores": providers_open.comando_proveedores, "/avisos": avisos.comando_avisos,
          "/imagen": imagen.comando_imagen, "/dispositivos": dispositivos.comando_dispositivos,
          "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate,
          "/maestro": maestro.comando_maestro, "/transmitir": aparatos.comando_transmitir,

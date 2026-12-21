@@ -1211,3 +1211,109 @@ quien tenga el celular desbloqueado tiene Access. (4) Un Worker mal desplegado e
 (2) instalar `cloudflared` (`instalar_cloudflared.ps1`, con versión y tamaño antes); (3) crear el túnel y la política de Access con MFA
 (`crear_tunel.ps1`, `access_politica.ps1`); (4) qué acciones remotas (`cloudflare_2x.acciones`); (5) el **tope de AI Gateway**
 (`usd_dia`, `peticiones_dia`, `por_funcion`) y si se enciende Workers AI; (6) desplegar el Worker (`wrangler`, con sus secretos).
+# Maratón 2.x del 19-dic (rama `maraton-2x`; todo detrás de `asia_2_x` y simulado por defecto)
+
+## Proveedores (OpenCode, gratis)
+
+`core/x2/providers_open.py` · comando `/proveedores` (lista y dice cuál está activo).
+
+- Registro en código: nombre, `base_url`, modelo, nivel y **el nombre** de la variable de entorno de la clave
+  (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`). La clave sale solo del entorno; nunca de settings, de un archivo
+  ni del código, y no se muestra: solo «clave: sí/no». Un valor que no parezca nombre de variable se rechaza al crear el proveedor.
+- Jerarquía (sección 17): fácil → Ollama local; sencillo → nube gratis, **nunca** con etiquetas delicadas (emocional,
+  secreto, salud, reservado, reunión, memoria, cifrado, archivo, proyecto); muy difícil → Claude Code por delegación, con tu «sí».
+- Simulado: flag apagado, sin la variable o sin transporte → texto de prueba y cero red. Aquí no hay sockets: el transporte lo
+  pone quien llama. Lo que sale pasa por el filtro de secretos; el error nunca lleva la clave.
+- `settings["proveedores_2x"]["gratis"]` (opcional) limita qué nubes gratis puedes usar. Los nombres de modelo son ejemplos
+  **sin verificar** contra cada servicio, y no se comprobaron sus condiciones de uso (si usan lo enviado para entrenar).
+- Pendiente de tu decisión: conectar un transporte real; qué proveedor gratis; si lo sensible alguna vez sale (hoy, nunca).
+
+## Brave: búsqueda real con tope
+
+`core/x2/brave_real.py`, encima de `busqueda_web.py` (que ya exige corroboración).
+
+- Clave solo de `BRAVE_API_KEY`. Sin ella o sin el flag: resultado **simulado y vacío** (no inventa páginas) y cero red. Una
+  clave en `settings["brave_2x"]` se ignora y se avisa sin mostrarla.
+- Tope en el transporte (`TransporteConTope`): cada petición se cuenta **antes** de enviarse, también las que fallan, y al llegar
+  al tope no sale ninguna más. Se guarda en `data/brave/consumo.json` por mes. `settings["brave_2x"]` (`consultas_mes`, `usd_mes`,
+  `usd_por_consulta`) solo puede **bajar** el techo (1000 consultas/mes, 0 USD, supuestos del plan gratis **sin verificar**).
+- Un hecho solo se confirma con ≥2 fuentes de dominios base distintos (`es.` y `en.` del mismo sitio cuentan como una) y nunca
+  desde un resultado simulado: `afirmar()` dice «Confirmado por N fuentes» o «No confirmado (motivo)».
+- Pendiente: comando propio (hoy `/buscar --web` usa el flujo anterior con su libro de gastos) y verificar cuota y precio reales.
+
+## Crear e «instalar» MCP y skills (diseño + simulado)
+
+`core/x2/mcp_skills.py`. Nada se ejecuta nunca; nada se descarga.
+
+| Paso | Qué pasa | Quién decide |
+|---|---|---|
+| `proponer` | Solicitud con **id** (hash del pedido y el plano), estado `asked`. Crear arma el plano (archivos y contenido); instalar solo anota el origen. | — |
+| `decidir` | Puerta de permisos (nivel escribir) con el id, el plano y «quedará deshabilitado» en la pregunta → estado `decided`, `aprobada` sí/no. Sin nadie que conteste, es no. | tú |
+| simulado (sin `sandbox`) | Aprobado = solo el plano; **no escribe nada**. | — |
+| con `sandbox` | Escribe solo dentro de esa carpeta: nombres `[A-Za-z0-9._-]`, sin `..`, `:` ni nombres reservados de Windows, sin enlaces, apertura `x` (nunca sobrescribe). Luego **audita** (`auditoria_cli`) y escribe un manifiesto con `habilitado: false` y el hash. | — |
+| `habilitar` | Segundo «sí». Exige: manifiesto, contenido con el mismo hash, sin enlaces y auditoría **sin hallazgos ni archivos sin revisar**. Solo marca el manifiesto: lanzarlo sigue siendo `/mcp autorizar` o `/skills`. | tú |
+| instalar existente | **Stub**: «aprobado, pero no instalé nada». Nunca `npx`, `uvx`, `pip`, `git clone`: lo traes tú y pasa por `/skills auditar` o `/mcp autorizar`. | tú |
+
+- La descripción del pedido es **dato**: se aplana a una línea de 300 caracteres y se le quita `---` para que no rompa la
+  cabecera del `SKILL.md` ni cuele `allowed-tools`. El skill nace sin herramientas; el servidor MCP de plantilla solo usa
+  `json` y `sys` y lista cero herramientas.
+- Pendiente de decisión tuya: dónde vive el sandbox real (hoy `data/mcp_skills/sandbox`), si un skill creado puede pedir
+  herramientas, y cómo se traen los existentes sin red (carpeta local o `git clone` hecho por ti).
+
+## CLI-Anything · capa para ejecutar CLIs (estudio + diseño, simulado)
+
+`core/x2/cli_capa.py`. Convive con `core/x2/cli_anything.py` (que aprueba **carpetas** de CLIs por hash); esta capa decide si una
+**orden concreta** puede correr. **No se clonó ni se instaló CLI-Anything**: lo que sigue sale del diseño de Asia, no de
+leer su código (licencia Apache-2.0 y funcionamiento sin verificar; hay que leer su repo antes de conectarlo).
+
+**Flujo de cada acción**: `proponer` (id = huella de la orden) → **auditar la orden** → lista blanca → **tu «sí» por acción** →
+bitácora → correr. Cualquier paso que falle corta los siguientes; una orden vetada ni siquiera pregunta.
+
+| Control | Regla |
+|---|---|
+| Forma | La orden es una **lista** (programa y argumentos), nunca un texto que un shell parta. Hasta 64 argumentos de 2000 caracteres. |
+| Lista blanca | `settings["cli_2x"]["binarios"]` (vacía = nada), por nombre sin ruta ni extensión. |
+| Vetados siempre | `cli-hub` en **cualquier** posición (incluido `-m cli_hub`), instaladores (`npx`, `pip`, `uvx`, `npm`…), shells, `git`, `curl`/`wget`, borrado (`rm`, `del`, `format`…), intérpretes (`python`, `node`…) y `sudo`/`runas`. Ni la lista blanca los salva. |
+| Argumentos | Sin operadores de shell (`& \| ; < > \` $ %VAR%`), sin URL ni rutas de red; con `cli_2x.carpeta`, toda ruta absoluta debe quedar dentro. Los destructivos (`--force`, `-rf`…) y los que parecen secretos se **avisan** en la pregunta (el secreto no se muestra). |
+| Aprobación | Una pregunta por acción, con su id; «una sola vez». Sin nadie, se niega. |
+| Ejecución | Solo con un `runner` con `sandbox=True` y `red=False`. **Hoy no existe ninguno**: aprobada = «[simulado] no se ejecutó». El módulo nunca lanza procesos. |
+| Bitácora | `data/cli/bitacora.jsonl`: hora, id, binario, decisión (`vetada`, `negada`, `aprobada-simulado`, `ejecutada`, `fallo`), orden sin secretos y recortada, huella. |
+
+- Pendiente de tu decisión: qué binarios van en la lista blanca; cómo es el sandbox sin red en Windows (hoy no hay); si el
+  `runner` ve variables de entorno (por defecto: ninguna). Riesgos que **no** cubre: un binario permitido que él mismo
+  descargue o ejecute cosas; la capa mira la orden, no lo que hace el programa por dentro.
+
+## Bots personalizados (esqueleto simulado)
+
+`core/x2/bots.py`. Un bot es una **definición**, no un proceso: nada se lanza, nada sale a la red, ninguna credencial se abre.
+
+- **Credenciales**: solo el nombre de una variable de entorno por cada una (`BOT_EJEMPLO_TOKEN`); un valor que no parezca nombre
+  de variable (minúsculas, un token) hace fallar la definición. No salen en el `repr`. `credencial()` las lee del entorno solo
+  para un ejecutor real que aún no existe, y sus errores nunca llevan el valor.
+- **Permisos mínimos**: vocabulario cerrado (`leer_mensajes`, `redactar`, `enviar_mensaje`, `leer_archivo_propio`,
+  `escribir_archivo_propio`, `crear_recordatorio`), hasta 4 por bot; no existe «*», «admin» ni «todo».
+- **Acciones**: lista cerrada (1 a 8); cada una declara el permiso que necesita y el bot debe tenerlo. Lo que no está en la lista
+  no se hace ni se pregunta.
+- **Aprobación por acción**: la puerta de permisos con el id de la acción, el permiso y los parámetros **sin secretos**; sin nadie
+  que conteste, se niega. Sin ejecutor, aprobada = «[simulado]», y queda en `data/bots/bitacora.jsonl` (huella de los parámetros,
+  no su contenido).
+- Bot de ejemplo: `bot_ejemplo()` con `redactar_borrador` y `enviar_mensaje` hacia un `Buzon` en memoria: nadie lo recibe.
+- Se leen de `settings["bots_2x"]`; una definición mala se salta sin tumbar a las demás.
+- Pendiente de tu decisión: qué bots reales (Telegram, Discord…), con qué cuenta y alcance mínimo; cómo se ata el ejecutor real
+  al sandbox y a un tope de mensajes por hora; si un bot puede escribir sin tu «sí» alguna vez (hoy, nunca).
+
+## Revisión de seguridad del lote (Opus 5.5, 19-dic) y qué se corrigió
+
+Sin nada explotable mientras todo siga simulado (sin runner, ejecutor ni transporte). Corregido de inmediato:
+
+1. **Lo que apruebas se ve entero** (`cli_capa`, `bots`): antes la pregunta recortaba a 200 caracteres y se podía esconder un argumento detrás. Ahora la auditoría limita la orden a 32 argumentos, 500 caracteres cada uno y 1500 en total, y la pregunta la muestra completa (sin secretos); en los bots, parámetros de más de 2000 caracteres no se aprueban.
+2. **Rutas y red** (`cli_capa`): se detectan UNC con barras normales (`//host/x`), se parte `--opcion=valor`, se resuelven también las rutas relativas y, **sin `cli_2x.carpeta`, cualquier argumento con forma de ruta se veta**.
+3. **`completar` de proveedores** recalcula la elección (no acepta una de fuera), respeta el modo local y pide tu «sí» por el motor antes de enviar a la nube.
+4. **`afirmar` de Brave** exige que ≥2 dominios independientes contengan todas las palabras (4+ letras) del hecho; una búsqueda no respalda cualquier afirmación.
+5. **Tope de Brave**: un archivo de consumo dañado o con negativos **corta** en vez de reiniciar.
+6. La procedencia de la consulta de Brave ya no tiene valor por defecto: quien llama la declara.
+7. `habilitado()` exige que el contenido siga con el hash auditado y sin enlaces; el manifiesto editado a mano no basta.
+8. Vetos de `cli_capa`: se normalizan puntos, espacios y extensiones de script (`.vbs`, `.js`, `.py`…), `python*`/`pip*` por patrón y se añaden `msiexec`, `certutil`, `rundll32`, `wmic`, etc.
+
+Sigue pendiente (anotado, no explotable hoy): sin bloqueo de archivo, dos hilos podrían pasar el tope de Brave por unas consultas; un reloj
+movido al mes siguiente reinicia el contador; la capa mira la orden, no lo que hace el programa permitido por dentro.
