@@ -184,6 +184,9 @@ def recorrer(carpeta: Path):
     """(archivos de código [(ruta, relativa)], llaves [relativa], omitidos [motivo], sin_leer [motivo])."""
     codigo, llaves, avisos = [], [], []
     raiz = carpeta.resolve()
+    from core.laboratorio.adaptadores import vedadas_de
+
+    vedadas = set(vedadas_de(raiz))                 # p. ej. data/ de ARTEX: lo que dejó el pentester no es código
     reglas_por_carpeta = {(): _reglas_gitignore(raiz, ())}
     total = 0
     for actual, dirs, archivos in os.walk(raiz, followlinks=False):
@@ -193,7 +196,7 @@ def recorrer(carpeta: Path):
         quedan = []
         for d in dirs:
             ruta = Path(actual) / d
-            if d in CARPETAS_FUERA or _enlace(ruta) or ignorado(rel_dir + (d,), True, reglas):
+            if d in CARPETAS_FUERA or (not rel_dir and d.lower() in vedadas) or _enlace(ruta) or ignorado(rel_dir + (d,), True, reglas):
                 continue
             reglas_por_carpeta[rel_dir + (d,)] = reglas + _reglas_gitignore(ruta, rel_dir + (d,))
             quedan.append(d)

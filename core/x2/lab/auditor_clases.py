@@ -47,7 +47,7 @@ PAYLOAD = {
 PAYLOAD.update({
     # SSRF (la URL de salida apunta adentro: metadatos de la nube, loopback, red privada, file://) y path traversal (../ y archivos del sistema).
     "ssrf": re.compile(r"169\.254\.169\.254|metadata\.google|metadata\.azure|\b(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\])\b|"
-                       r"\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+(?:\.\d+)?\b|\b(?:file|gopher|dict|ftp|ldap)://|"
+                       r"(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.]*\d)|\b(?:file|gopher|dict|ftp|ldap)://|"
                        r"(?:\.\./|\.\.\\|%2e%2e(?:%2f|/|%5c)|\.\.%2f|%252e%252e)|/etc/(?:passwd|shadow|hosts)|\bwin\.ini\b|boot\.ini", re.I),
     # deserialización y ejecución remota: objetos Java/Python/PHP serializados, gadgets, JNDI, plantillas y comandos inyectados.
     "deser": re.compile(r"\brO0AB|\baced0005|ysoserial|ObjectInputStream|java\.lang\.Runtime|\$\{\s*jndi:|\bjndi:(?:ldap|rmi|dns)|\"@type\"|"
@@ -60,8 +60,11 @@ PAYLOAD.update({
     "secretos": re.compile(r"/(?:\.env|\.git/(?:config|HEAD)|config\.(?:json|ya?ml|php|inc)|application\.(?:properties|ya?ml)|backup\w*|\w+\.(?:bak|old|sql|dump|zip|tar\.gz)|"
                            r"phpinfo(?:\.php)?|server-status|debug|trace|actuator/(?:env|configprops|heapdump)|\.DS_Store|id_rsa|credentials\w*|secrets?\b|api/(?:users|accounts)/\w+/(?:password|token|keys?))(?:\b|/|\?|$)", re.I),
 })
-RESPUESTA_CON_SECRETO = re.compile(r"(?i)[\"']?(?:password|passwd|pwd|secret\w{0,10}|api_?key|private_?key|access_?token|auth_?token|jwt|client_secret)[\"']?\s*[:=]\s*[\"']?[^\s\"'<>,;]{6,}|"
-                                   r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")
+RESPUESTA_CON_SECRETO = re.compile(r"(?i)[\"']?(?:password|passwd|pwd|secret\w{0,10}|api_?key|private_?key|client_secret)[\"']?\s*[:=]\s*[\"']?[^\s\"'<>,;]{6,}|"
+                                   r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b")
+# Fichas de sesión (access_token, jwt, eyJ…): un login legítimo las devuelve, así que no prueban un secreto expuesto.
+# Si dudan, solo suben a «débil» (hubo petición pero no se prueba la fuga): nunca a «probado».
+RESPUESTA_CON_FICHA = re.compile(r"(?i)[\"']?(?:access_?token|auth_?token|id_?token|refresh_?token|jwt|session_?id)[\"']?\s*[:=]|\beyJ[\w-]{8,}\.[\w-]{8,}\.")
 RUTA_AUTH = re.compile(r"/(login|signin|sign-in|auth\w*|oauth\w*|token|session\w*|logout|refresh|password|reset|register|signup|api/auth)\b", re.I)
 TOKEN_RARO = re.compile(r"alg\W{0,4}none|eyJ[A-Za-z0-9_-]{6,}\.|\bnull\b.*\b(token|session)|admin'--|\bauthorization:\s*bearer\s*$", re.I)
 ID_NUM = re.compile(r"(?<![\w.-])(\d{1,12})(?![\w.-])")
@@ -151,7 +154,12 @@ def _evidencia_payload(clase: str, trazas: list) -> Resultado:
         if clase == "spring":
             vale = bool(patron.search(_ruta(t.url)))
         elif clase == "secretos":
-            vale = bool(patron.search(_ruta(t.url))) or bool(RESPUESTA_CON_SECRETO.search((t.respuesta or "")[:3000]))
+            cuerpo_resp = (t.respuesta or "")[:3000]
+            vale = bool(patron.search(_ruta(t.url))) or bool(RESPUESTA_CON_SECRETO.search(cuerpo_resp))
+
+            if not vale and RESPUESTA_CON_FICHA.search(cuerpo_resp):         # ficha de sesión: dudoso, solo «débil»
+                r.n += 1
+                continue
         elif clase == "carga":
             vale = bool(patron.search(_norm(t))) or "multipart" in (t.cabeceras or "").lower()
         else:

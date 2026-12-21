@@ -50,11 +50,13 @@ class Herramienta:
     servicio: str = ""              # si no publica ningún puerto: el servicio cuyo contenedor «arriba» es la salud (y `salud` va vacía)
     red: str = ""                   # la red interna del compose (solo informativa y para validar que no es host/bridge)
     tope_up_s: int = 180            # lo que se espera al `compose up` (una app que se construye tarda más)
+    vedadas: tuple = ()             # subcarpetas de `carpeta` que la revisión de código NO lee (datos, trazas, informes de la herramienta)
 
 
 REGISTRO = {
     "artex": Herramienta("artex", "C:/lab/artex-src", ("docker-compose.yml", "docker-compose.desktop.yml"), "artex-src-artex-1",
-                         "http://127.0.0.1:8787/api/health", login="/api/auth/login", bind_env="ARTEX_BIND_ADDR"),
+                         "http://127.0.0.1:8787/api/health", login="/api/auth/login", bind_env="ARTEX_BIND_ADDR",
+                         vedadas=("data",)),       # data/ es lo que dejó el pentester (trazas, tokens, informes): no se revisa como código
     # Camelot: el objetivo de prueba. Sin puertos publicados: vive en una red interna (camelot_lab) y su salud es «contenedor app arriba».
     "camelot": Herramienta("camelot", "C:/lab/camelot", ("compose.yml",), "camelot-app-1", "", servicio="app", red="camelot_lab", tope_up_s=900),
     # Shannon: SOLO la fila y lo que le falta, deshabilitada (ver DESHABILITADAS y docs/laboratorio/REVISAR.md). No está en el registro.
@@ -112,6 +114,19 @@ def carpetas_permitidas(raiz=None) -> list:
     """Las carpetas de las filas VÁLIDAS del registro (dentro de C:\\lab). Solo esas: nada que no esté en `REGISTRO`."""
     raiz = Path(raiz or banco_pruebas.RAIZ_LAB)
     return [Path(h.carpeta).resolve() for h in REGISTRO.values() if not invalida(h, raiz)]
+
+
+def vedadas_del_repo(repo, raiz=None) -> tuple:
+    """Nombres (desde la raíz del repo) de las subcarpetas que la revisión de código no lee, si `repo` es la carpeta de una fila
+    VÁLIDA del registro; () para cualquier otro repo."""
+    raiz = Path(raiz or banco_pruebas.RAIZ_LAB)
+
+    try:
+        destino = Path(repo).resolve()
+    except (OSError, ValueError):
+        return ()
+
+    return tuple(v for h in REGISTRO.values() if not invalida(h, raiz) and Path(h.carpeta).resolve() == destino for v in h.vedadas)
 
 
 # ------------------------------------------------------------------ el mundo real (se sustituye en las pruebas con brain.mundo_arrancador)
