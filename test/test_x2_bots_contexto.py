@@ -16,9 +16,9 @@ def test_el_contexto_dice_una_persona_en_windows_sin_usuarios():
     assert br.CONTEXTO_BOTS in cierre[0][0]["content"]
 
 
-def test_el_critico_debe_encontrar_un_problema_o_justificar():
+def test_el_critico_debe_nombrar_un_riesgo_y_no_puede_decir_que_no_hay():
     critico = next(b for b in br.ejemplos() if b.nombre == "critico")
-    for frase in ("al menos UN problema real", "No encuentro problemas", "justifica", "No inventes"):
+    for frase in ("al menos UN riesgo concreto", "No encuentro problemas", "No inventes"):
         assert frase in critico.instrucciones or frase in br.CRITICO
     assert critico.instrucciones == " ".join(br.CRITICO.split())[:600]
 
