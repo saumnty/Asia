@@ -54,6 +54,7 @@ CLI_APPROVED_FILE = DATA_DIR / "cli" / "aprobados.json"
 SERVER_TOKEN_FILE = DATA_DIR / "servidor" / "token.key"   # O1 (core/x2/servidor.py)
 SERVER_DEVICES_FILE = DATA_DIR / "servidor" / "dispositivos.json"   # O1: solo hashes de tokens (core/x2/emparejar.py)
 SERVER_LOG_FILE = PROJECT_ROOT / "logs" / "servidor.jsonl"                     # O1: quién se emparejó o falló, sin tokens ni textos
+CLAUDE_COUNTER_FILE = DATA_DIR / "claude" / "contador.json"          # llamadas a Claude por día y tipo (solo números)
 DESKTOP_FORM_FILE = DATA_DIR / "escritorio" / "forma.json"          # la casa de Asia: orbe o bóxer
 VIGIA_DIR = DATA_DIR / "vigia"
 VIGIA_LIST_FILE = DATA_DIR / "vigia" / "lista.json"

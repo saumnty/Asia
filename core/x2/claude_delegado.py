@@ -21,7 +21,7 @@ from pathlib import Path
 
 from core import delegar, flag_2x, paths
 from core.secrets_filter import redact
-from core.x2 import comun, niveles, sensible
+from core.x2 import comun, contador_claude, niveles, sensible
 from tools.sandbox import minimal_env
 
 ORIGEN = "claude-code:solo-respuesta"
@@ -76,7 +76,8 @@ class ClaudeSoloRespuesta:
     origen = ORIGEN
 
     def __init__(self, settings, nombres=None, ejecutor=None, localizar=None, sesion=None, bitacora=None, modelo="",
-                 tope_s=TOPE_S, base_temporal=None):
+                 tope_s=TOPE_S, base_temporal=None, contador=None):
+        self.contador = contador
         self.settings = settings
         self.nombres = nombres or (lambda: [])
         self.ejecutor, self.localizar, self.sesion = ejecutor, localizar, sesion
@@ -118,6 +119,15 @@ class ClaudeSoloRespuesta:
     # ------------------------------------------------------------ la llamada
     def __call__(self, texto, etiquetas=None) -> str:
         envio = self._preparar(texto, etiquetas)
+        permitido, aviso = contador_claude.puede(self.settings, self.contador)
+
+        if not permitido:
+            self._anotar("tope", envio)
+            raise ClaudeNoDisponible(aviso)
+
+        if aviso:
+            print(aviso)
+
         ejecutor = self.ejecutor or delegar.ejecutor_real
         sesion = self.sesion
 
@@ -137,6 +147,7 @@ class ClaudeSoloRespuesta:
             self._anotar("no_listo", envio)
             raise ClaudeNoDisponible(str(error)) from None
 
+        contador_claude.registrar(None, self.contador)          # solo el número: se llamó (ya no hay vuelta atrás)
         base = Path(self.base_temporal) if self.base_temporal else paths.DELEGATE_SESSION_DIR.parent / "respuestas"
         base.mkdir(parents=True, exist_ok=True)
         contenedor = Path(tempfile.mkdtemp(prefix="asia-respuesta-", dir=base))

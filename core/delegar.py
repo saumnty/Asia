@@ -1181,6 +1181,18 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
         registrar(encargo, "", "negado", [], registro)
         return Informe("negado", motivo or "no se autorizó la delegación")
 
+    if encargo.delegado == "claude-code":      # tu plan de Claude es compartido: tope diario y semanal (core/x2/contador_claude.py)
+        from core import flag_2x
+        from core.x2 import contador_claude
+        if flag_2x.activo(settings):
+            ok_tope, aviso_tope = contador_claude.puede(settings)
+            if not ok_tope:
+                registrar(encargo, "", "negado", [], registro)
+                return Informe("negado", aviso_tope)
+            if aviso_tope:
+                print(aviso_tope)
+            contador_claude.registrar("delegar")
+
     try:
         prep = preparar(encargo, contenedor)
     except DelegacionError as exc:

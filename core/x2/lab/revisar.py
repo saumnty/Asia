@@ -26,6 +26,7 @@ from core import flag_2x
 from core.permissions import ESCRIBIR, Request
 from core.secrets_filter import redact
 from core.x2.comun import FLAG_APAGADO, puerta
+from core.x2 import contador_claude
 from core.x2.lab import revisar_tipo, arrancador, auditor, auditor_clases as ac, auditor_cruce, auditor_delegado, auditor_informe as ai, banco_pruebas, comando, fuente_cmd, informe
 
 USO = ("Uso: /laboratorio revisar <carpeta_codigo> [--objetivo URL] [--apk <archivo.apk>] · una revisión a fondo: analiza el código, audita el último informe de ARTEX por su API, "
@@ -477,8 +478,9 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
         extra = EXTRA_INSTRUCCION if artex_ok else EXTRA_INSTRUCCION + EXTRA_SIN_ARTEX
         detalle = "" if artex_ok else ("ARTEX no pudo consultarse, así que NO lleva evidencia dinámica: solo títulos y gravedad de los hallazgos del código "
                                        "(sin rutas, líneas ni fragmentos), sin tráfico, sin cabeceras, cookies ni claves.")
-        juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=proveedor, extra=extra,
-                                                       origen="laboratorio-revisar", limpiar=limpiar, detalle=detalle)
+        with contador_claude.como("segunda_opinion"):
+            juicio, aviso_segunda = auditor_delegado.pedir(brain, engine, ask, resumen, pedido=proveedor, extra=extra,
+                                                           origen="laboratorio-revisar", limpiar=limpiar, detalle=detalle)
         if salida:
             import hashlib
             envio_sha = hashlib.sha256(salida[0].encode()).hexdigest()

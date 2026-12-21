@@ -177,6 +177,9 @@ def listar(settings, entorno=None, registro=REGISTRO) -> str:
     from core.x2 import openrouter_real
 
     lineas.append(openrouter_real.resumen(settings))
+    from core.x2 import contador_claude
+
+    lineas.append(contador_claude.resumen(settings))
     lineas.append("Fácil → Ollama local · sencillo → nube gratis (nada sensible) · muy difícil → Claude Code (con tu «sí»).")
     return "\n".join(lineas)
 

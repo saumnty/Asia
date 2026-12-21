@@ -1,0 +1,128 @@
+"""Contador y tope de las llamadas a Claude (tu plan Pro, compartido con tu uso normal). Solo con asia_2_x.
+
+Cuenta por día y por semana (lunes a domingo) cuántas veces Asia le habló a Claude Code, por tipo: «delegar», «segunda
+opinión» (el Laboratorio) y «nivel3» (la respuesta difícil o sensible). Guarda SOLO números por día y tipo: ni el texto, ni
+rutas, ni hashes de lo enviado. Con el tope alcanzado, Asia no llama: lo dice y tú decides subirlo.
+
+Ajustes (tu settings.json, opcionales): "claude_tope_2x": {"dia": 20, "semana": 80, "aviso": 0.8}. Sin ellos valen esos números.
+Los de Asia no son los de tu plan: Claude Code y el chat de Claude gastan del mismo plan y esto solo ve lo que hace Asia."""
+import contextlib
+import contextvars
+import json
+import threading
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from core import atomic_write, paths
+
+TIPOS = ("delegar", "segunda_opinion", "nivel3")
+NOMBRES = {"delegar": "delegar", "segunda_opinion": "segunda opinión", "nivel3": "nivel 3"}
+POR_DEFECTO = {"dia": 20, "semana": 80, "aviso": 0.8}
+CONSERVAR_DIAS = 60
+_TIPO = contextvars.ContextVar("tipo_claude", default="nivel3")
+_candado = threading.Lock()
+
+
+@contextlib.contextmanager
+def como(tipo: str):
+    """Marca el tipo de las llamadas que se hagan dentro (p. ej. «segunda_opinion» en el Laboratorio)."""
+    marca = _TIPO.set(tipo if tipo in TIPOS else "nivel3")
+
+    try:
+        yield
+    finally:
+        _TIPO.reset(marca)
+
+
+def tipo_actual() -> str:
+    return _TIPO.get()
+
+
+def topes(settings) -> dict:
+    datos = settings.get("claude_tope_2x") if hasattr(settings, "get") else None
+    datos = datos if isinstance(datos, dict) else {}
+    salida = dict(POR_DEFECTO)
+
+    for clave in ("dia", "semana"):
+        valor = datos.get(clave)
+
+        if isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0:
+            salida[clave] = valor
+
+    aviso = datos.get("aviso")
+
+    if isinstance(aviso, (int, float)) and not isinstance(aviso, bool) and 0 < aviso <= 1:
+        salida["aviso"] = float(aviso)
+
+    return salida
+
+
+def _leer(ruta) -> dict:
+    try:
+        datos = json.loads(Path(ruta).read_text(encoding="utf-8"))["dias"]
+        return {d: v for d, v in datos.items() if isinstance(v, dict)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def _ruta(ruta):
+    return Path(ruta or paths.CLAUDE_COUNTER_FILE)
+
+
+def conteo(ruta=None, hoy: date | None = None) -> dict:
+    """{"dia": n, "semana": n, "por_tipo_dia": {...}, "por_tipo_semana": {...}} de lo ya registrado."""
+    hoy = hoy or datetime.now().date()
+    lunes = hoy - timedelta(days=hoy.weekday())
+    dias = _leer(_ruta(ruta))
+    dia = {t: int(dias.get(hoy.isoformat(), {}).get(t, 0)) for t in TIPOS}
+    semana = {t: 0 for t in TIPOS}
+
+    for n in range(7):
+        fila = dias.get((lunes + timedelta(days=n)).isoformat(), {})
+
+        for t in TIPOS:
+            semana[t] += int(fila.get(t, 0)) if isinstance(fila.get(t, 0), int) else 0
+
+    return {"dia": sum(dia.values()), "semana": sum(semana.values()), "por_tipo_dia": dia, "por_tipo_semana": semana}
+
+
+def puede(settings, ruta=None, hoy=None) -> tuple:
+    """(True, aviso_o_"") o (False, motivo). No registra nada."""
+    tope, cuenta = topes(settings), conteo(ruta, hoy)
+
+    for clave, etiqueta in (("dia", "de hoy"), ("semana", "de esta semana")):
+        if cuenta[clave] >= tope[clave]:
+            return False, (f"Tope {etiqueta} de llamadas a Claude alcanzado ({cuenta[clave]}/{tope[clave]}): no llamo. "
+                           f"Súbelo en tu settings.json (\"claude_tope_2x\": {{\"{clave}\": N}}) si quieres seguir.")
+
+    cerca = [f"{cuenta[c]}/{tope[c]} {e}" for c, e in (("dia", "hoy"), ("semana", "esta semana"))
+             if tope[c] and cuenta[c] + 1 >= tope[c] * tope["aviso"]]
+    return True, ("Ojo con tu plan de Claude: llevas " + " y ".join(cerca) + " (cuenta esta llamada).") if cerca else ""
+
+
+def registrar(tipo=None, ruta=None, hoy=None):
+    """Suma una llamada de hoy. Un fallo de disco no tumba nada (se pierde esa cuenta)."""
+    tipo = tipo if tipo in TIPOS else tipo_actual()
+    hoy = hoy or datetime.now().date()
+    archivo = _ruta(ruta)
+
+    with _candado:
+        dias = _leer(archivo)
+        fila = dias.setdefault(hoy.isoformat(), {})
+        fila[tipo] = int(fila.get(tipo, 0)) + 1
+        corte = (hoy - timedelta(days=CONSERVAR_DIAS)).isoformat()
+        dias = {d: v for d, v in dias.items() if d >= corte}
+
+        try:
+            archivo.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write.write_json_atomic(archivo, {"dias": dias})
+        except OSError:
+            pass
+
+
+def resumen(settings, ruta=None, hoy=None) -> str:
+    tope, c = topes(settings), conteo(ruta, hoy)
+    por = ", ".join(f"{NOMBRES[t]} {c['por_tipo_dia'][t]}" for t in TIPOS)
+    linea = f"Claude (tu plan): hoy {c['dia']}/{tope['dia']} ({por}) · semana {c['semana']}/{tope['semana']}"
+    permitido, aviso = puede(settings, ruta, hoy)
+    return linea + (" · TOPE ALCANZADO" if not permitido else f" · {aviso}" if aviso else "")

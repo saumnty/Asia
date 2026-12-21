@@ -364,3 +364,16 @@ def ejemplos_en_tmp(tmp_path, monkeypatch):
     """El banco de ejemplos de Claude (data/maestro/) va a una carpeta temporal: ninguna prueba escribe en data/ real."""
     from core.x2 import ejemplos
     monkeypatch.setattr(ejemplos, "carpeta", lambda: tmp_path / "data_maestro")
+
+
+@pytest.fixture(autouse=True)
+def x2_datos_en_tmp(tmp_path_factory, monkeypatch):
+    """El contador de Claude, la forma del escritorio y los dispositivos del servicio van a una carpeta temporal:
+    ninguna prueba toca el data/ ni el logs/ reales."""
+    from core import paths
+
+    carpeta = tmp_path_factory.mktemp("x2_datos")
+    monkeypatch.setattr(paths, "CLAUDE_COUNTER_FILE", carpeta / "contador.json")
+    monkeypatch.setattr(paths, "DESKTOP_FORM_FILE", carpeta / "forma.json")
+    monkeypatch.setattr(paths, "SERVER_DEVICES_FILE", carpeta / "dispositivos.json")
+    monkeypatch.setattr(paths, "SERVER_LOG_FILE", carpeta / "servidor.jsonl")
