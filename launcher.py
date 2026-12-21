@@ -874,12 +874,28 @@ def not_my_words(brain):
         yield
 
 
-def live_text(brain, meeting):
+def live_text(brain, meeting, con_ventana=False):
     """Z5 (2.x): el texto en vivo de la reunión en la terminal. Solo con asia_2_x, en /silencio y con la opción
     «texto_en_vivo_2x» (apagada por defecto); usa el Whisper que la reunión ya tiene cargado. None si no toca."""
     from core.voice import vivo
 
-    if not brain.settings.get(vivo.CLAVE) or not flag_2x.activo(brain.settings):
+    if not flag_2x.activo(brain.settings):
+        return None
+
+    if brain.settings.get("traduccion_en_vivo_2x"):          # Z5 con traducción: inglés → Whisper → qwen3 local → subtítulos
+        from core.x2 import traduccion_vivo
+
+        traduccion, motivo = traduccion_vivo.enganche(
+            brain.settings, bool(brain.settings.get(SILENT_SETTING)), meeting.stt,
+            (lambda linea: print(linea, flush=True)) if con_ventana else (lambda linea: print(linea, file=sys.stderr, flush=True)),
+            timing=bool((brain.settings.get("traduccion_2x") or {}).get("timing")))
+
+        if traduccion is None:
+            print(motivo, file=sys.stderr, flush=True)
+
+        return traduccion
+
+    if not brain.settings.get(vivo.CLAVE):
         return None
 
     live, _ = vivo.enganche(brain.settings, bool(brain.settings.get(SILENT_SETTING)),
@@ -899,12 +915,25 @@ def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lam
 
     live = live_text(brain, meeting) if on_level is None else None       # con la ventanita, la terminal no enseña nada
 
+    if on_level is not None and brain.settings.get("traduccion_en_vivo_2x"):
+        live = live_text(brain, meeting, con_ventana=True)               # los subtítulos traducidos sí van a la ventanita
+
+        if live is not None:
+            nivel, subtitulos = on_level, live.feed
+
+            def on_level(frame):
+                nivel(frame)
+                subtitulos(frame)
+
     try:
-        heard = listen_meeting(meeting, stop_requested, live.feed if live else on_level)
+        heard = listen_meeting(meeting, stop_requested, live.feed if (live and on_level is None) else on_level)
     finally:
         if live is not None:
             try:
                 live.cerrar()
+
+                if getattr(live, "timing", False):           # Z5 con traducción: la latencia por etapa
+                    print(live.resumen_timing(), file=sys.stderr, flush=True)
             except Exception as e:                       # el texto en vivo nunca tumba la reunión
                 print(f"El texto en vivo se detuvo: {e}", file=sys.stderr)
 

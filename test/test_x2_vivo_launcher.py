@@ -62,3 +62,58 @@ def test_con_la_ventanita_la_terminal_no_enseña_nada(capsys):
     reunion = Reunion()
     launcher.hear_meeting(FakeBrain(**ajustes(**{vivo.CLAVE: True})), reunion, on_level=lambda f: None)
     assert "[sin revisar" not in capsys.readouterr().err
+
+
+# ---- Z5 con traducción (inglés → español), con Whisper y qwen3 falsos
+
+class SttIngles:
+    config = {"language": "es"}
+
+    def load(self):
+        pass
+
+    def transcribe(self, audio, prompt=""):
+        return "hello everyone" if self.config["language"] == "en" else "hola"
+
+
+def con_traduccion(monkeypatch):
+    from core.x2 import traduccion_vivo as tv
+
+    monkeypatch.setattr(tv, "chat_local", lambda settings, **kw: (lambda prompt: "hola a todos"))
+    reunion = Reunion()
+    reunion.stt = SttIngles()
+    return reunion, tv
+
+
+def test_traduccion_apagada_por_defecto_no_hay_subtitulos(capsys, monkeypatch):
+    reunion, _ = con_traduccion(monkeypatch)
+    launcher.hear_meeting(FakeBrain(**ajustes()), reunion)
+    assert "🌐" not in capsys.readouterr().err
+
+
+def test_traduccion_en_terminal_va_a_stderr_y_en_espanol(capsys, monkeypatch):
+    reunion, tv = con_traduccion(monkeypatch)
+    launcher.hear_meeting(FakeBrain(**ajustes(**{tv.CLAVE: True})), reunion)
+    salida = capsys.readouterr()
+    assert "🌐 hola a todos [traducido en vivo · sin revisar]" in salida.err and "🌐" not in salida.out
+
+
+def test_traduccion_con_la_ventanita_va_a_stdout_y_la_onda_sigue(capsys, monkeypatch):
+    reunion, tv = con_traduccion(monkeypatch)
+    niveles = []
+    launcher.hear_meeting(FakeBrain(**ajustes(**{tv.CLAVE: True})), reunion, on_level=niveles.append)
+    assert len(niveles) == 37 and "🌐 hola a todos" in capsys.readouterr().out
+
+
+def test_traduccion_fuera_de_silencio_o_sin_flag_no_hace_nada(capsys, monkeypatch):
+    for extra in ({"asia_2_x": False}, {SILENT_SETTING: False}):
+        reunion, tv = con_traduccion(monkeypatch)
+        launcher.hear_meeting(FakeBrain(**ajustes(**{tv.CLAVE: True, **extra})), reunion)
+        assert reunion.on_level_visto is None, extra
+    assert "🌐" not in capsys.readouterr().out
+
+
+def test_con_timing_la_terminal_cierra_con_la_tabla_de_latencia(capsys, monkeypatch):
+    reunion, tv = con_traduccion(monkeypatch)
+    launcher.hear_meeting(FakeBrain(**ajustes(**{tv.CLAVE: True, "traduccion_2x": {"timing": True}})), reunion)
+    assert "Latencia por etapa" in capsys.readouterr().err

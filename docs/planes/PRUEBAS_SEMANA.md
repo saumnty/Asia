@@ -707,3 +707,17 @@ Con `"asia_2_x": true`. Los dos bots de ejemplo (`investigador` y `critico`) no 
 | G3 | `/bots reunion rondas=9 con=investigador,critico tema libre` | Se queda en 4 rondas como máximo | ______ |
 | G4 | `/bots crear tutor \| profesor de mates \| Explica paso a paso, sin dar el resultado.` y luego `/bots hablar tutor ¿qué es un número primo?` | Crea el bot (en `data\bots\definiciones.json`, no en settings) y contesta | ______ |
 | G5 | Mira `data\bots\investigador.jsonl` | Líneas con hora, evento, huella y largo; **sin texto** | ______ |
+
+### Paso H · Z5 traducción en vivo (x2-conectar; **todo local**, carga Whisper en CPU y qwen3 en Ollama a la vez)
+
+No hay audio en inglés en el repo (solo los `data\wake\*.wav` en español): la prueba simulada ya corrió con audio generado; la real es con un video tuyo.
+Avisa: Whisper (small, ~0,5 GB de RAM) y `qwen3:4b-instruct-2507-q4_K_M` conviven; cierra lo pesado antes. No se descarga nada.
+En settings (tú, a mano): `"traduccion_en_vivo_2x": true`; opcional `"traduccion_2x": {"modelo": "...", "timing": true}`.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| H1 | `scripts\x2\probar_traduccion_vivo.ps1 --timing` | Simulado: 2 subtítulos 🌐 en español y la tabla de latencia por etapa; «OK» | ______ |
+| H2 | Pon un video en inglés (YouTube, 1 o 2 min), escribe `/silencio` y abre `/reunion` (con `traduccion_en_vivo_2x` y `timing: true`) | Subtítulos 🌐 en español, marcados «traducido en vivo · sin revisar», con ⏱ por tramo; al terminar, la tabla (Whisper, traducción, total) | ______ |
+| H3 | Lo mismo con `/ventana` abierta | Los subtítulos salen en la ventanita; la onda sigue | ______ |
+| H4 | `dir C:\Asia\data` y busca `.wav`/`.txt` nuevos | Ninguno: ni audio ni subtítulos en disco | ______ |
+| H5 | Fuera de `/silencio`, o con `asia_2_x` apagado | No pasa nada (ni subtítulos ni carga de modelos) | ______ |
