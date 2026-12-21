@@ -22,7 +22,7 @@ def _valor(argv, opcion):
     return argv[argv.index(opcion) + 1] if opcion in argv and argv.index(opcion) + 1 < len(argv) else ""
 
 
-def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=None, tope=None) -> int:
+def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=None, tope=None, entrada=input) -> int:
     """Los parámetros solo los usa la prueba automática (red grabada, motor real)."""
     entorno = os.environ if entorno is None else entorno
 
@@ -33,6 +33,12 @@ def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=No
     modelo, libres = _valor(argv, "--modelo"), []
 
     if not modelo or "--listar" in argv:
+        # Nada sale a la red sin tu «sí», ni la lista de modelos (va con tu clave): se pregunta ANTES de pedirla.
+        if "--si" not in argv and entrada("Voy a pedir a openrouter.ai la lista de modelos :free (con tu clave; no se envía nada tuyo). "
+                                          "Escribe «si»: ").strip().lower() not in ("si", "sí"):
+            print("Cancelado: no se pidió la lista ni se envió nada.")
+            return 2
+
         try:
             libres, origen = orr.modelos_gratis(entorno, transporte_modelos)
         except orr.ErrorOpenRouter as error:
@@ -68,13 +74,13 @@ def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=No
     ajustes = {"asia_2_x": True, "openrouter_2x": {"modelo": modelo}}      # solo en memoria
     print(f"Pregunta (fija e inocua): {PREGUNTA}\nModelo pedido: {modelo}\nNo se envía nada tuyo.")
 
-    if "--si" not in argv and input("Escribe «si» para hacerla: ").strip().lower() not in ("si", "sí"):
+    if "--si" not in argv and entrada("Escribe «si» para hacerla: ").strip().lower() not in ("si", "sí"):
         print("Cancelado: no se envió nada.")
         return 2
 
     try:
         r = orr.responder_con_relevo(ajustes, engine or PermissionEngine(), [{"role": "user", "content": PREGUNTA}], ("publica",),
-                                     lambda p, d: print(f"\n{p}") or (("sí", "texto") if "--si" in argv or input("¿«si»? ").strip().lower() in ("si", "sí")
+                                     lambda p, d: print(f"\n{p}") or (("sí", "texto") if "--si" in argv or entrada("¿«si»? ").strip().lower() in ("si", "sí")
                                                                     else ("no", "texto")),
                                      entorno=entorno, transporte=transporte, tope=tope, lista=(lambda: libres) if libres else None, modelo=modelo)
     except RuntimeError as error:

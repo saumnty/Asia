@@ -276,7 +276,7 @@ def test_el_script_elige_un_free_de_la_lista_y_pregunta_con_red_grabada(tmp_path
     assert CLAVE not in salida and json.loads(t.enviado)["model"] == "b/grande:free"
 
 
-def test_el_script_listar_no_pregunta_nada(tmp_path, capsys):
+def test_el_script_listar_pide_el_si_antes_de_pedir_la_lista(tmp_path, capsys):
     import importlib.util
     from pathlib import Path
 
@@ -284,9 +284,16 @@ def test_el_script_listar_no_pregunta_nada(tmp_path, capsys):
     spec = importlib.util.spec_from_file_location("probar_or_t2", ruta)
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
-    t = Transporte()
-    codigo = modulo.main(["--listar"], transporte=t, transporte_modelos=lambda u, c, to: (200, LISTA), entorno=ENTORNO)
-    assert codigo == 0 and t.llamadas == 0 and "a/pequeno:free" in capsys.readouterr().out
+    t, pedidas = Transporte(), []
+
+    def lista(u, c, to):
+        pedidas.append(u)
+        return 200, LISTA
+
+    codigo = modulo.main(["--listar"], transporte=t, transporte_modelos=lista, entorno=ENTORNO, entrada=lambda p: "no")
+    assert codigo == 2 and pedidas == [] and t.llamadas == 0 and "Cancelado" in capsys.readouterr().out      # sin sí: ni la lista
+    codigo = modulo.main(["--listar"], transporte=t, transporte_modelos=lista, entorno=ENTORNO, entrada=lambda p: "si")
+    assert codigo == 0 and len(pedidas) >= 1 and t.llamadas == 0 and "a/pequeno:free" in capsys.readouterr().out
 
 
 # ---------- lote del 20-dic: 429 por modelo, cuerpo visible, relevo con tu «sí», sin simulacro falso, preferir los que respondieron
