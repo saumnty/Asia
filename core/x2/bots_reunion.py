@@ -31,6 +31,10 @@ from core.x2.comun import CONTEXTO_ASIA, FLAG_APAGADO, puerta, sha256
 CONTEXTO_BOTS = (CONTEXTO_ASIA + " Asia es el asistente personal local de UNA persona, en Windows; no es un producto con usuarios, ni una "
                  "empresa, ni tiene clientes ni equipos: lo que se diga se juzga para esa sola persona en su propia computadora.")
 
+RECORDATORIO = ("RECUERDA: Asia la usa UNA sola persona, tú la llamas «el dueño» (o «tú» si le hablas), en su propio PC con Windows. "
+                "Prohibido decir «los usuarios», «un usuario», «la persona que utiliza Asia», «clientes», «equipos» o «empresa»: "
+                "todo se juzga para esa sola persona.")
+
 CARPETA = paths.DATA_DIR / "bots"
 DEFINICIONES = CARPETA / "definiciones.json"
 MAX_BOTS_PROPIOS = 12
@@ -290,7 +294,7 @@ def _mensajes(bot: bt.Bot, tema: str, previos: list, ronda: int = 1, rondas: int
     ajenos = [(q, t) for q, t in previos if q != bot.nombre and not q.startswith("tema")]
     propios_ = [t for q, t in previos if q == bot.nombre]
     sistema = (f"{CONTEXTO_BOTS} Eres «{bot.nombre}», un bot de Asia con el rol de {bot.rol or 'conversador'}. "
-               f"{bot.instrucciones} {ORDEN} {ESPANOL}")
+               f"{bot.instrucciones} {ORDEN} {ESPANOL} {RECORDATORIO}")
     partes = [f"Tema: {tema}", "Lo que dijeron los demás:\n" + ("\n".join(debate._dato(q, t) for q, t in ajenos[-6:])
                                                                     or "(nadie ha hablado todavía: abre tú)")]
 
@@ -310,6 +314,7 @@ def _mensajes(bot: bt.Bot, tema: str, previos: list, ronda: int = 1, rondas: int
     if pedir:
         partes.append(pedir)
 
+    partes.append(RECORDATORIO)
     partes.append("Ahora te toca a ti.")
     return [{"role": "system", "content": sistema.strip()}, {"role": "user", "content": "\n\n".join(partes)}]
 
@@ -357,7 +362,7 @@ def cerrar(completador, tema, dichos, ask=None) -> str:
     if not dichos:
         return ""
 
-    sistema = (f"{CONTEXTO_BOTS} Eres el moderador de una reunión entre bots. {ORDEN} {ESPANOL} Con SOLO lo que dijeron, escribe: "
+    sistema = (f"{CONTEXTO_BOTS} Eres el moderador de una reunión entre bots. {ORDEN} {ESPANOL} {RECORDATORIO} Con SOLO lo que dijeron, escribe: "
                "«Acuerdos:» (qué comparten), «Desacuerdos:» (en qué difieren o qué quedó sin resolver) y «Siguiente paso:» "
                "(una cosa concreta). Máximo ocho líneas; no inventes nada que no se dijo.")
     cuerpo = "\n".join(debate._dato(q, t) for q, t in dichos[-8:])
