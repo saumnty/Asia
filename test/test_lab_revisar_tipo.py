@@ -120,10 +120,10 @@ def test_flutter_no_ofrece_artex_y_deja_un_veredicto_con_la_tabla_de_fuentes(tmp
     enviados = []
     texto, llamadas, brain = revisar_movil(tmp_path, monkeypatch, c, delegar=lambda m: enviados.append(m) or RESPUESTA)
     assert llamadas == []
-    assert "Proyecto flutter (móvil): sin ARTEX" in texto and "VEREDICTO ÚNICO" in texto
+    assert "Proyecto flutter (móvil)." in texto and "VEREDICTO ÚNICO" in texto
     assert "SÓLIDO" not in texto.split("De dónde viene")[0], "sin evidencia dinámica nunca es SÓLIDO"
     assert "Frida: pendiente (requiere emulador o VM)" in texto
-    assert "Dart AOT" in texto and "ARTEX no se ofreció" in texto
+    assert "Dart AOT" in texto and "ARTEX" not in texto
     informe = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
     assert "| APK compilado (estático) |" in informe and "| Ghidra (librerías nativas) |" in informe and "| Código (análisis estático) |" in informe
     assert "| ARTEX" not in informe and "| Segunda opinión (Claude) |" in informe
@@ -135,7 +135,7 @@ def test_a_claude_solo_le_va_el_resumen_estructurado_del_movil(tmp_path, monkeyp
     enviados = []
     revisar_movil(tmp_path, monkeypatch, c, delegar=lambda m: enviados.append(m) or RESPUESTA)
     assert len(enviados) == 1
-    assert "móvil" in enviados[0] and "sin ARTEX" in enviados[0] and str(c) not in enviados[0] and "Rodolfo" not in enviados[0]
+    assert "móvil" in enviados[0] and "ARTEX" not in enviados[0] and "Spring" not in enviados[0] and str(c) not in enviados[0] and "Rodolfo" not in enviados[0]
     assert "no des SÓLIDO" in enviados[0]
 
 
@@ -164,7 +164,7 @@ def test_sin_ghidra_conectado_lo_dice_y_no_inventa(tmp_path, monkeypatch):
 def test_solo_motores_de_flutter_ghidra_no_abre_nada(tmp_path, monkeypatch):
     runner = RunnerGhidra()
     texto, _, _ = revisar_movil(tmp_path, monkeypatch, flutter(tmp_path), runner=runner)
-    assert runner.vistos == [] and "solo las del motor de Flutter" in texto
+    assert runner.vistos == [] and "solo las del motor de Flutter o de terceros" in texto
 
 
 def test_apk_indicado_con_el_argumento_y_no_el_de_build(tmp_path, monkeypatch):
@@ -208,3 +208,46 @@ def test_un_proyecto_web_ignora_apk_y_sigue_con_artex(tmp_path, monkeypatch):
     brain.ask_auditor = con_si([])
     texto = cableado.comando(brain, f'/laboratorio revisar "{tmp_path / "codigo"}" --apk "{tmp_path / "x.apk"}"')
     assert "--apk solo vale en un proyecto Android o Flutter" in texto and "sin ARTEX" not in texto.split("\n")[0]
+
+
+def test_ghidra_se_salta_las_librerias_de_terceros_conocidas_y_lo_dice(tmp_path, monkeypatch):
+    elf = b"\x7fELF" + b"\0" * 60
+    c = flutter(tmp_path, libs={"lib/arm64-v8a/libsodium.so": elf, "lib/arm64-v8a/libdartjni.so": elf, "lib/arm64-v8a/libsqlcipher.so": elf,
+                                "lib/arm64-v8a/libavcodec-59.so": elf, "lib/arm64-v8a/libflutter.so": elf, "lib/arm64-v8a/libmia.so": elf})
+    runner = RunnerGhidra()
+    texto, _, _ = revisar_movil(tmp_path, monkeypatch, c, runner=runner)
+    assert [v[1] for v in runner.vistos] == ["libmia.so"]
+    assert "se saltó librerías de terceros conocidas" in texto
+    for nombre in ("libsodium.so", "libdartjni.so", "libsqlcipher.so", "libavcodec-59.so", "libflutter.so"):
+        assert nombre in texto
+
+
+def test_clasificar_libs_separa_las_tuyas_de_las_de_terceros():
+    from types import SimpleNamespace
+    a = SimpleNamespace(datos={"librerias_nativas": ["lib/arm64-v8a/libsodium.so", "lib/arm64-v8a/libmia.so", "lib/x86/libmia.so",
+                                                      "lib/arm64-v8a/libapp.so", "lib/arm64-v8a/libFirebaseThing.so"]})
+    tuyas, saltadas = rt.clasificar_libs(a)
+    assert tuyas == ["lib/arm64-v8a/libmia.so"] and saltadas == ["libfirebasething.so", "libsodium.so"] or sorted(saltadas) == ["libfirebasething.so", "libsodium.so"]
+    assert rt.libs_utiles(a) == tuyas
+
+
+def test_la_jvm_de_ghidra_sin_cortafuegos_se_declara_pendiente_en_el_informe(tmp_path, monkeypatch):
+    c = flutter(tmp_path, libs={"lib/arm64-v8a/libmia.so": b"\x7fELF" + b"\0" * 60})
+    texto, _, _ = revisar_movil(tmp_path, monkeypatch, c, runner=RunnerGhidra())
+    informe = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    assert "Ghidra sin red de verdad: pendiente" in informe and "Firewall de Windows" in informe and "Ghidra sin red de verdad" in texto
+
+
+def test_el_informe_movil_no_lleva_textos_de_web(tmp_path, monkeypatch):
+    c = flutter(tmp_path)
+    enviados = []
+    respuesta = json.dumps({"veredicto": "PARCIAL", "razon": "ok", "riesgos": ["El almacenamiento local no se revisó"],
+                            "profundizar": [{"clase": "spring", "pista": "config Spring", "payloads": []}]})
+    texto, _, _ = revisar_movil(tmp_path, monkeypatch, c, delegar=lambda m: enviados.append(m) or respuesta)
+    informe = next((tmp_path / "informes").glob("revision-*.md")).read_text(encoding="utf-8")
+    for web in ("ARTEX", "Spring", "pentester", "clases sin evidencia", "prueba de informe hueco"):
+        assert web not in informe, web
+        assert web not in texto, web
+        assert web not in enviados[0], web
+    assert "código + APK + segunda opinión" in informe and "El almacenamiento local no se revisó" in informe
+    assert "auditor de seguridad de aplicaciones móviles" in enviados[0]

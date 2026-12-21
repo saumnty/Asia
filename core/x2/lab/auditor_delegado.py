@@ -73,8 +73,8 @@ def resumen_estructurado(resultados: dict, cobertura: list, avisos_extra: list =
     return "\n".join(L)[:MAX_ENVIO]
 
 
-def preparar(brain, resumen: str, extra: str = "") -> str:
-    return f"{INSTRUCCION.format(tokens=tope(brain), payloads=MAX_PAYLOADS)}{extra}\n\n<<<RESUMEN\n{resumen}\nRESUMEN>>>\n\nJSON:"
+def preparar(brain, resumen: str, extra: str = "", instruccion: str = "") -> str:
+    return f"{(instruccion or INSTRUCCION).format(tokens=tope(brain), payloads=MAX_PAYLOADS)}{extra}\n\n<<<RESUMEN\n{resumen}\nRESUMEN>>>\n\nJSON:"
 
 
 def juicio(texto) -> dict:
@@ -110,13 +110,14 @@ def juicio(texto) -> dict:
     return {"veredicto": v, "razon": informe._dato(datos.get("razon", ""), 300) or "", "pistas": pistas, "riesgos": riesgos}
 
 
-def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor", limpiar=None, detalle: str = ""):
+def pedir(brain, engine, ask, resumen: str, pedido=None, extra: str = "", origen: str = "laboratorio-auditor", limpiar=None, detalle: str = "",
+          instruccion: str = ""):
     """(juicio {}, aviso). UN llamado, con «sí». Sin delegado conectado, modo local o «no»: no sale nada.
     `pedido`, `extra` y `origen` los usa /laboratorio revisar (su proveedor ya comprobado, su instrucción extra y su origen)."""
     pedido = pedido or getattr(brain, "delegar_respuesta", None)
     if not callable(pedido):
         return {}, "No hay un delegado conectado (Claude Code por /delegar): el veredicto es solo el del código y el modelo local."
-    mensaje = preparar(brain, resumen, extra)
+    mensaje = preparar(brain, resumen, extra, instruccion)
     if callable(limpiar):
         mensaje = limpiar(mensaje)                    # el hash, el tamaño y el «sí» son de lo que de verdad sale
     paso = puerta(brain.settings, engine, Request(

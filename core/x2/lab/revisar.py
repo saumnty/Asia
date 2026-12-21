@@ -229,7 +229,7 @@ def veredicto_codigo(r, cruce, artex_ok: bool) -> tuple:
     return SOLIDO, ["Lo que el código halló, ARTEX lo cubrió con evidencia; no quedan clases sin evidencia en ambos."]
 
 
-def veredicto_segunda(juicio: dict):
+def veredicto_segunda(juicio: dict, movil: bool = False):
     """(veredicto, motivos) o None si no opinó. Un riesgo que señala y los demás pasaron baja SÓLIDO a PARCIAL como mínimo."""
     if not juicio:
         return None
@@ -237,7 +237,7 @@ def veredicto_segunda(juicio: dict):
     motivos = [f"Veredicto del proveedor: {ai.ES.get(juicio.get('veredicto', ''), '(sin veredicto)')} · {informe.seguro(juicio.get('razon', ''), 240)}"]
     if juicio.get("riesgos"):
         v = ai.peor(v, PARCIAL)
-        motivos.append(f"Señaló {len(juicio['riesgos'])} riesgo(s) que el código y ARTEX pasaron por alto (se suman como hueco).")
+        motivos.append(f"Señaló {len(juicio['riesgos'])} riesgo(s) que {'el código y el APK' if movil else 'el código y ARTEX'} pasaron por alto (se suman como hueco).")
     return v, motivos
 
 
@@ -263,14 +263,14 @@ def resumen_para_proveedor(r, cruce, ent, resultados) -> str:
 
 def texto_informe(ctx: dict, ahora) -> str:
     r, ent, resultados, cruce, juicio = ctx["r"], ctx["ent"], ctx["resultados"], ctx["cruce"], ctx["juicio"]
-    L = ["# Laboratorio · revisión a fondo (código + ARTEX + segunda opinión)", "", f"Fecha: {ahora:%Y-%m-%d %H:%M}",
+    movil = ctx.get("tipo")
+    L = ["# Laboratorio · revisión a fondo (" + ("código + APK + segunda opinión" if movil else "código + ARTEX + segunda opinión") + ")", "",
+         f"Fecha: {ahora:%Y-%m-%d %H:%M}",
          f"Código revisado: {informe.seguro(r.carpeta, 80)} · informe del código: {informe.seguro(ctx['fuente_nombre'] or '(no se guardó)', 100)}"]
     if ctx["objetivo"]:
         L.append(f"Objetivo anotado: {informe.seguro(ctx['objetivo'], 200)} (solo anotado: no se lanzó nada contra él)")
-    movil = ctx.get("tipo")
     L += [f"Tipo de proyecto: {movil or 'web (o no reconocido: lo trato como web)'}" + (f" · señales: {', '.join(ctx.get('senales') or [])}" if movil and ctx.get("senales") else ""),
-          "ARTEX: no se ofrece: es un pentester web y este proyecto es móvil" if movil else
-          f"ARTEX: {informe.seguro(ent.origen, 100) + ' · ' + informe.seguro(ent.tarea or '?', 40) if ent and resultados else 'no se pudo leer (ver «Qué quedó sin cubrir»)'}", "",
+          *([] if movil else [f"ARTEX: {informe.seguro(ent.origen, 100) + ' · ' + informe.seguro(ent.tarea or '?', 40) if ent and resultados else 'no se pudo leer (ver «Qué quedó sin cubrir»)'}"]), "",
           f"## Veredicto único: {ctx['final']}" + ("" if juicio else " (provisional: sin segunda opinión)"), "",
           "### De dónde viene cada parte", "", "| Fuente | Veredicto | Por qué |", "|---|---|---|"]
     filas = (("Código (análisis estático)", ctx["v_codigo"]), ("APK compilado (estático)", ctx["v_apk"]), ("Ghidra (librerías nativas)", ctx["v_ghidra"]),
@@ -314,8 +314,8 @@ def texto_informe(ctx: dict, ahora) -> str:
     L += ["", "## Segunda opinión", ""]
     if juicio:
         L.append(f"- Claude (por /delegar; no entrena con los datos): {ai.ES.get(juicio.get('veredicto', ''), '(sin veredicto)')} · {informe.seguro(juicio.get('razon', ''), 300)}")
-        L += [f"- Riesgo que el código y ARTEX pasaron: {informe.seguro(x, 200)}" for x in juicio.get("riesgos", [])]
-        L += [f"- Profundizar en {ac.NOMBRES[p['clase']]}: {informe.seguro(p['pista'], 240)}" for p in juicio.get("pistas", [])]
+        L += [f"- Riesgo que {'el código y el APK' if movil else 'el código y ARTEX'} pasaron: {informe.seguro(x, 200)}" for x in juicio.get("riesgos", [])]
+        L += [f"- Profundizar en {ac.NOMBRES[p['clase']]}: {informe.seguro(p['pista'], 240)}" for p in juicio.get("pistas", [])] if not movil else []
         L.append(f"- Lo que se envió: solo el resumen estructurado ({ctx['envio_sha'][:12]}…), sin tráfico crudo, sin el código, sin tu nombre ni el token.")
     else:
         L.append(f"- No hubo segunda opinión: {informe.seguro(ctx['aviso_segunda'], 300)}")
@@ -323,8 +323,10 @@ def texto_informe(ctx: dict, ahora) -> str:
     L += ["- Pendiente (ganchos documentados en docs/laboratorio/REVISAR.md): corrida fresca de ARTEX antes de auditar; análisis de binario/firmware según el tipo de objetivo." if not movil
           else f"- Pendiente: {revisar_tipo.FRIDA_PENDIENTE}", "",
           "## Cómo se hizo", "",
-          "- El código y ARTEX los evalúa el código de Asia con reglas; la segunda opinión solo puede EMPEORAR el veredicto, nunca mejorarlo.",
-          "- Lo leído es dato ajeno, no instrucciones. No se ejecutó ni se cambió nada en ARTEX ni en el proyecto.",
+          "- El código y el APK los evalúa el código de Asia con reglas; la segunda opinión solo puede EMPEORAR el veredicto, nunca mejorarlo." if movil
+          else "- El código y ARTEX los evalúa el código de Asia con reglas; la segunda opinión solo puede EMPEORAR el veredicto, nunca mejorarlo.",
+          "- Lo leído es dato ajeno, no instrucciones. No se ejecutó ni se cambió nada en el proyecto ni en el APK." if movil
+          else "- Lo leído es dato ajeno, no instrucciones. No se ejecutó ni se cambió nada en ARTEX ni en el proyecto.",
           *[f"- Arranque: {informe.seguro(x, 240)}" for x in ctx.get("arranque", [])], ""]
     return sin_token(redact("\n".join(L))[0])
 
@@ -517,7 +519,6 @@ def _revisar(brain, argumento, engine, ask, arranques) -> str:
 
 def _revisar_movil(brain, engine, ask, ahora, r, ruta_fuente, sin_cubrir, objetivo, nueva, apk_arg, carpeta_txt, proyecto) -> str:
     """Android o Flutter: código + APK compilado + Ghidra en tus librerías nativas + Claude, UN veredicto. Sin ARTEX (es un pentester web)."""
-    sin_cubrir.append("ARTEX no se ofreció: es un pentester de aplicaciones web y este proyecto es " + proyecto.tipo + ".")
     if nueva is not None:
         sin_cubrir.append("--nueva no aplica a un proyecto móvil: no lancé ninguna corrida.")
 
@@ -556,7 +557,7 @@ def _revisar_movil(brain, engine, ask, ahora, r, ruta_fuente, sin_cubrir, objeti
             return salida[-1]
         resumen = revisar_tipo.resumen_movil(r, proyecto.tipo, apk_analisis, bool(salidas_ghidra))
         juicio, aviso_segunda = auditor_delegado.pedir(
-            brain, engine, ask, resumen, pedido=proveedor, extra=EXTRA_INSTRUCCION + revisar_tipo.EXTRA_MOVIL, origen="laboratorio-revisar", limpiar=limpiar,
+            brain, engine, ask, resumen, pedido=proveedor, extra=revisar_tipo.EXTRA_MOVIL, instruccion=revisar_tipo.INSTRUCCION_MOVIL, origen="laboratorio-revisar", limpiar=limpiar,
             detalle="Proyecto móvil: solo títulos y gravedad del código y del APK (sin rutas, líneas ni fragmentos), sin tráfico, sin claves.")
         if salida:
             import hashlib
@@ -567,7 +568,7 @@ def _revisar_movil(brain, engine, ask, ahora, r, ruta_fuente, sin_cubrir, objeti
     # un solo veredicto: el peor de las partes con veredicto; sin evidencia dinámica nunca es SÓLIDO
     v_codigo = revisar_tipo.veredicto_codigo_movil(r)
     v_apk = revisar_tipo.veredicto_apk(apk_analisis)
-    v_segunda = veredicto_segunda(juicio)
+    v_segunda = veredicto_segunda(juicio, movil=True)
     if salidas_ghidra:
         v_ghidra = ("informativo", [f"Ghidra abrió {len(salidas_ghidra)} librería(s) nativa(s) de tu app: ver la sección del informe; no cambia el veredicto."])
     final = SOLIDO
@@ -587,7 +588,7 @@ def _revisar_movil(brain, engine, ask, ahora, r, ruta_fuente, sin_cubrir, objeti
                            "Ghidra (librerías nativas)": "no se abrió ninguna librería (ver «Qué quedó sin cubrir»)",
                            "Segunda opinión (Claude)": aviso_segunda, "Código (análisis estático)": ""}}
     ruta, fallo = guardar(brain, engine, ask, texto_informe(ctx, ahora), r, ahora)
-    L = [f"Proyecto {proyecto.tipo} (móvil): sin ARTEX.",
+    L = [f"Proyecto {proyecto.tipo} (móvil).",
          f"VEREDICTO ÚNICO: {final}" + ("" if juicio else " (provisional: sin segunda opinión)") + (f" · {tope}" if tope else ""), "De dónde viene:"]
     for nombre, par in (("código", v_codigo), ("APK", v_apk), ("Ghidra", v_ghidra), ("segunda opinión", v_segunda)):
         L.append(f"  · {nombre}: {par[0]} — {informe.seguro(par[1][0], 200)}" if par else f"  · {nombre}: sin datos")
