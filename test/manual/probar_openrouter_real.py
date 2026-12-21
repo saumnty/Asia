@@ -30,7 +30,7 @@ def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=No
         print(f"Falta {orr.VARIABLE} en el entorno (no en settings). Ej.: $env:{orr.VARIABLE} = '...' y vuelve a correr.")
         return 3
 
-    modelo = _valor(argv, "--modelo")
+    modelo, libres = _valor(argv, "--modelo"), []
 
     if not modelo or "--listar" in argv:
         try:
@@ -51,8 +51,15 @@ def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=No
             print("No hay ningún modelo :free disponible ahora: no se envía nada. Pasa uno con --modelo.")
             return 1
 
-        modelo = libres[0]
-        print(f"Elijo el primero de la lista (el de más contexto): {modelo}")
+        t = tope or orr.Tope.desde({})
+        modelo = orr.siguiente_libre(libres, t)
+
+        if not modelo:
+            print("Todos los :free de la lista esperan por un 429: no se envía nada. Pasa uno con --modelo o espera.")
+            return 1
+
+        previo = modelo in t.estado()["buenos"]
+        print(f"Elijo {modelo} ({'ya respondió antes' if previo else 'el primero de la lista: el de más contexto'}).")
 
     if not orr.es_gratis(modelo):
         print(f"«{modelo}» no es :free; esta prueba solo usa modelos :free.")
@@ -66,14 +73,20 @@ def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=No
         return 2
 
     try:
-        r = orr.responder(ajustes, engine or PermissionEngine(), [{"role": "user", "content": PREGUNTA}], ("publica",),
-                          lambda p, d: ("sí", "texto"), entorno=entorno, transporte=transporte, tope=tope)
+        r = orr.responder_con_relevo(ajustes, engine or PermissionEngine(), [{"role": "user", "content": PREGUNTA}], ("publica",),
+                                     lambda p, d: print(f"\n{p}") or (("sí", "texto") if "--si" in argv or input("¿«si»? ").strip().lower() in ("si", "sí")
+                                                                    else ("no", "texto")),
+                                     entorno=entorno, transporte=transporte, tope=tope, lista=(lambda: libres) if libres else None, modelo=modelo)
     except RuntimeError as error:
         print(f"FALLA: {error}")
         return 1
 
-    print(f"Respondió el modelo: {r.modelo or '(ninguno: simulado)'}\nRespuesta: {r.texto[:200]}\n{orr.resumen(ajustes, tope)}")
-    ok = (not r.simulado) and "56" in r.texto
+    if not r.enviado:                  # no se envió (tu «no», un tope, el modo local): no es un simulacro, y se dice por qué
+        print(f"No se envió nada: {r.texto}\n{orr.resumen(ajustes, tope)}")
+        return 1
+
+    print(f"Respondió el modelo: {r.modelo}\nRespuesta: {r.texto[:200]}\n{orr.resumen(ajustes, tope)}")
+    ok = "56" in r.texto
     print("OK: respondió un modelo :free." if ok else "No quedó confirmado: mira el texto.")
     return 0 if ok else 1
 

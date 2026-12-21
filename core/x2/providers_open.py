@@ -125,6 +125,7 @@ class Respuesta:
     proveedor: str
     simulado: bool
     modelo: str = ""        # el modelo que de verdad respondió (lo dice el servicio), "" si no se sabe
+    enviado: bool = False   # True solo si algo salió de esta máquina y volvió una respuesta; un «no enviado» NO es un simulacro
 
 
 def completar(settings, engine, mensajes, dificultad, etiquetas=(), ask=None, transporte=None, entorno=None,

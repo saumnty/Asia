@@ -272,7 +272,7 @@ def test_el_script_elige_un_free_de_la_lista_y_pregunta_con_red_grabada(tmp_path
     codigo = modulo.main(["--si"], engine=motor, transporte=t, transporte_modelos=lambda u, c, to: (200, LISTA), entorno=ENTORNO,
                          tope=orr.Tope(tmp_path / "estado.json"))
     salida = capsys.readouterr().out
-    assert codigo == 0 and "Elijo el primero de la lista" in salida and "b/grande:free" in salida and t.llamadas == 1
+    assert codigo == 0 and "Elijo b/grande:free" in salida and "b/grande:free" in salida and t.llamadas == 1
     assert CLAVE not in salida and json.loads(t.enviado)["model"] == "b/grande:free"
 
 
@@ -287,3 +287,113 @@ def test_el_script_listar_no_pregunta_nada(tmp_path, capsys):
     t = Transporte()
     codigo = modulo.main(["--listar"], transporte=t, transporte_modelos=lambda u, c, to: (200, LISTA), entorno=ENTORNO)
     assert codigo == 0 and t.llamadas == 0 and "a/pequeno:free" in capsys.readouterr().out
+
+
+# ---------- lote del 20-dic: 429 por modelo, cuerpo visible, relevo con tu «sí», sin simulacro falso, preferir los que respondieron
+
+class Por429:
+    """Transporte que contesta según el modelo pedido: 429 para los de `malos`, 200 para el resto."""
+    def __init__(self, malos=(), cuerpo=b'{"error": {"message": "Provider returned error: temporarily rate-limited upstream"}}'):
+        self.malos, self.cuerpo, self.vistos = set(malos), cuerpo, []
+
+    def __call__(self, url, cabeceras, cuerpo, timeout):
+        modelo = json.loads(cuerpo)["model"]
+        self.vistos.append(modelo)
+        if modelo in self.malos:
+            return 429, self.cuerpo
+        return 200, json.dumps({"model": modelo, "choices": [{"message": {"content": "56"}}], "usage": {"cost": 0}}).encode()
+
+
+def con_modelo(modelo):
+    return Ajustes({**ON, "openrouter_2x": {"modelo": modelo}})
+
+
+def test_un_429_bloquea_solo_ese_modelo_y_otro_free_sigue_libre(tmp_path):
+    tope = orr.Tope(tmp_path / "e.json")
+    t = Por429({"a/uno:free"})
+    with pytest.raises(orr.Limite429) as e:
+        pedir(tmp_path, ajustes=con_modelo("a/uno:free"), t=t, tope=tope)
+    assert e.value.modelo == "a/uno:free" and not e.value.cuenta
+    assert tope.bloqueado("a/uno:free") and not tope.bloqueado("b/dos:free")
+    r, _, _ = pedir(tmp_path, ajustes=con_modelo("b/dos:free"), t=t, tope=tope)
+    assert r.enviado and r.modelo == "b/dos:free"
+    r2, _, _ = pedir(tmp_path, ajustes=con_modelo("a/uno:free"), t=t, tope=tope)       # el mismo modelo sigue esperando, sin tocar la red
+    assert not r2.enviado and "para ese modelo" in r2.texto and t.vistos.count("a/uno:free") == 1
+
+
+@pytest.mark.parametrize("cuerpo", [b'{"error": {"message": "Rate limit exceeded: free-models-per-day"}}',
+                                    b'{"error": {"message": "Rate limit exceeded: free-models-per-min"}}'])
+def test_si_el_servicio_dice_que_el_limite_es_de_la_cuenta_se_espera_para_todos(tmp_path, cuerpo):
+    tope = orr.Tope(tmp_path / "e.json")
+    with pytest.raises(orr.Limite429) as e:
+        pedir(tmp_path, ajustes=con_modelo("a/uno:free"), t=Por429({"a/uno:free"}, cuerpo), tope=tope)
+    assert e.value.cuenta and tope.bloqueado("cualquier/otro:free")
+
+
+def test_el_cuerpo_del_429_se_muestra_sin_la_clave(tmp_path):
+    cuerpo = json.dumps({"error": {"message": f"Provider X temporarily rate-limited, key {CLAVE}"}}).encode()
+    with pytest.raises(orr.Limite429) as e:
+        pedir(tmp_path, ajustes=con_modelo("a/uno:free"), t=Por429({"a/uno:free"}, cuerpo))
+    assert "temporarily rate-limited" in str(e.value) and CLAVE not in str(e.value) and "429" in str(e.value)
+
+
+def test_tras_un_429_se_ofrece_con_tu_si_el_siguiente_free_y_se_usa(tmp_path):
+    preguntas, t = [], Por429({"a/uno:free"})
+
+    def ask(p, d):
+        preguntas.append(p)
+        return "sí", "texto"
+
+    r = orr.responder_con_relevo(con_modelo("a/uno:free"), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "¿7 por 8?"}], (), ask,
+                                 ENTORNO, t, orr.Tope(tmp_path / "e.json"), lista=lambda: ["a/uno:free", "b/dos:free", "c/tres:free"])
+    assert t.vistos == ["a/uno:free", "b/dos:free"] and r.modelo == "b/dos:free" and r.enviado
+    assert len(preguntas) == 2 and "a/uno:free" in preguntas[1] and "429" in preguntas[1] and "b/dos:free" in preguntas[1]
+
+
+def test_si_dices_que_no_al_relevo_no_se_envia_nada_mas(tmp_path):
+    t, respuestas = Por429({"a/uno:free"}), iter([("sí", "texto"), ("no", "texto")])
+    r = orr.responder_con_relevo(con_modelo("a/uno:free"), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "x"}], (),
+                                 lambda p, d: next(respuestas), ENTORNO, t, orr.Tope(tmp_path / "e.json"), lista=lambda: ["a/uno:free", "b/dos:free"])
+    assert t.vistos == ["a/uno:free"] and not r.enviado and r.texto.startswith("No enviado")
+
+
+def test_el_relevo_es_uno_solo_nunca_un_bucle(tmp_path):
+    t = Por429({"a/uno:free", "b/dos:free", "c/tres:free"})
+    with pytest.raises(orr.Limite429):
+        orr.responder_con_relevo(con_modelo("a/uno:free"), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "x"}], (),
+                                 lambda p, d: ("sí", "texto"), ENTORNO, t, orr.Tope(tmp_path / "e.json"),
+                                 lista=lambda: ["a/uno:free", "b/dos:free", "c/tres:free"])
+    assert t.vistos == ["a/uno:free", "b/dos:free"]
+
+
+def test_no_hay_relevo_si_el_limite_es_de_la_cuenta_ni_si_no_hay_otro_libre(tmp_path):
+    t = Por429({"a/uno:free"}, b'{"error": {"message": "free-models-per-day"}}')
+    with pytest.raises(orr.Limite429):
+        orr.responder_con_relevo(con_modelo("a/uno:free"), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "x"}], (),
+                                 lambda p, d: ("sí", "texto"), ENTORNO, t, orr.Tope(tmp_path / "e.json"), lista=lambda: ["a/uno:free", "b/dos:free"])
+    assert t.vistos == ["a/uno:free"]
+    t = Por429({"a/uno:free"})
+    with pytest.raises(orr.Limite429) as e:
+        orr.responder_con_relevo(con_modelo("a/uno:free"), PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "x"}], (),
+                                 lambda p, d: ("sí", "texto"), ENTORNO, t, orr.Tope(tmp_path / "f.json"), lista=lambda: ["a/uno:free"])
+    assert "No hay otro modelo" in str(e.value) and t.vistos == ["a/uno:free"]
+
+
+def test_se_prefieren_los_que_ya_respondieron_y_se_saltan_los_que_esperan(tmp_path):
+    tope = orr.Tope(tmp_path / "e.json")
+    assert orr.siguiente_libre(["a/uno:free", "b/dos:free"], tope) == "a/uno:free"
+    tope.respondio("b/dos:free")
+    assert orr.siguiente_libre(["a/uno:free", "b/dos:free"], tope) == "b/dos:free"
+    tope.bloquear(modelo="b/dos:free", cuenta=False)
+    assert orr.siguiente_libre(["a/uno:free", "b/dos:free"], tope) == "a/uno:free"
+    assert orr.siguiente_libre(["a/uno:free"], tope, excluir=("a/uno:free",)) == ""
+    assert "b/dos:free" in orr.resumen(Ajustes(ON), tope)           # /proveedores dice quién espera
+
+
+def test_un_no_enviado_no_se_confunde_con_un_simulacro(tmp_path):
+    r, _, _ = pedir(tmp_path, ask=lambda p, d: ("no", "texto"))
+    assert not r.enviado and r.texto.startswith("No enviado")
+    r, _, _ = pedir(tmp_path)
+    assert r.enviado and not r.simulado
+    r, _, _ = pedir(tmp_path, entorno={})
+    assert r.simulado and not r.enviado

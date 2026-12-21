@@ -5,8 +5,10 @@
   (se cambia por «el usuario»); pasa por el filtro de secretos, pide tu «sí» por el motor y deja bitácora sin texto.
 - Solo modelos que terminan en «:free». Con `settings["openrouter_2x"]["usd_mes"]` > 0 (tú lo subes) se admiten otros, con
   ese tope mensual; el valor por defecto es 0 y un valor ilegible también vale 0. `pedidos_dia` solo puede bajar el techo.
-- Límite diario o error 429: el pedido se cuenta ANTES de enviarse, un 429 bloquea más envíos un rato (o el resto del día
-  si el servicio habla de límite diario) y NUNCA se reintenta solo. Un solo intento por pregunta.
+- Límite diario o error 429: el pedido se cuenta ANTES de enviarse y NUNCA se reintenta solo. El bloqueo es POR MODELO (un :free
+  saturado no apaga a los demás); solo es de toda la cuenta si el servicio dice que lo es (límite diario o por minuto de los gratis).
+  Tras un 429 de un modelo, `responder_con_relevo` ofrece (con tu «sí») UN solo :free más de la lista; nunca un bucle.
+- Cuando no hay modelo en settings se prefieren los que ya respondieron antes (los guarda estado.json).
 - Anota qué modelo respondió (el que devuelve el servicio) en data/openrouter/estado.json; /proveedores lo muestra.
 """
 import json
@@ -32,10 +34,12 @@ VARIABLE = "OPENROUTER_API_KEY"
 ARCHIVO = paths.DATA_DIR / "openrouter" / "estado.json"
 TECHO_PEDIDOS_DIA = 50              # supuesto del plan gratis sin saldo: sin verificar; confirma en tu cuenta
 BLOQUEO_429 = timedelta(minutes=15)
+MAX_BUENOS = 10                     # modelos :free que ya respondieron, para preferirlos
 URL_MODELOS = "https://openrouter.ai/api/v1/models"
 URL_MODELOS_USUARIO = "https://openrouter.ai/api/v1/models/user"     # los que tu cuenta permite (sin verificar: si falla se usa la pública)
 SIN_MODELO = ("simulado: no hay modelo elegido (openrouter_2x.modelo en settings). Corre scripts\\x2\\probar_openrouter_real.ps1 --listar "
               "para ver los :free que hay ahora; no hay ninguno fijo en el código")
+LIMITES_DE_CUENTA = (b"free-models-per", b"account", b"credits", b"key limit")        # un 429 así no se arregla cambiando de modelo
 NO_VA = ETIQUETAS_SENSIBLES | {"confidencial", "codigo_apps", "apps", "nombre", "codigo", "sensible", "privado", "personal", "privada", "datos_personales"}
 
 
@@ -46,6 +50,14 @@ SIN_CLAVE = "simulado: falta OPENROUTER_API_KEY en el entorno; no se envió nada
 
 class ErrorOpenRouter(RuntimeError):
     """Nunca lleva la clave ni el contenido."""
+
+
+class Limite429(RuntimeError):
+    """El servicio dijo 429. `cuenta` = el límite es de toda la cuenta (no sirve otro modelo); `modelo` el que lo recibió."""
+
+    def __init__(self, mensaje, modelo="", cuenta=False):
+        super().__init__(mensaje)
+        self.modelo, self.cuenta = modelo, cuenta
 
 
 def es_gratis(modelo) -> bool:
@@ -79,7 +91,7 @@ class Tope:
     def _leer(self) -> dict:
         ahora = self.reloj()
         base = {"dia": ahora.strftime("%Y-%m-%d"), "pedidos": 0, "mes": ahora.strftime("%Y-%m"), "usd": 0.0,
-                "bloqueado_hasta": "", "modelo": "", "modelo_en": ""}
+                "bloqueado_hasta": "", "modelo": "", "modelo_en": "", "bloqueos": {}, "buenos": []}
 
         if not self.archivo.exists():
             return base
@@ -102,6 +114,10 @@ class Tope:
         for k in ("bloqueado_hasta", "modelo", "modelo_en"):
             base[k] = str(d.get(k) or "")
 
+        ahora_s = ahora.isoformat(timespec="seconds")
+        bloqueos = d.get("bloqueos") if isinstance(d.get("bloqueos"), dict) else {}
+        base["bloqueos"] = {str(m)[:120]: str(h) for m, h in bloqueos.items() if str(h) > ahora_s}
+        base["buenos"] = [str(m)[:120] for m in (d.get("buenos") if isinstance(d.get("buenos"), list) else [])[:MAX_BUENOS]]
         return base
 
     def _bloqueo(self):
@@ -142,18 +158,27 @@ class Tope:
         try:
             return self._leer()
         except ErrorOpenRouter:
-            return {"pedidos": self.pedidos_dia, "usd": 0.0, "bloqueado_hasta": "", "modelo": "", "modelo_en": ""}
+            return {"pedidos": self.pedidos_dia, "usd": 0.0, "bloqueado_hasta": "", "modelo": "", "modelo_en": "", "bloqueos": {}, "buenos": []}
 
-    def reservar(self):
-        """Cuenta un pedido o lanza ErrorOpenRouter sin contarlo si ya no cabe o hay bloqueo."""
+    def reservar(self, modelo=""):
+        """Cuenta un pedido o lanza ErrorOpenRouter sin contarlo si ya no cabe o hay bloqueo (de la cuenta o de ese modelo)."""
         with self._bloqueo():
-            self._reservar()
+            self._reservar(modelo)
 
-    def _reservar(self):
+    def bloqueado(self, modelo) -> bool:
+        """¿Ese modelo (o toda la cuenta) está esperando por un 429 ahora mismo?"""
+        d = self.estado()
+        return bool(d["bloqueado_hasta"] and self.reloj().isoformat(timespec="seconds") < d["bloqueado_hasta"]) or str(modelo) in d["bloqueos"]
+
+    def _reservar(self, modelo=""):
         d = self._leer()
 
         if d["bloqueado_hasta"] and self.reloj().isoformat(timespec="seconds") < d["bloqueado_hasta"]:
-            raise ErrorOpenRouter(f"el servicio me dijo 429: espero hasta {d['bloqueado_hasta'][11:16]} (sin reintentar)")
+            raise ErrorOpenRouter(f"el servicio me dijo 429 para toda la cuenta: espero hasta {d['bloqueado_hasta'][11:16]} (sin reintentar)")
+
+        if modelo and str(modelo) in d["bloqueos"]:
+            raise ErrorOpenRouter(f"«{modelo}» dio 429: espero hasta {d['bloqueos'][str(modelo)][11:16]} para ese modelo (sin reintentar); "
+                                  "otro :free sí puede responder")
 
         if d["pedidos"] + 1 > self.pedidos_dia:
             raise ErrorOpenRouter(f"tope de {self.pedidos_dia} pedidos por día")
@@ -161,16 +186,27 @@ class Tope:
         d["pedidos"] += 1
         self._guardar(d)
 
-    def bloquear(self, hasta_manana=False):
+    def bloquear(self, hasta_manana=False, modelo="", cuenta=True):
+        """429. Con `cuenta` (o sin modelo) se espera para toda la cuenta; si no, solo para ese modelo."""
         d = self._leer()
         ahora = self.reloj()
-        d["bloqueado_hasta"] = ((ahora + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-                                if hasta_manana else ahora + BLOQUEO_429).isoformat(timespec="seconds")
+        hasta = ((ahora + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                 if hasta_manana else ahora + BLOQUEO_429).isoformat(timespec="seconds")
+
+        if cuenta or not modelo:
+            d["bloqueado_hasta"] = hasta
+        else:
+            d["bloqueos"][str(modelo)[:120]] = hasta
+
         self._guardar(d)
 
     def respondio(self, modelo, usd=0.0):
         d = self._leer()
         d["modelo"], d["modelo_en"] = str(modelo)[:120], self.reloj().isoformat(timespec="seconds")
+
+        if usd <= 0 and es_gratis(modelo):                  # el último que respondió va primero; los demás siguen
+            d["buenos"] = [str(modelo)[:120], *[m for m in d["buenos"] if m != str(modelo)[:120]]][:MAX_BUENOS]
+
         d["usd"] = round(d["usd"] + max(0.0, float(usd or 0.0)), 6)
         self._guardar(d)
 
@@ -299,8 +335,9 @@ def modelos_gratis(entorno=None, transporte=None, timeout=30.0) -> tuple:
 
 
 def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, transporte=None, tope=None,
-              nombres=None, timeout=60.0) -> Respuesta:
-    """Una pregunta a OpenRouter, un solo intento. Devuelve Respuesta(texto, proveedor, simulado, modelo)."""
+              nombres=None, timeout=60.0, modelo=None, motivo_relevo="") -> Respuesta:
+    """Una pregunta a OpenRouter, un solo intento. Devuelve Respuesta(texto, proveedor, simulado, modelo, enviado).
+    `modelo` fuerza uno (el relevo tras un 429); `motivo_relevo` va delante de la pregunta del «sí»."""
     entorno = os.environ if entorno is None else entorno
 
     def simulada(motivo):
@@ -318,7 +355,7 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
         return simulada(SIN_CLAVE)
 
     tope = tope or Tope.desde(settings)
-    modelo = _modelo_elegido(settings)
+    modelo = str(modelo).strip() if modelo else _modelo_elegido(settings)
 
     if not modelo:
         return simulada(SIN_MODELO)
@@ -340,14 +377,15 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
 
     enviados = [{**m, "content": pv.sin_nombre(redact(str(m.get("content", "")))[0], list(nombres))} for m in mensajes]
     paso = puerta(settings, engine, Request("proveedor:openrouter", "enviar", "openrouter", nivel=RED, origen="asia",
-                                             pregunta=f"¿Envío esto a OpenRouter ({modelo}, nube gratis)?",
+                                             pregunta=(f"{motivo_relevo} ¿Lo intento con {modelo} (nube gratis)?" if motivo_relevo
+                                                       else f"¿Envío esto a OpenRouter ({modelo}, nube gratis)?"),
                                              detalle=" ".join(str(m["content"]) for m in enviados)[:1500]), ask, red=True)
 
     if not paso:
         return Respuesta("No enviado: " + (paso.motivo or "sin tu «sí»"), "openrouter", True)
 
     try:
-        tope.reservar()                 # se cuenta antes de enviar, también si falla
+        tope.reservar(modelo)           # se cuenta antes de enviar, también si falla
     except ErrorOpenRouter as error:
         return Respuesta(f"No enviado: {error}", "openrouter", True)
 
@@ -364,10 +402,14 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
             raise ErrorOpenRouter(f"fallo de transporte ({type(error).__name__})") from None
 
         if estado == 429:
-            diario = b"per-day" in (datos or b"").lower() or b"daily" in (datos or b"").lower()
-            tope.bloquear(hasta_manana=diario)
-            raise ErrorOpenRouter("OpenRouter respondió 429 (límite " + ("diario" if diario else "por minuto")
-                                  + "): no reintento, espero")
+            bajo = (datos or b"").lower()
+            diario = b"per-day" in bajo or b"daily" in bajo or b"per day" in bajo
+            cuenta = diario or any(k in bajo for k in LIMITES_DE_CUENTA)
+            tope.bloquear(hasta_manana=diario, modelo=modelo, cuenta=cuenta)
+            motivo = _mensaje(datos)
+            motivo = redact(motivo.replace(clave, "***"))[0]
+            raise Limite429(f"OpenRouter respondió 429 con «{modelo}» (límite {'diario de la cuenta' if diario else 'de la cuenta' if cuenta else 'de ese modelo'})"
+                            + (f": «{motivo}»" if motivo else "") + ". No reintento solo.", modelo, cuenta)
 
         if not isinstance(estado, int) or not 200 <= estado < 300:
             raise ErrorOpenRouter(error_http(estado, datos, clave))
@@ -387,7 +429,9 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
 
         tope.respondio(quien, usd if not es_gratis(quien) else 0.0)
         ok = True
-        return Respuesta(str(texto) if isinstance(texto, str) else "", "openrouter", False, quien)
+        return Respuesta(str(texto) if isinstance(texto, str) else "", "openrouter", False, quien, True)
+    except Limite429 as error:
+        raise Limite429(str(error).replace(clave, "***"), error.modelo, error.cuenta) from None
     except ErrorOpenRouter as error:
         raise RuntimeError(str(error).replace(clave, "***")) from None
     finally:
@@ -397,10 +441,46 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
             pass
 
 
+def siguiente_libre(libres, tope, excluir=()) -> str:
+    """El :free que usaría ahora: primero los que ya respondieron antes, luego el orden de la lista; sin los excluidos ni los que esperan un 429."""
+    estado = tope.estado()
+    fuera = {str(m) for m in excluir}
+    libres = [m for m in libres if es_gratis(m) and m not in fuera and not tope.bloqueado(m)]
+    previos = [m for m in estado["buenos"] if m in libres]
+    return (previos or libres or [""])[0]
+
+
+def responder_con_relevo(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, transporte=None, tope=None,
+                         nombres=None, timeout=60.0, lista=None, modelo=None) -> Respuesta:
+    """Como `responder`, pero si un modelo da 429 (y el límite no es de toda la cuenta) ofrece UNA vez el siguiente :free de la lista,
+    con tu «sí» (la pregunta lo dice). Un segundo 429, o que no haya otro, termina con el error: nunca hay un bucle."""
+    tope = tope or Tope.desde(settings)
+    comunes = dict(etiquetas=etiquetas, ask=ask, entorno=entorno, transporte=transporte, tope=tope, nombres=nombres, timeout=timeout)
+
+    try:
+        return responder(settings, engine, mensajes, modelo=modelo, **comunes)
+    except Limite429 as primero:
+        if primero.cuenta:
+            raise
+
+        try:
+            libres = lista() if callable(lista) else modelos_gratis(entorno)[0]
+        except ErrorOpenRouter:
+            raise primero from None
+
+        otro = siguiente_libre(libres, tope, excluir=(primero.modelo,))
+
+        if not otro:
+            raise Limite429(str(primero) + " No hay otro modelo :free libre en la lista ahora.", primero.modelo, False) from None
+
+        return responder(settings, engine, mensajes, modelo=otro, motivo_relevo=f"«{primero.modelo}» dio 429.", **comunes)
+
+
 def resumen(settings, tope=None) -> str:
     """Una línea para /proveedores: qué modelo respondió la última vez y cuánto queda del día."""
     tope = tope or Tope.desde(settings)
     e = tope.estado()
     ultimo = f"último modelo que respondió: {e['modelo']} ({e['modelo_en'][:16].replace('T', ' ')})" if e["modelo"] \
         else "aún no ha respondido ninguno"
-    return f"OpenRouter: {ultimo} · pedidos hoy {e['pedidos']}/{tope.pedidos_dia} · gasto del mes {e['usd']:.2f}/{tope.usd_mes:.2f} USD"
+    esperan = f" · esperando por 429: {', '.join(sorted(e['bloqueos']))}" if e.get("bloqueos") else ""
+    return f"OpenRouter: {ultimo} · pedidos hoy {e['pedidos']}/{tope.pedidos_dia} · gasto del mes {e['usd']:.2f}/{tope.usd_mes:.2f} USD{esperan}"
