@@ -957,6 +957,12 @@ def show_state(window, state, levels=()):
     if send is not None and getattr(window, "con_estado", False):
         send(state, levels)
 
+    try:        # la app de escritorio de 2.x sigue a la voz (no hace nada si el servicio está apagado)
+        from core.x2 import escritorio
+        escritorio.publicar_estado(state)
+    except Exception:
+        pass
+
 
 LEVEL_EVERY = 0.12      # segundos entre una onda y la siguiente (no se manda cada tramo de 32 ms)
 
