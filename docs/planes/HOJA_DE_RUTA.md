@@ -225,9 +225,14 @@ ASIA 2.0 ✅ (etiqueta v2.0, ec37d25, 15-dic; push hecho)
         ✅ 8-dic: respaldo de Gemini en la extracción de aprender (2.x)
         🔄 14-dic: niveles en Brain (/preguntar, /subir); simulado, sin probar por Santiago; sin cliente
            real. M, aprendizaje y delegación siguen sin usar la capa
-        🔄 20-dic, cliente real de OpenRouter (rama x2-conectar, `core/x2/openrouter_real.py`): solo modelos :free, 0 USD, tope de pedidos al día, 429 sin
-           reintentos, nada sensible ni tu nombre, con tu «sí» y bitácora; /proveedores muestra qué modelo respondió. Simulado: falta tu
-           prueba real (`scripts\x2\probar_openrouter_real.ps1`, filas F de PRUEBAS_SEMANA) y las tarifas reales
+        ✅ 20-dic, probado por ti, cliente real de OpenRouter (rama x2-conectar, `core/x2/openrouter_real.py`): solo modelos :free, 0 USD, tope de pedidos al día, 429 sin
+           reintentos, nada sensible ni tu nombre, con tu «sí» y bitácora; /proveedores muestra qué modelo respondió. Probado por ti el 20-dic
+           (`scripts\x2\probar_openrouter_real.ps1`); sin modelo fijo (se elige de la lista de :free), la espera por 429 es por modelo y se
+           ofrece con tu «sí» el siguiente :free. Sin verificar: el techo de 50 pedidos al día (confírmalo en tu cuenta)
+        🔄 20-dic, escalón 2 con Gemini CLI por tu plan de Google AI Pro (`core/x2/gemini_cli.py`, `docs/GEMINI_CLI.md`): solo respuesta, sin
+           herramientas ni repo, carpeta vacía y HOME propio, tope de tiempo, secretos y nombre tapados, bitácora; nunca sensible, emocional,
+           confidencial ni código de tus apps. Orden: OpenRouter :free → Gemini CLI → Gemini API gratis. Simulado; la instalación
+           (`scripts\x2\instalar_gemini_cli.ps1`) y el inicio de sesión los haces tú: falta tu prueba (filas K de PRUEBAS_SEMANA)
         ✅ 12-dic, tu jerarquía: fácil = Ollama local; sencillo = Gemini gratis
            (nunca datos sensibles ni emocionales, solo con tu sí, con tope y
            bitácora); muy difícil = Claude Code por delegación con tu sí
@@ -303,8 +308,8 @@ ESTADO REAL AL 20-dic-2026  (✅ = hecho Y probado por ti o con prueba real en t
     opinión en /laboratorio revisar (20-dic); sin Gemini gratis para nada sensible
  🔄 Avatar bóxer (rama avatar-boxer, NO fusionada): ficha de referencia, diseño (2x_DISENO.md, sección 23) y script paramétrico de
     Blender (Asia no lo ejecuta); SIN probar por ti
- 🔄 Brave real (fusionada en la rama x2-conectar, sin push): código con tope de consultas y de gasto, clave solo del entorno y ≥ 2 fuentes
-    independientes; script `scripts\x2\probar_brave_real.ps1` (una consulta); simulado, sin clave; falta tu prueba real (E1, ver PRÓXIMOS)
+ ✅ Brave real, probado por ti el 20-dic (fusionada en la rama x2-conectar, sin push): código con tope de consultas y de gasto, clave solo del entorno y ≥ 2 fuentes
+    independientes; script `scripts\x2\probar_brave_real.ps1` (una consulta); probado el 20-dic con tu clave; falta confirmar el precio y las condiciones en tu cuenta
  🔄 20-dic, rama x2-conectar (sin push, sin tocar settings.json ni defaults.json, nada instalado; todo simulado salvo tu prueba): `/bots` con rol,
     instrucciones y herramientas limitadas (reunión de 2 o 3 bots por turnos, en vivo, lo dicho es dato) · Z5 traducción en vivo (Whisper en
     inglés → qwen3 local → subtítulos, con `--timing`) · `/laboratorio revisar` por tipo de proyecto (web, Android, Flutter con APK, Ghidra en
@@ -313,7 +318,7 @@ ESTADO REAL AL 20-dic-2026  (✅ = hecho Y probado por ti o con prueba real en t
     MCP y skills solo con aprobación, esqueleto de bots personalizados
 
 PRÓXIMOS (20-dic)
- ⬜ Brave real: precio y condiciones, BRAVE_API_KEY en el entorno y prueba real con ≥ 2 fuentes independientes (código en x2-conectar:
+ ✅ Brave real, probado el 20-dic con BRAVE_API_KEY en el entorno y ≥ 2 fuentes independientes; falta confirmar precio y condiciones (código en x2-conectar:
     `scripts\x2\probar_brave_real.ps1`; el simulado de /buscar --web del 12-dic ya existe)
  🔄 Z5 traducción en vivo (código y prueba simulada en x2-conectar, `scripts\x2\probar_traduccion_vivo.ps1 --timing`; falta tu prueba con un video, filas H): escucha una conversación en inglés (audio de la reunión) y muestra subtítulos en español en la ventanita;
     todo local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y ~1,7 GB de RAM libre va con retraso de unos segundos;
