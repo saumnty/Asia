@@ -13,7 +13,7 @@
 """
 from core.actions.models import command_text, set_session
 from core.audit import summary as audit_summary
-from core.confidential import LOCAL_MODE, NORMAL_MODE, OPEN_MODE, exportable_en_sesion, is_open_mode
+from core.confidential import LOCAL_MODE, NORMAL_MODE, OPEN_MODE, exportable_en_sesion, is_local_mode, is_open_mode
 from core.permissions import puente
 from core.provenance import labels_of
 
@@ -137,6 +137,9 @@ class ConfidentialActions:
 
     def prepare_session(self, router):
         """«permitir envíos esta sesión»: un sí que vale hasta que cierres Asia (o digas «modo local» o «no permitir envíos»)."""
+        if is_local_mode(self.settings):
+            return 'Estás en modo local: no sale nada de esta máquina. Escribe "modo normal" y luego "permitir envíos esta sesión".'
+
         if is_open_mode(self.settings) or exportable_en_sesion():
             return "Ya está permitido en esta sesión. \"no permitir envíos\" lo quita."
 
@@ -157,6 +160,10 @@ class ConfidentialActions:
             return 'No hay nada por confirmar. Primero escribe "permitir envíos esta sesión".'
 
         router.pending_session = False
+
+        if is_local_mode(self.settings):
+            return 'Estás en modo local: no lo activo. Escribe "modo normal" y vuelve a pedirlo.'
+
         exportable_en_sesion(True)
         puente.resuelto("enviar", "sesion", True, etiquetas=frozenset({"usuario"}), settings=getattr(self, "settings", None))
         return 'Listo: lo que tecleas puede salir a un proveedor externo hasta que cierres Asia. "no permitir envíos" lo quita.'

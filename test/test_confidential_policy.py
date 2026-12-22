@@ -25,13 +25,7 @@ from core.rag.embedder import ExternalEmbeddingBlocked, OllamaEmbedder
 from providers.provider_router import ProviderRouter
 
 
-@pytest.fixture(autouse=True)
-def con_si_por_sesion():
-    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): estas pruebas son de lo que pasa CON el sí por sesión."""
-    from core.confidential import exportable_en_sesion
-    exportable_en_sesion(True)
-    yield
-    exportable_en_sesion(False)
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")          # el fixture es el de conftest.py
 
 
 class Settings:
@@ -227,7 +221,8 @@ def test_fallback_a_gemini_no_lleva_contenido_local():
     assert router.providers["gemini"].received == []
     assert answer == (
         "Falló ollama (caído) y no usé el fallback gemini: lleva contenido local "
-        "(adjunto: 5 caracteres). No salió nada de esta máquina."
+        "(adjunto: 5 caracteres). No salió nada de esta máquina. "
+        'Para dejar salir lo que tecleas esta sesión: "permitir envíos esta sesión".'
     )
 
 
@@ -473,17 +468,19 @@ def test_los_comandos_piden_confirmacion_y_se_pueden_quitar(sin_sesion):
     assert confidential_command("Permitir envíos esta sesión") == "session"
     assert not exportable_en_sesion()
     assert "confirmar envíos de esta sesión" in brain.process("permitir envíos esta sesión") and not exportable_en_sesion()
-    assert "No hay nada por confirmar" in brain.process("confirmar envíos de esta sesión") or exportable_en_sesion()
-    assert brain.process("confirmar envíos de esta sesión").startswith(("Listo", "No hay"))
+    assert brain.process("confirmar envíos de esta sesión").startswith("Listo") and exportable_en_sesion()
+    assert brain.process("confirmar envíos de esta sesión").startswith("No hay nada por confirmar") and exportable_en_sesion()   # sin pedir antes, nada nuevo
 
-    brain.process("permitir envíos esta sesión")
-    brain.process("confirmar envíos de esta sesión")
-    assert exportable_en_sesion()
     with request_sources(Fragment(USUARIO, "hola")):
         router.ask("hola")
+
     assert len(router.providers["gemini"].received) == 1
-    assert "sin tu sí" in brain.process("no permitir envíos") or not exportable_en_sesion()
-    assert not exportable_en_sesion()
+    assert brain.process("no permitir envíos").startswith("Listo") and not exportable_en_sesion()
+
+    with request_sources(Fragment(USUARIO, "hola otra vez")):
+        router.ask("hola otra vez")
+
+    assert len(router.providers["gemini"].received) == 1                                  # ya no sale
 
 
 def test_confirmar_sin_haber_pedido_no_activa_nada(sin_sesion):
@@ -518,3 +515,47 @@ def test_la_intencion_con_ollama_remoto_no_sale_sin_el_si_por_sesion(sin_sesion)
         assert motor.detect("abre notas") == {"action": "chat", "params": {}}
 
     assert _Ollama.llamadas == 0
+
+
+def test_en_modo_local_no_se_puede_dar_el_si_por_sesion(sin_sesion):
+    brain = make_brain(make_router())
+    brain.process("modo local")
+    assert "modo local" in brain.process("permitir envíos esta sesión") and not exportable_en_sesion()
+    assert "No hay nada por confirmar" in brain.process("confirmar envíos de esta sesión") and not exportable_en_sesion()
+
+
+def test_pedir_y_luego_modo_local_borra_lo_pendiente(sin_sesion):
+    router = make_router()
+    brain = make_brain(router)
+    brain.process("permitir envíos esta sesión")
+    assert router.pending_session is True
+    brain.process("modo local")
+    assert router.pending_session is False and not exportable_en_sesion()
+    brain.process("modo normal")
+    assert "No hay nada por confirmar" in brain.process("confirmar envíos de esta sesión") and not exportable_en_sesion()
+
+
+def test_la_intencion_con_ollama_remoto_sale_con_el_si_por_sesion_y_queda_como_sesion(sin_sesion, monkeypatch):
+    from core import intent_engine
+    registros = []
+    monkeypatch.setattr(intent_engine, "log_external_send", lambda *a, **k: registros.append(a))
+    motor = IntentEngine.__new__(IntentEngine)
+    motor.settings = Settings(ollama_host="http://192.168.1.50:11434", intent_model="m")
+    motor.client, motor.cancel = _Ollama(), None
+    _Ollama.llamadas = 0
+    exportable_en_sesion(True)
+
+    with request_sources(Fragment(USUARIO, "abre notas")):
+        motor.detect("abre notas")
+
+    assert registros and registros[0][4] == "sesión"                                      # salió, y la bitácora dice por qué
+
+
+def test_el_fallback_sin_el_si_dice_como_darlo(sin_sesion):
+    router = make_router(primary="ollama", fallback="gemini", ollama_fail=ConnectionError("caído"))
+
+    with request_sources(Fragment(USUARIO, "hola")):
+        respuesta = router.ask("hola")
+
+    assert "falta tu sí" in respuesta and '"permitir envíos esta sesión"' in respuesta
+    assert router.providers["gemini"].received == []

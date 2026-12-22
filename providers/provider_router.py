@@ -647,7 +647,8 @@ Contexto del proyecto:
             # El fallback automático nunca se lleva contenido local.
             raise ProviderError(
                 f"Falló {provider_name} ({safe_error(error)}) y no usé el fallback {fallback_name}: "
-                f"{blocked.decision.reason}. No salió nada de esta máquina."
+                f"{blocked.decision.reason}. No salió nada de esta máquina. Para dejar salir lo que tecleas esta sesión: "
+                '"permitir envíos esta sesión".'
             ) from error
         except Exception as fallback_error:
             raise ProviderError(

@@ -31,10 +31,6 @@ from pathlib import Path
 
 from core import paths, programas
 from core.mcp.client import MCPError, StdioClient, program_path
-
-
-class MCPDenegado(MCPError):
-    """No dijiste que sí a arrancar el servidor: no se lanzó nada."""
 from core.permissions import PermissionEngine, Request, Rule
 from core.permissions.rules import EFFECTS, GENERIC_ACTION_LEVELS, LEER, LIBRE, URL
 from core.secrets_filter import redact
@@ -269,6 +265,10 @@ def result_text(result: dict) -> str:
     if not parts and "structuredContent" in result:
         parts.append(json.dumps(result["structuredContent"], ensure_ascii=False))
     return "\n".join(parts)
+
+
+class MCPDenegado(MCPError):
+    """No dijiste que sí a arrancar el servidor: no se lanzó nada."""
 
 
 @dataclass

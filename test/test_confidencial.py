@@ -18,13 +18,7 @@ from core import paths
 from core.session import Session
 from providers.provider_router import ProviderRouter
 
-@pytest.fixture(autouse=True)
-def con_si_por_sesion():
-    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): estas pruebas son de lo que pasa CON el sí por sesión."""
-    from core.confidential import exportable_en_sesion
-    exportable_en_sesion(True)
-    yield
-    exportable_en_sesion(False)
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")          # el fixture es el de conftest.py
 
 
 FILE_SECRET = "CONTENIDO_PRIVADO_DEL_ARCHIVO"
