@@ -82,3 +82,17 @@ def test_un_siempre_no_deja_arrancar_sin_preguntar_otra_vez(tmp_path):
     h2 = hub(tmp_path, Preguntas("no"))
     with pytest.raises(MCPError):
         h2.list_tools("notas")
+
+
+def test_el_servidor_de_archivos_que_trae_asia_no_pregunta_por_arrancar(tmp_path):
+    h = MCPHub({"archivos": mcp_tools.files_server(tmp_path)}, PermissionEngine(folders=[tmp_path], project_root=tmp_path / "asia"),
+               ask=Preguntas("no"), work_dir=tmp_path / "mcp")
+    h.list_tools("archivos")
+    assert ClienteFalso.arrancados == 1
+
+
+def test_el_mismo_comando_pero_remoto_si_pregunta(tmp_path):
+    h = MCPHub({"archivos": {**mcp_tools.files_server(tmp_path), "remoto": True}},
+               PermissionEngine(folders=[tmp_path], project_root=tmp_path / "asia"), ask=Preguntas("no"), work_dir=tmp_path / "mcp")
+    with pytest.raises(MCPError):
+        h.list_tools("archivos")

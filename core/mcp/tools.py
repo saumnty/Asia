@@ -304,6 +304,9 @@ class MCPHub:
         """Arrancar un servidor es ejecutar un programa (y un `npx` o un remoto pueden bajar paquetes o salir a la red): se pregunta
         ANTES, una vez por servidor y conexión. Sin tu «sí» (o sin nadie que conteste) no se lanza nada."""
         server = self.servers[name]
+
+        if list(server.get("comando") or [])[:3] == ["python", "-I", str(FILES_SERVER)] and not server.get("remoto"):
+            return          # el que trae Asia (files_server): su propio código, solo lee dentro de su raíz y no toca la red
         comando = " ".join(str(c) for c in server.get("comando") or [])[:200]
         remoto = bool(server.get("remoto"))
         pedido = Request(f"mcp:{name}", "arrancar", name, nivel="ejecutar", origen=self.engine.origin,
