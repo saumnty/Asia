@@ -18,6 +18,19 @@ EJEMPLO = RAIZ / "docs" / "ejemplos" / "mcp_git.json"
 FALSO = RAIZ / "test" / "data" / "mcp_git_falso.py"
 
 
+_ARRANQUE = "¿Arranco el servidor MCP"
+
+
+def _con_arranque(ask):
+    """Estas pruebas son de las políticas de las llamadas: el «sí» a arrancar el servidor (test_mcp_arranque.py) se da aparte y no se cuenta."""
+    def preguntar(pregunta, detalle=""):
+        if _ARRANQUE in pregunta:
+            return "sí", "texto"
+        return ask(pregunta, detalle) if ask else None
+
+    return preguntar
+
+
 def ejemplo():
     return json.loads(EJEMPLO.read_text(encoding="utf-8"))["mcp_servers"]
 
@@ -60,7 +73,7 @@ def entorno(tmp_path, repo):
 
         server = {**ejemplo()["git"], "comando": ["python", str(FALSO)], "raiz": str(repo)}
         engine = PermissionEngine(folders=[repo], project_root=tmp_path / "asia")
-        hub = MCPHub({"git": server}, engine, ask=ask, work_dir=tmp_path / "mcp")
+        hub = MCPHub({"git": server}, engine, ask=_con_arranque(ask), work_dir=tmp_path / "mcp")
         hubs.append(hub)
         return hub
 
@@ -224,7 +237,7 @@ def puerta(tmp_path, repo):
 
         server = {**ejemplo()["git"], "comando": ["python", str(FALSO)], "raiz": str(repo), **cambios}
         engine = PermissionEngine(folders=carpetas or [tmp_path], project_root=tmp_path / "asia")
-        hub = MCPHub({nombre: server}, engine, ask=ask, work_dir=tmp_path / "mcp")
+        hub = MCPHub({nombre: server}, engine, ask=_con_arranque(ask), work_dir=tmp_path / "mcp")
         hubs.append(hub)
         return hub
 

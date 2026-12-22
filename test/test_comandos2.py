@@ -114,9 +114,19 @@ def test_deshacer_varias_en_orden_inverso(engine, work):
         write_file(engine, journal, work / "a.txt", text, ask=yes)
     c = commands(engine, journal=journal)
     out = c.handle("/deshacer 2")
-    assert out.count("Deshecho") == 2
-    assert (work / "a.txt").read_text(encoding="utf-8") == "dos\n"
-    c.handle("/deshacer")
+    # un solo paso por archivo: tres escrituras del mismo archivo vuelven de una vez a como estaba antes de la primera
+    assert out.count("Deshecho") == 1
+    assert (work / "a.txt").read_text(encoding="utf-8") == "uno\n"
+    assert "No hay nada que deshacer" in c.handle("/deshacer")
+
+
+def test_deshacer_varios_archivos_en_orden_inverso(engine, work):
+    journal = UndoJournal(session=engine.session)
+    write_file(engine, journal, work / "a.txt", "dos\n", ask=yes)
+    write_file(engine, journal, work / "b.txt", "nuevo\n", ask=yes)
+    c = commands(engine, journal=journal)
+    out = c.handle("/deshacer 2")
+    assert out.count("Deshecho") == 2 and not (work / "b.txt").exists()
     assert (work / "a.txt").read_text(encoding="utf-8") == "uno\n"
 
 

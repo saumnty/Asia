@@ -28,6 +28,7 @@
     "ollama_num_ctx": 16384,
     "ollama_model_options": {
         "qwen2.5-coder:7b": {"num_gpu": 16},
+        "huihui_ai/qwen2.5-coder-abliterate:7b": {"num_gpu": 16},
         "qwen3:4b-instruct-2507-q4_K_M": {"num_ctx": 4096, "num_gpu": 37}
     },
     "ollama_temperature": 0.1,
@@ -182,7 +183,7 @@
         ]
     },
     "web": {
-        "wikipedia_sin_preguntar": true
+        "wikipedia_sin_preguntar": false
     },
     "aprendizaje": {
         "activo": false,

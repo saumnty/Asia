@@ -9,6 +9,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 from collections import Counter
 from datetime import datetime
 
@@ -169,6 +170,41 @@ def clean_summary(text: str) -> str:
     return " ".join(sentences[:SUMMARY_SENTENCES]).strip()
 
 
+# Palabras corrientes de un resumen que el modelo puede usar sin que estén en la sesión (se comparan por sus cinco
+# primeras letras: «conversó» y «conversación» comparten «conve»). Lo demás, de seis letras o más, tiene que salir de la sesión.
+GENERIC = """sesion usuario asia mensaje mensajes pregunta preguntas conversacion conversamos conversó conversaron charlamos
+charló charlaron hablamos habló hablaron pedimos pidió pidieron solicitó solicitamos consultamos consultó consultaron abrimos
+abrió abrieron buscamos buscó buscaron escribimos escribió escribieron creamos creó crearon explicamos explicó explicaron
+mostramos mostró mostraron indicamos indicó indicaron comentamos comentó comentaron mencionamos mencionó mencionaron
+tratamos trató trataron saludamos saludó saludaron realizamos realizó realizaron ejecutamos ejecutó ejecutaron revisamos
+revisó revisaron leímos leyó leyeron listamos listó listaron cambiamos cambió cambiaron preguntamos preguntó preguntaron
+respondimos respondió respondieron ayudamos ayudó ayudaron aclaramos aclaró aclararon usamos usaron probamos probó
+probaron dijimos dijeron hicimos hicieron tuvimos tuvieron también además durante ejemplo programa código función sistema
+general entonces algunos varios diferentes distintos después luego primero segundo finalmente inicialmente sobre desde
+hasta cuando mientras porque información ayuda acción acciones archivo archivos carpeta carpetas proyecto proyectos tema
+temas datos nombre fecha minutos tiempo resultado resultados comando comandos opción opciones tarea tareas herramienta
+herramientas resumen resumimos resumió traducimos tradujo corregimos corrigió verificamos verificó confirmamos confirmó
+propusimos propuso sugerimos sugirió recomendamos recomendó""".split()
+
+
+def _plain(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", str(text or "").casefold()) if not unicodedata.combining(c))
+
+
+GENERIC_STEMS = frozenset(_plain(w)[:5] for w in GENERIC)
+
+
+def _words(text: str) -> list:
+    return re.findall(r"[a-zñ0-9]+", _plain(text))
+
+
+def unsupported_words(summary: str, source: str) -> list:
+    """Las palabras del resumen (de seis letras o más) que no salen de la sesión ni son de las corrientes: lo que el
+    modelo inventó (un nombre, un tema, una palabra de otro idioma)."""
+    known = {w[:5] for w in _words(source)}
+    return [w for w in _words(summary) if len(w) >= 6 and w[:5] not in known and w[:5] not in GENERIC_STEMS]
+
+
 def within_timeout(call, timeout: float):
     """El resultado de call() o None si falla, no llega a tiempo o se pulsa Ctrl+C.
 
@@ -305,6 +341,11 @@ class SessionSummarizer:
 
         try:
             text = clean_summary(self.model(messages))
+
+            # Solo vale lo que pasó en la sesión: un resumen con palabras que no salen de ella se descarta y la salida
+            # guarda el resumen simple (la lista de acciones), que no inventa nada.
+            if text and unsupported_words(text, messages[0]["content"]):
+                text = ""
         except Exception:
             text = ""
         finally:

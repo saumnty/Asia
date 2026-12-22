@@ -167,11 +167,24 @@ class UndoJournal:
     # ------------------------------------------------------------ deshacer
 
     def undo(self, engine, count: int = 1, ask=None) -> list[UndoOutcome]:
-        """Revierte las últimas `count` acciones de la sesión, de la más nueva a la más vieja. Se para en la
-        primera que no se pudo (para no deshacer una más vieja encima de una que quedó)."""
+        """Revierte los últimos `count` ARCHIVOS de la sesión, del más nuevo al más viejo. Un archivo escrito varias veces (creado y
+        luego cambiado) vuelve de una vez a como estaba antes de la primera: un solo paso y una sola pregunta, no «restaurar» y después
+        «borrar». Se para en el primero que no se pudo (para no deshacer uno más viejo encima de uno que quedó)."""
+        grupos, cadenas = [], {}
+        for entry in reversed(self.pending()):
+            if entry.tipo in (ESCRIBIR, CREAR):
+                cadena = cadenas.get(str(entry.ruta))
+                if cadena is not None:
+                    cadena.append(entry)             # una escritura más vieja del mismo archivo: va en el mismo paso
+                    continue
+                cadenas[str(entry.ruta)] = cadena = [entry]
+                grupos.append(cadena)
+            else:
+                cadenas.clear()                      # un movimiento o la memoria corta la cadena
+                grupos.append([entry])
         outcomes = []
-        for entry in reversed(self.pending()[-max(count, 0):] if count > 0 else []):
-            outcome = self._undo_one(engine, entry, ask)
+        for grupo in grupos[:max(count, 0)]:
+            outcome = self._undo_one(engine, grupo[-1], ask, newer=grupo[:-1])
             outcomes.append(outcome)
             if not outcome.hecho:
                 break
@@ -193,7 +206,9 @@ class UndoJournal:
                 break
         return outcomes
 
-    def _undo_one(self, engine, entry: UndoEntry, ask, covered: bool = False) -> UndoOutcome:
+    def _undo_one(self, engine, entry: UndoEntry, ask, covered: bool = False, newer=()) -> UndoOutcome:
+        """`newer`: escrituras posteriores del mismo archivo (de la más nueva a la más vieja) que este paso también deja sin efecto."""
+        last = newer[0] if newer else entry
         current_path = Path(entry.destino if entry.tipo == MOVER else entry.ruta)
         name = current_path.name
         # El diario es un archivo de texto: no se le cree a ciegas (id sin separadores, rutas dentro de la
@@ -201,7 +216,7 @@ class UndoJournal:
         problem = self._invalid(engine, entry)
         if problem:
             return UndoOutcome(entry, False, f"No deshago esa entrada del diario: {problem}.")
-        if file_sha(current_path) != entry.sha_despues:
+        if file_sha(current_path) != last.sha_despues:
             return UndoOutcome(entry, False, f"{name} cambió después de esa acción: no lo revierto a ciegas.",
                                self._diff(entry, current_path))
 
@@ -237,7 +252,7 @@ class UndoJournal:
                 return UndoOutcome(entry, False, result.mensaje or f"No deshago el cambio en {name}.")
 
             # La respuesta puede llegar un turno después: se vuelve a comprobar lo que se miró antes de preguntar.
-            if file_sha(current_path) != entry.sha_despues \
+            if file_sha(current_path) != last.sha_despues \
                     or entry.tipo == MOVER and Path(entry.ruta).exists():
                 return UndoOutcome(entry, False, f"{name} cambió mientras esperaba tu respuesta: no lo revierto.")
 
@@ -253,8 +268,8 @@ class UndoJournal:
             shutil.copy2(copy, temporary)
             os.replace(temporary, current_path)
 
-        self._append({"deshecho": entry.id, "fecha": datetime.now().isoformat(timespec="seconds"),
-                      "sesion": self.session})
+        for hecha in (*newer, entry):
+            self._append({"deshecho": hecha.id, "fecha": datetime.now().isoformat(timespec="seconds"), "sesion": self.session})
         return UndoOutcome(entry, True, f"Deshecho: {name}.")
 
     @staticmethod

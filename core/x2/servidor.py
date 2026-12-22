@@ -1,43 +1,62 @@
-"""O1, esqueleto: el servicio local de Asia (solo con asia_2_x). Ningún comando lo enciende todavía.
+"""O1: el servicio local de Asia (solo con asia_2_x). Lo enciende `/servidor encender` o `/escritorio`; nada más.
 
-- Escucha SOLO en 127.0.0.1: la dirección es una constante, no un ajuste.
-- Cada petición lleva "Authorization: Bearer <token>". El token se genera aquí y vive en data/servidor/token.key
-  (un *.key: ninguna herramienta lo lee ni lo escribe, y no se versiona).
-- Se niega lo que parezca un navegador (cabecera Origin) o un nombre que no sea este equipo (cabecera Host: así una
-  página no llega con un dominio que apunte a 127.0.0.1).
-- No hay ninguna ruta que ejecute, escriba o lea archivos. Solo GET /estado y, si se le da una función, POST
-  /preguntar.
-- Encenderlo pasa por el motor de permisos (Ejecutar, cada vez) y el modo local lo impide.
+- Por defecto escucha SOLO en 127.0.0.1. La red local es opción de tu settings.json ("servidor_2x": {"red_local": true})
+  Y tu «sí» cada vez que se enciende; aun así solo atiende direcciones privadas (192.168.x, 10.x, 172.16-31.x) y un
+  Host que sea una de ellas escrita con números (no un nombre: así un dominio que apunte aquí no pasa).
+- Cada dispositivo entra con SU token, que se canjea con un código de un solo uso mostrado en la terminal
+  (core/x2/emparejar.py); revocable, con lista y bitácora (logs/servidor.jsonl, sin tokens ni textos). El token maestro
+  (data/servidor/token.key, un *.key que ninguna herramienta lee) solo vale desde este equipo.
+- Sirve la app de escritorio (core/x2/escritorio_web, solo archivos de esa carpeta, con CSP estricta y sin CDN) y estas
+  rutas: GET /estado, GET /yo, GET /eventos?desde=N, POST /emparejar, POST /forma, POST /preguntar. No hay ninguna
+  ruta que ejecute, escriba o lea archivos, ni que revoque o empareje desde la red: eso se hace en la terminal.
+- Lo que llega por /preguntar es texto de otro programa: va a una respuesta sin herramientas (nunca a Brain.process) y
+  cada petición pasa antes por el motor de permisos (`autorizar`), que puede vetarla.
+- Se rechaza lo que parezca un navegador de otro origen (Origin distinto de este mismo servicio).
+- Nada de túneles ni de Cloudflare todavía: hueco `# CLOUDFLARE` en `encender`.
 
 La lógica (Servicio.atender) no sabe de sockets: las pruebas la llaman directamente y sustituyen el servidor HTTP.
-No sustituye a un túnel ni a TLS: no está pensado para salir de este equipo.
+No sustituye a TLS: en la red local el tráfico va sin cifrar (el token podría verse en una red no confiable).
 
-Límites conocidos, a resolver antes de darle un comando:
-- Otro programa de este equipo puede dejarlo ocupado: con tokens malos bloquea a todos BLOQUEO segundos, y atiende
-  una conexión a la vez (una colgada lo para ESPERA segundos).
-- En Windows el modo 0600 no restringe el token: manda el permiso de la carpeta, y otra cuenta del equipo podría leerlo.
+Límites conocidos:
+- Otro programa de este equipo puede dejarlo ocupado: con tokens malos bloquea a todos BLOQUEO segundos.
+- En Windows el modo 0600 no restringe el token maestro: manda el permiso de la carpeta.
 """
 import hmac
+import ipaddress
 import json
 import os
 import secrets
+import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from core import paths
-from core.permissions import EJECUTAR, Request
+from core.permissions import EJECUTAR, LEER, RED, Request
+from core import flag_2x
+from core.x2 import comun
 from core.x2.comun import puerta
+from core.x2.emparejar import bitacora
 
 DIRECCION = "127.0.0.1"
 PUERTO = 8765
 MAX_CUERPO = 8_000
 MAX_PREGUNTA = 2_000
 MAX_FALLOS = 5
-BLOQUEO = 60            # segundos sin atender tras demasiados tokens malos
+BLOQUEO = 60            # segundos sin atender tras demasiados tokens malos o códigos malos
 ESPERA = 10             # segundos: una petición a medias no deja el servicio colgado
 LARGO_MINIMO = 32
+FORMAS = ("orbe", "boxer")
+MAX_ESTATICO = 10_000_000
+TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".glb": "model/gltf-binary",
+         ".gltf": "model/gltf+json", ".json": "application/json", ".ico": "image/x-icon"}
+SEGURIDAD = {"Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; "
+                                        "script-src 'self'; connect-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; "
+                                        "form-action 'none'",
+             "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 
 
 @dataclass
@@ -53,10 +72,32 @@ class Peticion:
 class Respuesta:
     codigo: int
     datos: dict
+    cuerpo: bytes | None = None         # archivo estático (la app); si no, `datos` va como JSON
+    tipo: str = ""
+    extra: dict = field(default_factory=dict)
+
+
+class Bus:
+    """Lo que la app ve moverse: el estado de la voz, los avisos y la forma. Se pide con GET /eventos?desde=N.
+    Guarda los últimos 200 y nunca texto de chat."""
+
+    def __init__(self, tope=200):
+        self._eventos = deque(maxlen=tope)
+        self._n = 0
+        self._candado = threading.Lock()
+
+    def publicar(self, tipo: str, datos: dict | None = None):
+        with self._candado:
+            self._n += 1
+            self._eventos.append({"n": self._n, "tipo": str(tipo)[:20], "datos": datos or {}})
+
+    def desde(self, n: int) -> dict:
+        with self._candado:
+            return {"eventos": [e for e in self._eventos if e["n"] > n], "ultimo": self._n}
 
 
 def token(ruta=None) -> str:
-    """El token del servicio; se crea la primera vez. Uno demasiado corto o ilegible se rechaza, no se arregla."""
+    """El token maestro del servicio; se crea la primera vez. Uno demasiado corto o ilegible se rechaza, no se arregla."""
     ruta = Path(ruta or paths.SERVER_TOKEN_FILE)
 
     try:
@@ -76,8 +117,19 @@ def token(ruta=None) -> str:
     return valor
 
 
+def _privada(texto) -> bool:
+    """Una IPv4 de red local (no loopback, no enlace local, no pública), escrita con números."""
+    try:
+        ip = ipaddress.ip_address(str(texto))
+    except ValueError:
+        return False
+
+    return ip.version == 4 and ip.is_private and not ip.is_loopback and not ip.is_link_local and not ip.is_unspecified
+
+
 class Servicio:
-    def __init__(self, clave: str, puerto: int = PUERTO, preguntar=None, reloj=time.monotonic):
+    def __init__(self, clave: str, puerto: int = PUERTO, preguntar=None, reloj=time.monotonic, *, emparejador=None,
+                 bus=None, estatico=None, red_local=False, forma="orbe", guardar_forma=None, autorizar=None, log=None):
         if len(clave or "") < LARGO_MINIMO:
             raise ValueError("el servicio no arranca sin un token largo")
 
@@ -85,46 +137,186 @@ class Servicio:
         self.puerto = puerto
         self.preguntar = preguntar
         self.reloj = reloj
+        self.emparejador = emparejador
+        self.bus = bus or Bus()
+        self.estatico = Path(estatico).resolve() if estatico else None
+        self.red_local = bool(red_local)
+        self.forma = forma if forma in FORMAS else "orbe"
+        self.guardar_forma = guardar_forma
+        self.autorizar = autorizar          # (accion, dispositivo_id) -> motivo de veto o "" si el motor lo permite
+        self.log = log
         self.fallos = 0
         self.bloqueado_hasta = 0.0
+        self._candado = threading.Lock()
+        self._ocupado = threading.Semaphore(1)      # una pregunta a la vez: no se satura el modelo local
+
+    # ------------------------------------------------------------ entrada
+
+    def _anotar(self, evento, **datos):
+        bitacora(evento, self.log, **datos)
+
+    def _fallo(self, ip, motivo):
+        with self._candado:
+            self.fallos += 1
+
+            if self.fallos >= MAX_FALLOS:
+                self.fallos, self.bloqueado_hasta = 0, self.reloj() + BLOQUEO
+                self._anotar("bloqueo", ip=ip, motivo=motivo)
+
+    def _host_ok(self, host: str) -> bool:
+        if host in (f"{DIRECCION}:{self.puerto}", f"localhost:{self.puerto}"):
+            return True
+
+        nombre, _, puerto = host.rpartition(":")
+        return self.red_local and puerto == str(self.puerto) and _privada(nombre)
 
     def atender(self, peticion: Peticion) -> Respuesta:
         cabeceras = {str(k).lower(): str(v) for k, v in peticion.cabeceras.items()}
+        local = peticion.cliente == DIRECCION
 
-        if peticion.cliente != DIRECCION:
+        if not local and not (self.red_local and _privada(peticion.cliente)):
             return Respuesta(403, {"error": "solo este equipo"})
 
-        if cabeceras.get("host", "").lower() not in (f"{DIRECCION}:{self.puerto}", f"localhost:{self.puerto}"):
+        host = cabeceras.get("host", "").lower()
+
+        if not self._host_ok(host):
             return Respuesta(403, {"error": "Host no permitido"})
 
-        if "origin" in cabeceras:
+        # El navegador manda Origin en POST aun del mismo sitio: solo se acepta el de este mismo servicio.
+        if "origin" in cabeceras and cabeceras["origin"].lower() != f"http://{host}":
             return Respuesta(403, {"error": "no se atiende a navegadores"})
 
         if self.reloj() < self.bloqueado_hasta:
             return Respuesta(429, {"error": "demasiados intentos; espera"})
 
-        tipo, _, dado = cabeceras.get("authorization", "").partition(" ")
+        ruta, _, consulta = peticion.ruta.partition("?")
+        metodo = peticion.metodo
 
-        # compare_digest sobre bytes: ni el tiempo delata el token ni un texto no ASCII lo hace fallar.
-        if tipo.lower() != "bearer" or not hmac.compare_digest(dado.strip().encode("utf-8"), self.clave):
-            self.fallos += 1
+        if self.estatico is not None and metodo == "GET" and not consulta_con_token(consulta):
+            archivo = self._estatico(ruta)
 
-            if self.fallos >= MAX_FALLOS:
-                self.fallos, self.bloqueado_hasta = 0, self.reloj() + BLOQUEO
+            if archivo is not None:
+                return archivo
 
+            if ruta.startswith("/static/") or ruta == "/favicon.ico":       # lo que la app pide y no existe: 404, no un intento fallido
+                return Respuesta(404, {"error": "no existe"})
+
+        if (metodo, ruta) == ("POST", "/emparejar") and self.emparejador is not None:
+            return self._emparejar(peticion, cabeceras)
+
+        dispositivo = self._autenticar(cabeceras, local, peticion.cliente)
+
+        if dispositivo is None:
             return Respuesta(401, {"error": "sin autorización"})
 
-        self.fallos = 0
+        with self._candado:
+            self.fallos = 0
 
-        if (peticion.metodo, peticion.ruta) == ("GET", "/estado"):
+        if (metodo, ruta) == ("GET", "/estado"):
             return Respuesta(200, {"ok": True, "pregunta": self.preguntar is not None})
 
-        if (peticion.metodo, peticion.ruta) == ("POST", "/preguntar"):
-            return self._preguntar(peticion.cuerpo)
+        if (metodo, ruta) == ("GET", "/yo"):
+            return Respuesta(200, {"dispositivo": dispositivo["nombre"], "forma": self.forma, "red_local": self.red_local})
+
+        if (metodo, ruta) == ("GET", "/eventos"):
+            return Respuesta(200, self.bus.desde(_entero(consulta, "desde")))
+
+        veto = self.autorizar(f"{metodo} {ruta}", dispositivo["id"]) if self.autorizar and ruta in ("/preguntar", "/forma") else ""
+
+        if veto:
+            return Respuesta(403, {"error": str(veto)[:160]})
+
+        if (metodo, ruta) == ("POST", "/forma"):
+            return self._forma(peticion.cuerpo)
+
+        if (metodo, ruta) == ("POST", "/preguntar"):
+            return self._preguntar(peticion.cuerpo, dispositivo)
 
         return Respuesta(404, {"error": "no existe"})
 
-    def _preguntar(self, cuerpo: bytes) -> Respuesta:
+    def _autenticar(self, cabeceras, local, ip):
+        """{"id", "nombre"} del dispositivo o del token maestro (solo desde este equipo); None y un fallo contado si no."""
+        tipo, _, dado = cabeceras.get("authorization", "").partition(" ")
+
+        if tipo.lower() == "bearer":
+            dado = dado.strip()
+
+            # compare_digest sobre bytes: ni el tiempo delata el token ni un texto no ASCII lo hace fallar.
+            if local and hmac.compare_digest(dado.encode("utf-8"), self.clave):
+                return {"id": "maestro", "nombre": "este equipo"}
+
+            if self.emparejador is not None and (dispositivo := self.emparejador.verificar(dado)):
+                return dispositivo
+
+        if cabeceras.get("authorization"):          # sin cabecera (un <img> de otra web, el favicon) no cuenta como intento
+            self._fallo(ip, "token")
+
+        return None
+
+    def _emparejar(self, peticion, cabeceras) -> Respuesta:
+        try:
+            datos = json.loads(peticion.cuerpo.decode("utf-8")) if len(peticion.cuerpo) <= MAX_CUERPO else {}
+            codigo, nombre = datos["codigo"], datos.get("nombre", "")
+        except (ValueError, KeyError, TypeError, RecursionError, AttributeError):
+            self._fallo(peticion.cliente, "cuerpo")
+            return Respuesta(400, {"error": 'se espera {"codigo": "...", "nombre": "..."}'})
+
+        hecho = self.emparejador.canjear(codigo, nombre, peticion.cliente) if isinstance(codigo, str) else None
+
+        if hecho is None:
+            self._fallo(peticion.cliente, "codigo")
+            return Respuesta(401, {"error": "código no válido o vencido"})
+
+        with self._candado:
+            self.fallos = 0
+
+        return Respuesta(200, {"token": hecho[1], "id": hecho[0]})
+
+    def _forma(self, cuerpo: bytes) -> Respuesta:
+        try:
+            forma = json.loads(cuerpo.decode("utf-8"))["forma"]
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return Respuesta(400, {"error": 'se espera {"forma": "orbe" | "boxer"}'})
+
+        if forma not in FORMAS:
+            return Respuesta(400, {"error": 'se espera {"forma": "orbe" | "boxer"}'})
+
+        self.cambiar_forma(forma)
+        return Respuesta(200, {"forma": forma})
+
+    def cambiar_forma(self, forma: str):
+        self.forma = forma
+
+        if self.guardar_forma:
+            try:
+                self.guardar_forma(forma)
+            except OSError:
+                pass
+
+        self.bus.publicar("forma", {"forma": forma})
+
+    def _estatico(self, ruta: str) -> Respuesta | None:
+        """El archivo de la app, o None si no es una ruta de la app. Solo dentro de la carpeta, solo extensiones conocidas."""
+        relativa = "index.html" if ruta == "/" else ruta[len("/static/"):] if ruta.startswith("/static/") else None
+
+        if not relativa or "\\" in relativa or ".." in relativa.split("/") or relativa.startswith("/"):
+            return None
+
+        destino = (self.estatico / relativa)
+
+        try:
+            destino = destino.resolve(strict=True)
+            destino.relative_to(self.estatico)
+            tipo = TIPOS.get(destino.suffix.lower())
+
+            if tipo is None or not destino.is_file() or destino.stat().st_size > MAX_ESTATICO:
+                return None
+
+            return Respuesta(200, {}, destino.read_bytes(), tipo, dict(SEGURIDAD))
+        except (OSError, ValueError):
+            return None
+
+    def _preguntar(self, cuerpo: bytes, dispositivo=None) -> Respuesta:
         if self.preguntar is None:
             return Respuesta(501, {"error": "este servicio no contesta preguntas todavía"})
 
@@ -139,12 +331,37 @@ class Servicio:
         if not isinstance(texto, str) or not texto.strip() or len(texto) > MAX_PREGUNTA:
             return Respuesta(400, {"error": "texto vacío o demasiado largo"})
 
+        if not self._ocupado.acquire(blocking=False):
+            return Respuesta(429, {"error": "estoy contestando otra pregunta"})
+
         # Lo que llega es texto de otro programa. Quien conecte `preguntar` no puede pasarlo a Brain.process (que
         # ejecuta órdenes y acepta confirmaciones): solo a una respuesta sin herramientas.
         try:
-            return Respuesta(200, {"respuesta": str(self.preguntar(texto))})
+            self.bus.publicar("estado", {"estado": "pensando"})
+            self._anotar("pregunta", id=(dispositivo or {}).get("id", ""), largo=len(texto))
+            respuesta = str(self.preguntar(texto))
+            self.bus.publicar("estado", {"estado": "hablando"})
+            return Respuesta(200, {"respuesta": respuesta})
         except Exception:
             return Respuesta(500, {"error": "no pude contestar"})
+        finally:
+            self._ocupado.release()
+            self.bus.publicar("estado", {"estado": "libre"})
+
+
+def _entero(consulta: str, nombre: str) -> int:
+    for par in consulta.split("&"):
+        clave, _, valor = par.partition("=")
+
+        if clave == nombre and valor.isdigit() and len(valor) < 12:
+            return int(valor)
+
+    return 0
+
+
+def consulta_con_token(consulta: str) -> bool:
+    """Un token en la dirección acabaría en historiales y bitácoras: ninguna ruta lo acepta ahí."""
+    return "token=" in consulta.lower()
 
 
 def _manejador(servicio: Servicio):
@@ -167,10 +384,18 @@ def _manejador(servicio: Servicio):
                 respuesta = servicio.atender(Peticion(self.command, self.path, dict(self.headers.items()),
                                                       self.rfile.read(largo), self.client_address[0]))
 
-            datos = json.dumps(respuesta.datos, ensure_ascii=False).encode("utf-8")
+            if respuesta.cuerpo is not None:
+                datos, tipo = respuesta.cuerpo, respuesta.tipo
+            else:
+                datos, tipo = json.dumps(respuesta.datos, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8"
+
             self.send_response(respuesta.codigo)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", tipo)
             self.send_header("Content-Length", str(len(datos)))
+
+            for nombre, valor in respuesta.extra.items():
+                self.send_header(nombre, valor)
+
             self.end_headers()
             self.wfile.write(datos)
 
@@ -179,24 +404,74 @@ def _manejador(servicio: Servicio):
     return Manejador
 
 
-class _Local(HTTPServer):
+class _Local(ThreadingHTTPServer):
     allow_reuse_address = False     # en Windows, reutilizar dejaría que otro programa tome el mismo puerto
+    daemon_threads = True
 
 
-def encender(settings, engine, ask=None, *, puerto=PUERTO, preguntar=None, ruta_token=None, fabrica=_Local):
+def ajustes(settings) -> dict:
+    """settings["servidor_2x"] ({"red_local": bool, "puerto": int}); lo que no sea de ese tipo se ignora."""
+    datos = settings.get("servidor_2x") if hasattr(settings, "get") else None
+    datos = datos if isinstance(datos, dict) else {}
+    puerto = datos.get("puerto")
+    return {"red_local": datos.get("red_local") is True,
+            "puerto": puerto if isinstance(puerto, int) and not isinstance(puerto, bool) and 1024 <= puerto <= 65535 else PUERTO}
+
+
+def motor_autorizar(settings, engine):
+    """El veto por petición: el motor de permisos decide si un cliente puede preguntar o cambiar la forma. Sin nadie
+    que conteste (ask=None), todo lo que el motor preguntaría se niega: un cliente remoto no aprueba nada."""
+    def autorizar(accion, dispositivo):
+        # engine.veto no deja ninguna pregunta pendiente: desde el hilo HTTP no puede anular la que contestas en la terminal.
+        if not flag_2x.activo(settings):
+            return comun.FLAG_APAGADO
+
+        if comun.modo(settings) == "local" or getattr(engine, "mode", "normal") == "local":
+            return comun.MODO_LOCAL
+
+        objetivo = "".join(c for c in f"{accion}:{dispositivo}" if c.isalnum() or c in " :_-")      # sin «/»: no es una ruta
+        decision = engine.veto(Request("servidor", "leer", objetivo, nivel=LEER, origen="servidor"))
+        return "" if decision is None else (decision.motivo or "el motor de permisos lo veta")
+
+    return autorizar
+
+
+def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_token=None, fabrica=_Local,
+             emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None, pregunta=None):
     """(servidor, "") tras tu «sí», o (None, motivo). No arranca el bucle: quien llama decide servir_forever().
 
-    El token no se crea ni se lee antes del «sí»."""
+    El token no se crea ni se lee antes del «sí». Con "red_local": true en tus ajustes hace falta además un segundo «sí»
+    que nombra la red; sin él (o con el modo local) se queda en 127.0.0.1 solo si lo pides: aquí se niega."""
+    ajuste = ajustes(settings)
+    puerto = puerto or ajuste["puerto"]
     paso = puerta(settings, engine, Request(
         "servicio", "ejecutar", f"{DIRECCION}:{puerto}", nivel=EJECUTAR, origen="servidor",
-        pregunta=f"¿Enciendo el servicio de Asia en {DIRECCION}:{puerto}?",
+        pregunta=pregunta or f"¿Enciendo el servicio de Asia en {DIRECCION}:{puerto}?",
         detalle="Solo este equipo, con token. No ejecuta ni lee archivos."), ask, red=True)
 
     if not paso:
         return None, paso.motivo or "sin tu sí"
 
+    red_local = ajuste["red_local"]
+
+    if red_local:
+        paso = puerta(settings, engine, Request(
+            "servicio", "red", f"red local:{puerto}", nivel=RED, origen="servidor",
+            pregunta=f"¿Dejo que otros aparatos de tu red local se emparejen con Asia (puerto {puerto})?",
+            detalle="Quien tenga un código que tú le des podrá preguntarle a Asia. Sin cifrado (HTTP): solo en una red "
+                    "tuya y de confianza. Puedes revocar cada dispositivo con /servidor revocar."), ask, red=True)
+
+        if not paso:
+            return None, paso.motivo or "sin tu sí para la red local"
+
+    # CLOUDFLARE: aquí entraría la entrada remota firmada (core/x2/cloudflare.py); hoy no hay nada que enganchar.
     try:
-        servicio = Servicio(token(ruta_token), puerto, preguntar)
-        return fabrica((DIRECCION, puerto), _manejador(servicio)), ""
+        servicio = Servicio(token(ruta_token), puerto, preguntar, emparejador=emparejador, bus=bus, estatico=estatico,
+                            red_local=red_local, forma=forma, guardar_forma=guardar_forma, log=log,
+                            autorizar=motor_autorizar(settings, engine))
+        servidor = fabrica(("0.0.0.0" if red_local else DIRECCION, puerto), _manejador(servicio))
+        servidor.servicio = servicio
+        bitacora("encendido", log, red_local=red_local, puerto=puerto)
+        return servidor, ""
     except (OSError, ValueError) as error:
         return None, f"no pude encenderlo ({type(error).__name__})"

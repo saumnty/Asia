@@ -12,6 +12,8 @@ import re
 import threading
 import time
 
+from providers import reservados
+
 
 def full_name(model: str) -> str:
     """"nomic-embed-text" y "nomic-embed-text:latest" son el mismo modelo."""
@@ -31,6 +33,8 @@ def unload_others(client, model: str, settings, keep=()) -> list[str]:
     Devuelve los que descargó. Si Ollama no responde, no hace nada: la
     llamada siguiente mostrará el error.
     """
+    reservados.comprobar(model, settings)
+
     if not settings.get("ollama_one_model_at_a_time", True):
         return []
 

@@ -76,6 +76,33 @@ class Comandos2Actions:
         libro = LibroGastos.desde_config({"gastos": self.settings.get("gastos")})
         return manejar(text, libro) or "Uso: /gastos"
 
+    def run_wikipedia(self, text, engine, ask) -> str:
+        """/wikipedia sesion: un solo «sí» para consultar es/en.wikipedia.org hasta que cierres Asia; /wikipedia no lo quita.
+        Sin él (el valor por defecto) «¿quién es X?» y «… en wikipedia» NO consultan la web y lo dicen; nada sale sin tu «sí»."""
+        palabras = without_accents((text or "").strip().lower()).split()[1:]
+
+        if palabras == ["no"] or palabras == ["off"]:
+            puente.wikipedia_en_sesion(False)
+            fija = puente.wikipedia_sin_preguntar(getattr(self, "settings", None))
+            return ("Quité tu sí de esta sesión, pero tu settings.json deja Wikipedia libre (web.wikipedia_sin_preguntar: true); eso solo lo cambias tú."
+                    if fija else "Listo: Wikipedia no se consulta sin tu sí.")
+
+        if palabras != ["sesion"]:
+            estado = "libre, sin preguntar" if puente.wikipedia_sin_preguntar(getattr(self, "settings", None)) else "no se consulta sin tu sí"
+            return f"Consulta a Wikipedia (es, en): {estado}. /wikipedia sesion lo deja libre hasta que cierres Asia; /wikipedia no lo quita."
+
+        pedido = Request("web", "wikipedia-sesion", "wikipedia.org", nivel=RED, etiquetas=frozenset({PUBLICA}), origen="asia",
+                         pregunta="¿Dejo que Asia consulte Wikipedia (es y en) esta sesión sin volver a preguntar?",
+                         detalle="Sale el tema de tu pregunta (sin datos tuyos) a es/en.wikipedia.org por https, y cada consulta queda en la bitácora. "
+                                 "Vale hasta que cierres Asia; /wikipedia no lo quita antes.")
+        resultado = engine.authorize(pedido, ask)
+
+        if not resultado.permitido:
+            return "No: Wikipedia sigue preguntando cada vez."
+
+        puente.wikipedia_en_sesion(True)
+        return "Listo: Wikipedia queda libre hasta que cierres Asia (/wikipedia no lo quita)."
+
     def run_saber(self, text, engine, ask) -> str:
         from core import conocimiento
 
@@ -217,6 +244,12 @@ class Comandos2Actions:
             from core.x2 import cableado
 
             cableado.proveedores(self, engine, self.sesion_permisos().ask)
+        if flag_2x.activo(self.settings):          # 2.x: Wikipedia + Brave, verificador y confirmación (core/x2/aprender_2x.py)
+            from core.x2 import aprender_2x
+
+            return aprender_2x.crear(self, engine, config, libro, transporte, Descargador(engine, transporte, config),
+                                     self.extraction_model(), self.personal_data())
+
         return Aprendiz(engine, BuscadorWeb(None, engine, libro, transporte, config),
                         Descargador(engine, transporte, config), None, modelo_extraccion=self.extraction_model(),
                         config=config, datos_personales=self.personal_data())

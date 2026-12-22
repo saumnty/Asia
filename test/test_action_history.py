@@ -1,7 +1,11 @@
+import pytest
 """El resultado de una acción queda en el historial de la charla, recortado y con su etiqueta."""
 from core.provenance import RAG, USUARIO, Fragment, record
 from providers.provider_router import ACTION_RESULT_CHARS
 from test_confidencial import make_brain
+
+
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
 
 
 class SearchIntent:

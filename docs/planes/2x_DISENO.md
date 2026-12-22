@@ -796,7 +796,7 @@ descartó y qué objeciones siguen en pie. **Es una opinión de modelos, no una 
 al refutar. Con proveedor externo, cada llamada pide tu «sí» (9 o más): en la práctica, se usa en local. Sin medir con un
 modelo real: ni calidad ni tiempo (con el 7B, contar minutos).
 
-**Falta:** comando, conectarlo a Brain (ver 17) y probarlo con decisiones reales tuyas.
+**14-dic:** comando `/debate [rondas=N] [criterios=a,b] <problema>` (solo modelo local). Los criterios se pueden cambiar en el comando o en `debate_2x.criterios`; por defecto (15-dic, decisión de Santiago): seguridad, costo, simplicidad, reversibilidad, en ese orden de prioridad. **Falta:** probarlo con decisiones reales tuyas.
 
 💡 Anotado el 12-dic (no es punto a implementar): que el juez use **tus** criterios. Hoy son los cuatro fijos de arriba;
 si quieres otros o con otro orden, es una decisión abierta.
@@ -858,6 +858,17 @@ del primer envío real hay que leer si Google puede usar el contenido enviado pa
    envía sin pedir un «sí» por mensaje. La jerarquía pide «sí» siempre: hay que decidir si cambia el router.
 8. Nivel 3: `core/delegar.py` existe para código en un repo (flag `asia_2_0`), falta la primera delegación real; para
    tareas muy difíciles que no sean de código no hay camino.
+
+### 17.4.A Hecho el 17-dic (simulado)
+- Decisión del 16-dic aplicada en `core/x2/niveles.py` (`ruta_claude`): lo sensible (salud, reservado, secreto) **y** difícil (el local falló dos veces o lo pides) va a Claude sin preguntar, por el motor, con filtro de secretos, sin tu nombre y con bitácora; nunca a Gemini. Nunca salen: emocional (aunque lleve un secreto al lado), reuniones, memoria, modo local, etiquetas ajenas (web, correo) ni tipos como charla o afecto. Se apaga con `proveedores_2x.claude_sensible_dificil: false`. El cliente de Claude sigue sin conectar.
+- Nivel por tipo de tarea: `core/x2/tareas.py` (acción de Brain → tipo → nivel). `test/manual/check_niveles.py` (simulado).
+- Puntos 4 (el adaptador de Gemini ya filtra secretos) y 2/3 (tabla acción→tipo, etiquetas de `Fragment`) resueltos; siguen 5, 6, 7 y 8.
+
+### 17.4.B Hecho el 17-dic (2.ª parte, rama `proveedores-claude`; simulado)
+- **Cliente de Claude** (decisión tuya: tu plan por `/delegar`, no la API): `core/x2/claude_delegado.py`, `ClaudeSoloRespuesta`. Reutiliza el runner de `core/delegar.py` (sesión propia, candado, Job Object, tope de tiempo) en **modo solo respuesta**: `--tools ""` y todas las herramientas negadas en sus ajustes, sin MCP ni skills, carpeta temporal vacía y nueva (se comprueba que no esté dentro de un repo), entorno mínimo. Antes de enviar: sin secretos, rutas ni tu nombre, y vuelve a negar lo emocional, las etiquetas ajenas o desconocidas, el modo local y el flag apagado (aunque quien llame se equivoque). La respuesta vuelve como texto de Asia; si trae un token de la sesión se descarta. Bitácora: `logs/delegaciones.jsonl` y `logs/external_audit.jsonl` con `origen: claude-code:solo-respuesta`, sin contenido. Se pide con `"claude"` en `proveedores_2x.externos`.
+- **Brain**: `Brain.llamar_manejador` es el único sitio que corre un manejador; con asia_2_x llama a `cableado.por_niveles` (tipo, techo y plan en `brain.plan_2x`). El manejador corre en el local; solo si devuelve cadena vacía (`None` = charla, no sube) y lo único que lleva es lo tecleado (nunca archivos ni proyecto), pasa por el `Escalador`. Cierra el punto 2 y 3 de 17.4 en la práctica.
+- **Maestro-alumno**: solo las respuestas de Claude a lo no sensible quedan de ejemplo (probado con el cliente real y un ejecutor falso).
+- Falta: tu llamada real (`scripts\x2\probar_claude_real.ps1`) y 17.4 puntos 5 a 8.
 
 ### 17.5 Anotado el 12-dic (💡; no es punto a implementar)
 
@@ -996,6 +1007,9 @@ salidas de otro proveedor, revisar sus condiciones de uso (sin verificar).
 |---|---|---|---|
 | 12-dic | cómo funciona un motor de combustión | dijo que turbinas y cohetes son de «combustión externa» | las turbinas de gas y los motores cohete son de combustión **interna** (queman dentro del propio motor); externa es, por ejemplo, la máquina de vapor |
 
+### 19.5 Hecho el 17-dic (parte 1)
+`core/x2/ejemplos.py`: solo respuestas de Claude a preguntas no sensibles, públicas y comprobadas; sin tu nombre ni rutas; `data/maestro/ejemplos.jsonl` (few-shot como dato, por parecido de palabras) y `lora.jsonl` (`messages` user/assistant). `/maestro ejemplos [borrar n|todo]`. Falta: aprobación por ti (hoy los ejemplos entran como dato, no como instrucción), medir antes/después y revisar las condiciones de uso antes de entrenar.
+
 ## 20. Servidor L: qué cabe según la memoria de video (💡, 12-dic; estimaciones **sin medir**)
 
 Manda la VRAM.
@@ -1042,6 +1056,18 @@ modelo y su peso.
 | 2.x con las partes que necesitan tu «sí» | unos 3,5 meses |
 | Lo que espera al servidor L | depende de cuándo se compre |
 
+## 23. Dos ideas tomadas de OpenUltron (💡, 14-dic; **sin implementar**)
+
+OpenUltron es Apache 2.0; se copia la idea, no su código.
+
+1. **El nombre del usuario no viaja a Gemini.** Al enviar, sustituirlo por «el usuario»; al mostrar la respuesta,
+   restaurarlo. Por decidir antes de programarlo: de dónde sale el nombre (y sus variantes), no tocar coincidencias
+   dentro de otras palabras ni rutas, y cómo restaurar sin cambiar un «el usuario» que la respuesta diga por su cuenta
+   (un marcador único en vez del texto literal lo evita).
+2. **Cortar los bucles en `/m`.** Parar la corrida si repite la misma herramienta o si alterna entre dos, y decir por
+   qué paró. Por decidir: cuántas repeticiones, y si cuentan los argumentos (leer tres archivos distintos no es un
+   bucle).
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -1058,3 +1084,251 @@ modelo y su peso.
 | Texto en vivo (Z5) | **Módulo simulado hecho el 12-dic (12.A).** Falta engancharlo al launcher (carga Whisper) | Retraso con audio grabado |
 | Dispositivos (💡) | **Capa 1 en simulado hecha el 12-dic (14.A).** Falta: qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
 | Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |
+
+
+---
+
+# Decisiones del 16-dic (S+ y Maestro-alumno)
+
+- **Pruebas del 16-dic ✅:** pulsar (causa: micrófono silenciado en Windows; `/pulsar prueba` queda como diagnóstico), Excel, debate,
+  `/programar` y resumen de sesión.
+- **(a) Sensible y difícil:** va a Claude **sin preguntarte**; para ti sigue respondiendo Asia; **nunca a Gemini gratis**; el filtro de
+  secretos se mantiene.
+- **(b) Maestro-alumno, parte 1 (solo anotado, no se implementa en este maratón):** guardar buenas respuestas de Claude a preguntas
+  **no sensibles** y darlas como ejemplos (few-shot) al modelo local en preguntas parecidas; juntar pares JSONL (pregunta, respuesta) para
+  un LoRA futuro.
+- **S+ del 16-dic:** el Laboratorio hace solo análisis **estático**: nunca ejecuta el binario. Objetivos de prueba: `C:\repo_juguete`,
+  binarios propios y Asia empaquetada. Instalaciones aprobadas (Ghidra + JDK, Frida, pefile/androguard o similares, ARTEX en Docker/WSL2,
+  modelo local sin censura) **solo** de fuentes oficiales, con licencia y versión verificadas antes, nada AGPL dentro de Asia, cada una anotada
+  en `docs/planes/FALTA_SANTIAGO.md`; lo que pida administrador lo haces tú con los comandos que te dejo.
+
+## Cifrado de archivos (17-dic): hecho, detrás de `asia_2_x`
+
+Diseño en `docs/planes/DISENO_CIFRADO.md`; formato en `docs/CIFRADO_FORMATO.md`. Código: `core/x2/cifrado.py` (AES-256-GCM +
+Argon2id de `cryptography`), `llavero.py`, `cifrado_cmd.py` (`/cifra`, `/descifra`, `/llavero` y las frases «encripta/cifra/
+desencripta/descifra <ruta>»), `cifrado_sugerir.py`, `secreto.py` (contraseña oculta) y `cifrado_registro.py` (bitácora y huellas).
+Permisos: solo el origen `asia`, siempre pregunta, sin «siempre» (`core/permissions/engine.py`). Lo cifrado lleva la etiqueta
+`cifrado` (`core/provenance.py`): nunca sale a un proveedor, tampoco por la regla de sensible y difícil.
+
+## 24. Laboratorio · ingeniería inversa de binarios, apps, firmware y Android (18-dic, rama `laboratorio-plus`)
+
+**Qué ya existía (S+):** lectores estáticos propios (PE, ELF, APK, firmware), Ghidra real sin cabeza (`ghidra_real.py`),
+`/laboratorio comparar`, adaptadores simulados de Frida y ARTEX. Asia empaquetada con PyInstaller se reconoce por su cookie. Nada
+de esto ejecuta el objetivo.
+
+**Qué se añade (todo detrás de `asia_2_x`, simulado por defecto):**
+
+| Pieza | Qué hace | Ejecuta algo | Dónde corre |
+|---|---|---|---|
+| `/laboratorio binario\|apk\|firmware` | estático, informe en `docs/laboratorio/` | no | PC (solo lee) |
+| `/laboratorio adaptador ghidra` | Ghidra sin cabeza: copia con nombre neutro, Job Object (3 GB, 420 s), sin shell | Ghidra, no el objetivo | PC, **con tu «sí»** cada vez |
+| `/laboratorio dinamico <ruta>` (**nuevo**) | prepara un **paquete**: copia con nombre neutro + `manifest.json` | **nada** | PC (solo escribe en `data/laboratorio/dinamico/`) |
+| `scripts/x2/lab/frida_en_vm.ps1` (**nuevo**) | lanza la muestra con Frida con tope de tiempo | **sí, el objetivo** | **solo dentro de una VM o emulador sin red**, lo corres tú |
+| `scripts/x2/lab/instalar_re.ps1` (**nuevo**) | venv aparte con Frida; simulacro por defecto, hash y tamaño antes, pide «SI» | instala | tú, a mano |
+
+**Por qué lo dinámico no corre en la PC.** Un Job Object (RAM, tiempo, árbol de procesos) acota recursos, **no** archivos, registro
+ni red; sin administrador no hay cortafuegos del sistema. Ejecutar un binario ajeno ahí no es un sandbox. Por eso Asia solo
+**prepara** el paquete y el análisis dinámico se hace donde el aislamiento es real. Tu equipo es Windows 11 Home (sin Hyper-V ni
+Windows Sandbox: sin verificar); la VM sería VirtualBox/VMware Player o el emulador de Android Studio: instalarlos queda como tu «sí».
+
+**Reglas del sandbox (valen para todo lo que toque una muestra):**
+1. Objetivo anotado en `reversa.objetivos` (propio o con permiso escrito), también si es Asia empaquetada; si no, se niega.
+2. Lectura de la muestra por el motor de permisos; un solo `open` con `fstat`, tope de 128 MB, sin enlaces.
+3. Copia con nombre neutro (`m_<sha16>.bin`, sin extensión ejecutable): el nombre original no llega al paquete ni al script.
+4. El manifiesto solo lleva valores que calcula el código (hash, tipo, topes); nada que diga la muestra.
+5. El script de la VM se niega si no pones `-ConfirmoVM`, si hay ruta por defecto o si llega a internet, o si el hash no coincide;
+   tope de tiempo de 300 s (mata el árbol); salida acotada a 1 MB; no descarga ni instala nada.
+6. Los scripts de Frida **solo observan** (no cambian argumentos ni retornos, no llaman nada) y limitan a 2000 eventos.
+7. Lo que sale de la VM es **dato**: pasa por el mismo filtro de secretos y de órdenes que los informes; nunca instrucción.
+8. Con `confidential_mode: local` nada cambia (no hay red), pero el modelo sin censura no se usa (sección 25).
+
+**Android.** El APK se analiza en estático (manifiesto, permisos, componentes, dex). Para lo dinámico: emulador con Wi-Fi y datos
+apagados (`frida_en_vm.ps1` lo hace con `adb shell svc`) y `frida-server` que **tú** pones en el emulador (no se descarga desde aquí).
+Un dispositivo físico no se usa.
+
+**Firmware.** Solo estático (firmas, sistemas de archivos, entropía). Emularlo (QEMU/Firmadyne) queda fuera: sin diseño aún.
+
+**Apps (Electron, .NET, PyInstaller).** Se reconocen y se listan (PyInstaller por su cookie); extraerlas o descompilarlas usa
+herramientas aparte (sección S+, `rea`: revisado, **no instalado**). `rea` tiene MCP por HTTP sin autenticación y `npx` que descarga
+al vuelo: no se conecta sin los límites de `S_PLUS_REPLICA.md` §6.
+
+**Necesita tu «sí»:** (1) instalar Frida en la VM con `instalar_re.ps1` (versión y licencia confirmadas por ti en PyPI);
+(2) elegir y montar la VM o el emulador (sin red); (3) cada objetivo en `reversa.objetivos`; (4) primera corrida delante de ti.
+
+## 25. Modelo local sin censura · reserva por código (18-dic, rama `laboratorio-plus`)
+
+Completa la sección 4. **Reservado solo a `/laboratorio explicar`**; la charla, `/m`, el delegado, el aprendizaje, el modo
+confidencial `local`, el router por niveles y los proveedores externos nunca lo ven.
+
+**Cómo se cumple (por código, no por el prompt):**
+1. `core/x2/lab/redactor.py` es el único módulo que nombra el modelo (`huihui_ai/qwen2.5-coder-abliterate:7b`, defecto) y el único que
+   abre `providers.reservados.para_laboratorio()` (un `ContextVar`: vale en el hilo que llama y se cierra al salir).
+2. `providers/ollama_models.unload_others` — por donde pasa **toda** carga de un modelo (`complete`, `ChatLocal`, la intención, las
+   precargas) — llama a `reservados.comprobar`: un nombre con `abliterat`, `uncensor` o `huihui`, o el que pongas en
+   `laboratorio_estatico.modelo`, se **niega** fuera de ese contexto, aunque lo pongas como `ollama_model`, en `models_by_domain`,
+   en `intent_model` o con «usa el modelo …». No llega a tocar Ollama.
+3. Una prueba recorre `core/`, `providers/`, `launcher.py` y `main.py` y falla si otro archivo nombra el modelo.
+4. Solo lee informes `.md` de `docs/laboratorio/`; el informe entra como **dato** entre marcas; la respuesta se limpia (controles,
+   secretos, líneas que den órdenes a un asistente) y nunca se ejecuta. En `confidential_mode: local` se niega.
+5. Un solo modelo cargado (`unload_others` descarga el 7B antes). `ollama ps` debe quedar vacío pasados los 5 min.
+
+**Límites que quedan:** quien edite `settings.json` o el código puede saltarse la reserva (es defensa en profundidad, no un candado
+contra ti); el modelo es de un tercero y sus pesos no están auditados; «abliterated» puede alucinar más.
+
+**Necesita tu «sí»** (también en `FALTA_SANTIAGO.md`): (1) cuál modelo y peso son los definitivos (hoy `huihui_ai/…:7b`, ~4,7 GB, ya
+bajado el 17-dic; licencia por confirmar en su ficha); (2) medir RAM y tiempos con él **solo** cargado (con `ollama ps` vacío antes y
+después); (3) si lo dejas o lo borras (`ollama rm`).
+
+## 26. Cloudflare (T) en detalle · túnel con Access, Workers, MCP, AI Gateway y Workers AI (18-dic, rama `laboratorio-plus`)
+
+Completa la sección 5. Hecho **simulado**: `core/x2/cloudflare.py` (política y filtros, sin sockets ni cuenta), pruebas con clientes falsos
+(`test/test_x2_cloudflare*.py`) y scripts **que corres tú** en `scripts/x2/cloudflare/` (simulacro por defecto, piden `SI`). Ajustes en
+`cloudflare_2x` de tu `settings.json` (no lo toqué): todo apagado hasta que los pongas.
+
+**Regla madre: `confidential_mode: local` lo corta todo**, antes de preguntar nada: túnel, entrada remota (responde 503), avisos, AI
+Gateway, Workers AI y MCP. También lo corta el motor en `local` y la bandera `asia_2_x` apagada.
+
+| Pieza | Qué es | Lo que Asia hace / no hace |
+|---|---|---|
+| **Tunnel + Access (MFA)** | `cloudflared` abre una conexión **saliente**; sin puertos abiertos; Access (tu correo + MFA) delante | `encender_tunel`: Red, **pregunta cada vez**, dice dominio y acciones. El túnel apunta a `127.0.0.1:<puerto>`, **no a Asia**: llega a `EntradaRemota` |
+| **Entrada remota** | JSON firmado (HMAC-SHA256, secreto en `ASIA_REMOTO_SECRETO`, ≥32 caracteres) | exige `Host` = tu dominio, sin `Origin`, identidad de Access = `access_correo`, fecha ±60 s, `nonce` único, ≤4 KB, bloqueo a los 5 fallos, lista **fija** de acciones (`estado`, `preguntar`, `recordatorio`) de la que tú solo puedes **quitar**; no ejecuta, no lee archivos, no toca permisos; el texto **no** va a `Brain.process`; bitácora sin contenido |
+| **Workers: avisos** | Worker (`worker_avisos.js`) que reenvía un aviso a tu servicio de notificaciones | texto ≤140 caracteres, solo etiquetas `usuario`/`publica`, sin lo delicado, sin enlaces, rutas ni secretos; «sí» cada vez |
+| **Workers: webhooks** | un servicio externo avisa a tu Worker | Asia **no escucha**: el Worker los guarda en una cola (KV) y Asia los **recoge** con una petición firmada saliente; cada uno entra como dato `herramienta`: firma, tamaño, fecha, id único y filtro de órdenes para un asistente |
+| **MCP oficial de Cloudflare** | herramientas de la API de Cloudflare para un asistente | `herramienta_mcp_permitida`: solo lectura, por nombre (`list/get/search/read…`); lo que crea, cambia, borra, publica o purga se niega; token de solo lectura en variable de entorno del servidor; **no** es «oficial» para `mcp_politica`: instalarlo pide tu sí |
+| **AI Gateway** | caché, topes y analítica delante de un proveedor | `AIGateway.consultar`: solo funciones que ya pueden salir (`conocimiento`, `afirmaciones_publicas`, `traduccion_publica`, `debate`, `codigo`), solo `usuario`/`publica`, sin lo delicado ni `NUNCA_SALEN`, sin secretos ni rutas; **caché** (1 h, en memoria); **topes diarios tuyos**: total (`usd_dia`), peticiones y **por función**; sin tope tuyo está **apagado**; gasto por función en el libro de gastos (`cloudflare:<función>`) bajo el tope mensual de 5 USD; «sí» cada vez |
+| **Workers AI (respaldo)** | modelo de Cloudflare cuando el local falla | mismo camino y mismos topes que AI Gateway; solo con `workers_ai: true` y como `respaldo`, nunca primera opción |
+
+**Lo que sigue pendiente de verdad (no está hecho ni probado):** el servidor HTTP de la entrada remota (hoy `EntradaRemota.atender` se llama
+directo, sin sockets: el túnel no tiene a dónde ir), la verificación real del JWT de Access (hacen falta el dominio de tu equipo y sus
+claves públicas), los clientes reales (túnel, Workers, Gateway) y la integración con el libro de gastos para el tope mensual en producción.
+Los campos de la API de Access y la plantilla del Worker **no se verificaron** contra Cloudflare.
+
+**Riesgos que quedan:** (1) una mala regla de Access = acceso a la entrada remota; la firma HMAC es la segunda llave, pero el secreto
+vive en tu PC y en el celular. (2) Cloudflare ve lo que pasa por el túnel, el Gateway y el Worker. (3) El celular es el eslabón débil:
+quien tenga el celular desbloqueado tiene Access. (4) Un Worker mal desplegado es superficie pública.
+
+**Necesita tu «sí»** (también en `FALTA_SANTIAGO.md`): (1) cuenta de Cloudflare y dominio (cuesta o no: se dice antes);
+(2) instalar `cloudflared` (`instalar_cloudflared.ps1`, con versión y tamaño antes); (3) crear el túnel y la política de Access con MFA
+(`crear_tunel.ps1`, `access_politica.ps1`); (4) qué acciones remotas (`cloudflare_2x.acciones`); (5) el **tope de AI Gateway**
+(`usd_dia`, `peticiones_dia`, `por_funcion`) y si se enciende Workers AI; (6) desplegar el Worker (`wrangler`, con sus secretos).
+# Maratón 2.x del 19-dic (rama `maraton-2x`; todo detrás de `asia_2_x` y simulado por defecto)
+
+## Proveedores (OpenCode, gratis)
+
+`core/x2/providers_open.py` · comando `/proveedores` (lista y dice cuál está activo).
+
+- Registro en código: nombre, `base_url`, modelo, nivel y **el nombre** de la variable de entorno de la clave
+  (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`). La clave sale solo del entorno; nunca de settings, de un archivo
+  ni del código, y no se muestra: solo «clave: sí/no». Un valor que no parezca nombre de variable se rechaza al crear el proveedor.
+- Jerarquía (sección 17): fácil → Ollama local; sencillo → nube gratis, **nunca** con etiquetas delicadas (emocional,
+  secreto, salud, reservado, reunión, memoria, cifrado, archivo, proyecto); muy difícil → Claude Code por delegación, con tu «sí».
+- Simulado: flag apagado, sin la variable o sin transporte → texto de prueba y cero red. Aquí no hay sockets: el transporte lo
+  pone quien llama. Lo que sale pasa por el filtro de secretos; el error nunca lleva la clave.
+- `settings["proveedores_2x"]["gratis"]` (opcional) limita qué nubes gratis puedes usar. Los nombres de modelo son ejemplos
+  **sin verificar** contra cada servicio, y no se comprobaron sus condiciones de uso (si usan lo enviado para entrenar).
+- Pendiente de tu decisión: conectar un transporte real; qué proveedor gratis; si lo sensible alguna vez sale (hoy, nunca).
+
+## Brave: búsqueda real con tope
+
+`core/x2/brave_real.py`, encima de `busqueda_web.py` (que ya exige corroboración).
+
+- Clave solo de `BRAVE_API_KEY`. Sin ella o sin el flag: resultado **simulado y vacío** (no inventa páginas) y cero red. Una
+  clave en `settings["brave_2x"]` se ignora y se avisa sin mostrarla.
+- Tope en el transporte (`TransporteConTope`): cada petición se cuenta **antes** de enviarse, también las que fallan, y al llegar
+  al tope no sale ninguna más. Se guarda en `data/brave/consumo.json` por mes. `settings["brave_2x"]` (`consultas_mes`, `usd_mes`,
+  `usd_por_consulta`) solo puede **bajar** el techo (1000 consultas/mes, 0 USD, supuestos del plan gratis **sin verificar**).
+- Un hecho solo se confirma con ≥2 fuentes de dominios base distintos (`es.` y `en.` del mismo sitio cuentan como una) y nunca
+  desde un resultado simulado: `afirmar()` dice «Confirmado por N fuentes» o «No confirmado (motivo)».
+- Pendiente: comando propio (hoy `/buscar --web` usa el flujo anterior con su libro de gastos) y verificar cuota y precio reales.
+
+## Crear e «instalar» MCP y skills (diseño + simulado)
+
+`core/x2/mcp_skills.py`. Nada se ejecuta nunca; nada se descarga.
+
+| Paso | Qué pasa | Quién decide |
+|---|---|---|
+| `proponer` | Solicitud con **id** (hash del pedido y el plano), estado `asked`. Crear arma el plano (archivos y contenido); instalar solo anota el origen. | — |
+| `decidir` | Puerta de permisos (nivel escribir) con el id, el plano y «quedará deshabilitado» en la pregunta → estado `decided`, `aprobada` sí/no. Sin nadie que conteste, es no. | tú |
+| simulado (sin `sandbox`) | Aprobado = solo el plano; **no escribe nada**. | — |
+| con `sandbox` | Escribe solo dentro de esa carpeta: nombres `[A-Za-z0-9._-]`, sin `..`, `:` ni nombres reservados de Windows, sin enlaces, apertura `x` (nunca sobrescribe). Luego **audita** (`auditoria_cli`) y escribe un manifiesto con `habilitado: false` y el hash. | — |
+| `habilitar` | Segundo «sí». Exige: manifiesto, contenido con el mismo hash, sin enlaces y auditoría **sin hallazgos ni archivos sin revisar**. Solo marca el manifiesto: lanzarlo sigue siendo `/mcp autorizar` o `/skills`. | tú |
+| instalar existente | **Stub**: «aprobado, pero no instalé nada». Nunca `npx`, `uvx`, `pip`, `git clone`: lo traes tú y pasa por `/skills auditar` o `/mcp autorizar`. | tú |
+
+- La descripción del pedido es **dato**: se aplana a una línea de 300 caracteres y se le quita `---` para que no rompa la
+  cabecera del `SKILL.md` ni cuele `allowed-tools`. El skill nace sin herramientas; el servidor MCP de plantilla solo usa
+  `json` y `sys` y lista cero herramientas.
+- Pendiente de decisión tuya: dónde vive el sandbox real (hoy `data/mcp_skills/sandbox`), si un skill creado puede pedir
+  herramientas, y cómo se traen los existentes sin red (carpeta local o `git clone` hecho por ti).
+
+## CLI-Anything · capa para ejecutar CLIs (estudio + diseño, simulado)
+
+`core/x2/cli_capa.py`. Convive con `core/x2/cli_anything.py` (que aprueba **carpetas** de CLIs por hash); esta capa decide si una
+**orden concreta** puede correr. **No se clonó ni se instaló CLI-Anything**: lo que sigue sale del diseño de Asia, no de
+leer su código (licencia Apache-2.0 y funcionamiento sin verificar; hay que leer su repo antes de conectarlo).
+
+**Flujo de cada acción**: `proponer` (id = huella de la orden) → **auditar la orden** → lista blanca → **tu «sí» por acción** →
+bitácora → correr. Cualquier paso que falle corta los siguientes; una orden vetada ni siquiera pregunta.
+
+| Control | Regla |
+|---|---|
+| Forma | La orden es una **lista** (programa y argumentos), nunca un texto que un shell parta. Hasta 64 argumentos de 2000 caracteres. |
+| Lista blanca | `settings["cli_2x"]["binarios"]` (vacía = nada), por nombre sin ruta ni extensión. |
+| Vetados siempre | `cli-hub` en **cualquier** posición (incluido `-m cli_hub`), instaladores (`npx`, `pip`, `uvx`, `npm`…), shells, `git`, `curl`/`wget`, borrado (`rm`, `del`, `format`…), intérpretes (`python`, `node`…) y `sudo`/`runas`. Ni la lista blanca los salva. |
+| Argumentos | Sin operadores de shell (`& \| ; < > \` $ %VAR%`), sin URL ni rutas de red; con `cli_2x.carpeta`, toda ruta absoluta debe quedar dentro. Los destructivos (`--force`, `-rf`…) y los que parecen secretos se **avisan** en la pregunta (el secreto no se muestra). |
+| Aprobación | Una pregunta por acción, con su id; «una sola vez». Sin nadie, se niega. |
+| Ejecución | Solo con un `runner` con `sandbox=True` y `red=False`. **Hoy no existe ninguno**: aprobada = «[simulado] no se ejecutó». El módulo nunca lanza procesos. |
+| Bitácora | `data/cli/bitacora.jsonl`: hora, id, binario, decisión (`vetada`, `negada`, `aprobada-simulado`, `ejecutada`, `fallo`), orden sin secretos y recortada, huella. |
+
+- Pendiente de tu decisión: qué binarios van en la lista blanca; cómo es el sandbox sin red en Windows (hoy no hay); si el
+  `runner` ve variables de entorno (por defecto: ninguna). Riesgos que **no** cubre: un binario permitido que él mismo
+  descargue o ejecute cosas; la capa mira la orden, no lo que hace el programa por dentro.
+
+## Bots personalizados (esqueleto simulado)
+
+`core/x2/bots.py`. Un bot es una **definición**, no un proceso: nada se lanza, nada sale a la red, ninguna credencial se abre.
+
+- **Credenciales**: solo el nombre de una variable de entorno por cada una (`BOT_EJEMPLO_TOKEN`); un valor que no parezca nombre
+  de variable (minúsculas, un token) hace fallar la definición. No salen en el `repr`. `credencial()` las lee del entorno solo
+  para un ejecutor real que aún no existe, y sus errores nunca llevan el valor.
+- **Permisos mínimos**: vocabulario cerrado (`leer_mensajes`, `redactar`, `enviar_mensaje`, `leer_archivo_propio`,
+  `escribir_archivo_propio`, `crear_recordatorio`), hasta 4 por bot; no existe «*», «admin» ni «todo».
+- **Acciones**: lista cerrada (1 a 8); cada una declara el permiso que necesita y el bot debe tenerlo. Lo que no está en la lista
+  no se hace ni se pregunta.
+- **Aprobación por acción**: la puerta de permisos con el id de la acción, el permiso y los parámetros **sin secretos**; sin nadie
+  que conteste, se niega. Sin ejecutor, aprobada = «[simulado]», y queda en `data/bots/bitacora.jsonl` (huella de los parámetros,
+  no su contenido).
+- Bot de ejemplo: `bot_ejemplo()` con `redactar_borrador` y `enviar_mensaje` hacia un `Buzon` en memoria: nadie lo recibe.
+- Se leen de `settings["bots_2x"]`; una definición mala se salta sin tumbar a las demás.
+- Pendiente de tu decisión: qué bots reales (Telegram, Discord…), con qué cuenta y alcance mínimo; cómo se ata el ejecutor real
+  al sandbox y a un tope de mensajes por hora; si un bot puede escribir sin tu «sí» alguna vez (hoy, nunca).
+
+## Revisión de seguridad del lote (Opus 5.5, 19-dic) y qué se corrigió
+
+Sin nada explotable mientras todo siga simulado (sin runner, ejecutor ni transporte). Corregido de inmediato:
+
+1. **Lo que apruebas se ve entero** (`cli_capa`, `bots`): antes la pregunta recortaba a 200 caracteres y se podía esconder un argumento detrás. Ahora la auditoría limita la orden a 32 argumentos, 500 caracteres cada uno y 1500 en total, y la pregunta la muestra completa (sin secretos); en los bots, parámetros de más de 2000 caracteres no se aprueban.
+2. **Rutas y red** (`cli_capa`): se detectan UNC con barras normales (`//host/x`), se parte `--opcion=valor`, se resuelven también las rutas relativas y, **sin `cli_2x.carpeta`, cualquier argumento con forma de ruta se veta**.
+3. **`completar` de proveedores** recalcula la elección (no acepta una de fuera), respeta el modo local y pide tu «sí» por el motor antes de enviar a la nube.
+4. **`afirmar` de Brave** exige que ≥2 dominios independientes contengan todas las palabras (4+ letras) del hecho; una búsqueda no respalda cualquier afirmación.
+5. **Tope de Brave**: un archivo de consumo dañado o con negativos **corta** en vez de reiniciar.
+6. La procedencia de la consulta de Brave ya no tiene valor por defecto: quien llama la declara.
+7. `habilitado()` exige que el contenido siga con el hash auditado y sin enlaces; el manifiesto editado a mano no basta.
+8. Vetos de `cli_capa`: se normalizan puntos, espacios y extensiones de script (`.vbs`, `.js`, `.py`…), `python*`/`pip*` por patrón y se añaden `msiexec`, `certutil`, `rundll32`, `wmic`, etc.
+
+Sigue pendiente (anotado, no explotable hoy): sin bloqueo de archivo, dos hilos podrían pasar el tope de Brave por unas consultas; un reloj
+movido al mes siguiente reinicia el contador; la capa mira la orden, no lo que hace el programa permitido por dentro.
+
+## Asia proactiva y confianza gradual (21-dic; **solo diseño, nada implementado**; para cuando haya servidor L)
+
+Idea de Santiago, **sin aprobar para construir**: se escribe para no perderla. Todo detrás de `asia_2_x`.
+
+**1. Asia PROACTIVA.** Asia se adelanta con sugerencias («parece que vas a… ¿lo preparo?») a partir de lo que ya mira en local (Duet/vigías, programados, estado de la ventana, historial de la sesión). Solo sugiere: la sugerencia es texto; hacer algo sigue pasando por el motor de permisos. Con límites: máximo N sugerencias por hora, se callan si dices «no» dos veces seguidas del mismo tipo, y nunca interrumpen una reunión o una conversación por voz. Corre con el modelo local; el servidor L permitiría un modelo más grande vigilando sin cargar la PC.
+
+**2. CONFIANZA GRADUAL por tipo de acción.**
+- Cada tipo de acción (p. ej. «abrir una app de mi lista», «ordenar la carpeta de Descargas») lleva una cuenta de **aciertos que tú confirmas** (sí explícito o «bien hecho» tras el resultado; un «deshaz» o un «no» la baja a cero).
+- Tras **N aciertos seguidos** (N lo eliges tú; propuesta: 5) Asia **propone** hacerlo sin pedirte el «sí» cada vez: «¿Desde ahora lo hago sin preguntar? Es reversible». Aceptar es un permiso «siempre» de ese tipo, revocable con `/permisos revocar`.
+- Solo tipos **reversibles** (entran en el diario de `/deshacer`) y **con bitácora** (cada uso queda en `logs/permisos.jsonl`, sin contenido). Un solo `/deshacer` de ese tipo quita la confianza.
+- **NUNCA se gradúan, SIEMPRE piden tu «sí»**: red (cualquier salida a internet o a un proveedor), dinero, borrar, y secretos/claves/archivos protegidos (también lo emocional, lo cifrado y la memoria). La graduación no puede subir un tipo de nivel `red`, `dinero` o `borrar`: esa lista va fija en el código, no en un ajuste.
+- La confianza vive en un archivo que el modelo no puede escribir; solo la sube el contador de aciertos de Asia, nunca lo que el modelo diga de sí mismo.
+
+**Riesgos a revisar antes de construir** (Opus): que una acción «reversible» deje de serlo por un cambio posterior; que la sugerencia proactiva sea un vector de inyección (lo que lee Asia sugiere acciones: debe tratarse como dato); fatiga de sugerencias; que N aciertos con temas distintos se cuenten como el mismo tipo.

@@ -118,7 +118,7 @@ def test_proveedor_con_barra_va_directo_a_la_accion(capsys, settings_untouched):
     assert SettingsManager.overrides["default_provider"] == "gemini"
 
 
-def test_opciones_y_desconocido_no_llaman_al_modelo(capsys):
+def test_opciones_y_desconocido_no_llaman_al_modelo(capsys, flag_apagado):
     brain = make_brain()
 
     out = interactive(brain, ["/opciones", "/nada", "salir"], capsys)

@@ -123,6 +123,26 @@ class LibroGastos:
 
         return total
 
+    def por_concepto(self, prefijo, ahora=None) -> dict:
+        """Lo gastado hoy y este mes en los conceptos que empiezan por `prefijo` (p. ej. «cloudflare:debate»): usd_dia, usd_mes,
+        llamadas_dia. Sirve para topes por función; los números inválidos no cuentan."""
+        ahora = ahora or self.reloj()
+        dia, mes = ahora.strftime("%Y-%m-%d"), ahora.strftime("%Y-%m")
+        total = {"usd_dia": 0.0, "usd_mes": 0.0, "llamadas_dia": 0}
+
+        for dato in self._lineas():
+            usd, fecha = _numero(dato.get("usd")), str(dato.get("fecha", ""))
+
+            if usd is None or not str(dato.get("concepto", "")).startswith(prefijo) or not fecha.startswith(mes):
+                continue
+
+            total["usd_mes"] += usd
+            if fecha.startswith(dia):
+                total["usd_dia"] += usd
+                total["llamadas_dia"] += 1
+
+        return total
+
     def gastado(self) -> dict:
         total = self.totales()
         return {k: total[k] for k in CLAVES_TOPE}

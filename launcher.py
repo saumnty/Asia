@@ -40,7 +40,7 @@ from core.commands import is_launcher_command, launcher_argument, looks_like_exi
 from core.recent_facts import is_affirmative
 from core.confidential import LOCAL_MODE, OPEN_MODE, current_mode
 from core.model_selection import model_for
-from core.provenance import ADJUNTO, USUARIO, Fragment, request_sources
+from core.provenance import ADJUNTO, CIFRADO, USUARIO, Fragment, request_sources
 from core.memory_review import find_proposals
 from core.reflection import DEFAULT_SUMMARY_IDLE, SessionLog, SessionSummarizer, close_session, local_model, opening_text
 from core.paths import PROJECT_ROOT
@@ -106,6 +106,13 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
     puente.entrada(via or ("voz" if heard is not None else "texto"))
 
     sources = [Fragment(text_label, text)] + [Fragment(ADJUNTO, a.content) for a in attachments]
+
+    # Un adjunto que cifraste o descifraste con Asia marca todo el turno como «cifrado»: no sale a ningún proveedor.
+    from core.x2 import cifrado_registro
+
+    if any(getattr(a, "path", None) and cifrado_registro.es_confidencial(a.path) for a in attachments) \
+            or cifrado_registro.menciona_confidencial(text):
+        sources.append(Fragment(CIFRADO, "adjunto cifrado con Asia"))
 
     # Con --timing o "/tiempos", una línea de tiempos al final (por stderr,
     # para no mezclarla con la respuesta si la salida va a un archivo). Si
@@ -430,6 +437,9 @@ def make_reader(on_text=None):
 WAKE_LINE = "\x00palabra de activación"
 # Y cuando la corta la ventanita: llegó un mensaje o se cerró.
 WINDOW_LINE = "\x00ventana"
+# Y cuando la corta la tecla de pulsar-y-hablar (2.x).
+TALK_LINE = "\x00tecla de hablar"
+TALK_NOTHING = "(No te oí. Mantén la tecla mientras hablas y suéltala al terminar.)"
 
 
 class PromptReader:
@@ -477,11 +487,40 @@ class PromptReader:
         if not app.is_running or app.is_done:
             return
 
-        if result == WINDOW_LINE:
+        if result in (WINDOW_LINE, TALK_LINE):
             self.draft = app.current_buffer.text
             app.erase_when_done = True
 
         app.exit(result=result)
+
+    def print_above(self, text):
+        """Imprime desde otro hilo SOBRE el prompt y deja el texto en el historial de la terminal. Un print suelto en
+        mitad de un prompt de prompt_toolkit se borra al pulsar Enter (el prompt repinta lo suyo); run_in_terminal
+        oculta el prompt, imprime y lo vuelve a pintar debajo."""
+        app = getattr(self.session, "app", None)
+        loop = getattr(app, "loop", None)
+
+        if loop is None or not app.is_running:
+            print(text, flush=True)
+            return
+
+        def mostrar():
+            from prompt_toolkit.application import run_in_terminal
+            from prompt_toolkit.application.current import set_app
+
+            with set_app(app):
+                run_in_terminal(lambda: print(text, flush=True), in_executor=False)
+
+        try:
+            loop.call_soon_threadsafe(mostrar)
+        except RuntimeError:                    # el bucle se cerró justo ahora: sin prompt, un print basta
+            print(text, flush=True)
+
+    def discard(self, result):
+        """Olvida un aviso que llegó tarde (la línea ya se había cerrado) y quedó para la lectura siguiente."""
+        with self.lock:
+            if self.pending == result:
+                self.pending = None
 
     def interrupt(self, result=WAKE_LINE):
         app = self.session.app
@@ -648,6 +687,72 @@ def start_wake(voice, read, settings):
         return None
 
 
+def hands_free(settings, key) -> bool:
+    """2.x: /conversacion o /pulsar valen solo con asia_2_x, en modo voz y fuera del silencioso."""
+    return bool(flag_2x.activo(settings) and settings.get(key) and voice_enabled(settings)
+                and not settings.get(SILENT_SETTING))
+
+
+def talk_key(brain):
+    """La función pulsada() de tu tecla (o la que pongan las pruebas), o None."""
+    from core.x2 import voz_manos
+
+    return getattr(brain, "tecla_2x", None) or voz_manos.tecla_pulsada(brain.settings.get(voz_manos.TECLA),
+                                                                       brain.settings.get(voz_manos.VENTANA))
+
+
+def start_talk_key(voice, read, brain):
+    """Mira la tecla de pulsar-y-hablar mientras se espera el mensaje; None si no toca."""
+    from core.x2 import voz_manos
+
+    if not hands_free(brain.settings, voz_manos.PULSAR) or voice is None or not hasattr(read, "interrupt"):
+        return None
+
+    if awaiting_confirmation(brain):       # el «sí» se contesta escribiendo o con Enter, no con la tecla
+        return None
+
+    pulsada = talk_key(brain)
+    return voz_manos.VigiaTecla(pulsada, lambda: read.interrupt(TALK_LINE)).start() if pulsada else None
+
+
+def awaiting_confirmation(brain) -> bool:
+    """Si algo espera un «sí»: entonces no se escucha solo (una voz de la sala no puede aprobar nada)."""
+    from core import paths
+
+    app_tool = getattr(getattr(brain, "tool_registry", None), "app_tool", None)
+
+    return any(getattr(brain, name, None) for name in
+               ("pending_permiso", "pending_hide", "pending_forget", "pending_repropose", "pending_file",
+                "pending_web", "offered_search")) \
+        or bool(getattr(app_tool, "pending", None)) \
+        or paths.PENDING_CHANGE_FILE.exists() or paths.PENDING_RUN_FILE.exists()
+
+
+def follow_up(brain, voice, turns, correction, quiet=False):
+    """2.x, conversación seguida: la siguiente frase sin Enter ni palabra de activación, o None."""
+    from core.x2 import voz_manos
+
+    if voice is None or turns >= voz_manos.MAX_TURNOS or not hands_free(brain.settings, voz_manos.CONVERSACION):
+        return None
+
+    print("[Sigo escuchando unos segundos; Enter corta]", file=sys.stderr, flush=True)
+
+    try:
+        heard = voz_manos.escuchar_seguido(voice, lambda: bool(correction) or awaiting_confirmation(brain),
+                                           enter_pressed)
+    except KeyboardInterrupt:
+        stop_speaking(voice)
+        return None
+    except Exception as e:
+        print(f"No pude escuchar: {e}", file=sys.stderr)
+        return None
+
+    if heard is not None and not quiet:         # con la ventanita abierta, la terminal no enseña lo oído
+        print(f"{user_prompt(brain.settings).strip()} {heard.text}")
+
+    return heard
+
+
 def wake_failed(voice, settings, error):
     """La palabra de activación falló: se avisa y se anota una sola vez, hasta que vuelva a llegar audio."""
     if getattr(voice, "wake_warned", False):
@@ -769,6 +874,36 @@ def not_my_words(brain):
         yield
 
 
+def live_text(brain, meeting, con_ventana=False):
+    """Z5 (2.x): el texto en vivo de la reunión en la terminal. Solo con asia_2_x, en /silencio y con la opción
+    «texto_en_vivo_2x» (apagada por defecto); usa el Whisper que la reunión ya tiene cargado. None si no toca."""
+    from core.voice import vivo
+
+    if not flag_2x.activo(brain.settings):
+        return None
+
+    if brain.settings.get("traduccion_en_vivo_2x"):          # Z5 con traducción: inglés → Whisper → qwen3 local → subtítulos
+        from core.x2 import traduccion_vivo
+
+        traduccion, motivo = traduccion_vivo.enganche(
+            brain.settings, bool(brain.settings.get(SILENT_SETTING)), meeting.stt,
+            (lambda linea: print(linea, flush=True)) if con_ventana else (lambda linea: print(linea, file=sys.stderr, flush=True)),
+            timing=bool((brain.settings.get("traduccion_2x") or {}).get("timing")))
+
+        if traduccion is None:
+            print(motivo, file=sys.stderr, flush=True)
+
+        return traduccion
+
+    if not brain.settings.get(vivo.CLAVE):
+        return None
+
+    live, _ = vivo.enganche(brain.settings, bool(brain.settings.get(SILENT_SETTING)),
+                            lambda audio: meeting.stt.transcribe(audio),
+                            lambda parcial: print(parcial.linea(), file=sys.stderr, flush=True))
+    return live
+
+
 def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lambda: True, on_level=None):
     """Un turno de reunión: oye y responde. Devuelve la sesión (para reusarla), o None si no se pudo abrir.
     still_open: si deja de cumplirse mientras se oye, ya no se responde."""
@@ -778,7 +913,29 @@ def hear_meeting(brain, meeting, voice=None, stop_requested=None, still_open=lam
     if meeting is None:
         return None
 
-    heard = listen_meeting(meeting, stop_requested, on_level)
+    live = live_text(brain, meeting) if on_level is None else None       # con la ventanita, la terminal no enseña nada
+
+    if on_level is not None and brain.settings.get("traduccion_en_vivo_2x"):
+        live = live_text(brain, meeting, con_ventana=True)               # los subtítulos traducidos sí van a la ventanita
+
+        if live is not None:
+            nivel, subtitulos = on_level, live.feed
+
+            def on_level(frame):
+                nivel(frame)
+                subtitulos(frame)
+
+    try:
+        heard = listen_meeting(meeting, stop_requested, live.feed if (live and on_level is None) else on_level)
+    finally:
+        if live is not None:
+            try:
+                live.cerrar()
+
+                if getattr(live, "timing", False):           # Z5 con traducción: la latencia por etapa
+                    print(live.resumen_timing(), file=sys.stderr, flush=True)
+            except Exception as e:                       # el texto en vivo nunca tumba la reunión
+                print(f"El texto en vivo se detuvo: {e}", file=sys.stderr)
 
     if heard is not None and still_open():
         answer_meeting(brain, heard)
@@ -799,6 +956,12 @@ def show_state(window, state, levels=()):
 
     if send is not None and getattr(window, "con_estado", False):
         send(state, levels)
+
+    try:        # la app de escritorio de 2.x sigue a la voz (no hace nada si el servicio está apagado)
+        from core.x2 import escritorio
+        escritorio.publicar_estado(state)
+    except Exception:
+        pass
 
 
 LEVEL_EVERY = 0.12      # segundos entre una onda y la siguiente (no se manda cada tramo de 32 ms)
@@ -1158,8 +1321,9 @@ class ReminderWatcher:
     """B2: cada 30 s, los recordatorios que toquen (brain.reminder_tick, solo con el flag asia_2_0). Si se está
     esperando a que escribas, se muestran al momento; si no, al volver al prompt."""
 
-    def __init__(self, brain, interval, show=print):
+    def __init__(self, brain, interval, show=print, reloj=None):
         self.brain, self.interval, self.show = brain, interval, show
+        self.reloj = reloj                  # un reloj simulado en las pruebas; sin él, la hora real
         self.notices, self.lock = [], threading.Lock()
         self.waiting = False
         # El tipo del último fallo ya avisado: el mismo error no se repite cada 30 s.
@@ -1177,7 +1341,7 @@ class ReminderWatcher:
 
     def once(self):
         try:
-            found = list(self.brain.reminder_tick())
+            found = list(self.brain.reminder_tick(self.reloj()) if self.reloj else self.brain.reminder_tick())
             tick = getattr(self.brain, "avisos_tick", None)
             found += list(tick()) if tick else []
         except Exception as error:
@@ -1218,14 +1382,15 @@ REMINDERS_FAILED = ("Los recordatorios fallaron ({}): puede que alguno no haya s
                     "revisa data/programacion/programados.json.")
 
 
-def start_reminder_watcher(brain):
+def start_reminder_watcher(brain, read=None):
     from core import flag_2x
 
     if not hasattr(brain, "reminder_tick") or not (puente.activo(getattr(brain, "settings", None))
                                                    or flag_2x.activo(getattr(brain, "settings", None))):
         return None
 
-    return ReminderWatcher(brain, REMINDER_INTERVAL).start()
+    # Con el prompt de prompt_toolkit, los avisos salen por encima de él y quedan en el historial.
+    return ReminderWatcher(brain, REMINDER_INTERVAL, show=getattr(read, "print_above", print)).start()
 
 
 def forget_delegate_sessions(brain):
@@ -1307,6 +1472,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
     # B2: lo mismo con la del motor de permisos, que solo puede preguntar en el modo interactivo.
     permission_asked = None
     brain.permisos_interactivos = True
+    # 2.x, conversación seguida: si el último turno fue de voz, y cuántos van seguidos.
+    spoke, follow_turns = False, 0
 
     # 2.x: la capa de proveedores se engancha al arrancar (después de saber que hay quien conteste).
     if flag_2x.activo(getattr(brain, "settings", None)):
@@ -1315,7 +1482,7 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
         if aviso := cableado.arrancar(brain):
             print(aviso)
     watcher = start_hide_watcher(brain)
-    reminders = start_reminder_watcher(brain)
+    reminders = start_reminder_watcher(brain, read)
     forget_delegate_sessions(brain)
 
     try:
@@ -1392,29 +1559,47 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
 
                 meeting = None
 
-            # Con "/escucha", la palabra de activación se espera mientras se escribe
-            # (no mientras suena la respuesta: el listener se pausa solo).
-            wake = start_wake(voice, read, brain.settings)
+            followed = follow_up(brain, voice, follow_turns, pending, quiet=window is not None) if spoke else None
+            spoke = False
 
-            # La respuesta anterior puede seguir sonando: Ctrl+C la corta (sin
-            # cerrar Asia) y cualquier Enter también, antes de atender la línea.
-            if reminders is not None:
-                reminders.waiting = True
+            if followed is not None:
+                follow_turns += 1
+                user, block = followed.text, None
+            else:
+                follow_turns = 0
+                # Con "/escucha", la palabra de activación se espera mientras se escribe
+                # (no mientras suena la respuesta: el listener se pausa solo).
+                wake = start_wake(voice, read, brain.settings)
+                talk = start_talk_key(voice, read, brain)
 
-            try:
-                user, block = messages.next_message()
-            except KeyboardInterrupt:
-                if stop_speaking(voice):
-                    print(READING_CUT, file=sys.stderr)
-                    continue
-
-                raise
-            finally:
+                # La respuesta anterior puede seguir sonando: Ctrl+C la corta (sin
+                # cerrar Asia) y cualquier Enter también, antes de atender la línea.
                 if reminders is not None:
-                    reminders.waiting = False
+                    reminders.waiting = True
 
-                # El micrófono queda libre para Whisper.
-                stop_wake(wake)
+                user = None
+
+                try:
+                    user, block = messages.next_message()
+                except KeyboardInterrupt:
+                    if stop_speaking(voice):
+                        print(READING_CUT, file=sys.stderr)
+                        continue
+
+                    raise
+                finally:
+                    if reminders is not None:
+                        reminders.waiting = False
+
+                    # El micrófono queda libre para Whisper.
+                    stop_wake(wake)
+
+                    if talk is not None:
+                        talk.stop()
+
+                        # Si la tecla se vio justo al cerrar la línea, no debe quedar un aviso viejo para la siguiente.
+                        if user != TALK_LINE and hasattr(read, "discard"):
+                            read.discard(TALK_LINE)
 
             # Llegó algo de la ventanita (o se cerró): se atiende al empezar la vuelta.
             if block is None and user == WINDOW_LINE:
@@ -1423,8 +1608,55 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             hide_asked = getattr(brain, "pending_hide", None)
             permission_asked = getattr(brain, "pending_permiso", None)
             stop_speaking(voice)
-            heard = None
+            heard = followed
             woken = block is None and user == WAKE_LINE
+
+            if block is None and user == TALK_LINE:
+                from core.x2 import voz_manos
+
+                summarizer.interrupt()
+
+                if pending or awaiting_confirmation(brain):
+                    print("Hay algo por confirmar: contesta escribiendo o con Enter.", file=sys.stderr)
+                    continue
+
+                print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
+
+                if brain.settings.get(voz_manos.PRUEBA):
+                    # /pulsar prueba: se mide la pulsación y se muestra, sin enviar nada al cerebro.
+                    try:
+                        print(voz_manos.prueba_de_pulsacion(voice, brain), file=sys.stderr)
+                    except Exception as e:
+                        print(f"No pude hacer la prueba: {type(e).__name__}: {e}", file=sys.stderr)
+                    finally:
+                        voz_manos.vaciar_teclado()
+
+                    continue
+
+                heard, failed = None, False
+
+                try:
+                    heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain), nativo=bool(brain.settings.get(voz_manos.NATIVO)))
+                except Exception as e:
+                    failed = True
+                    print(f"No pude escuchar: {e}", file=sys.stderr)
+                finally:
+                    voz_manos.vaciar_teclado()      # la repetición de Ctrl+Espacio no debe llegar al siguiente mensaje
+
+                if heard is None or not heard.text:
+                    if not failed:
+                        print(TALK_NOTHING, file=sys.stderr)
+
+                    continue
+
+                if awaiting_confirmation(brain):        # algo quedó pendiente mientras se escuchaba: no es un «sí»
+                    print("Hay algo por confirmar: contesta escribiendo o con Enter.", file=sys.stderr)
+                    continue
+
+                user = heard.text
+
+                if window is None:
+                    print(f"{user_prompt(brain.settings).strip()} {user}")
 
             # Z3: en modo silencioso con "/escucha", Enter en una línea vacía oye la reunión.
             # Lo que se oye no es una orden: no pasa por "salir" ni por los comandos.
@@ -1531,8 +1763,11 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             answer = respond(
                 brain, text, prefix="\nAsia: ", attachments=attachments,
                 use_actions=use_actions, text_label=text_label,
-                heard=heard, voice=voice if voice_on and not asks_silence(text) else None, cuttable=True
+                heard=heard, voice=voice if voice_on and not asks_silence(text) else None, cuttable=True,
+                via=puente.SEGUIDA if followed is not None else None
             )
+
+            spoke = heard is not None
 
             # Para el resumen de la sesión; los comandos de sesión no cuentan.
             action = getattr(brain, "last_action", "chat") if use_actions else "chat"

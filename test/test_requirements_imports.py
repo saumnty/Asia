@@ -9,7 +9,7 @@ from core import paths
 
 # Nombre del import -> nombre del paquete en pip, cuando no coinciden.
 PAQUETE = {"PIL": "pillow", "bs4": "beautifulsoup4", "faster_whisper": "faster-whisper", "google": "google-genai",
-           "piper": "piper-tts", "fitz": "pymupdf"}
+           "piper": "piper-tts", "fitz": "pymupdf", "yaml": "PyYAML", "docx": "python-docx"}
 
 # Fuera de requirements a propósito. Añadir aquí es una decisión: escribe por qué.
 SIN_FIJAR = {
@@ -23,6 +23,7 @@ SIN_FIJAR = {
     "pandas": "solo en los casos de ejemplo de test/manual",
     "psutil": "opcional (decisión F5 pendiente)",
     "scipy": "llega con openwakeword; solo en scripts de voz",
+    "zeroconf": "opcional 2.x (core/x2/dispositivos_real.py); sin él solo ARP",
 }
 
 

@@ -146,6 +146,7 @@ class Externo(Proveedor):
 
 def test_decision_de_red_lleva_el_sha256_de_lo_enviado(engine):
     sha = external_audit.prompt_hash(MENSAJES)
+    engine.mode = "abierto"             # en modo normal ese «enviar» pregunta y no queda como decisión libre
     decision = engine.check(Request("proveedor", "enviar", "gemini", etiquetas=frozenset({"usuario"}), sha256=sha))
     entry = external_audit.log_external_send("gemini", "modelo", {"usuario"}, MENSAJES, "exportable")
 

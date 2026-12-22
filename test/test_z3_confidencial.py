@@ -20,6 +20,9 @@ from core.voice.vad import DONE
 from providers.provider_router import MEETING_CONFIRM_NOTE
 from test_confidencial import interactive, make_brain
 
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")          # el fixture es el de conftest.py
+
+
 SAID = "DICHO_EN_LA_REUNION"
 OTHER = "DICHO_EN_OTRA_REUNION"
 HINT = 'Para enviarlo una sola vez: "envía esto a Gemini".'

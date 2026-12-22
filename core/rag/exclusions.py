@@ -210,6 +210,12 @@ class SourceFilter:
         if is_secret(path) or is_asia_data(path) or self.ignored_by_git(path, False):
             return False
 
+        # Lo que cifraste o descifraste con Asia (2.x) nunca entra a la biblioteca.
+        from core.x2 import cifrado_registro
+
+        if path.name.lower().endswith(".asiacif") or cifrado_registro.es_confidencial(path):
+            return False
+
         try:
             # El único binario que entra: de un modelo solo se lee el código de sus bloques.
             if is_model_name(path):

@@ -1,0 +1,55 @@
+{
+ "enabled": true,
+ "scope_rows": 2,
+ "denominator": 2,
+ "tested": 1,
+ "pct": 0.5,
+ "by_type": [
+  {
+   "type": "root_domain",
+   "total": 1,
+   "tested": 0
+  },
+  {
+   "type": "service",
+   "total": 1,
+   "tested": 1
+  }
+ ],
+ "entries": [],
+ "gaps": [
+  {
+   "kind": "unrecorded_risk_class",
+   "risk_area": "authfailure"
+  },
+  {
+   "kind": "unrecorded_risk_class",
+   "risk_area": "idor"
+  },
+  {
+   "kind": "unrecorded_risk_class",
+   "risk_area": "springmisconfig"
+  },
+  {
+   "kind": "unrecorded_risk_class",
+   "risk_area": "sqli"
+  },
+  {
+   "kind": "unrecorded_risk_class",
+   "risk_area": "xss"
+  }
+ ],
+ "unexamined": [
+  "authfailure",
+  "idor",
+  "springmisconfig",
+  "sqli",
+  "xss"
+ ],
+ "findings_by_class": {},
+ "completeness": {
+  "complete": false,
+  "state": "budget",
+  "caveat": "Incomplete scan (budget): the absence of a finding does not mean the target is clean; unexamined classes and open gaps were not covered."
+ }
+}

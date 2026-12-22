@@ -1,0 +1,8 @@
+La casa de Asia (app de escritorio local). La sirve core/x2/servidor.py; no usa CDN ni internet.
+
+Forma "orbe": completa (orbe.js, el orbe amarillo de docs/IDENTIDAD_VISUAL.md).
+Forma "boxer": hoy un MARCADOR dibujado. Para el avatar real, tú decides y pones aquí (no se instala nada solo):
+  vendor/three.module.min.js   (three.js, un solo archivo, en tu disco)
+  vendor/GLTFLoader.js
+  modelo/boxer.glb             (el avatar exportado a glTF; el de la rama avatar-boxer sale de Blender)
+Mientras falten, la app lo dice en pantalla y sigue funcionando.

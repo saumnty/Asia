@@ -31,6 +31,7 @@ from pathlib import Path
 
 from core import paths
 from core.maraton import trabajo
+from core.maraton.bucles import GuardiaBucles
 from core.maraton.llm import parse_files, plan_steps
 from core.permissions.rules import Request
 from core.permissions.undo import UndoJournal, write_file
@@ -230,6 +231,10 @@ class AgenteM:
     def _paso(self, plan: PlanM, indice: int) -> str:
         paso = plan.pasos[indice]
         pistas = ""
+        from core import flag_2x
+
+        guardia = GuardiaBucles() if flag_2x.activo(self.settings) else None      # solo con asia_2_x
+        bucle = ""
 
         for intento in range(1 + self.reparaciones):        # el intento y hasta `reparaciones` reparaciones
             paso.intentos = intento + 1
@@ -240,6 +245,11 @@ class AgenteM:
             ediciones = [e for e in ediciones if e.content is not None]
             if borrados:
                 paso.nota = f"M no borra archivos: se ignoró BORRAR de {len(borrados)} ruta(s)"
+
+            if guardia and self.modo != "plan":
+                bucle = guardia.registrar("escribir", *sorted((e.path, " ".join(e.content.split())) for e in ediciones))
+                if bucle:
+                    break                           # a dividir (o a fallar), sin gastar las reparaciones que quedaban
 
             if self.modo == "plan":
                 import hashlib
@@ -281,7 +291,8 @@ class AgenteM:
                 plan.pasos[indice:indice + 1] = [Paso(t, hijo=True) for t in hijos]
                 return PENDIENTE
 
-        paso.estado, paso.nota = FALLIDO, f"no pasó la verificación tras {self.reparaciones} reparaciones"
+        paso.estado = FALLIDO
+        paso.nota = bucle if guardia and bucle else f"no pasó la verificación tras {self.reparaciones} reparaciones"
         return FALLIDO
 
     def _verificar(self):

@@ -60,6 +60,8 @@ ESTADO_CLAUDE = ".claude.json"
 CONSERVAR = (CREDENCIALES, ESTADO_CLAUDE)
 # De su .claude.json se quita lo que haría ejecutar o permitir algo en la delegación siguiente.
 CLAVES_FUERA = ("mcpServers", "projects")
+PROYECTOS = "projects"                          # CLAUDE_CONFIG_DIR/projects/<carpeta>/<id>.jsonl: las transcripciones (modo código)
+ID_SESION = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 MIN_SECRETO = 20              # los tokens de la sesión son largos; con menos habría falsos positivos
 TROZO_SECRETO = 32            # con este principio ya se da por filtrado (el hook recorta los comandos)
 MODELO_VALIDO = re.compile(r"^[A-Za-z0-9][\w.:/-]*$")
@@ -271,6 +273,12 @@ def estado_limpio(repo: Path):
     return True, ""
 
 
+def sucios(repo: Path) -> set:
+    """Las rutas con cambios sin commit (también archivos nuevos) del proyecto, con barras «/»."""
+    crudo = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--no-renames")
+    return {campo[3:] for campo in crudo.split("\0") if len(campo) > 3}
+
+
 def _sha_archivo(ruta: Path):
     try:
         return hashlib.sha256(ruta.read_bytes()).hexdigest()
@@ -398,8 +406,8 @@ def _dejar_fuera(worktree: Path, rama: str, excluidos: list):
     git(worktree, "-c", "core.sparseCheckout=true", "-c", "core.sparseCheckoutCone=false", "checkout", "-q", rama)
 
 
-def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
-    """Repo limpio → rama asia/delegado-<fecha> en un worktree aparte; el usuario sigue en su rama."""
+def preparar(encargo: Encargo, contenedor=None, ahora=None, prefijo="delegado") -> Preparacion:
+    """Repo limpio → rama asia/<prefijo>-<fecha> (delegado; el modo código usa «codigo») en un worktree aparte; el usuario sigue en su rama."""
     repo = encargo.proyecto.resolve()
     limpio, mensaje = estado_limpio(repo)
     if not limpio:
@@ -409,10 +417,10 @@ def preparar(encargo: Encargo, contenedor=None, ahora=None) -> Preparacion:
     actual = git(repo, "symbolic-ref", "--short", "-q", "HEAD", check=False).strip() or None
     ramas = _refs(repo, "refs/heads")
     fecha = (ahora or datetime.now()).strftime("%Y%m%d-%H%M%S")
-    rama, n = f"asia/delegado-{fecha}", 1
+    rama, n = f"asia/{prefijo}-{fecha}", 1
     while f"refs/heads/{rama}" in ramas:
         n += 1
-        rama = f"asia/delegado-{fecha}-{n}"
+        rama = f"asia/{prefijo}-{fecha}-{n}"
     if rama in RAMAS_PROHIBIDAS:   # nunca ocurre por el prefijo, pero queda explícito
         raise DelegacionError("la rama del delegado no puede ser main/master")
 
@@ -535,9 +543,10 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
     negadas += [f"{h}(./**/{n})" for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json")
                 for h in ("Edit", "Write")]
     # El proyecto original y la sesión propia del delegado (rutas absolutas, prefijo "//") quedan fuera de alcance.
-    for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR)):
+    for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR, paths.CODE_SESSION_DIR)):
         for raiz in _raices_negadas(fuera):
             negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
+    negadas += ["Edit(./.git)", "Write(./.git)", "Edit(./.git/**)", "Write(./.git/**)"]
     negadas += [f"Bash({c}:*)" for c in COMANDOS_PRUEBAS]
     permitidas += reglas_extra(permitir_extra)
     config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": [], "deny": negadas},
@@ -707,11 +716,30 @@ def _quitar(ruta: Path, espera: float | None = None, dormir=time.sleep):
             dormir(0.25)
 
 
-def limpiar_sesion(home: Path):
+def _podar_transcripciones(proyectos: Path, sesion: str):
+    """De projects/<carpeta>/ deja solo la transcripción de `sesion` (<id>.jsonl y la carpeta <id>); lo demás se borra."""
+    for carpeta in proyectos.iterdir():
+        if _es_enlace(carpeta) or not carpeta.is_dir():
+            _quitar(carpeta)
+            continue
+
+        for ruta in carpeta.iterdir():
+            if _es_enlace(ruta) or ruta.name not in (f"{sesion}.jsonl", sesion):
+                _quitar(ruta)
+
+        if not any(carpeta.iterdir()):
+            _quitar(carpeta)
+
+
+def limpiar_sesion(home: Path, conservar_sesion: str | None = None):
     """Deja en la sesión propia solo su inicio de sesión: fuera todo lo demás que una delegación pudo dejar
     (ajustes, CLAUDE.md, hooks, agentes, historial) y, de .claude.json, los servidores y los proyectos.
-    home tiene que venir de carpeta_de_sesion."""
+    home tiene que venir de carpeta_de_sesion. Con `conservar_sesion` (un uuid; solo el modo código) se queda además la
+    transcripción de ESA sesión —y solo esa— para poder retomarla con --resume."""
     config = home / CONFIG_SESION
+
+    if conservar_sesion is not None and not ID_SESION.match(str(conservar_sesion)):
+        raise DelegacionError("el id de la sesión de código no es un uuid: no limpio nada")
 
     # Justo antes de borrar: entre aquella comprobación y esta pudo esperarse tu respuesta, y recorrer un enlace
     # borraría lo que haya al otro lado (p. ej. tu carpeta de Claude Code).
@@ -723,8 +751,16 @@ def limpiar_sesion(home: Path):
         if not carpeta.is_dir():
             continue
         for ruta in carpeta.iterdir():
-            if ruta.name not in conserva or (carpeta == config and (ruta.is_dir() or _es_enlace(ruta))):
-                _quitar(ruta)
+            if conservar_sesion and carpeta == config and ruta.name == PROYECTOS and ruta.is_dir() and not _es_enlace(ruta):
+                _podar_transcripciones(ruta, conservar_sesion)
+            elif ruta.name not in conserva or (carpeta == config and (ruta.is_dir() or _es_enlace(ruta))):
+                try:
+                    _quitar(ruta)
+                except DelegacionError:
+                    if carpeta != home:             # lo de .claude (historial, ajustes) sí tiene que quedar limpio
+                        raise
+                    # Lo suelto en la casa (p. ej. su tmp, que usó el inicio de sesión) no lo usa ninguna llamada: los temporales
+                    # de la llamada van en el contenedor. Si otro programa lo tiene abierto, se deja y no bloquea nada.
 
     estado = config / ESTADO_CLAUDE
 
@@ -758,7 +794,7 @@ class Secretos(list):
 
 
 @contextmanager
-def sesion_propia(home):
+def sesion_propia(home, conservar_sesion=None):
     """Da los secretos de la sesión propia (antes y después, por si la renueva), solo para comprobar que no se
     filtran, y la deja limpia al entrar y al salir. No copia ni borra su inicio de sesión. Sin home, nada."""
     if home is None:
@@ -767,7 +803,7 @@ def sesion_propia(home):
 
     credenciales = home / CONFIG_SESION / CREDENCIALES
     carpeta_de_sesion(home)             # otra vez: se comprobó antes de preguntarte
-    limpiar_sesion(home)
+    limpiar_sesion(home, conservar_sesion)
 
     if not credenciales.is_file():
         raise DelegacionError(falta_sesion())
@@ -781,7 +817,7 @@ def sesion_propia(home):
         carpeta_de_sesion(home)
         secretos.extend(s for s in _secretos_en(credenciales) if s not in secretos)
         try:
-            limpiar_sesion(home)
+            limpiar_sesion(home, conservar_sesion)
         except DelegacionError as error:
             # Un archivo ocupado al salir no tira la delegación (ni su rama): se avisa y la próxima limpia al entrar.
             secretos.aviso = str(error)
@@ -859,6 +895,43 @@ def _commits_con_contenido(prep: Preparacion) -> str:
 
 # ---------------------------------------------------------------- ejecutor
 
+def _titulo_leer() -> str | None:
+    """El título actual de la ventana de la terminal (solo Windows); None si no hay consola o no se puede leer."""
+    if os.name != "nt":
+        return None
+
+    try:
+        import ctypes
+
+        buffer = ctypes.create_unicode_buffer(1024)
+        largo = ctypes.windll.kernel32.GetConsoleTitleW(buffer, len(buffer))
+        return buffer.value if largo else None
+    except Exception:
+        return None
+
+
+def _titulo_poner(titulo: str) -> None:
+    try:
+        import ctypes
+
+        ctypes.windll.kernel32.SetConsoleTitleW(titulo)
+    except Exception:
+        pass
+
+
+@contextmanager
+def titulo_terminal(leer=None, poner=None):
+    """Guarda el título de la terminal y lo restaura al salir, también si falla: Claude Code lo deja en «claude»."""
+    leer, poner = leer or _titulo_leer, poner or _titulo_poner
+    antes = leer()
+
+    try:
+        yield
+    finally:
+        if antes:
+            poner(antes)
+
+
 def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
     """Lanza el delegado sin shell, con el entorno dado y tope de tiempo. Devuelve (código, salida). Al volver,
     de la forma que sea (también si se cancela con Ctrl+C), no queda vivo nada de lo que lanzó: en Windows corre
@@ -872,7 +945,7 @@ def ejecutor_real(comando: list, cwd, env: dict, timeout: float):
     opciones = {"creationflags": CREATE_SUSPENDED} if job else {"start_new_session": True}
 
     try:
-        with tempfile.TemporaryFile() as registro:
+        with tempfile.TemporaryFile() as registro, titulo_terminal():
             proceso = subprocess.Popen(comando, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=registro,
                                        stderr=subprocess.STDOUT, **opciones)
             try:
@@ -963,9 +1036,10 @@ def _protegido(ruta: str) -> bool:
     return any(fnmatch.fnmatch(rel, p.lower()) for p in patrones) or rel.startswith((".git/", "memory/"))
 
 
-def auditar(prep: Preparacion) -> Auditoria:
+def auditar(prep: Preparacion, sucios_permitidos=None) -> Auditoria:
     """Diff de la rama del delegado contra la base. Rechaza protegidos, fuera del proyecto,
-    remotos nuevos / push, commits en otras ramas y cambios en el proyecto original."""
+    remotos nuevos / push, commits en otras ramas y cambios en el proyecto original. `sucios_permitidos` (modo código): las
+    rutas que Asia misma aplicó al proyecto y siguen sin commit; con None el proyecto tiene que seguir limpio."""
     aud = Auditoria()
     repo = prep.repo
 
@@ -1001,9 +1075,14 @@ def auditar(prep: Preparacion) -> Auditoria:
         rechazar("hizo push o fetch (cambiaron las ramas remotas)")
 
     # El proyecto original debe seguir limpio y en su sitio: si no, escribió fuera de su worktree.
-    limpio, _ = estado_limpio(repo)
-    if not limpio:
-        rechazar("escribió en el proyecto original, fuera de su rama")
+    if sucios_permitidos is None:
+        limpio, _ = estado_limpio(repo)
+        if not limpio:
+            rechazar("escribió en el proyecto original, fuera de su rama")
+    else:
+        ajenos = sorted(sucios(repo) - set(sucios_permitidos))
+        if ajenos:
+            rechazar("escribió en el proyecto original, fuera de su rama: " + ", ".join(ajenos[:5]))
     nuevos = set(p.name for p in prep.contenedor.iterdir()) - prep.hermanos
     if nuevos:
         rechazar("escribió fuera del proyecto: " + ", ".join(sorted(nuevos)))
@@ -1143,6 +1222,18 @@ def delegar(encargo: Encargo, engine, ask=None, ejecutor=ejecutor_real, settings
     if not permitido:
         registrar(encargo, "", "negado", [], registro)
         return Informe("negado", motivo or "no se autorizó la delegación")
+
+    if encargo.delegado == "claude-code":      # tu plan de Claude es compartido: tope diario y semanal (core/x2/contador_claude.py)
+        from core import flag_2x
+        from core.x2 import contador_claude
+        if flag_2x.activo(settings):
+            ok_tope, aviso_tope = contador_claude.puede(settings)
+            if not ok_tope:
+                registrar(encargo, "", "negado", [], registro)
+                return Informe("negado", aviso_tope)
+            if aviso_tope:
+                print(aviso_tope)
+            contador_claude.registrar("delegar")
 
     try:
         prep = preparar(encargo, contenedor)

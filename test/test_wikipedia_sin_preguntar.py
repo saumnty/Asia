@@ -181,13 +181,17 @@ def test_wikipedia_que_resuelve_a_una_ip_privada_no_sale(tmp_path):
     assert t.llamadas == []
 
 
-def test_viene_encendida_y_los_motores_la_leen():
+def test_viene_apagada_y_los_motores_la_leen():
+    """Regla del 21-dic: nada sale a la red sin tu sí. Para dejarla libre hay que ponerla en true en settings."""
     ajustes = SettingsManager()
     sesion = SesionPermisos(ajustes)
 
-    assert puente.motor(ajustes).wikipedia_sin_preguntar and sesion.motor().wikipedia_sin_preguntar
+    assert not puente.motor(ajustes).wikipedia_sin_preguntar and not sesion.motor().wikipedia_sin_preguntar
     assert not puente.motor(None).wikipedia_sin_preguntar
 
+    ajustes.set("web", {"wikipedia_sin_preguntar": True})
+
+    assert puente.motor(ajustes).wikipedia_sin_preguntar and sesion.motor().wikipedia_sin_preguntar
     ajustes.set("web", {"wikipedia_sin_preguntar": False})
 
     assert not puente.motor(ajustes).wikipedia_sin_preguntar and not sesion.motor().wikipedia_sin_preguntar

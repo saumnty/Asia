@@ -147,7 +147,7 @@ def filled_log(*actions):
 def test_al_salir_resume_con_el_modelo_lo_guarda_y_lo_muestra(capsys):
     brain = brain_with(Model())
 
-    launcher.interactive_mode(brain, read=reader(["hola", "salir"]))
+    launcher.interactive_mode(brain, read=reader(["hablemos de grafos y revisa brain.py", "salir"]))
 
     out = capsys.readouterr()
     assert "Resumen de la sesión: Hablamos de grafos. Revisamos brain.py." in out.out
@@ -235,7 +235,7 @@ def test_sin_router_real_resumen_simple(capsys):
 
 def test_ctrl_c_en_el_prompt_tambien_guarda_el_resumen(capsys):
     brain = brain_with(Model())
-    lines = iter(["hola"])
+    lines = iter(["hablemos de grafos y revisa brain.py"])
 
     def read(prompt):
         try:
@@ -319,3 +319,35 @@ def test_una_respuesta_con_aviso_de_tope_no_llega_como_cortada():
     assert "recortada" not in description and "cortada" not in description
     assert "Asia: Un conjunto de nodos y aristas." in description and "Asia: (sin respuesta)" in description
     assert "No digas que una respuesta quedó cortada" in prompts.session_summary(description)
+
+
+# --- El resumen solo dice lo que pasó -----------------------------------------------------------------------
+
+def test_un_resumen_con_palabras_inventadas_se_descarta_y_queda_el_simple(capsys):
+    inventado = "Hablamos de grafos y del pobipartito. Cambiamos el modo a moisture."
+    brain = brain_with(Model(inventado))
+
+    launcher.interactive_mode(brain, read=reader(["hablemos de grafos", "salir"]))
+
+    resumen = load_summary()
+    assert resumen["origen"] == "simple" and "pobipartito" not in resumen["resumen"] and "moisture" not in resumen["resumen"]
+    assert "pobipartito" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("resumen,sobran", [
+    ("Hablamos de grafos y del pobipartito.", ["pobipartito"]),
+    ("Cambiamos el modo a moisture.", ["moisture"]),
+    ("Preguntaste qué es un grafo y respondí con nodos.", []),                     # todo sale de la sesión
+    ("El usuario preguntó por los grafos; Asia respondió.", []),                  # palabras corrientes de un resumen
+])
+def test_palabras_que_no_salen_de_la_sesion(resumen, sobran):
+    from core.reflection import unsupported_words
+
+    sesion = "- Usuario: qué es un grafo\n  Asia: Un grafo es un conjunto de nodos y aristas."
+    assert unsupported_words(resumen, sesion) == sobran
+
+
+def test_el_prompt_del_resumen_pide_no_usar_lo_que_no_aparece():
+    from core import prompts
+
+    assert "No uses nombres, temas ni palabras que no aparezcan abajo" in prompts.session_summary("x")

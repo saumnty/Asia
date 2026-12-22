@@ -174,14 +174,17 @@ def memory_in_tmp(tmp_path_factory, monkeypatch):
 
 
 def pytest_addoption(parser):
+    parser.addoption("--asia-2-x", action="store_true",
+                     help="corre las pruebas con asia_2_0 y asia_2_x en true en un defaults.json temporal (2.x simulado)")
     parser.addoption("--asia-2-0", action="store_true",
                      help="corre las pruebas como si config/defaults.json trajera asia_2_0 en true (B8), sin tocarlo")
 
 
-def defaults_with_flag(folder):
-    """Copia del defaults.json real, con asia_2_0 en true, dentro de folder. El real solo se lee."""
+def defaults_with_flag(folder, **flags):
+    """Copia del defaults.json real, con asia_2_0 en true (y lo que pidas), dentro de folder. El real solo se lee."""
     data = json.loads(paths.DEFAULTS_FILE.read_text(encoding="utf-8-sig"))
     data["asia_2_0"] = True
+    data.update(flags)
     copy = folder / "defaults.json"
     copy.write_text(json.dumps(data, ensure_ascii=False, indent=4), encoding="utf-8")
     return copy
@@ -190,6 +193,8 @@ def defaults_with_flag(folder):
 @pytest.fixture(scope="session")
 def flag_defaults(request, tmp_path_factory):
     """Con --asia-2-0, el defaults.json temporal; sin la opción, None."""
+    if request.config.getoption("--asia-2-x"):        # 2.x simulado: asia_2_0 y asia_2_x encendidos en un defaults temporal
+        return defaults_with_flag(tmp_path_factory.mktemp("defaults_2_x"), asia_2_x=True)
     if not request.config.getoption("--asia-2-0"):
         return None
     return defaults_with_flag(tmp_path_factory.mktemp("defaults_2_0"))
@@ -220,6 +225,7 @@ def settings_in_tmp(tmp_path, monkeypatch, flag_defaults):
 def flag_apagado(settings_in_tmp):
     """Para lo que prueba 1.0: asia_2_0 en false, venga como venga defaults.json."""
     SettingsManager().set("asia_2_0", False)
+    SettingsManager().set("asia_2_x", False)      # con --asia-2-x vendría encendido: sin 2.0 no hay 2.x
 
 
 @pytest.fixture(autouse=True)
@@ -343,3 +349,41 @@ def wikipedia_sin_red_ni_copia_real(monkeypatch):
     monkeypatch.setattr(wikipedia_dual, "transport", lambda brain: getattr(brain, "web_transport", None))
     monkeypatch.setattr(wikipedia_dual, "local_factory",
                         lambda brain: getattr(brain, "local_wiki_factory", None) or SinCopia)
+
+
+@pytest.fixture(autouse=True)
+def sin_ghidra_real(monkeypatch):
+    """Ninguna prueba lanza el Ghidra portable de C:\\herramientas: las carpetas por defecto no existen."""
+    from core.x2.lab import ghidra_real
+    monkeypatch.setattr(ghidra_real, "DEFECTO_GHIDRA", r"Z:\no_existe\ghidra")
+    monkeypatch.setattr(ghidra_real, "DEFECTO_JDK", r"Z:\no_existe\jdk")
+
+
+@pytest.fixture(autouse=True)
+def ejemplos_en_tmp(tmp_path, monkeypatch):
+    """El banco de ejemplos de Claude (data/maestro/) va a una carpeta temporal: ninguna prueba escribe en data/ real."""
+    from core.x2 import ejemplos
+    monkeypatch.setattr(ejemplos, "carpeta", lambda: tmp_path / "data_maestro")
+
+
+@pytest.fixture(autouse=True)
+def x2_datos_en_tmp(tmp_path_factory, monkeypatch):
+    """El contador de Claude, la forma del escritorio y los dispositivos del servicio van a una carpeta temporal:
+    ninguna prueba toca el data/ ni el logs/ reales."""
+    from core import paths
+
+    carpeta = tmp_path_factory.mktemp("x2_datos")
+    monkeypatch.setattr(paths, "CLAUDE_COUNTER_FILE", carpeta / "contador.json")
+    monkeypatch.setattr(paths, "DESKTOP_FORM_FILE", carpeta / "forma.json")
+    monkeypatch.setattr(paths, "SERVER_DEVICES_FILE", carpeta / "dispositivos.json")
+    monkeypatch.setattr(paths, "SERVER_LOG_FILE", carpeta / "servidor.jsonl")
+
+
+@pytest.fixture
+def con_si_por_sesion():
+    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): las pruebas que mandan a un proveedor externo
+    lo hacen CON el sí por sesión dado (las del bloqueo viven en test_confidential_policy.py)."""
+    from core.confidential import exportable_en_sesion
+    exportable_en_sesion(True)
+    yield
+    exportable_en_sesion(False)

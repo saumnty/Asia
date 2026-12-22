@@ -72,3 +72,20 @@ Ideas reutilizables (escritas de nuevo, sin copiar texto ni código):
 Si se llega a B: ARTEX y Shannon comparten la misma puerta (nivel Red + Ejecutar, pregunta cada vez, `objetivos.json`,
 salida de red limitada desde fuera) y corre **uno a la vez**. Shannon sirve cuando tengo el código de la app; ARTEX
 queda para lo demás.
+
+## Verificación del 18-dic (rama `laboratorio-plus`)
+
+Solo lectura; nada se ejecutó ni se clonó de nuevo. El mirror existe (`C:\archivo_repos\KeygraphHQ__shannon.git`), `main` sigue en
+`ccd96a2…` y su `LICENSE` es AGPL-3.0. La nota cubre: **requisitos** (tabla de arriba), **licencia** (regla «nada de Shannon entra en
+`C:\Asia`») y **convivencia con la futura integración** (opción A ahora, B solo con entorno aislado y tu pedido). Quedan claros, sin
+cambiar nada de lo anterior, tres puntos de convivencia con lo nuevo de esta rama:
+
+- **Mismo sandbox que el Laboratorio** (`2x_DISENO.md`, sección 24): si algún día se invoca, solo en una VM desechable sin tus claves ni
+  `C:\Asia`, con salida de red limitada desde fuera, **uno a la vez** (con ARTEX) y con objetivo en `objetivos.json`.
+- **Nunca por el acceso remoto:** ninguna acción de la lista de Cloudflare (sección 26) lo lanza; un webhook o un mensaje desde el celular
+  no puede encenderlo.
+- **Nunca con el modelo sin censura** ni con las claves de Asia: el modelo reservado (sección 25) es solo `/laboratorio explicar`; si usa
+  API externa, el código de la app a probar sale a ese proveedor y eso se decide aparte.
+
+Si falta el mirror en otra PC: `git clone --mirror https://github.com/KeygraphHQ/shannon.git C:\archivo_repos\KeygraphHQ__shannon.git`
+(solo clonar; **no** `git remote update` ni ejecutarlo).

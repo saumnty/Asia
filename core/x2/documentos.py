@@ -1,0 +1,219 @@
+"""«Crea un Excel con 3 frutas y sus precios» (2.x, flag asia_2_x): la charla escribe un XLSX, DOCX, CSV o Markdown con
+los escritores de core/x2/escritores.py.
+
+- El pedido se reconoce con reglas (un verbo de crear y un formato), sin modelo. Solo entonces el modelo local escribe
+  el contenido, en JSON; lo que devuelve es dato: los escritores lo validan y tapan las fórmulas.
+- **Nunca pisa nada.** El archivo es siempre nuevo en `data/documentos/` (ignorada por git): si el nombre existe,
+  `_2`, `_3`… Pasa por el motor de permisos como cualquier escritura (crear), y el modelo no elige la carpeta.
+- Sin nadie que conteste lo que el motor preguntaría, se niega. Sin openpyxl o python-docx lo dice (no instala nada).
+"""
+import json
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+from core import flag_2x, paths
+from core.x2 import comun, escritores
+
+CARPETA = paths.DATA_DIR / "documentos"
+MAX_INTENTOS_NOMBRE = 99
+MAX_PEDIDO = 600
+TOKENS = 1500
+
+VERBO = re.compile(r"\b(?:cre[ao]r?|haz(?:me)?|genera(?:me|r)?|prepara(?:me|r)?|arma(?:me|r)?|escribe(?:me)?|"
+                   r"redacta(?:me|r)?|elabora(?:me|r)?)\b", re.IGNORECASE)
+# «haz un resumen del Word», «corrige el Word»: se habla de un archivo que ya existe, no se pide uno nuevo.
+BLOQUEA = re.compile(r"\b(?:resum\w*|del|desde|sobre|traduc\w*|corrig\w*|revis\w*|lee|abre|abrir|explic\w*|"
+                     r"cuenta|dime|que|en\s+(?:el|la|mi|tu))\b", re.IGNORECASE)
+# Preguntas («¿cómo creo un Excel?») y órdenes que no piden un archivo nuevo («haz que el Excel se abra»).
+PREGUNTA = re.compile(r"[¿?]|\bc[oó]mo\b|\ben\s+(?:python|java\w*|c\+\+|vba)\b|\bmacros?\b", re.IGNORECASE)
+FORMATOS = (
+    ("xlsx", re.compile(r"\b(?:excel|xlsx|hoja\s+de\s+c[aá]lculo|hoja\s+de\s+excel)\b", re.IGNORECASE)),
+    ("docx", re.compile(r"\b(?:word|docx|documento\s+de\s+word)\b", re.IGNORECASE)),
+    ("csv", re.compile(r"\bcsv\b", re.IGNORECASE)),
+    ("markdown", re.compile(r"\b(?:markdown|md)\b", re.IGNORECASE)),
+)
+EXTENSION = {"xlsx": ".xlsx", "docx": ".docx", "csv": ".csv", "markdown": ".md"}
+NOMBRE_FORMATO = {"xlsx": "Excel", "docx": "Word", "csv": "CSV", "markdown": "Markdown"}
+
+FORMA_FILAS = ('Responde SOLO un objeto JSON con esta forma: {"filas": [["Fruta", "Precio"], ["Manzana", 25]]}. '
+               "Ese ejemplo es solo de forma: escribe lo que pide el usuario. La primera fila son los encabezados; los "
+               "números van como números, sin signo de moneda.")
+FORMA_BLOQUES = ('Responde SOLO un objeto JSON con esta forma: {"bloques": [["parrafo", "Texto."], ["lista", ["uno", "dos"]], '
+                 '["tabla", [["Fruta", "Precio"], ["Manzana", "25"]]]]}. Ese ejemplo es solo de forma: escribe lo que pide '
+                 "el usuario, nada más (si pide un párrafo, un solo bloque «parrafo»; sin listas ni tablas que no pida). "
+                 "Tipos de bloque: titulo (así: [\"titulo\", 1, \"texto\"], nivel 1 a 3), parrafo, lista y tabla. Pon un título "
+                 "solo si el usuario lo pide o el documento es largo, y nunca un encabezado genérico como «Título».")
+ESQUEMA = {"xlsx": FORMA_FILAS, "csv": FORMA_FILAS, "docx": FORMA_BLOQUES, "markdown": FORMA_BLOQUES}
+# Encabezados de plantilla que un modelo pequeño deja tal cual (se quitan; no son contenido).
+TITULOS_GENERICOS = frozenset({"titulo", "titulo del documento", "titulo aqui", "encabezado", "title", "heading", "subtitulo"})
+SIN_MODELO = "No pude escribir el contenido con el modelo local ({motivo}). No creé nada."
+CONTENIDO_MALO = "El modelo local no devolvió algo que pueda guardar como {formato}. No creé nada; prueba de nuevo."
+
+
+@dataclass
+class Pedido:
+    formato: str
+    texto: str
+    nombre: str = ""          # sacado del pedido, no del modelo (un modelo pequeño copia el nombre del ejemplo)
+
+
+def entender(texto) -> Pedido | None:
+    """El formato pedido si el mensaje es «crea/haz/genera… un Excel/Word/CSV/Markdown …»; si no, None. «Abre el
+    Excel» o «¿qué es un CSV?» no cuentan: hace falta el verbo de crear."""
+    plano = " ".join(str(texto or "").split())
+
+    if not plano or len(plano) > MAX_PEDIDO or plano.startswith("/") or not VERBO.search(plano) or PREGUNTA.search(plano):
+        return None
+
+    for formato, patron in FORMATOS:
+        # El verbo y el formato, con a lo sumo cuatro palabras entre ellos («crea un archivo nuevo de Excel»).
+        union = re.search(VERBO.pattern + r"((?:\s+[\wáéíóúñü]+){0,4}?)\s+" + patron.pattern, plano, re.IGNORECASE)
+
+        if union and not BLOQUEA.search(union[1]):
+            return Pedido(formato, plano, nombre_del_pedido(plano[union.end():]))
+
+    return None
+
+
+PALABRAS_VACIAS = frozenset({"un", "una", "unos", "unas", "el", "la", "los", "las", "con", "que", "tenga", "diga", "me"})
+
+
+def nombre_del_pedido(resto: str) -> str:
+    """Un nombre de archivo con lo que sigue al formato («un párrafo sobre Asia» → parrafo_sobre_asia); "" si no queda nada."""
+    palabras = [w for w in re.findall(r"[\wáéíóúñü]+", resto.lower()) if w not in PALABRAS_VACIAS]
+    return nombre_seguro("_".join(palabras[:6]), "")
+
+
+def _sin_acentos(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+
+
+def nombre_seguro(nombre, defecto: str) -> str:
+    """Un nombre de archivo corriente: letras ASCII, números y guiones bajos, hasta 40. El modelo no escribe rutas."""
+    limpio = re.sub(r"[^a-z0-9]+", "_", _sin_acentos(str(nombre or "")).lower()).strip("_")[:40].strip("_")
+    return defecto if limpio.upper() in escritores.RESERVADOS else limpio or defecto
+
+
+def ruta_libre(carpeta: Path, base: str, extension: str) -> Path | None:
+    """`base.ext`, o `base_2.ext`, `base_3.ext`… el primero que no existe. None si pasan de MAX_INTENTOS_NOMBRE."""
+    for n in range(1, MAX_INTENTOS_NOMBRE + 1):
+        ruta = carpeta / (f"{base}{extension}" if n == 1 else f"{base}_{n}{extension}")
+
+        if not ruta.exists() and not ruta.is_symlink():
+            return ruta
+
+    return None
+
+
+def _json(texto):
+    texto = str(texto or "")
+    inicio, fin = texto.find("{"), texto.rfind("}")
+
+    try:
+        dato = json.loads(texto[inicio:fin + 1]) if 0 <= inicio < fin else None
+    except (ValueError, RecursionError):
+        return None
+
+    return dato if isinstance(dato, dict) else None
+
+
+def _titulo_generico(bloque) -> bool:
+    """Un bloque «titulo» cuyo texto es un rótulo de plantilla («Título»): no se escribe."""
+    if not isinstance(bloque, (list, tuple)) or len(bloque) != 3 or bloque[0] != "titulo" or not isinstance(bloque[2], str):
+        return False
+
+    return _sin_acentos(" ".join(bloque[2].split()).strip(" :*#.").lower()) in TITULOS_GENERICOS
+
+
+def contenido_de(formato: str, dato):
+    """El contenido para el escritor, de lo que contestó el modelo; lanza ErrorEscritor si no sirve.
+    La validez la dicen los propios escritores (los mismos que usaría cualquier otra parte)."""
+    if not isinstance(dato, dict):
+        raise escritores.ErrorEscritor("No es un objeto.")
+
+    clave = "filas" if formato in ("xlsx", "csv") else "bloques"
+    contenido = dato.get(clave)
+
+    if not isinstance(contenido, list):        # Markdown aceptaría un texto suelto: el del modelo no entra sin bloques
+        raise escritores.ErrorEscritor("Falta la lista.")
+
+    if clave == "bloques":
+        contenido = [b for b in contenido if not _titulo_generico(b)]
+
+    escritores.ESCRITORES[formato](contenido)              # valida (y comprueba que la librería esté instalada)
+    return contenido
+
+
+def pedir_contenido(chat, pedido: Pedido):
+    """Lo que escribe el modelo, ya validado: (nombre, contenido). Un reintento si no sirvió. Lanza ErrorEscritor si
+    falta una librería, y ValueError con el motivo si el modelo no dio nada útil."""
+    instruccion = (f"Eres Asia, la asistente del usuario. {comun.CONTEXTO_ASIA} Te pide un archivo "
+                   f"{NOMBRE_FORMATO[pedido.formato]}. {ESQUEMA[pedido.formato]} Nada de texto fuera del JSON. Usa datos "
+                   f"plausibles y breves si el usuario no da los suyos.\n\nPedido del usuario:\n{pedido.texto}")
+    aviso = ""
+
+    for _ in range(2):
+        dato = _json(chat(instruccion + aviso))
+
+        try:
+            contenido = contenido_de(pedido.formato, dato)
+            return pedido.nombre or nombre_seguro((dato or {}).get("nombre"), "documento"), contenido
+        except escritores.ErrorEscritor as error:
+            if "instalar" in str(error):                    # falta openpyxl o python-docx: reintentar no lo arregla
+                raise
+
+            aviso = f"\n\nTu respuesta anterior no sirvió ({error}). Responde otra vez SOLO el JSON del formato indicado."
+
+    raise ValueError("respuesta sin formato")
+
+
+def _chat_local(brain):
+    chat = getattr(brain, "chat_local_2x", None)
+
+    if chat is not None:
+        return chat
+
+    from core.maraton.modelo import ChatLocal
+    from core.model_selection import model_for
+
+    return ChatLocal(brain.settings, modelo=model_for(brain.settings, "general"), max_tokens=TOKENS)
+
+
+def crear(brain, pedido: Pedido, engine, ask=None, carpeta: Path | None = None) -> str:
+    """Escribe el archivo y devuelve lo que se le dice al usuario."""
+    if not flag_2x.activo(getattr(brain, "settings", None)):
+        return escritores.comun.FLAG_APAGADO
+
+    from core.maraton.modelo import ModeloNoLocal
+
+    try:
+        chat = _chat_local(brain)
+        nombre, contenido = pedir_contenido(chat, pedido)
+    except ModeloNoLocal as error:
+        return str(error)
+    except escritores.ErrorEscritor as error:
+        return str(error)
+    except ValueError:
+        return CONTENIDO_MALO.format(formato=NOMBRE_FORMATO[pedido.formato])
+    except Exception as error:                              # Ollama caído, tiempo agotado…: solo el tipo
+        return SIN_MODELO.format(motivo=type(error).__name__)
+
+    carpeta = Path(carpeta) if carpeta else CARPETA
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = ruta_libre(carpeta, nombre, EXTENSION[pedido.formato])
+
+    if ruta is None:
+        return f"Ya hay demasiados «{nombre}» en {carpeta}: dime otro nombre o limpia la carpeta."
+
+    try:
+        resultado = escritores.escribir(brain.settings, engine, ruta, pedido.formato, contenido, ask)
+    except OSError as error:                                # solo el tipo: el mensaje trae rutas
+        return f"No creé el archivo ({type(error).__name__}): revisa que haya espacio y que {carpeta} se pueda escribir."
+
+    if not resultado.ok:
+        return f"No creé el archivo: {resultado.mensaje}"
+
+    return (f"Listo: creé {resultado.ruta.name} en {resultado.ruta.parent}. No toqué ningún otro archivo; "
+            "ábrelo cuando quieras.")

@@ -146,6 +146,13 @@ Aceptar o mover no es cumplir: ninguna prueba se marca como hecha hasta que él 
 - **No cambia ningún criterio de 2.0**: R1 a R6 siguen siendo tuyos; V1c y V2a ❌ siguen bloqueando `b8-flag`. Tus pruebas nuevas: N1 a N3 de `PRUEBAS_SEMANA.md`.
 - El cuelgue de «di Te amo lo más alargado posible» sigue sin reproducirse; ahora hay un registro para diagnosticarlo (R3).
 
+## Maratón del 14-dic (rama `2x-trabajo`, sin push; detalle en `RESUMEN_NOCHE.md`)
+
+- **Para 2.0:** cherry-pick de `31e3cc7` a `main` (batería B8: UTF-8, `check_m_agente` sin terminal, tope por paso).
+- Velocidad: `VELOCIDAD_2_0.md`; falta tu decisión sobre subir los dos límites.
+- Pendiente de tu sí: las lecturas de 1.0 pueden mostrar `config/settings.json`.
+- Lo demás de la noche es 2.x (🔄 simulado, sin probar por Santiago). **No cambia ningún criterio de 2.0.**
+
 ## Lista corta para v2.0 · actualizada la noche del 11 al 12-dic (con tus pruebas de hoy)
 
 **Hecho por Santiago el 11-dic** (lo dijo él en el encargo; yo no lo probé): V1a ✅, V1b ✅, **V1c ❌**, **V2a ❌**, V2b ✅, V3a a V3d ✅,

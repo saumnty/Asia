@@ -44,7 +44,7 @@ def bitacora():
 
 def test_la_matriz_cubre_todo():
     assert set(LEVELS) == {"leer", "escribir", "ejecutar", "red", "dinero"} and len(LEVELS) == 5
-    assert {WEB, HERRAMIENTA, EMOCIONAL, MEMORIA, REUNION} <= set(ETIQUETAS) and len(ETIQUETAS) == 12
+    assert {WEB, HERRAMIENTA, EMOCIONAL, MEMORIA, REUNION} <= set(ETIQUETAS) and len(ETIQUETAS) == 13
     assert set(MODES) == {"local", "normal", "abierto"}
 
 

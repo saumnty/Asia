@@ -18,6 +18,9 @@ from core import paths
 from core.session import Session
 from providers.provider_router import ProviderRouter
 
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")          # el fixture es el de conftest.py
+
+
 FILE_SECRET = "CONTENIDO_PRIVADO_DEL_ARCHIVO"
 
 
@@ -182,7 +185,7 @@ def test_e_bitacora_sin_texto(cwd, capsys, settings_untouched):
 
     log = paths.EXTERNAL_AUDIT_FILE.read_text(encoding="utf-8")
     entries = [json.loads(line) for line in log.splitlines()]
-    assert [e["autorizacion"] for e in entries] == ["exportable", "una vez"]
+    assert [e["autorizacion"] for e in entries] == ["sesión", "una vez"]
     assert typed not in log and FILE_SECRET not in log and "Santiago" not in log
     assert "Últimos 2 envíos externos" in out
 

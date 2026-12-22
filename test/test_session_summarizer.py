@@ -33,7 +33,7 @@ def log_with(turns=1):
     log = SessionLog()
 
     for _ in range(turns):
-        log.add("hola", "Hola.", "chat")
+        log.add("hablemos de grafos y revisa brain.py", "Hola.", "chat")
 
     return log
 
@@ -66,7 +66,7 @@ def test_se_actualiza_tras_cada_respuesta_y_al_salir_no_hay_espera(capsys):
     model = Model()
     brain = brain_with(model, reflection={"summary_idle_s": 0})
 
-    read = lines_after(lambda: load_summary() is not None, ["hola", "salir"])
+    read = lines_after(lambda: load_summary() is not None, ["hablemos de grafos y revisa brain.py", "salir"])
     launcher.interactive_mode(brain, read=read)
 
     out = capsys.readouterr()
@@ -160,7 +160,7 @@ def test_con_otro_modelo_en_uso_no_lo_descarga():
 def test_al_salir_sin_estar_al_dia_lo_dice_y_lo_espera(capsys):
     model = Model()
     brain = brain_with(model, reflection={"summary_idle_s": 60})
-    lines = iter(["hola", "salir"])
+    lines = iter(["hablemos de grafos y revisa brain.py", "salir"])
 
     launcher.interactive_mode(brain, read=lambda prompt: next(lines))
 
@@ -183,7 +183,7 @@ def test_al_salir_aprovecha_el_resumen_en_marcha():
 def test_ctrl_c_al_salir_guarda_el_resumen_simple(capsys):
     model = Blocking()
     brain = brain_with(model, reflection={"summary_idle_s": 60})
-    lines = iter(["hola", "salir"])
+    lines = iter(["hablemos de grafos y revisa brain.py", "salir"])
 
     def read(prompt):
         line = next(lines)
