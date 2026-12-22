@@ -768,3 +768,9 @@ Diseño y decisiones en `docs/planes/MODO_CODIGO.md` (sección 13). Pruebas a ma
 - ✅ `/codigo iniciar|estado|pausar|reanudar|cerrar|claude`, lenguaje normal dentro del modo, local para lo fácil y Claude para lo difícil, diff + «sí» antes de escribir, `/deshacer`, tope de 8 llamadas al día, una sola sesión, pruebas que corre Asia, medidor de contexto con `/compact` o sesión nueva con resumen.
 - 🔄 Falta: `scripts\x2\probar_modo_codigo_real.ps1` sobre `C:\juguete\repo` (gasta 2 llamadas de tu plan).
 - 💡 **Magnitude** (idea, **NO aprobada**; nada decidido ni escrito en código): correr modelos grandes leyendo los pesos desde el SSD en vez de la RAM, para el servidor **L** (Jetson). Habría que medir velocidad real y desgaste del SSD antes de pensar en ello; hoy no se toca.
+
+## Asia proactiva + confianza gradual (21-dic; 💡 idea, **solo diseño, sin código**, para cuando haya servidor L)
+
+Detalle en `docs/planes/2x_DISENO.md` («Asia proactiva y confianza gradual»).
+- 💡 **Proactiva**: se adelanta con sugerencias (solo texto; hacerlas sigue pidiendo permiso), con tope por hora y callándose tras dos «no».
+- 💡 **Confianza gradual por tipo de acción**: tras N aciertos que tú confirmes, propone hacerla sin tu «sí»; solo reversible y con bitácora; un `/deshacer` la quita. **Red, dinero, borrar y secretos SIEMPRE con tu «sí»** (fijo en el código).

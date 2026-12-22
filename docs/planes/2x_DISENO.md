@@ -1317,3 +1317,18 @@ Sin nada explotable mientras todo siga simulado (sin runner, ejecutor ni transpo
 
 Sigue pendiente (anotado, no explotable hoy): sin bloqueo de archivo, dos hilos podrían pasar el tope de Brave por unas consultas; un reloj
 movido al mes siguiente reinicia el contador; la capa mira la orden, no lo que hace el programa permitido por dentro.
+
+## Asia proactiva y confianza gradual (21-dic; **solo diseño, nada implementado**; para cuando haya servidor L)
+
+Idea de Santiago, **sin aprobar para construir**: se escribe para no perderla. Todo detrás de `asia_2_x`.
+
+**1. Asia PROACTIVA.** Asia se adelanta con sugerencias («parece que vas a… ¿lo preparo?») a partir de lo que ya mira en local (Duet/vigías, programados, estado de la ventana, historial de la sesión). Solo sugiere: la sugerencia es texto; hacer algo sigue pasando por el motor de permisos. Con límites: máximo N sugerencias por hora, se callan si dices «no» dos veces seguidas del mismo tipo, y nunca interrumpen una reunión o una conversación por voz. Corre con el modelo local; el servidor L permitiría un modelo más grande vigilando sin cargar la PC.
+
+**2. CONFIANZA GRADUAL por tipo de acción.**
+- Cada tipo de acción (p. ej. «abrir una app de mi lista», «ordenar la carpeta de Descargas») lleva una cuenta de **aciertos que tú confirmas** (sí explícito o «bien hecho» tras el resultado; un «deshaz» o un «no» la baja a cero).
+- Tras **N aciertos seguidos** (N lo eliges tú; propuesta: 5) Asia **propone** hacerlo sin pedirte el «sí» cada vez: «¿Desde ahora lo hago sin preguntar? Es reversible». Aceptar es un permiso «siempre» de ese tipo, revocable con `/permisos revocar`.
+- Solo tipos **reversibles** (entran en el diario de `/deshacer`) y **con bitácora** (cada uso queda en `logs/permisos.jsonl`, sin contenido). Un solo `/deshacer` de ese tipo quita la confianza.
+- **NUNCA se gradúan, SIEMPRE piden tu «sí»**: red (cualquier salida a internet o a un proveedor), dinero, borrar, y secretos/claves/archivos protegidos (también lo emocional, lo cifrado y la memoria). La graduación no puede subir un tipo de nivel `red`, `dinero` o `borrar`: esa lista va fija en el código, no en un ajuste.
+- La confianza vive en un archivo que el modelo no puede escribir; solo la sube el contador de aciertos de Asia, nunca lo que el modelo diga de sí mismo.
+
+**Riesgos a revisar antes de construir** (Opus): que una acción «reversible» deje de serlo por un cambio posterior; que la sugerencia proactiva sea un vector de inyección (lo que lee Asia sugiere acciones: debe tratarse como dato); fatiga de sugerencias; que N aciertos con temas distintos se cuenten como el mismo tipo.
