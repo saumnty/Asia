@@ -707,17 +707,25 @@ class ModoCodigo:
         if not reservada:
             raise ErrorModoCodigo(motivo)
 
-        e.llamadas += 1
         inicio, tiempo, codigo, salida = time.monotonic(), False, None, ""
+        respondio = salio = False
 
         try:
             with delegar.candado_de_sesion(home), delegar.sesion_propia(home, e.id) as secretos:
                 try:
+                    salio = True                    # desde aquí el pedido pudo salir de tu PC (aunque se agote el tiempo)
                     codigo, salida = self.ejecutor(comando, prep.worktree, env, self.tope_s)
+                    respondio = codigo == 0 or bool(_leer_salida(salida))
                 except (delegar.TiempoAgotado, subprocess.TimeoutExpired):
                     tiempo = True
         finally:
-            self._registrar_envio(tarea, ok=codigo == 0)
+            if salio:
+                self._registrar_envio(tarea, ok=codigo == 0)
+
+            if respondio:
+                e.llamadas += 1
+            else:                                   # no llegó a Claude (limpieza fallida, tiempo agotado sin salida…): no gasta del tope
+                contador_claude.devolver("codigo", self.contador)
 
         anotado = registro.read_text(encoding="utf-8", errors="replace") if registro.is_file() else ""
         negadas = delegar_hook.importar(registro, "claude-code:modo-codigo", getattr(self.engine, "session", ""),

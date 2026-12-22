@@ -172,6 +172,22 @@ def reservar(settings, tipo, ruta=None, hoy=None) -> tuple:
         return False, "No llamo a Claude: el contador está ocupado o no se puede bloquear; repite en unos segundos."
 
 
+def devolver(tipo, ruta=None, hoy=None):
+    """Quita la llamada que reservar() sumó, porque Claude no llegó a responder (nada se gastó). Bajo el mismo bloqueo; nunca baja de 0."""
+    tipo = tipo if tipo in TIPOS else tipo_actual()
+    hoy = hoy or datetime.now().date()
+
+    try:
+        with _bloqueo(ruta):
+            with _candado:
+                dias = _leer(_ruta(ruta))
+                fila = dias.get(hoy.isoformat(), {})
+                fila[tipo] = max(0, int(fila.get(tipo, 0)) - 1)
+                atomic_write.write_json_atomic(_ruta(ruta), {"dias": dias})
+    except (TimeoutError, OSError, ValueError):
+        pass                                    # contar de más es lo seguro
+
+
 def registrar(tipo=None, ruta=None, hoy=None):
     """Suma una llamada de hoy, con el bloqueo de archivo (si no se consigue, suma igual: contar de más es lo seguro)."""
     try:
