@@ -543,9 +543,10 @@ def config_claude_code(proyecto_original=None, registro_hook=None, permitir_extr
     negadas += [f"{h}(./**/{n})" for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json")
                 for h in ("Edit", "Write")]
     # El proyecto original y la sesión propia del delegado (rutas absolutas, prefijo "//") quedan fuera de alcance.
-    for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR)):
+    for fuera in filter(None, (proyecto_original, paths.DELEGATE_SESSION_DIR, paths.CODE_SESSION_DIR)):
         for raiz in _raices_negadas(fuera):
             negadas += [f"{herramienta}({raiz}/**)" for herramienta in ("Read", "Edit", "Write")]
+    negadas += ["Edit(./.git)", "Write(./.git)", "Edit(./.git/**)", "Write(./.git/**)"]
     negadas += [f"Bash({c}:*)" for c in COMANDOS_PRUEBAS]
     permitidas += reglas_extra(permitir_extra)
     config = {"permissions": {"defaultMode": "dontAsk", "allow": permitidas, "ask": [], "deny": negadas},

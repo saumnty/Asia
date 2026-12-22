@@ -526,3 +526,43 @@ def test_la_bitacora_solo_tiene_numeros_y_nombres_no_el_pedido_ni_el_diff_ni_rut
         assert prohibido not in texto
     llamada = next(l for l in lineas if l["evento"] == "llamada")
     assert llamada["proyecto"] == "juguete" and llamada["tokens"] == 1000 and llamada["archivos"] == 2 and llamada["nivel"] == 3
+
+
+# ------------------------------------------------------------------ arreglos de la revisión de Opus 5.5
+
+def test_nombres_cortos_8_3_se_rechazan(banco):
+    from pathlib import Path as P
+    assert mc._segura("CLAUDE~1/settings.json", P(banco.repo)) and mc._segura("app/util.py", P(banco.repo)) == ""
+
+
+def test_un_diff_mas_largo_que_lo_que_ves_no_se_aplica(banco):
+    banco.falso = ClaudeFalso(lambda cwd, t: (cwd / "app" / "util.py").write_text("\n".join(f"x{i} = {i}" for i in range(2000))) or "ok")
+    m = abrir(banco)
+    r = m.pedido("refactoriza app/util.py")
+    assert "no podrías verlo entero" in r and (banco.repo / "app" / "util.py").read_text().startswith("def suma")
+
+
+def test_lo_que_se_envia_es_exactamente_lo_que_viste(banco):
+    banco.falso = ClaudeFalso(arreglo)
+    m = abrir(banco)
+    m.pedido(f"refactoriza app/util.py y mira {banco.tmp}")
+    enviado = banco.falso.llamadas[0][0][-1]
+    assert str(banco.tmp) not in enviado
+
+
+def test_la_casa_de_codigo_esta_negada_para_claude_y_el_git_de_la_copia_tambien():
+    from core import delegar as d, paths
+    negadas = d.config_claude_code("C:/x")["permissions"]["deny"]
+    assert any(str(paths.CODE_SESSION_DIR.resolve().as_posix()).lstrip("/") in n for n in negadas) and "Edit(./.git)" in negadas
+
+
+def test_cerrar_no_borra_si_el_estado_apunta_a_otra_carpeta(banco):
+    m = abrir(banco)
+    e = estado(banco)
+    ajena = banco.tmp / "ajena"
+    ajena.mkdir()
+    (ajena / "dato.txt").write_text("mío")
+    e.contenedor = str(ajena)
+    mc.guardar(e, banco.tmp / "estado")
+    m.cerrar()
+    assert (ajena / "dato.txt").read_text() == "mío"

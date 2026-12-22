@@ -760,3 +760,11 @@ PENDIENTES TUYOS
 ```
 
 - 15-dic: maratón 2.x cerrado en `2x-maraton` (sin push); pytest sin flag, `--asia-2-0` y `--asia-2-x`: 8093 pasan, 2 saltadas, rc=0 los tres. Ver RESUMEN_NOCHE.md.
+
+## Modo código (21-dic, rama `x2-modo-codigo`; hecho con un Claude Code falso, **falta tu prueba real**)
+
+Diseño y decisiones en `docs/planes/MODO_CODIGO.md` (sección 13). Pruebas a mano: `PRUEBAS_SEMANA.md`, «Modo código».
+
+- ✅ `/codigo iniciar|estado|pausar|reanudar|cerrar|claude`, lenguaje normal dentro del modo, local para lo fácil y Claude para lo difícil, diff + «sí» antes de escribir, `/deshacer`, tope de 8 llamadas al día, una sola sesión, pruebas que corre Asia, medidor de contexto con `/compact` o sesión nueva con resumen.
+- 🔄 Falta: `scripts\x2\probar_modo_codigo_real.ps1` sobre `C:\juguete\repo` (gasta 2 llamadas de tu plan).
+- 💡 **Magnitude** (idea, **NO aprobada**; nada decidido ni escrito en código): correr modelos grandes leyendo los pesos desde el SSD en vez de la RAM, para el servidor **L** (Jetson). Habría que medir velocidad real y desgaste del SSD antes de pensar en ello; hoy no se toca.

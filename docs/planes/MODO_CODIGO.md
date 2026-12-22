@@ -1,6 +1,6 @@
 # Modo código (diseño, sin implementar)
 
-Estado: **solo diseño** para el prompt 4. Nada de esto está en el código. Todo detrás de `asia_2_x`.
+Estado: **implementado el 21-dic** (rama `x2-modo-codigo`, `core/x2/modo_codigo.py`, simulado con un Claude Code falso; falta tu prueba real: `scripts\x2\probar_modo_codigo_real.ps1`). Sección 13 = lo decidido y lo que se hizo distinto del diseño. Todo detrás de `asia_2_x`.
 Asia es el asistente personal local de UNA persona, en Windows; no es un producto con usuarios.
 Todo es general: vale para cualquier repo git local que tú elijas; nada depende de un proyecto concreto.
 
@@ -224,3 +224,29 @@ compactación o sesión nueva. **Nunca** tarea, respuesta, diff, rutas absolutas
 | 9 | Primera sesión real sobre un repo de prueba vacío (lo corres tú) | `test\manual\check_modo_codigo.py` | 20 min | Haiku (resume salida) |
 
 Total estimado: ~9 h de trabajo en varias sesiones. Orden obligatorio: 0 antes que 3 y 4 (dependen de lo verificado).
+
+## 13. Lo decidido (Santiago, 21-dic) y lo implementado
+
+Decisiones de Santiago: **8 llamadas a Claude al día** (dentro del contador existente, `claude_tope_2x.codigo_dia`), **una sola sesión activa**,
+y **Claude no corre pruebas en la copia**: las corre Asia aparte (con tu «sí», sobre la copia) y le pasa el resultado en el siguiente pedido.
+
+Qué hace cada pieza (todo con prueba en `test/test_x2_modo_codigo*.py`, Claude Code falso en `test/x2_claude_falso.py`):
+
+| Pieza | Dónde |
+|---|---|
+| `/codigo iniciar <carpeta>` · `estado` · `pausar` · `reanudar` · `cerrar` · `claude <pedido>` | `modo_codigo.ModoCodigo.comando`, `cableado.OTROS` |
+| Lenguaje normal dentro del modo (sin «/») | `cableado.codigo` ← `brain.py` |
+| Jerarquía: reglas fijas sobre el texto (`clasificar`); lo fácil/pequeño al local, lo grande a Claude; el local que no puede propone Claude; avisa «[Usé: …]» | `modo_codigo.clasificar`, `_con_local`, `_con_claude` |
+| Diff + «sí» antes de escribir en tu proyecto; copia previa en el diario; nunca `.env`, `config/settings.json`, `memory/`, `.claude/`, `CLAUDE.md` | `_proponer`, `_escribir`, `_segura` |
+| `/deshacer` (el mismo del diario) | `Comandos2.deshacer` suma la carpeta del proyecto activo |
+| Casa de código propia (`paths.CODE_SESSION_DIR`), conserva credenciales + SOLO la transcripción de la sesión activa | `delegar.limpiar_sesion(home, conservar_sesion)` |
+| Contexto: JSON de uso → respaldo por bytes sin abrir el archivo; 50 % `/compact`, 75 % o 3 compactaciones o 7 días → sesión nueva con resumen (≤1500 car.); se evalúa al cerrar una tarea o cambiar de módulo y siempre pregunta antes | `decidir_contexto`, `resumen_de`, `_evaluar_contexto` |
+| Bitácora sin texto | `logs/codigo.jsonl` (+ `external_audit.jsonl` con origen `claude-code:modo-codigo`) |
+
+Decisiones tomadas al implementar (se pueden cambiar):
+- **Sin commit en tu repo**: lo aprobado queda como cambios sin commit (el diario de `/deshacer` los revierte); el commit lo haces tú. Los archivos que Claude borra **no** se borran solos (se avisa).
+- **«Segundo plano»** = Asia conserva la sesión entre turnos; cada turno es un `claude -p` bajo `ejecutor_real` (Job Object y tope de tiempo). No se usa `--bg` (R9).
+- La copia de trabajo vive en `…\Asia\codigo\copia` (fuera de Asia: Claude Code leería los `CLAUDE.md` de las carpetas de arriba) y se **re-sincroniza con tu proyecto** antes de cada turno (lo no aprobado desaparece de la copia).
+- Cada llamada a Claude pregunta («¿Se lo paso a Claude Code?») viendo lo que se envía; **compactar** también pregunta y cuenta como una de las 8. Nivel «red»: el modo confidencial local lo veta.
+- Proyectos que no deben subir nunca: `settings.json` → `"modo_codigo": {"locales": ["nombre_de_carpeta"]}` (solo lees tú el archivo; Asia no lo escribe).
+- Lo que sigue **a verificar con el binario real** (el script lo mide): nombres de los campos de uso del JSON, si `--resume` retoma la sesión en la casa de código y si `/compact` funciona dentro de `-p` (si no, se cae a sesión nueva con resumen).

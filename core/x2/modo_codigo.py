@@ -220,7 +220,7 @@ def _segura(rel, raiz: Path) -> str:
     rel = str(rel or "").replace("\\", "/")
     partes = [p for p in rel.split("/") if p not in ("", ".")]
 
-    if not partes or rel.startswith("/") or ".." in partes or (rel[1:2] == ":") or any(":" in p for p in partes):
+    if not partes or rel.startswith("/") or ".." in partes or (rel[1:2] == ":") or any(":" in p or "~" in p for p in partes):
         return "ruta fuera del proyecto"
 
     limpia = "/".join(partes)
@@ -450,11 +450,14 @@ class ModoCodigo:
         if not e.activa:
             return "No hay una sesión de código abierta."
 
-        try:
-            prep = self._prep(e, sincronizar=False)
-            delegar.limpiar(prep, borrar_rama=True)
-        except (delegar.DelegacionError, OSError):
-            shutil.rmtree(e.contenedor, ignore_errors=True)
+        esperado = self.casa.parent / "copia"
+
+        if Path(e.contenedor) == esperado and e.rama.startswith("asia/codigo-"):       # el estado es un archivo: no se le cree a ciegas
+            try:
+                prep = self._prep(e, sincronizar=False)
+                delegar.limpiar(prep, borrar_rama=True)
+            except (delegar.DelegacionError, OSError):
+                shutil.rmtree(esperado, ignore_errors=True)
 
         try:                                    # la transcripción y el resto de la casa: se van con la sesión
             if self.casa.is_dir():
@@ -631,7 +634,7 @@ class ModoCodigo:
             e.aplicados = sorted(delegar.sucios(repo))
             cabeza = delegar.git(repo, "rev-parse", "HEAD").strip()
             delegar.git(worktree, "reset", "-q", "--hard", cabeza)
-            delegar.git(worktree, "clean", "-fdq")
+            delegar.git(worktree, "clean", "-fdqx")
 
             for rel in e.aplicados:                                      # la copia de trabajo = tu proyecto tal como está ahora
                 if _segura(rel, worktree):
@@ -765,7 +768,7 @@ class ModoCodigo:
 
         prep = self._prep(e)
         self._guardar(e)
-        r = self._llamar_claude(e, prep, tarea)
+        r = self._llamar_claude(e, prep, envio)
         e.resumen_pendiente = "" if r["codigo"] == 0 else e.resumen_pendiente
         self._guardar(e)
         titulo = texto[:80]
@@ -876,8 +879,13 @@ class ModoCodigo:
         menos = sum(1 for l in diff.splitlines() if l.startswith("-") and not l.startswith("---"))
         pruebas = ""
 
+        if len(diff) > MAX_DIFF:
+            self._cerrar_encargo(e, titulo, "descartado (diff muy largo)", list(escribibles), prep)
+            self._guardar(e)
+            return f"El cambio pasa de {MAX_DIFF} caracteres de diff y no podrías verlo entero antes de aprobarlo: no apliqué nada. Pide algo más chico."
+
         if prep is not None and self._tiene_pruebas(e):
-            pruebas = self._correr_pruebas(e, prep)
+            pruebas = self._correr_pruebas(e, prep, diff)
 
         pregunta = f"¿Aplico este cambio a «{e.nombre}»? ({len(escribibles)} archivo(s), +{mas} −{menos}; lo hizo {'Claude Code' if fuente == 'claude' else 'tu modelo local'})"
         detalle = _cortar(diff, MAX_DIFF) + ("\n\n" + pruebas if pruebas else "") + ("\n\n" + " ".join(avisos) if avisos else "")
@@ -922,6 +930,10 @@ class ModoCodigo:
 
         for rel, (antes, despues) in sorted(escribibles.items()):
             destino = Path(e.proyecto) / rel
+
+            if _segura(rel, Path(e.proyecto)):                       # otra vez, justo antes de escribir
+                continue
+
             existe = destino.is_file()
             id_ = diario.new_id()
             pedido = Request("archivo", "escribir" if existe else "crear", str(destino), origen="asia", existe=existe,
@@ -950,11 +962,12 @@ class ModoCodigo:
         raiz = Path(e.proyecto)
         return self._pruebas is not None or any((raiz / n).exists() for n in ("pytest.ini", "tox.ini", "conftest.py", "tests", "test"))
 
-    def _correr_pruebas(self, e: Estado, prep) -> str:
+    def _correr_pruebas(self, e: Estado, prep, diff="") -> str:
         """Pregunta, corre las pruebas del proyecto sobre la copia de trabajo (no sobre tu proyecto) y guarda el resultado para
         pasárselo a Claude en el próximo pedido. Sin tu «sí», no corre nada."""
-        detalle = ("Corre pytest del proyecto sobre la COPIA de trabajo (no sobre tu carpeta), sin red y con tiempo máximo. Ejecuta el "
-                   "código que acaba de escribir Claude: solo di que sí si ya lo revisaste o lo vas a revisar.")
+        detalle = ("Corre pytest del proyecto sobre la COPIA de trabajo (no sobre tu carpeta), con tiempo máximo. Ejecuta el código que "
+                   "acaba de escribir Claude, con tus permisos y SIN aislar la red: solo di que sí si el diff de abajo te parece bien.\n\n"
+                   + _cortar(diff, MAX_DIFF))
 
         if not self._preguntar(e, "pruebas", e.nombre, "¿Corro las pruebas del proyecto sobre la copia de trabajo?", detalle):
             return "Pruebas: no las corrí (no lo aprobaste)."
@@ -1007,6 +1020,9 @@ class ModoCodigo:
                 prep = self._prep(e, sincronizar=False)
                 r = self._llamar_claude(e, prep, "/compact", compactar=True)
                 self._anotar(e, "compactar", tokens=r["tokens"], resultado="ok" if r["codigo"] == 0 else "error")
+
+                if r["filtrado"]:
+                    return " La sesión de la casa de código apareció en la salida de /compact: ciérrala y vuelve a iniciarla para invalidar el token."
 
                 if r["codigo"] == 0 and not r["es_error"]:
                     e.compactaciones += 1

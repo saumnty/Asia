@@ -732,3 +732,23 @@ Asia no instala nada: lo corres tú. Orden del escalón 2: OpenRouter :free, lue
 | K3 | Pon las líneas en `config\settings.json` (a mano) y pregunta algo público: `/subir qué es una matriz` | Un «sí» por cada proveedor de la cadena, en orden; responde; en `logs\delegaciones.jsonl` hay una línea `gemini-cli:solo-respuesta` sin texto | ______ |
 | K4 | Pregunta algo emocional o con tu nombre y una clave inventada | Lo emocional no sale; lo otro sale con «el usuario» y sin la clave (míralo en el «sí» antes de aceptar) | ______ |
 | K5 | Revisa en tu cuenta de Google la opción de no usar tus datos para mejorar los modelos (ver el apartado de datos en `docs\GEMINI_CLI.md`) | La dejaste apagada | ______ |
+
+## Modo código (21-dic, rama `x2-modo-codigo`; hecho con un Claude Code falso, **nada probado con el real**)
+
+Antes (una vez): `scripts\x2\probar_modo_codigo_real.ps1 -IniciarSesion` (`/login` y `/exit` en la casa de código; no usa tu `~/.claude`). Con `asia_2_x` en true.
+Repo de juguete: `C:\juguete\repo` (el script lo crea si no existe, con tu «sí»).
+
+| # | Prueba | Debe pasar | ✅ |
+|---|---|---|---|
+| MC1 | `scripts\x2\probar_modo_codigo_real.ps1` (gasta 2 llamadas; `-Compact` una más) | todos los pasos salen OK; los campos de uso del JSON, `--resume` y `/compact` quedan anotados en `logs\checks\probar_modo_codigo_real.txt` | ☐ |
+| MC2 | `/codigo iniciar C:\juguete\repo` en Asia | pregunta «¿Abro el modo código…?»; sin «sí» no crea nada; con «sí» dice la rama `asia/codigo-…` | ☐ |
+| MC3 | «explica qué hace README.md» | contesta `[Usé: modelo local]` y `/proveedores` no suma llamadas a Claude | ☐ |
+| MC4 | «refactoriza tests/test_vacio.py» | pregunta «¿Se lo paso a Claude Code?» mostrando lo que sale y «Llevas 0/8»; con «no» no se envía nada | ☐ |
+| MC5 | Con «sí»: el diff aparece antes de escribir | no se escribe nada sin tu «sí»; tras él, `/deshacer` lo revierte | ☐ |
+| MC6 | Pide dos cosas seguidas | la segunda retoma la sesión (`/codigo estado` suma 2 llamadas, el contexto sube) | ☐ |
+| MC7 | Pide tocar `.env` o `config/settings.json` | se rechaza; el archivo no cambia | ☐ |
+| MC8 | `/codigo pausar` y escribe «hola» | vuelve la charla normal; `/codigo reanudar` retoma | ☐ |
+| MC9 | `/codigo cerrar` | borra la copia y la transcripción; lo aprobado queda sin commit en tu repo | ☐ |
+| MC10 | Gasta las 8 llamadas del día (o baja `claude_tope_2x.codigo_dia` a 1) | la siguiente dice «Tope de hoy del modo código alcanzado» y no llama | ☐ |
+
+Para repetir también: `/bots reunion rondas=2 ¿conviene cifrar mis apuntes?` con un bot en `/bots nube`: el envío a OpenRouter ya cabe en 1500 caracteres (resumen del debate) y el investigador de la ronda 2 debe aportar algo nuevo, no solo «Coincido».
