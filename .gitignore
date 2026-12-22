@@ -93,3 +93,10 @@ data/codigo/
 
 # Salida de perfilado local.
 p.out
+
+# 2.x: contadores y estado local de bots, Brave, Claude, escritorio y OpenRouter (datos tuyos; nunca data/ entero).
+data/bots/
+data/brave/
+data/claude/
+data/escritorio/
+data/openrouter/
