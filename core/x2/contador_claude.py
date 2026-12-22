@@ -9,7 +9,9 @@ Los de Asia no son los de tu plan: Claude Code y el chat de Claude gastan del mi
 import contextlib
 import contextvars
 import json
+import os
 import threading
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -121,7 +123,65 @@ def puede(settings, ruta=None, hoy=None, tipo=None) -> tuple:
     return True, ("Ojo con tu plan de Claude: llevas " + " y ".join(cerca) + " (cuenta esta llamada).") if cerca else ""
 
 
+ESPERA_BLOQUEO, BLOQUEO_VIEJO = 5.0, 30.0
+
+
+@contextlib.contextmanager
+def _bloqueo(ruta):
+    """Bloqueo de archivo (junto al contador, creado en exclusiva) para que dos ventanas de Asia no lean-sumen-escriban a la vez.
+    Un bloqueo de más de 30 s es de un proceso que murió. Si no se consigue en 5 s lanza TimeoutError."""
+    candado = Path(str(_ruta(ruta)) + ".lock")
+    candado.parent.mkdir(parents=True, exist_ok=True)
+    limite = time.monotonic() + ESPERA_BLOQUEO
+
+    while True:
+        try:
+            os.close(os.open(candado, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            try:
+                if time.time() - candado.stat().st_mtime > BLOQUEO_VIEJO:
+                    candado.unlink()
+                    continue
+            except OSError:
+                pass
+
+            if time.monotonic() >= limite:
+                raise TimeoutError("el contador de Claude está ocupado por otra ventana") from None
+
+            time.sleep(0.05)
+
+    try:
+        yield
+    finally:
+        candado.unlink(missing_ok=True)
+
+
+def reservar(settings, tipo, ruta=None, hoy=None) -> tuple:
+    """(True, aviso) y suma la llamada, o (False, motivo): comprueba el tope y registra DENTRO del mismo bloqueo, así dos ventanas a la
+    vez no pasan el tope. Si el contador no se puede bloquear, no se llama (falla cerrado)."""
+    try:
+        with _bloqueo(ruta):
+            permitido, aviso = puede(settings, ruta, hoy, tipo=tipo)
+
+            if permitido:
+                _sumar(tipo, ruta, hoy)
+
+            return permitido, aviso
+    except (TimeoutError, OSError):
+        return False, "No llamo a Claude: el contador está ocupado o no se puede bloquear; repite en unos segundos."
+
+
 def registrar(tipo=None, ruta=None, hoy=None):
+    """Suma una llamada de hoy, con el bloqueo de archivo (si no se consigue, suma igual: contar de más es lo seguro)."""
+    try:
+        with _bloqueo(ruta):
+            _sumar(tipo, ruta, hoy)
+    except (TimeoutError, OSError):
+        _sumar(tipo, ruta, hoy)
+
+
+def _sumar(tipo=None, ruta=None, hoy=None):
     """Suma una llamada de hoy. Un fallo de disco no tumba nada (se pierde esa cuenta)."""
     tipo = tipo if tipo in TIPOS else tipo_actual()
     hoy = hoy or datetime.now().date()

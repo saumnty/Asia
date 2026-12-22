@@ -128,3 +128,36 @@ def test_el_tope_de_codigo_se_puede_subir_o_bajar_en_settings(tmp_path):
     assert not cc.puede({"claude_tope_2x": {"codigo_dia": 1}}, ruta, hoy, tipo="codigo")[0]
     assert cc.puede({"claude_tope_2x": {"codigo_dia": 12}}, ruta, hoy, tipo="codigo")[0]
     assert cc.topes({"claude_tope_2x": {"codigo_dia": "mil"}})["codigo_dia"] == 8        # un valor raro vuelve al de siempre
+
+
+def test_dos_ventanas_a_la_vez_no_pasan_el_tope_de_codigo(tmp_path):
+    import threading
+
+    ruta, hoy = tmp_path / "c.json", date(2026, 12, 21)
+    ajustes = {"claude_tope_2x": {"codigo_dia": 8}}
+    resultados = []
+
+    def ventana():
+        for _ in range(6):
+            resultados.append(cc.reservar(ajustes, "codigo", ruta, hoy)[0])
+
+    hilos = [threading.Thread(target=ventana) for _ in range(2)]
+    [h.start() for h in hilos]
+    [h.join() for h in hilos]
+    assert sum(resultados) == 8 and cc.conteo(ruta, hoy)["por_tipo_dia"]["codigo"] == 8
+    assert not (tmp_path / "c.json.lock").exists()
+
+
+def test_un_bloqueo_viejo_se_ignora_y_uno_reciente_hace_fallar_cerrado(tmp_path, monkeypatch):
+    import os
+    import time
+
+    ruta, hoy = tmp_path / "c.json", date(2026, 12, 21)
+    candado = tmp_path / "c.json.lock"
+    candado.write_text("")
+    os.utime(candado, (time.time() - 100, time.time() - 100))
+    assert cc.reservar({}, "codigo", ruta, hoy)[0]                      # de un proceso que murió
+    candado.write_text("")
+    monkeypatch.setattr(cc, "ESPERA_BLOQUEO", 0.2)
+    ok, motivo = cc.reservar({}, "codigo", ruta, hoy)
+    assert not ok and "ocupado" in motivo and cc.conteo(ruta, hoy)["por_tipo_dia"]["codigo"] == 1

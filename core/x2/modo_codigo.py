@@ -699,7 +699,11 @@ class ModoCodigo:
         env = delegar.entorno_delegado(prep, {}, home)
         prep.hermanos = frozenset(p.name for p in prep.contenedor.iterdir())
         comando = self._comando_claude(e, ejecutable, ajustes, tarea, compactar)
-        contador_claude.registrar("codigo", self.contador)
+        reservada, motivo = contador_claude.reservar(self.settings, "codigo", self.contador)      # comprueba y suma bajo bloqueo de archivo
+
+        if not reservada:
+            raise ErrorModoCodigo(motivo)
+
         e.llamadas += 1
         inicio, tiempo, codigo, salida = time.monotonic(), False, None, ""
 
