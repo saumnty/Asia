@@ -431,7 +431,7 @@ class ModoCodigo:
             f"- Contexto: ~{e.tokens} tokens ({pct}% de {self._ventana()}), {e.compactaciones} compactación(es) seguida(s)",
             f"- Llamadas a Claude hoy: {hoy}/{tope} (en total {e.llamadas} en esta sesión)",
             f"- Encargos: {len(e.encargos)}" + (f" · último: {e.encargos[-1].get('resultado')}" if e.encargos else ""),
-            f"- Cambios tuyos sin commit que escribió Asia: {len(e.aplicados)}",
+            f"- Cambios tuyos sin commit que escribió Asia: {len(self._vigentes(e))}",
             "- Pruebas: " + (e.pruebas[:120] if e.pruebas else "aún no corrí ninguna"),
             "- Claude Code: " + ("sesión creada" if e.en_claude else "todavía no se le ha pasado nada"),
         ])
@@ -446,6 +446,16 @@ class ModoCodigo:
         self._guardar(e)
         return ("Pausado: lo que escribas vuelve a ser una charla normal. /codigo reanudar sigue donde estabas." if pausa
                 else f"Reanudado: tus pedidos vuelven a ir al modo código sobre «{e.nombre}».")
+
+    def _vigentes(self, e: Estado) -> list:
+        """Las rutas que Asia escribió y SIGUEN sin commit en tu proyecto (las que /deshacer revirtió ya no cuentan). Si git no
+        contesta, se queda la lista guardada (contar de más es lo seguro)."""
+        try:
+            sucias = delegar.sucios(Path(e.proyecto))
+        except (delegar.DelegacionError, OSError):
+            return list(e.aplicados)
+
+        return [r for r in e.aplicados if r in sucias]
 
     def cerrar(self) -> str:
         e = self._estado()
@@ -468,6 +478,7 @@ class ModoCodigo:
         except delegar.DelegacionError:
             pass
 
+        e.aplicados = self._vigentes(e)          # lo que /deshacer ya revirtió no cuenta
         self._anotar(e, "cerrar", encargos=len(e.encargos), llamadas=e.llamadas)
         archivo_de_estado(self.estado_dir).unlink(missing_ok=True)
         return (f"Sesión de código cerrada: borré la copia de trabajo y la transcripción. Lo que aprobaste sigue en tu proyecto "
