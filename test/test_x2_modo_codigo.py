@@ -566,3 +566,12 @@ def test_cerrar_no_borra_si_el_estado_apunta_a_otra_carpeta(banco):
     mc.guardar(e, banco.tmp / "estado")
     m.cerrar()
     assert (ajena / "dato.txt").read_text() == "mío"
+
+
+def test_en_modo_abierto_la_llamada_a_claude_tambien_pregunta(banco):
+    from core.permissions import Request, RED
+    motor = PermissionEngine(folders=[banco.repo], mode="abierto")
+    pedido = Request("codigo", "enviar", "llamar:juguete:abc", nivel=RED, origen="asia", etiquetas=frozenset({"usuario", "proyecto"}))
+    vistas = []
+    resultado = motor.authorize(pedido, lambda p, d: vistas.append(p) or ("no", "texto"))
+    assert vistas and not resultado.permitido                         # preguntó y, con «no», no sale
