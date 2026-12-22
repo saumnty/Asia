@@ -27,6 +27,7 @@ from core.x2 import comun
 from core.x2 import debate
 from core.x2 import dispositivos
 from core.x2 import imagen
+from core.x2 import modo_codigo
 from core.x2.lab import comando as laboratorio_estatico
 from core.x2 import maestro
 from core.x2 import modelos
@@ -177,7 +178,7 @@ SIN_REUNION = "No veo ninguna reunión abierta (Zoom, Teams o Meet)."
 
 # "/nombre resto" -> fn(brain, resto, engine, ask); /reunion y /auditar van aparte.
 OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "/reversa": comandos.comando_reversa,
-         "/modelos": modelos.comando_modelos, "/cli": cli_anything.comando_cli, "/proveedores": providers_open.comando_proveedores, "/bots": bots_reunion.comando_bots, "/escritorio": escritorio.comando_escritorio,
+         "/modelos": modelos.comando_modelos, "/cli": cli_anything.comando_cli, "/proveedores": providers_open.comando_proveedores, "/bots": bots_reunion.comando_bots, "/codigo": modo_codigo.comando_codigo, "/escritorio": escritorio.comando_escritorio,
          "/servidor": escritorio.comando_servidor, "/forma": escritorio.comando_forma, "/avisos": avisos.comando_avisos,
          "/imagen": imagen.comando_imagen, "/dispositivos": dispositivos.comando_dispositivos,
          "/preguntar": niveles.comando_preguntar, "/subir": niveles.comando_subir, "/debate": debate.comando_debate,
@@ -278,6 +279,16 @@ def documento(brain, text) -> str | None:
         return None
 
     return _con_motor(brain, "documento", lambda engine, ask: documentos.crear(brain, pedido, engine, ask))
+
+
+def codigo(brain, text) -> str | None:
+    """Con una sesión de /codigo abierta (y sin pausar), lo que escribes sin «/» es un pedido de código; None si no aplica."""
+    texto = str(text or "").strip()
+
+    if not texto or texto.startswith("/") or not modo_codigo.activo(getattr(brain, "settings", None)):
+        return None
+
+    return _con_motor(brain, "codigo", lambda engine, ask: modo_codigo.pedido_en_modo(brain, texto, engine, ask))
 
 
 def comando(brain, text) -> str | None:

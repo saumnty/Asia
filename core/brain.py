@@ -485,6 +485,11 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
                 self.offered_search = None
                 return respuesta
 
+            # Con /codigo abierto, lo que escribes es un pedido de código (core/x2/modo_codigo.py).
+            if (respuesta := cableado.codigo(self, text)) is not None:
+                self.offered_search = None
+                return respuesta
+
             # «Crea un Excel con 3 frutas…»: un archivo nuevo, con tu permiso de escritura (core/x2/documentos.py).
             if (respuesta := cableado.documento(self, text)) is not None:
                 self.offered_search = None

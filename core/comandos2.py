@@ -150,7 +150,14 @@ class Comandos2:
         if not self.journal.pending():
             return "No hay nada que deshacer en esta sesión."
         lines = []
-        for outcome in self.journal.undo(self.engine, count, self.ask):
+        engine = self.engine
+        if flag_2x.activo(self.settings):            # modo código: lo que Asia escribió en el proyecto de la sesión también se deshace
+            from core.x2 import modo_codigo
+
+            proyecto = modo_codigo.proyecto_activo(self.settings)
+            if proyecto is not None and not any(proyecto == f or f in proyecto.parents for f in engine.folders):
+                engine = modo_codigo.motor_con_proyecto(engine, proyecto)
+        for outcome in self.journal.undo(engine, count, self.ask):
             lines.append(outcome.mensaje)
             if outcome.diff:
                 lines.append("Te lo dejo como propuesta (lo que cambiaría):\n" + outcome.diff)

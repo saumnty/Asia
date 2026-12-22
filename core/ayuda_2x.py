@@ -24,6 +24,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/proveedores"),
          ("/bots", "bots con nombre, rol y herramientas limitadas que conversan con tu modelo local; lo que se dicen es dato, no orden",
           "/bots reunion rondas=2 ¿conviene cifrar mis apuntes?"),
+         ("/codigo", "sesión persistente de Claude Code sobre un repo tuyo: lo fácil lo hace tu modelo local, lo difícil Claude (con tu sí); ves el diff antes de escribir",
+          "/codigo iniciar C:\\ruta\\del\\repo"),
          ("/vigia", "revisa tus repos de archivo y resume lo nuevo; nunca aplica", "/vigia resumen"),
          ("/avisos", "vigías que buscan solos y avisan solo si hay algo nuevo; también clasifica tu correo (simulado)",
           "/avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva"),
