@@ -85,3 +85,46 @@ def test_proveedores_lo_muestra(tmp_path, monkeypatch):
     from core.x2 import providers_open
     monkeypatch.setattr(cc.paths, "CLAUDE_COUNTER_FILE", tmp_path / "c.json")
     assert "Claude (tu plan): hoy 0/20" in providers_open.listar(ON, {})
+
+
+# ---- modo código: tipo propio con tope de 8 llamadas/día DENTRO del total
+
+def test_codigo_es_un_tipo_con_tope_propio_de_8_al_dia(tmp_path):
+    from datetime import date
+
+    ruta, hoy = tmp_path / "c.json", date(2026, 12, 21)
+
+    for _ in range(7):
+        cc.registrar("codigo", ruta, hoy)
+
+    ok, aviso = cc.puede({}, ruta, hoy, tipo="codigo")
+    assert ok and "modo código" in aviso                     # la 8.ª todavía cabe y avisa
+    cc.registrar("codigo", ruta, hoy)
+    ok, motivo = cc.puede({}, ruta, hoy, tipo="codigo")
+    assert not ok and "8/8" in motivo and "codigo_dia" in motivo
+    assert cc.puede({}, ruta, hoy)[0]                   # sin tipo, solo valen el total del día y de la semana (8/20)
+    assert cc.puede({}, ruta, hoy, tipo="nivel3")[0]    # el tope del modo código no frena a otros tipos
+
+
+def test_las_llamadas_de_codigo_suman_al_total_del_dia(tmp_path):
+    from datetime import date
+
+    ruta, hoy = tmp_path / "c.json", date(2026, 12, 21)
+
+    for _ in range(5):
+        cc.registrar("codigo", ruta, hoy)
+
+    ajustes = {"claude_tope_2x": {"dia": 5, "codigo_dia": 8}}
+    ok, motivo = cc.puede(ajustes, ruta, hoy, tipo="codigo")
+    assert not ok and "5/5" in motivo and cc.conteo(ruta, hoy)["dia"] == 5
+    assert "modo código 5/8" in cc.resumen(ajustes, ruta, hoy)
+
+
+def test_el_tope_de_codigo_se_puede_subir_o_bajar_en_settings(tmp_path):
+    from datetime import date
+
+    ruta, hoy = tmp_path / "c.json", date(2026, 12, 21)
+    cc.registrar("codigo", ruta, hoy)
+    assert not cc.puede({"claude_tope_2x": {"codigo_dia": 1}}, ruta, hoy, tipo="codigo")[0]
+    assert cc.puede({"claude_tope_2x": {"codigo_dia": 12}}, ruta, hoy, tipo="codigo")[0]
+    assert cc.topes({"claude_tope_2x": {"codigo_dia": "mil"}})["codigo_dia"] == 8        # un valor raro vuelve al de siempre

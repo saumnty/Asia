@@ -4,7 +4,7 @@ Cuenta por día y por semana (lunes a domingo) cuántas veces Asia le habló a C
 opinión» (el Laboratorio) y «nivel3» (la respuesta difícil o sensible). Guarda SOLO números por día y tipo: ni el texto, ni
 rutas, ni hashes de lo enviado. Con el tope alcanzado, Asia no llama: lo dice y tú decides subirlo.
 
-Ajustes (tu settings.json, opcionales): "claude_tope_2x": {"dia": 20, "semana": 80, "aviso": 0.8}. Sin ellos valen esos números.
+Ajustes (tu settings.json, opcionales): "claude_tope_2x": {"dia": 20, "semana": 80, "aviso": 0.8, "codigo_dia": 8}. Sin ellos valen esos números.
 Los de Asia no son los de tu plan: Claude Code y el chat de Claude gastan del mismo plan y esto solo ve lo que hace Asia."""
 import contextlib
 import contextvars
@@ -15,9 +15,9 @@ from pathlib import Path
 
 from core import atomic_write, paths
 
-TIPOS = ("delegar", "segunda_opinion", "nivel3")
-NOMBRES = {"delegar": "delegar", "segunda_opinion": "segunda opinión", "nivel3": "nivel 3"}
-POR_DEFECTO = {"dia": 20, "semana": 80, "aviso": 0.8}
+TIPOS = ("delegar", "segunda_opinion", "nivel3", "codigo")
+NOMBRES = {"delegar": "delegar", "segunda_opinion": "segunda opinión", "nivel3": "nivel 3", "codigo": "modo código"}
+POR_DEFECTO = {"dia": 20, "semana": 80, "aviso": 0.8, "codigo_dia": 8}
 CONSERVAR_DIAS = 60
 _TIPO = contextvars.ContextVar("tipo_claude", default="nivel3")
 _candado = threading.Lock()
@@ -43,7 +43,7 @@ def topes(settings) -> dict:
     datos = datos if isinstance(datos, dict) else {}
     salida = dict(POR_DEFECTO)
 
-    for clave in ("dia", "semana"):
+    for clave in ("dia", "semana", "codigo_dia"):
         valor = datos.get(clave)
 
         if isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0:
@@ -91,8 +91,9 @@ def conteo(ruta=None, hoy: date | None = None) -> dict:
     return {"dia": sum(dia.values()), "semana": sum(semana.values()), "por_tipo_dia": dia, "por_tipo_semana": semana}
 
 
-def puede(settings, ruta=None, hoy=None) -> tuple:
-    """(True, aviso_o_"") o (False, motivo). No registra nada."""
+def puede(settings, ruta=None, hoy=None, tipo=None) -> tuple:
+    """(True, aviso_o_"") o (False, motivo). No registra nada. Con tipo="codigo" cuenta además el tope propio del modo código
+    (`codigo_dia`, 8 por defecto), que está DENTRO del total: sus llamadas también suman al día y a la semana."""
     tope = topes(settings)
 
     try:
@@ -107,6 +108,16 @@ def puede(settings, ruta=None, hoy=None) -> tuple:
 
     cerca = [f"{cuenta[c]}/{tope[c]} {e}" for c, e in (("dia", "hoy"), ("semana", "esta semana"))
              if tope[c] and cuenta[c] + 1 >= tope[c] * tope["aviso"]]
+
+    if tipo == "codigo":
+        hechas = cuenta["por_tipo_dia"]["codigo"]
+
+        if hechas >= tope["codigo_dia"]:
+            return False, (f"Tope de hoy del modo código alcanzado ({hechas}/{tope['codigo_dia']}): no llamo a Claude. "
+                           f"Súbelo en tu settings.json (\"claude_tope_2x\": {{\"codigo_dia\": N}}) si quieres seguir.")
+
+        if tope["codigo_dia"] and hechas + 1 >= tope["codigo_dia"] * tope["aviso"]:
+            cerca.insert(0, f"{hechas}/{tope['codigo_dia']} del modo código hoy")
     return True, ("Ojo con tu plan de Claude: llevas " + " y ".join(cerca) + " (cuenta esta llamada).") if cerca else ""
 
 
@@ -142,7 +153,7 @@ def resumen(settings, ruta=None, hoy=None) -> str:
     except ValueError:
         return "Claude (tu plan): contador dañado; no llamo hasta que lo arregles."
 
-    por = ", ".join(f"{NOMBRES[t]} {c['por_tipo_dia'][t]}" for t in TIPOS)
+    por = ", ".join(f"{NOMBRES[t]} {c['por_tipo_dia'][t]}" + (f"/{tope['codigo_dia']}" if t == "codigo" else "") for t in TIPOS)
     linea = f"Claude (tu plan): hoy {c['dia']}/{tope['dia']} ({por}) · semana {c['semana']}/{tope['semana']}"
     permitido, aviso = puede(settings, ruta, hoy)
     return linea + (" · TOPE ALCANZADO" if not permitido else f" · {aviso}" if aviso else "")
