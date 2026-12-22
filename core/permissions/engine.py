@@ -1234,6 +1234,11 @@ class PermissionEngine:
                 and decision.nivel == EJECUTAR:
             return request.pregunta
 
+        # Modo código (core/x2/modo_codigo.py): abrir la sesión, pasarle una tarea a Claude, aplicar un diff, correr las pruebas o compactar.
+        # La frase es la de quien llama. Solo cambia el texto: la decisión, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.origen) == ("codigo", "asia") and request.pregunta and decision.nivel in (EJECUTAR, RED):
+            return request.pregunta
+
         # Lo sensible y difícil que sube a Claude (core/x2/niveles.py, `_claude_directo`): la frase dice qué es, no «¿Pago 0.01 USD en
         # claude-sensible?» (va por tu plan, no se paga). Solo cambia el texto: la decisión, el nivel y la bitácora siguen igual.
         if (request.herramienta, request.accion, request.objetivo) == ("proveedor", "enviar", "claude-sensible") \
