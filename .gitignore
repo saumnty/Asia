@@ -90,3 +90,6 @@ data/laboratorio/
 
 # Estado y copia de la sesión del modo código (nombres de proyecto, ids, números)
 data/codigo/
+
+# Salida de perfilado local.
+p.out

@@ -13,6 +13,7 @@ PAQUETE = {"PIL": "pillow", "bs4": "beautifulsoup4", "faster_whisper": "faster-w
 
 # Fuera de requirements a propósito. Añadir aquí es una decisión: escribe por qué.
 SIN_FIJAR = {
+    "bpy": "solo existe dentro de Blender (core/x2/avatar/boxer_blender.py lo importa protegido); no se instala con pip",
     "av": "llega con faster-whisper; solo en test/manual",
     "defusedxml": "opcional (core/formatos.py lo usa si está y rechaza DOCTYPE sin él)",
     "fitz": "opcional (core/pdf_lector.py); sin él se usa pypdf",

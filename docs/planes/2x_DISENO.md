@@ -1068,6 +1068,72 @@ OpenUltron es Apache 2.0; se copia la idea, no su código.
    qué paró. Por decidir: cuántas repeticiones, y si cuentan los argumentos (leer tres archivos distintos no es un
    bucle).
 
+## 27. Avatar · el boxer como cara de Asia (💡 diseño, 19-dic; **sin implementar la app**, nada instalado)
+
+**Idea.** En la futura app de escritorio multiplataforma, Asia tiene cara: un boxer 3D basado en el perro de Santiago
+(ficha en `docs/avatar/REFERENCIA_BOXER.md`). Es solo presentación: no decide nada, no tiene permisos propios y no
+abre ningún canal nuevo.
+
+### 27.1 Reglas
+
+1. Va detrás de `asia_2_x` (`core/flag_2x.py`) y **arranca simulado**: sin el flag, o sin ventana de avatar, no pasa
+   nada, igual que `show_state` en `launcher.py` con una ventana sin `estado`.
+2. Solo **recibe** eventos de estado (un texto corto y un nivel de audio). No lee la conversación, el micrófono ni
+   archivos, y no manda nada hacia Asia.
+3. El modelo 3D es un archivo de recursos local; en Asia no se descarga nada. Cómo se produce (Blender a mano de
+   Santiago) está en 27.5.
+4. Sin red. La app de escritorio y su motor de render quedan **por decidir** (27.6); no se instala nada hasta tu «sí».
+
+### 27.2 Estados mínimos
+
+| Estado del avatar | Qué se ve (boceto) | Estado de Asia que lo dispara |
+|---|---|---|
+| `reposo` | Respira despacio, parpadea, mueve la cola de vez en cuando. | `libre` |
+| `escuchando` | Orejas y cabeza atentas, ojos al frente; la amplitud del audio mueve algo sutil (ceja, ojos). | `escuchando` |
+| `pensando` | Cabeza ladeada, mirada arriba, mueve una oreja. | `pensando` |
+| `hablando` | Hocico se abre y cierra al ritmo del nivel de la voz; cola contenta. | **nuevo**: mientras suena el TTS |
+
+Un estado desconocido cae en `reposo` (como `estado_ventana.linea`). Las transiciones duran unos 300 ms y nunca
+bloquean: si llegan dos eventos seguidos gana el último.
+
+### 27.3 Cómo se dispara desde lo que ya existe (Z3)
+
+- Ya hay un punto de enganche: `launcher.show_state(window, state, levels)` recibe la **clave** del estado (`libre`,
+  `pensando`, `escuchando`, de `core/estado_ventana.py`) y los **niveles crudos** (0 a 1, de `nivel_de(frame)`, que la
+  escucha de la reunión (Z3) entrega con `on_level` cada ~0,12 s) y llama a `window.estado(state, levels)`. El evento
+  `estado_ventana.linea` que ve la ventanita ya viene traducido (texto «Lista», «Pensando…» y la onda como texto), así que
+  **no sirve** para el avatar.
+- Por eso el avatar se engancha en `show_state` (clave + niveles), no en `linea` ni en `meeting.py`, `audio.py` o el motor
+  de permisos. Alternativa: ampliar `linea` con `estado` y `nivel`. Se decide en la fase D.
+  Correspondencia: `libre` → `reposo`, `escuchando` → `escuchando`, `pensando` → `pensando`.
+- Lo único nuevo en Asia es `hablando`: un cuarto estado en `ESTADOS` que el launcher emitiría al empezar y terminar de
+  reproducir una respuesta, con el nivel de la salida. Es un cambio pequeño y con su prueba cuando se implemente.
+- El nivel de audio para la boca es solo un número de 0 a 1; el audio no llega al avatar.
+
+### 27.4 Fases
+
+| Fase | Qué | Estado |
+|---|---|---|
+| A | Diseño y ficha de referencia | **hecha (19-dic)** |
+| B | Script de Blender paramétrico (`core/x2/avatar/boxer_blender.py`), boceto base que Santiago corre a mano | **hecha (19-dic)**; solo archivo |
+| C | Modelo pulido, rig y animaciones de los 4 estados | Santiago, en Blender, a mano |
+| D | Módulo simulado en Asia: mapea evento de estado a estado de avatar y lo cubre con pytest, sin render | pendiente |
+| E | App de escritorio con el render | pendiente; requiere elegir tecnología (27.6) y tu «sí» para instalar |
+
+### 27.5 Reparto del trabajo con Blender
+
+Asia **no ejecuta Blender**. El script de la fase B es un archivo que Santiago abre y corre dentro de Blender; fuera de
+Blender no hace nada. Lo que sale es un boceto de formas simples (cuerpo, cabeza, hocico, orejas, cola) con la paleta de
+la ficha; el modelado fino, el atigrado, el rig y las animaciones se hacen a mano.
+
+### 27.6 Decisiones abiertas
+
+1. Tecnología de la app de escritorio multiplataforma (¿web embebida con three.js, motor de juego, otra?): **sin
+   decidir**; hay que medir RAM y peso antes (con ~1,7 GB libres no cabe cualquier cosa junto al 7B).
+2. Formato de intercambio del modelo (glTF/GLB es el candidato, sin verificar).
+3. ¿Boca por nivel de audio (simple) o por fonemas (más trabajo)? Recomendado: por nivel al principio.
+4. Si algún día el avatar se usa con cámara o fotos del perro, esas fotos son datos personales: locales, nunca al repo.
+
 ## Resumen de pendientes del "sí" (por pieza)
 
 | Pieza | Lo primero que pide tu "sí" | Se mide o prueba antes |
@@ -1084,6 +1150,7 @@ OpenUltron es Apache 2.0; se copia la idea, no su código.
 | Texto en vivo (Z5) | **Módulo simulado hecho el 12-dic (12.A).** Falta engancharlo al launcher (carga Whisper) | Retraso con audio grabado |
 | Dispositivos (💡) | **Capa 1 en simulado hecha el 12-dic (14.A).** Falta: qué dispositivos tengo; verificar licencia y mantenimiento de cada librería; el puerto para servir imágenes locales; PIN de la TV | Descubrimiento de solo lectura en mi red, sin dependencias nuevas aún |
 | Duet (3.0) | Instalar SearXNG local (**no por ahora, 11-dic**) y, después, el acceso a Gmail (OAuth de solo lectura); el resto está decidido (13.8) | Hecho con búsqueda simulada y correos falsos; falta tu prueba a mano |
+| Avatar (27) | **Diseño y script de Blender hechos el 19-dic.** Falta: Santiago corre el script en Blender y pule el modelo; elegir tecnología de la app; tu «sí» para instalar cualquier cosa | RAM de la app de escritorio junto al 7B |
 
 
 ---
