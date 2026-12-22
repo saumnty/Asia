@@ -41,7 +41,7 @@ USO = ("Uso: /codigo iniciar <carpeta> · /codigo estado · /codigo pausar · /c
 VENTANA = 200_000                   # tokens de referencia de la ventana de Claude (settings.modo_codigo.ventana)
 UMBRAL_COMPACT, UMBRAL_NUEVA = 0.80, 0.92   # compactar al 80 %, no antes; la sesión nueva queda por encima
 MAX_COMPACTACIONES, DIAS_SIN_USO = 3, 7
-MAX_PEDIDO, MAX_RESUMEN, MAX_PRUEBAS, MAX_DIFF = 1200, 1500, 600, 6000
+MAX_PEDIDO, MAX_RESUMEN, MAX_PRUEBAS, MAX_DIFF, MAX_RESPUESTA = 1200, 1500, 600, 6000, 4000
 BYTES_POR_TOKEN = 3.5               # respaldo cuando el JSON no trae el uso: tamaño de la transcripción ÷ 3,5 (nunca se abre)
 TOPE_S = 1800
 MAX_LOCAL_LINEAS, MAX_ARCHIVO_LOCAL, MAX_ARCHIVOS_LOCAL = 40, 12_000, 3
@@ -287,6 +287,20 @@ def diff_de(rel, antes: bytes | None, despues: bytes) -> str:
     a = _texto(antes).splitlines() if antes is not None else []
     d = _texto(despues).splitlines()
     return "\n".join(difflib.unified_diff(a, d, f"a/{rel}" if antes is not None else "/dev/null", f"b/{rel}", lineterm=""))
+
+
+def recortar_respuesta(texto, tope=MAX_RESPUESTA) -> str:
+    """La respuesta de Claude entera si cabe; si no, cortada en un final de frase o de línea (nunca a media palabra) y con un aviso.
+    El texto de Claude no se guarda en disco (el estado no lleva texto de nadie más): el aviso lo dice."""
+    texto = str(texto or "").strip()
+
+    if len(texto) <= tope:
+        return texto
+
+    corte = texto[:tope]
+    final = max(corte.rfind(". "), corte.rfind(".\n"), corte.rfind("\n\n"), corte.rfind("?\n"), corte.rfind("!\n"))
+    corte = corte[:final + 1] if final > tope // 2 else corte[:max(corte.rfind(" "), corte.rfind("\n"), 1)]
+    return corte.rstrip() + f"\n… (recortado: {len(corte.rstrip())} de {len(texto)} caracteres; el texto completo de Claude no se guarda en disco)"
 
 
 def _cortar(texto, tope) -> str:
@@ -866,7 +880,7 @@ class ModoCodigo:
             return f"Claude Code terminó con error (código {r['codigo']}).{extra}" + self._evaluar_contexto(e, "", error=r["error_de_contexto"], devolver=True)
 
         aud = delegar.auditar(prep, e.aplicados)
-        respuesta = redact(r["texto"])[0][:600]
+        respuesta = recortar_respuesta(redact(r["texto"])[0])
         cabecera = f"Claude dice: {respuesta}\n" if respuesta else ""
         negadas = f" Le negué {r['negadas']} acción(es) fuera de sus permisos." if r["negadas"] else ""
         self._anotar(e, "llamada", nivel=3, resultado="rechazado" if not aud.aceptable else "ok", tokens=r["tokens"],
