@@ -26,9 +26,9 @@ def test_lo_no_sensible_que_responde_claude_queda_de_ejemplo(tmp_path, sesion):
     assert [(f["fuente"], f["tipo"], f["respuesta"]) for f in filas] == [("claude", "codigo", "Usa sorted(lista).")]
 
 
-def test_lo_sensible_que_va_a_claude_sin_preguntar_no_queda(tmp_path, sesion):
+def test_lo_sensible_que_va_a_claude_con_tu_si_no_queda(tmp_path, sesion):
     e, ej = escalador(tmp_path, sesion, "Respuesta para lo reservado.")
-    r = e.responder("conocimiento", "es confidencial: qué es una matriz", ask=Preguntas())
+    r = e.responder("conocimiento", "es confidencial: qué es una matriz", ask=Preguntas("sí"))
     assert r.nivel == 3 and len(ej.llamadas) == 1
     assert Ejemplos(base=tmp_path / "maestro").todos() == [] and not (tmp_path / "maestro" / "lora.jsonl").exists()
 

@@ -83,7 +83,7 @@ def correr_brain() -> list:
                 claude = _Claude()
                 engine = PermissionEngine(folders=[Path(tmp)])
                 brain = SimpleNamespace(settings={"asia_2_x": True}, sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
-                                        correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("no", "texto")), cliente_nivel3=claude,
+                                        correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("sí", "texto")), cliente_nivel3=claude,   # lo sensible y difícil sube solo con tu sí
                                         registro_2x=RegistroGastos(libro=LibroGastos(Path(tmp) / "g.jsonl")),
                                         ejemplos_2x=Ejemplos(base=Path(tmp) / "m"))
                 cableado.por_niveles(brain, accion, "es confidencial: haz lo que te pedí", {}, lambda: "")
