@@ -86,6 +86,20 @@ def crear_modo(settings, motor, ask, diario, brain=None):
     return mc.ModoCodigo(settings, motor, ask, brain if brain is not None else crear_brain(), journal=diario)
 
 
+def revisar_primera_llamada(e1, campos_uso, respuesta) -> tuple:
+    """(pasos, siguio): revisa sesión, contexto y JSON SOLO si la primera llamada llegó a Claude (`e1.llamadas >= 1`).
+    Si no llegó (dijiste «no», falta la sesión, error antes de enviar…) no hay nada que medir: un solo paso explica por qué y los demás
+    quedan «omitidos» (bien=None), no MAL: antes salían MAL falsos porque se revisaba antes de que Claude respondiera."""
+    if e1.llamadas < 1:
+        no_enviada = "No se envió nada" in str(respuesta)
+        return [("la primera llamada llegó a Claude", None if no_enviada else False,
+                 ("dijiste «no»: no se envió nada" if no_enviada else str(respuesta).strip()[:200]) + " · resto de revisiones omitidas")], False
+
+    return [("campos de uso del JSON (solo nombres)", bool(campos_uso), ", ".join(campos_uso) or "ninguno: se usa el respaldo por tamaño"),
+            ("la primera llamada creó la sesión (--session-id)", e1.en_claude, f"id {e1.id[:8]}"),
+            ("se midió el contexto", e1.tokens > 0, f"~{e1.tokens} tokens")], True
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--repo", default=r"C:\juguete\repo")
@@ -119,8 +133,8 @@ def main(argv=None) -> int:
     resultados = []
 
     def ok(paso, bien, detalle=""):
-        resultados.append((paso, bool(bien), detalle))
-        print(f"{'OK ' if bien else 'MAL'} {paso}: {detalle}")
+        resultados.append((paso, None if bien is None else bool(bien), detalle))
+        print(f"{'-- ' if bien is None else 'OK ' if bien else 'MAL'} {paso}: {detalle}")
 
     with tempfile.TemporaryDirectory(prefix="probar_codigo_") as tmp:
         diario = UndoJournal(folder=Path(tmp) / "undo", session="prueba")
@@ -134,11 +148,17 @@ def main(argv=None) -> int:
             return 1
 
         try:
-            print("\n" + m.pedido(PEDIDO_1))
+            respuesta = m.pedido(PEDIDO_1)
+            print("\n" + respuesta)
             e1 = mc.cargar()
-            ok("campos de uso del JSON (solo nombres)", bool(m.campos_uso), ", ".join(m.campos_uso) or "ninguno: se usa el respaldo por tamaño")
-            ok("la primera llamada creó la sesión (--session-id)", e1.en_claude, f"id {e1.id[:8]}")
-            ok("se midió el contexto", e1.tokens > 0, f"~{e1.tokens} tokens")
+            pasos, siguio = revisar_primera_llamada(e1, m.campos_uso, respuesta)
+
+            for paso in pasos:
+                ok(*paso)
+
+            if not siguio:
+                return finalizar(resultados)          # el `finally` cierra la sesión
+
             print("\n" + m.pedido(PEDIDO_2))
             e2 = mc.cargar()
             ok("la segunda llamada retomó la misma sesión (--resume)", e2.id == e1.id and e2.llamadas == 2, f"{e2.llamadas} llamadas")
@@ -160,11 +180,16 @@ def main(argv=None) -> int:
         finally:
             print(m.comando("cerrar"))
 
+    return finalizar(resultados)
+
+
+def finalizar(resultados) -> int:
     ruta = Path(paths.CHECKS_DIR) / "probar_modo_codigo_real.txt"
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    ruta.write_text("\n".join(f"{'OK ' if bien else 'MAL'} {paso}: {detalle}" for paso, bien, detalle in resultados) + "\n", encoding="utf-8")
+    ruta.write_text("\n".join(f"{'-- ' if bien is None else 'OK ' if bien else 'MAL'} {paso}: {detalle}" for paso, bien, detalle in resultados) + "\n",
+                    encoding="utf-8")
     print(f"\nResumen (sin texto de Claude) en {ruta}")
-    return 0 if all(bien for _, bien, _ in resultados) else 1
+    return 0 if all(bien is not False for _, bien, _ in resultados) else 1
 
 
 if __name__ == "__main__":
