@@ -216,9 +216,24 @@ def _bytes(repo, *args) -> bytes:
     return proceso.stdout
 
 
+def _carpeta_versionada(raiz: Path, nombre) -> bool:
+    """¿git tiene archivos dentro de raiz/nombre? Sin git (o si falla) se cae a si la carpeta existe."""
+    if not (raiz / nombre).is_dir():
+        return False
+
+    if not (raiz / ".git").exists():
+        return True
+
+    try:
+        return bool(delegar.git(raiz, "ls-files", "--", nombre, check=False).strip())
+    except Exception:
+        return True
+
+
 def ruta_relativa(rel, raiz: Path) -> str:
     """La ruta tal como cuelga de la raíz del proyecto: con «/», sin «./», sin la ruta absoluta de la raíz y sin el NOMBRE de la raíz
-    delante (un modelo escribe «repo/saludo.py» para el proyecto «repo») salvo que esa carpeta exista de verdad dentro."""
+    delante (un modelo escribe «repo/saludo.py» para el proyecto «repo») salvo que esa carpeta sea del proyecto de verdad: que git tenga
+    archivos suyos. Una carpeta suelta sin versionar (la que dejó una corrida anterior con este mismo fallo, «repo\\repo») NO cuenta."""
     rel = str(rel).strip().replace("\\", "/")
     base = str(Path(raiz)).replace("\\", "/").rstrip("/")
 
@@ -230,7 +245,7 @@ def ruta_relativa(rel, raiz: Path) -> str:
 
     primero, _, resto = rel.partition("/")
 
-    if resto and primero.lower() == Path(raiz).name.lower() and not (Path(raiz) / primero).is_dir():
+    if resto and primero.lower() == Path(raiz).name.lower() and not _carpeta_versionada(Path(raiz), primero):
         rel = resto
 
     return rel

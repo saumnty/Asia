@@ -34,3 +34,27 @@ def test_el_local_que_escribe_repo_barra_archivo_no_crea_repo_repo(banco):
     assert "Apliqué 1 archivo" in r
     assert (banco.repo / "saludo.py").is_file() and not (banco.repo / "juguete").exists()
     assert "+++ b/saludo.py" in banco.ask.vistas[-1][1] and "juguete/saludo.py" not in banco.ask.vistas[-1][1]
+
+
+def test_carpeta_suelta_con_el_nombre_del_proyecto_no_vale_si_git_no_la_conoce(banco):
+    """Reproduce «Proyecto: repo»: el modelo escribe repo/saludo.py y de una corrida anterior quedó una carpeta repo\\ SIN versionar."""
+    nombre = banco.repo.name
+    banco.local = lambda mensajes: f"=== ARCHIVO: {nombre}/saludo.py ===\ndef saludo(n):\n    return n\n=== FIN ==="
+    m = abrir(banco)                                               # iniciar exige el proyecto limpio: el residuo aparece después
+    (banco.repo / nombre).mkdir()                                  # el residuo de la corrida fallida
+    (banco.repo / nombre / "saludo.py").write_text("viejo\n", encoding="utf-8")
+    assert mc.ruta_relativa(f"{nombre}/saludo.py", banco.repo) == "saludo.py"
+    m.ask = banco.ask = Preguntas()
+    m.pedido("crea saludo.py con una función saludo")
+    assert "+++ b/saludo.py" in banco.ask.vistas[-1][1] and f"{nombre}/saludo.py" not in banco.ask.vistas[-1][1]
+    assert (banco.repo / "saludo.py").is_file()
+
+
+def test_la_carpeta_con_el_nombre_del_proyecto_versionada_si_se_respeta(banco):
+    import subprocess
+
+    nombre = banco.repo.name
+    (banco.repo / nombre).mkdir()
+    (banco.repo / nombre / "x.py").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(banco.repo), "add", "-A"], check=True, capture_output=True)
+    assert mc.ruta_relativa(f"{nombre}/x.py", banco.repo) == f"{nombre}/x.py"
