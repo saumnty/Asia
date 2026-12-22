@@ -18,6 +18,15 @@ from core import paths
 from core.session import Session
 from providers.provider_router import ProviderRouter
 
+@pytest.fixture(autouse=True)
+def con_si_por_sesion():
+    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): estas pruebas son de lo que pasa CON el sí por sesión."""
+    from core.confidential import exportable_en_sesion
+    exportable_en_sesion(True)
+    yield
+    exportable_en_sesion(False)
+
+
 FILE_SECRET = "CONTENIDO_PRIVADO_DEL_ARCHIVO"
 
 
@@ -182,7 +191,7 @@ def test_e_bitacora_sin_texto(cwd, capsys, settings_untouched):
 
     log = paths.EXTERNAL_AUDIT_FILE.read_text(encoding="utf-8")
     entries = [json.loads(line) for line in log.splitlines()]
-    assert [e["autorizacion"] for e in entries] == ["exportable", "una vez"]
+    assert [e["autorizacion"] for e in entries] == ["sesión", "una vez"]
     assert typed not in log and FILE_SECRET not in log and "Santiago" not in log
     assert "Últimos 2 envíos externos" in out
 

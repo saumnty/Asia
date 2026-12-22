@@ -5,7 +5,7 @@ import sys
 
 from config.settings_manager import SettingsManager
 from core import timing
-from core.confidential import is_local_mode, is_open_mode, ollama_is_external, only_user
+from core.confidential import exportable_en_sesion, is_local_mode, is_open_mode, ollama_is_external, only_user
 from core.interruptible import call as interruptible_call
 from core.provenance import NEVER_EXPORT, ONE_SEND_ONLY, current_fragments, labels_of, local_labels
 from core.audit import log_external_send
@@ -338,11 +338,12 @@ class IntentEngine:
             open_mode = is_open_mode(self.settings)
             blocked = labels & (NEVER_EXPORT | ONE_SEND_ONLY) or local_labels(labels, self.settings) and not open_mode
 
-            if is_local_mode(self.settings) or blocked:
+            # Sin tu «sí» por sesión (ni modo abierto) la intención no sale a un Ollama de otra máquina: se trata como chat.
+            if is_local_mode(self.settings) or blocked or not (open_mode or exportable_en_sesion()):
                 return {"action": "chat", "params": {}}
 
             messages, secrets = redact_messages(messages)
-            authorization = "modo abierto" if open_mode else "exportable"
+            authorization = "modo abierto" if open_mode else "sesión"
             log_external_send("ollama", model or self.settings.get("intent_model"), labels, messages, authorization, len(secrets))
 
         try:

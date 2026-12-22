@@ -122,6 +122,19 @@ class Decision:
     local: set = field(default_factory=set)
 
 
+_EXPORTABLE_SESION = False      # tu «sí» a «permitir envíos esta sesión»: solo vive en este proceso (hasta que cierres Asia o digas «modo local»)
+
+
+def exportable_en_sesion(valor: bool | None = None) -> bool:
+    """Lee (o pone) el «sí por sesión» a que lo que tecleas salga a un proveedor externo. Solo lo pone el comando, tras tu confirmación."""
+    global _EXPORTABLE_SESION
+
+    if valor is not None:
+        _EXPORTABLE_SESION = bool(valor)
+
+    return _EXPORTABLE_SESION
+
+
 def check(request: OutgoingRequest, settings, authorized=False) -> Decision:
     """¿Puede salir request? authorized: autorización de una sola vez."""
     if is_local_mode(settings):
@@ -149,6 +162,11 @@ def check(request: OutgoingRequest, settings, authorized=False) -> Decision:
 
     if local and not authorized:
         return Decision(False, f"lleva contenido local ({describe_chars(request.turn, local)})", local)
+
+    # Desde el 21-dic nada sale a un proveedor externo sin tu «sí», aunque solo lleve lo que escribiste o algo público (RED_SIN_SI):
+    # un «sí» por envío («envía esto a Gemini») o uno por sesión («permitir envíos esta sesión»). El modo abierto, que eliges tú, no pregunta.
+    if not authorized and not exportable_en_sesion():
+        return Decision(False, "sale a un proveedor externo y falta tu sí", local)
 
     return Decision(True)
 

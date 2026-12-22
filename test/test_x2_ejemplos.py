@@ -102,7 +102,7 @@ def test_claude_responde_a_algo_publico_y_queda_como_ejemplo(tmp_path):
 def test_lo_que_va_a_claude_por_ser_sensible_nunca_se_guarda(tmp_path):
     b = banco(tmp_path)
     e = montar(tmp_path, nivel3=Claude(R), ejemplos=b, settings=ON)
-    r = e.responder("conocimiento", "es confidencial: cómo derivo una función compuesta", ask=Preguntas())
+    r = e.responder("conocimiento", "es confidencial: cómo derivo una función compuesta", ask=Preguntas("sí"))
     assert r.nivel == 3 and not b.todos() and not b.ruta_lora.exists()
 
 

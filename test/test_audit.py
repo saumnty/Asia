@@ -1,4 +1,5 @@
 """Paso 5 de la fase G: bitácora de envíos externos, sin el texto."""
+import pytest
 import json
 
 from core import paths
@@ -6,6 +7,9 @@ from core.audit import prompt_hash, summary
 from core.actions.confidential import confidential_command
 from core.provenance import ADJUNTO, USUARIO, Fragment, request_sources
 from test_confidential_policy import make_router
+
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
+
 
 TEXT = "PALABRA_QUE_NO_DEBE_QUEDAR_EN_LA_BITACORA"
 
@@ -27,7 +31,7 @@ def test_una_linea_por_envio_externo_sin_el_texto():
         "autorizacion", "secretos_redactados", "respuesta",
     }
     assert entry["proveedor"] == "gemini" and entry["tipos"] == ["usuario"]
-    assert entry["autorizacion"] == "exportable" and entry["respuesta"] == "ok"
+    assert entry["autorizacion"] == "sesión" and entry["respuesta"] == "ok"
     sent = router.providers["gemini"].received[0]
     assert entry["caracteres"] == sum(len(m["content"]) for m in sent)
     assert entry["sha256"] == prompt_hash(sent)
@@ -77,7 +81,7 @@ def test_comando_que_has_enviado_afuera():
 
     text = summary()
     assert text.startswith("Últimos 1 envíos externos")
-    assert "gemini · usuario ·" in text and "exportable" in text
+    assert "gemini · usuario ·" in text and "sesión" in text
     assert TEXT not in text
 
 

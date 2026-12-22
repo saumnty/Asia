@@ -7,6 +7,9 @@ from core.provenance import USUARIO, Fragment, request_sources
 from core.secrets_filter import redact, safe_error
 from test_confidential_policy import make_router, sent_to_gemini
 
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
+
+
 GOOGLE_KEY = "AIza" + "S" * 35
 
 

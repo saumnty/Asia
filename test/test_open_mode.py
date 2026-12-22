@@ -15,6 +15,9 @@ from core.paths import DEFAULTS_FILE
 from core.provenance import ADJUNTO, EMOCIONAL, USUARIO, Fragment, request_sources
 from test_confidencial import FILE_SECRET, TTY, gemini_text, interactive, make_brain
 
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
+
+
 TYPED_PATH = r"C:\Users\alguien\proyecto\secreto.py"
 
 

@@ -20,6 +20,15 @@ from core.voice.vad import DONE
 from providers.provider_router import MEETING_CONFIRM_NOTE
 from test_confidencial import interactive, make_brain
 
+@pytest.fixture(autouse=True)
+def con_si_por_sesion():
+    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): estas pruebas son de lo que pasa CON el sí por sesión."""
+    from core.confidential import exportable_en_sesion
+    exportable_en_sesion(True)
+    yield
+    exportable_en_sesion(False)
+
+
 SAID = "DICHO_EN_LA_REUNION"
 OTHER = "DICHO_EN_OTRA_REUNION"
 HINT = 'Para enviarlo una sola vez: "envía esto a Gemini".'

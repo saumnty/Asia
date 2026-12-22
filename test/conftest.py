@@ -377,3 +377,13 @@ def x2_datos_en_tmp(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(paths, "DESKTOP_FORM_FILE", carpeta / "forma.json")
     monkeypatch.setattr(paths, "SERVER_DEVICES_FILE", carpeta / "dispositivos.json")
     monkeypatch.setattr(paths, "SERVER_LOG_FILE", carpeta / "servidor.jsonl")
+
+
+@pytest.fixture
+def con_si_por_sesion():
+    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): las pruebas que mandan a un proveedor externo
+    lo hacen CON el sí por sesión dado (las del bloqueo viven en test_confidential_policy.py)."""
+    from core.confidential import exportable_en_sesion
+    exportable_en_sesion(True)
+    yield
+    exportable_en_sesion(False)

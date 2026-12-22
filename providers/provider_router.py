@@ -149,6 +149,7 @@ class ProviderRouter:
         # Último prompt y autorización de una sola vez (no se guardan en disco).
         self.last_request = None
         self.pending_authorization = None
+        self.pending_session = False        # «permitir envíos esta sesión» esperando su «confirmar envíos de esta sesión»
         # --allow-external: confirm(resumen) -> True, False o "all" (el launcher lo pone).
         self.confirm = None
         self.allow_all_this_run = False
@@ -516,7 +517,7 @@ Contexto del proyecto:
         decision = check(request, self.settings, authorized)
         # Lo oído en una reunión, aun autorizado, sale solo con lo de ese mensaje: lo que se describió al confirmar.
         open_mode = is_open_mode(self.settings) and not labels_of(request.turn) & ONE_SEND_ONLY
-        authorization = "modo abierto" if open_mode else "una vez" if authorized else "exportable"
+        authorization = "modo abierto" if open_mode else "una vez" if authorized else "sesión"
 
         if not decision.allowed and self._confirmed_by_flag(name, request, decision):
             decision = check(request, self.settings, authorized=True)
@@ -605,7 +606,7 @@ Contexto del proyecto:
         """Lo que no pudo salir lo contesta el modelo local, con aviso."""
         notice = f"[Modo confidencial] {blocked}"
         hint = (
-            ' Para enviarlo una sola vez: "envía esto a Gemini".'
+            ' Para enviarlo una sola vez: "envía esto a Gemini". Para dejar salir lo que tecleas toda la sesión: "permitir envíos esta sesión".'
             if not (is_local_mode(self.settings) or blocked.decision.local & NEVER_EXPORT)
             else ""
         )

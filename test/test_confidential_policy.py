@@ -25,6 +25,15 @@ from core.rag.embedder import ExternalEmbeddingBlocked, OllamaEmbedder
 from providers.provider_router import ProviderRouter
 
 
+@pytest.fixture(autouse=True)
+def con_si_por_sesion():
+    """Desde el 21-dic lo exportable sale solo con tu «sí» (por envío o por sesión): estas pruebas son de lo que pasa CON el sí por sesión."""
+    from core.confidential import exportable_en_sesion
+    exportable_en_sesion(True)
+    yield
+    exportable_en_sesion(False)
+
+
 class Settings:
     def __init__(self, **values):
         self.values = {"ollama_host": "http://localhost:11434", **values}
@@ -346,6 +355,14 @@ def test_modo_local_y_modo_normal():
 
     assert brain.process("modo normal").startswith("Modo normal")
 
+    # «modo local» quitó el sí por sesión: al volver al modo normal lo tecleado ya no sale solo.
+    with request_sources(Fragment(USUARIO, "hola")):
+        assert "falta tu sí" in router.ask("hola")
+
+    assert router.providers["gemini"].received == []
+    brain.process("permitir envíos esta sesión")
+    brain.process("confirmar envíos de esta sesión")
+
     with request_sources(Fragment(USUARIO, "hola")):
         router.ask("hola")
 
@@ -404,3 +421,100 @@ def test_help_documenta_allow_external_y_provider_permanente(capsys):
     out = capsys.readouterr().out
     assert "--allow-external" in out and "envía esto a Gemini" in out and "modo local" in out
     assert 'edita "default_provider" en config/settings.json' in out
+
+
+# --- Lote 21-dic (red sin sí): exportable → un sí por sesión -------------------------------------------------
+
+from core.actions.confidential import confidential_command  # noqa: E402
+from core.confidential import exportable_en_sesion  # noqa: E402
+
+
+@pytest.fixture
+def sin_sesion(con_si_por_sesion):
+    exportable_en_sesion(False)
+    yield
+    exportable_en_sesion(False)
+
+
+def pedido_a_sesion(*fragmentos):
+    return OutgoingRequest([{"role": "user", "content": "x"}], list(fragmentos))
+
+
+def test_lo_tecleado_no_sale_sin_sesion_ni_envio_autorizado(sin_sesion):
+    d = check(pedido_a_sesion(Fragment(USUARIO, "hola")), Settings())
+    assert not d.allowed and "falta tu sí" in d.reason
+    assert check(pedido_a_sesion(Fragment(USUARIO, "hola")), Settings(), authorized=True).allowed          # «confirmar envío», una vez
+
+
+def test_con_el_si_por_sesion_sale_lo_tecleado_pero_no_lo_local(sin_sesion):
+    exportable_en_sesion(True)
+    assert check(pedido_a_sesion(Fragment(USUARIO, "hola")), Settings()).allowed
+    d = check(pedido_a_sesion(Fragment(USUARIO, "hola"), Fragment(ARCHIVO, "secreto")), Settings())
+    assert not d.allowed and "contenido local" in d.reason                                         # el sí por sesión no cubre archivos
+
+
+def test_el_modo_abierto_lo_eliges_tu_y_no_pregunta(sin_sesion):
+    assert check(pedido_a_sesion(Fragment(USUARIO, "hola")), Settings(confidential_mode="abierto")).allowed
+
+
+def test_el_chat_sin_sesion_responde_local_y_dice_como_permitirlo(sin_sesion):
+    router = make_router()
+
+    with request_sources(Fragment(USUARIO, "hola")):
+        respuesta = router.ask("hola")
+
+    assert router.providers["gemini"].received == [] and "falta tu sí" in respuesta
+    assert '"permitir envíos esta sesión"' in respuesta and '"envía esto a Gemini"' in respuesta
+
+
+def test_los_comandos_piden_confirmacion_y_se_pueden_quitar(sin_sesion):
+    router = make_router()
+    brain = make_brain(router)
+    assert confidential_command("Permitir envíos esta sesión") == "session"
+    assert not exportable_en_sesion()
+    assert "confirmar envíos de esta sesión" in brain.process("permitir envíos esta sesión") and not exportable_en_sesion()
+    assert "No hay nada por confirmar" in brain.process("confirmar envíos de esta sesión") or exportable_en_sesion()
+    assert brain.process("confirmar envíos de esta sesión").startswith(("Listo", "No hay"))
+
+    brain.process("permitir envíos esta sesión")
+    brain.process("confirmar envíos de esta sesión")
+    assert exportable_en_sesion()
+    with request_sources(Fragment(USUARIO, "hola")):
+        router.ask("hola")
+    assert len(router.providers["gemini"].received) == 1
+    assert "sin tu sí" in brain.process("no permitir envíos") or not exportable_en_sesion()
+    assert not exportable_en_sesion()
+
+
+def test_confirmar_sin_haber_pedido_no_activa_nada(sin_sesion):
+    brain = make_brain(make_router())
+    assert "No hay nada por confirmar" in brain.process("confirmar envíos de esta sesión") and not exportable_en_sesion()
+
+
+def test_modo_local_quita_el_si_por_sesion(sin_sesion):
+    brain = make_brain(make_router())
+    brain.process("permitir envíos esta sesión")
+    brain.process("confirmar envíos de esta sesión")
+    assert exportable_en_sesion()
+    brain.process("modo local")
+    assert not exportable_en_sesion()
+
+
+class _Ollama:
+    llamadas = 0
+
+    def chat(self, **kw):
+        _Ollama.llamadas += 1
+        return {"message": {"content": "{}"}}
+
+
+def test_la_intencion_con_ollama_remoto_no_sale_sin_el_si_por_sesion(sin_sesion):
+    motor = IntentEngine.__new__(IntentEngine)
+    motor.settings = Settings(ollama_host="http://192.168.1.50:11434", intent_model="m")
+    motor.client, motor.cancel = _Ollama(), None
+    _Ollama.llamadas = 0
+
+    with request_sources(Fragment(USUARIO, "abre notas")):
+        assert motor.detect("abre notas") == {"action": "chat", "params": {}}
+
+    assert _Ollama.llamadas == 0

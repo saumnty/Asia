@@ -21,6 +21,9 @@ from test_rag_index import embeddings  # noqa: F401
 from tools.rag_tool import RagTool
 from tools.tool_registry import ToolRegistry
 
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
+
+
 DOC = "La lista de politicas de QoS"
 PRIVATE = "SECRETO_DE_BOLITABOT"
 
@@ -191,7 +194,7 @@ def test_la_bitacora_registra_el_envio(library):
     brain_on_gemini().process("/buscar politicas en ros2")
 
     [entry, *_] = audit()
-    assert entry["proveedor"] == "gemini" and entry["autorizacion"] == "exportable"
+    assert entry["proveedor"] == "gemini" and entry["autorizacion"] == "sesión"
     assert entry["tipos"] == [PUBLICA, USUARIO] and entry["respuesta"] == "ok"
     assert DOC not in json.dumps(entry)
 

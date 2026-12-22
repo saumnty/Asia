@@ -11,6 +11,9 @@ from core.timing import ModelCall, Timings, summary
 from providers.ollama_provider import OllamaProvider
 from test_confidencial import TTY, FakeProvider, interactive, make_brain
 
+pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
+
+
 NS = 1_000_000_000
 
 # Lo que devuelve Ollama al final de una respuesta (duraciones en ns).
