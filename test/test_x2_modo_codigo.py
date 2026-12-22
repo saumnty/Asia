@@ -575,3 +575,14 @@ def test_en_modo_abierto_la_llamada_a_claude_tambien_pregunta(banco):
     vistas = []
     resultado = motor.authorize(pedido, lambda p, d: vistas.append(p) or ("no", "texto"))
     assert vistas and not resultado.permitido                         # preguntó y, con «no», no sale
+
+
+def test_repo_sin_commits_dice_que_haga_uno_primero(banco, tmp_path):
+    vacio = tmp_path / "vacio"
+    vacio.mkdir()
+    g(vacio, "init", "-q", "-b", "main")
+    (vacio / "a.py").write_text("X = 1\n", encoding="utf-8")
+    salida = modo(banco).comando("iniciar " + str(vacio))
+    assert "no tiene commits" in salida and "haz uno primero" in salida
+    assert "rev-parse" not in salida and "Traceback" not in salida
+    assert not estado(banco).activa

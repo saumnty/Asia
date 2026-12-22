@@ -383,6 +383,9 @@ class ModoCodigo:
             if delegar._dentro(real, ajena) or delegar._dentro(ajena, real):
                 raise ErrorModoCodigo("No abro el modo código sobre Asia, ni sobre su casa de código, ni sobre una carpeta que las contenga.")
 
+        if (real / ".git").exists() and not delegar.git(real, "rev-parse", "--verify", "-q", "HEAD", check=False).strip():
+            raise ErrorModoCodigo("Este repo no tiene commits; haz uno primero.")
+
         limpio, motivo = delegar.estado_limpio(real)
 
         if not limpio:
