@@ -418,8 +418,8 @@ def test_sin_el_si_las_pruebas_no_corren(banco):
 # ------------------------------------------------------------------ contexto: /compact o sesión nueva
 
 def test_umbrales_del_contexto():
-    assert mc.decidir_contexto(40_000) == "seguir" and mc.decidir_contexto(100_000) == "compact"
-    assert mc.decidir_contexto(149_000) == "compact" and mc.decidir_contexto(151_000) == "nueva"
+    assert mc.decidir_contexto(40_000) == "seguir" and mc.decidir_contexto(100_000) == "seguir" and mc.decidir_contexto(159_000) == "seguir"
+    assert mc.decidir_contexto(160_000) == "compact" and mc.decidir_contexto(183_000) == "compact" and mc.decidir_contexto(185_000) == "nueva"
     assert mc.decidir_contexto(10, compactaciones=3) == "nueva" and mc.decidir_contexto(10, dias_sin_uso=7) == "nueva"
     assert mc.decidir_contexto(10, error_de_contexto=True) == "nueva" and mc.decidir_contexto(150_000, ventana=1_000_000) == "seguir"
 
@@ -445,7 +445,7 @@ def test_el_uso_de_varias_vueltas_no_cuenta_la_cache_leida_cada_vez():
 
 
 def test_con_el_contexto_a_media_ventana_avisa_y_compacta_con_tu_si(banco):
-    banco.falso = ClaudeFalso(arreglo, tokens=110_000)
+    banco.falso = ClaudeFalso(arreglo, tokens=170_000)
     m = abrir(banco)
     r = m.pedido("refactoriza app/util.py")
     assert "¿la compacto" in banco.ask.vistas[-1][0] and "Compacté la sesión" in r
@@ -454,7 +454,7 @@ def test_con_el_contexto_a_media_ventana_avisa_y_compacta_con_tu_si(banco):
 
 
 def test_con_el_contexto_lleno_propone_sesion_nueva_con_resumen_y_la_proxima_tarea_lo_lleva(banco):
-    banco.falso = ClaudeFalso(arreglo, tokens=170_000)
+    banco.falso = ClaudeFalso(arreglo, tokens=190_000)
     m = abrir(banco)
     viejo = estado(banco).id
     m.pedido("refactoriza app/util.py")
@@ -470,7 +470,7 @@ def test_con_el_contexto_lleno_propone_sesion_nueva_con_resumen_y_la_proxima_tar
 
 
 def test_sin_el_si_no_compacta_ni_cambia_de_sesion(banco):
-    banco.falso = ClaudeFalso(arreglo, tokens=170_000)
+    banco.falso = ClaudeFalso(arreglo, tokens=190_000)
     m = abrir(banco)
     viejo = estado(banco).id
     m.ask = Preguntas(["sí", "sí", "sí", "no"])               # envío, pruebas?, diff, y no a la sesión nueva
@@ -479,7 +479,7 @@ def test_sin_el_si_no_compacta_ni_cambia_de_sesion(banco):
 
 
 def test_cambiar_de_modulo_con_contexto_pesado_avisa_antes(banco):
-    banco.falso = ClaudeFalso(lambda cwd, t: (cwd / "app" / "util.py").write_text("a\n") or "ok", tokens=110_000)
+    banco.falso = ClaudeFalso(lambda cwd, t: (cwd / "app" / "util.py").write_text("a\n") or "ok", tokens=170_000)
     m = abrir(banco)
     m.ask = Preguntas(["sí", "no", "sí", "no"])                # envío, no al diff → luego contexto: «no compacto»
     m.pedido("refactoriza app/util.py")

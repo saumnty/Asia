@@ -1,4 +1,4 @@
-# Contexto de Asia · 21-dic-2026
+# Contexto de Asia · 22-dic-2026
 
 Respóndeme en español.
 
@@ -613,6 +613,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
 
 ### ASIA 2.x
 - 🔄 21-dic (rama x2-modo-codigo, simulado): modo código con sesión persistente de Claude Code; falta la prueba real (`probar_modo_codigo_real.ps1`, PRUEBAS_SEMANA «Modo código»).
+- 🔄 22-dic (x2-modo-codigo, sin push): prueba real hecha; arreglado el contexto medido (el JSON de `-p` suma la caché de cada vuelta: daba ~114k tras 2 líneas), aviso de /compact al 80 % (sesión nueva al 92 %), `/deshacer` un paso por archivo y la prueba real sin MAL falsos. Falta volver a medir el contexto con una llamada real.
 - 💡 Magnitude (idea, **NO aprobada**): modelos grandes leyendo los pesos desde el SSD, para el servidor L; nada decidido ni hecho.
 - 🔄 18-dic (rama lab-artex-auditor, simulado por defecto): `/laboratorio artex auditar` caza informes huecos del pentester (evidencia por clase, delegado una vez, cruce con el código, escalación a nube a mano); falta probarlo con un ARTEX real.
 - 🔄 18-dic (rama lab-artex-runbook, simulado por defecto): `/laboratorio artex preparar|apagar|guia|aprobar|revocar` sobre `docs/laboratorio/ARTEX_RUNBOOK.md`; falta probarlo contra tu Docker/Ollama reales. 💡 Que Asia lance la tarea por la API de ARTEX: decisión tuya pendiente.
@@ -657,6 +658,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Repetir la prueba real del modo código (gasta 2 llamadas) y anotar los tokens medidos: debería ser ~20–30k, no ~114k.
 - Probar el modo código con el real: `scripts\x2\probar_modo_codigo_real.ps1 -IniciarSesion` (una vez) y luego sin parámetros (gasta 2 llamadas); pruebas MC1 a MC10 en PRUEBAS_SEMANA.md; anotar qué campos de uso trae el JSON y si `/compact` funciona en `-p`. Repetir `/bots reunion` con un bot en nube.
 - `docs/planes/RED_SIN_SI.md` resuelto (21-dic, sin push): Wikipedia apagada por defecto (`/wikipedia sesion`), «enviar» sin importe pregunta, `docker compose up` avisa de la descarga, Claude pregunta también en lo sensible, lo exportable pide un «sí por sesión» (global al proceso; decidir si debe ser por conversación), MCP pregunta antes de arrancar (salvo el servidor de archivos de Asia), el script de OpenRouter pide «sí» antes de listar. Quedan las bajas (DNS, `preload` de Ollama remoto, 3 scripts de instalación, CLI de Claude en `/delegar`).
 - Probar lo de `x2-escritorio` (FALTA_SANTIAGO, última sección): `/escritorio`, `/forma`, `/servidor`, `/aprender confirmar`, `/proveedores` (contador), `/bots nube`; correr `scripts\x2\firewall_ghidra.ps1` como administrador; decidir three.js + modelo glTF del bóxer y pywebview; leer `MODO_CODIGO.md` y `DECEPTICON_NOTA.md`.

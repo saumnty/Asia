@@ -39,7 +39,7 @@ from core.x2.comun import FLAG_APAGADO
 USO = ("Uso: /codigo iniciar <carpeta> · /codigo estado · /codigo pausar · /codigo reanudar · /codigo cerrar · "
        "/codigo claude <pedido> (lo pasas tú a Claude). Con la sesión abierta, escribe tus pedidos en lenguaje normal.")
 VENTANA = 200_000                   # tokens de referencia de la ventana de Claude (settings.modo_codigo.ventana)
-UMBRAL_COMPACT, UMBRAL_NUEVA = 0.50, 0.75
+UMBRAL_COMPACT, UMBRAL_NUEVA = 0.80, 0.92   # compactar al 80 %, no antes; la sesión nueva queda por encima
 MAX_COMPACTACIONES, DIAS_SIN_USO = 3, 7
 MAX_PEDIDO, MAX_RESUMEN, MAX_PRUEBAS, MAX_DIFF = 1200, 1500, 600, 6000
 BYTES_POR_TOKEN = 3.5               # respaldo cuando el JSON no trae el uso: tamaño de la transcripción ÷ 3,5 (nunca se abre)

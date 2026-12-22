@@ -103,9 +103,9 @@ Medir **sin leer el texto**: solo números.
 
 | Contexto usado | Acción |
 |---|---|
-| < 50 % de V | seguir |
-| 50–75 % | seguir; en el próximo encargo, `/compact` antes de mandar la tarea (si `/compact` en `-p` funciona; si no, `--autocompact` fijo a 0,6·V) |
-| > 75 %, o 3 compactaciones seguidas, o 7 días sin uso | **sesión nueva con resumen** |
+| < 80 % de V | seguir |
+| 80–92 % | seguir; en el próximo encargo, `/compact` antes de mandar la tarea (si `/compact` en `-p` funciona; si no, `--autocompact` fijo a 0,6·V) |
+| > 92 %, o 3 compactaciones seguidas, o 7 días sin uso | **sesión nueva con resumen** |
 | La sesión dio error de contexto | sesión nueva con resumen, sin reintentar la vieja |
 
 **Qué conserva el resumen** (lo escribe Asia, no Claude, a partir de datos propios; ≤ 1500 caracteres, pasa por
@@ -216,7 +216,7 @@ compactación o sesión nueva. **Nunca** tarea, respuesta, diff, rutas absolutas
 | 1 | `contador_claude`: tipo `codigo`, `codigo_dia`, nombre en `/proveedores` | pytest: cuenta, tope, aviso, tipo desconocido → nivel3 | 30 min | Sonnet |
 | 2 | Casa de código: `paths.CODE_SESSION_DIR`, `CONSERVAR_CODIGO`, `limpiar_sesion` que conserva solo la transcripción de la sesión activa | pytest con carpetas temporales: borra ajustes/hooks/CLAUDE.md, conserva credenciales + sesión activa, borra otras sesiones, rechaza enlaces | 1 h | Sonnet; revisión Opus |
 | 3 | `SesionCodigo`: crear/retomar, comando con `--session-id`/`--resume`, worktree reutilizable, candado, ejecutor falso | pytest con ejecutor falso: argumentos exactos, nunca `--continue`, nunca `--add-dir`, nunca tu `~/.claude` | 1,5 h | Sonnet |
-| 4 | Medidor de contexto (§4) y resumen de sesión nueva | pytest: umbrales 50/75 %, respaldo por bytes sin abrir el archivo, resumen ≤1500 car. y sin secretos | 1 h | Sonnet |
+| 4 | Medidor de contexto (§4) y resumen de sesión nueva | pytest: umbrales 80/92 %, respaldo por bytes sin abrir el archivo, resumen ≤1500 car. y sin secretos | 1 h | Sonnet |
 | 5 | Jerarquía (§3) y flujo `/codigo` en Brain: local → propuesta → «sí» → nivel 3 | pytest: local resuelve no sube; 2 fallos → propone; confidencial/emocional nunca sube; nivel 2 rechaza etiqueta `proyecto` | 1,5 h | Sonnet |
 | 6 | Revisión y aplicación: diff en la app, «sí», un commit, `UndoJournal`, `/codigo deshacer` | pytest: sin «sí» no escribe; con secreto en el diff no aplica; `/deshacer` restaura | 1,5 h | Sonnet |
 | 7 | Bitácora sin texto y `/codigo estado|cerrar` | pytest: las líneas de bitácora no contienen tarea, diff ni rutas absolutas | 45 min | Sonnet |
@@ -240,7 +240,7 @@ Qué hace cada pieza (todo con prueba en `test/test_x2_modo_codigo*.py`, Claude 
 | Diff + «sí» antes de escribir en tu proyecto; copia previa en el diario; nunca `.env`, `config/settings.json`, `memory/`, `.claude/`, `CLAUDE.md` | `_proponer`, `_escribir`, `_segura` |
 | `/deshacer` (el mismo del diario) | `Comandos2.deshacer` suma la carpeta del proyecto activo |
 | Casa de código propia (`paths.CODE_SESSION_DIR`), conserva credenciales + SOLO la transcripción de la sesión activa | `delegar.limpiar_sesion(home, conservar_sesion)` |
-| Contexto: JSON de uso → respaldo por bytes sin abrir el archivo; 50 % `/compact`, 75 % o 3 compactaciones o 7 días → sesión nueva con resumen (≤1500 car.); se evalúa al cerrar una tarea o cambiar de módulo y siempre pregunta antes | `decidir_contexto`, `resumen_de`, `_evaluar_contexto` |
+| Contexto: JSON de uso → respaldo por bytes sin abrir el archivo; 80 % `/compact`, 92 % o 3 compactaciones o 7 días → sesión nueva con resumen (≤1500 car.); se evalúa al cerrar una tarea o cambiar de módulo y siempre pregunta antes | `decidir_contexto`, `resumen_de`, `_evaluar_contexto` |
 | Bitácora sin texto | `logs/codigo.jsonl` (+ `external_audit.jsonl` con origen `claude-code:modo-codigo`) |
 
 Decisiones tomadas al implementar (se pueden cambiar):
