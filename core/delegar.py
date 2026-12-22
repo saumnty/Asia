@@ -754,7 +754,13 @@ def limpiar_sesion(home: Path, conservar_sesion: str | None = None):
             if conservar_sesion and carpeta == config and ruta.name == PROYECTOS and ruta.is_dir() and not _es_enlace(ruta):
                 _podar_transcripciones(ruta, conservar_sesion)
             elif ruta.name not in conserva or (carpeta == config and (ruta.is_dir() or _es_enlace(ruta))):
-                _quitar(ruta)
+                try:
+                    _quitar(ruta)
+                except DelegacionError:
+                    if carpeta != home:             # lo de .claude (historial, ajustes) sí tiene que quedar limpio
+                        raise
+                    # Lo suelto en la casa (p. ej. su tmp, que usó el inicio de sesión) no lo usa ninguna llamada: los temporales
+                    # de la llamada van en el contenedor. Si otro programa lo tiene abierto, se deja y no bloquea nada.
 
     estado = config / ESTADO_CLAUDE
 
