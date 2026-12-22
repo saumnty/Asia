@@ -654,7 +654,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
-- Decidir sobre `docs/planes/RED_SIN_SI.md`: apagar `wikipedia_sin_preguntar` por defecto, si sigue en pie lo de Claude sin preguntar (16-dic) y qué salidas arreglar primero.
+- `docs/planes/RED_SIN_SI.md` resuelto (21-dic, sin push): Wikipedia apagada por defecto (`/wikipedia sesion`), «enviar» sin importe pregunta, `docker compose up` avisa de la descarga, Claude pregunta también en lo sensible, lo exportable pide un «sí por sesión» (global al proceso; decidir si debe ser por conversación), MCP pregunta antes de arrancar (salvo el servidor de archivos de Asia), el script de OpenRouter pide «sí» antes de listar. Quedan las bajas (DNS, `preload` de Ollama remoto, 3 scripts de instalación, CLI de Claude en `/delegar`).
 - Probar lo de `x2-escritorio` (FALTA_SANTIAGO, última sección): `/escritorio`, `/forma`, `/servidor`, `/aprender confirmar`, `/proveedores` (contador), `/bots nube`; correr `scripts\x2\firewall_ghidra.ps1` como administrador; decidir three.js + modelo glTF del bóxer y pywebview; leer `MODO_CODIGO.md` y `DECEPTICON_NOTA.md`.
 - Pruebas reales de `x2-conectar` (PRUEBAS_SEMANA, pasos E a H): `scripts\x2\probar_brave_real.ps1` y `probar_openrouter_real.ps1` (cada una con su clave en el entorno), `/bots reunion`, Z5 con un video en inglés y `/laboratorio revisar` sobre un proyecto Flutter con su APK. Fusionar la rama y el push los haces tú.
 - Fusionar y subir las ramas cuando quieras (el push y la fusión los haces tú): `main` sigue en v2.0; `laboratorio-revisar` es la más completa, y `maraton-2x` y `avatar-boxer` salen aparte. Probar el avatar bóxer y Brave real (con tu `BRAVE_API_KEY`).
