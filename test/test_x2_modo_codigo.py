@@ -425,7 +425,7 @@ def test_umbrales_del_contexto():
 
 
 def test_el_uso_sale_del_json_o_del_tamano_de_la_transcripcion_sin_abrirla(banco, monkeypatch):
-    assert mc._tokens_de({"usage": {"input_tokens": 10, "cache_read_input_tokens": 20, "cache_creation_input_tokens": 5, "output_tokens": 1}}) == 36
+    assert mc._tokens_de({"usage": {"input_tokens": 10, "cache_read_input_tokens": 20, "cache_creation_input_tokens": 5, "output_tokens": 1}}) == 16      # lo que la llamada AÑADE
     assert mc._tokens_de({"result": "x"}) == 0
     m = abrir(banco)
     carpeta = banco.casa / ".claude" / "projects" / "p"
@@ -433,6 +433,15 @@ def test_el_uso_sale_del_json_o_del_tamano_de_la_transcripcion_sin_abrirla(banco
     (carpeta / "abc.jsonl").write_bytes(b"x" * 7000)
     monkeypatch.setattr(Path, "read_text", lambda *a, **k: pytest.fail("no se abre la transcripción"))
     assert m._tokens_por_bytes(banco.casa, "abc") == 2000
+
+
+def test_el_uso_de_varias_vueltas_no_cuenta_la_cache_leida_cada_vez():
+    # 5 vueltas internas que releen ~22k de contexto cada una: la suma del JSON da ~114k, pero el contexto real es ~24k
+    uso = {"input_tokens": 10, "cache_read_input_tokens": 5 * 22_000, "cache_creation_input_tokens": 23_000, "output_tokens": 700}
+    assert mc._tokens_de({"usage": uso}) == 23_710
+    # sesión retomada con la caché leída: contexto anterior + lo añadido; con caché fría no se suma dos veces
+    assert mc._tokens_de({"usage": uso}, previo=30_000) == 53_710
+    assert mc._tokens_de({"usage": {**uso, "cache_read_input_tokens": 0}}, previo=30_000) == 23_710
 
 
 def test_con_el_contexto_a_media_ventana_avisa_y_compacta_con_tu_si(banco):

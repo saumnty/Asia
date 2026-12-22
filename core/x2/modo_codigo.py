@@ -740,6 +740,7 @@ class ModoCodigo:
             raise ErrorModoCodigo(motivo)
 
         inicio, tiempo, codigo, salida = time.monotonic(), False, None, ""
+        previa = e.en_claude                      # ¿se retoma una sesión? (antes de que esta llamada la marque)
         respondio = salio = False
 
         try:
@@ -764,7 +765,7 @@ class ModoCodigo:
                                         getattr(self.engine, "audit_path", None))
         datos = _leer_salida(salida)
         self.campos_uso = sorted(datos["usage"]) if isinstance(datos.get("usage"), dict) else []
-        tokens = _tokens_de(datos) or self._tokens_por_bytes(home, e.id)
+        tokens = _tokens_de(datos, 0 if compactar or not previa else e.tokens) or self._tokens_por_bytes(home, e.id)
         sin_contexto = bool(re.search(r"(?i)context (?:length|window)|prompt is too long|too many tokens", salida if not datos else str(datos.get("result", ""))))
         filtrado = delegar.contiene_secreto(secretos, salida, anotado)
         e.en_claude = True if codigo == 0 or e.en_claude else e.en_claude
@@ -1117,15 +1118,24 @@ def _leer_salida(salida) -> dict:
     return {}
 
 
-def _tokens_de(datos: dict) -> int:
-    """El contexto que llevaba la sesión al terminar: entrada + caché leída y creada + salida (solo números del campo `usage`)."""
+def _tokens_de(datos: dict, previo=0) -> int:
+    """El contexto que lleva la sesión al terminar la llamada (solo números del campo `usage`).
+
+    `usage` de `claude -p` suma TODAS las vueltas internas de la llamada (cada lectura de caché repite el contexto entero), así que
+    sumarlo todo inflaba la cifra (~114k tras una función de 2 líneas). Cada vuelta solo añade al contexto lo que crea (entrada nueva,
+    caché creada, salida); la parte ya existente es `previo` (el contexto de la llamada anterior, si se retomó una sesión y la caché
+    se leyó). Con caché fría el contexto viejo ya viene en `cache_creation` y no se suma dos veces."""
     uso = datos.get("usage") if isinstance(datos, dict) else None
 
     if not isinstance(uso, dict):
         return 0
 
-    return sum(int(uso.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
-               if isinstance(uso.get(k), (int, float)) and not isinstance(uso.get(k), bool))
+    def n(k):
+        v = uso.get(k)
+        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+    nuevo = n("input_tokens") + n("cache_creation_input_tokens") + n("output_tokens")
+    return nuevo + (max(int(previo), 0) if n("cache_read_input_tokens") and previo else 0)
 
 
 def _correr_pytest(prep, tope_s) -> str:
