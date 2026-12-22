@@ -1103,13 +1103,21 @@ def _correr_pytest(prep, tope_s) -> str:
 
 # ------------------------------------------------------------------ cableado
 
+SIN_BRAIN = "/codigo: no encuentro el brain de Asia (sus settings), así que no puedo abrir ni seguir el modo código desde aquí."
+
 def comando_codigo(brain, resto, engine, ask) -> str:
     """/codigo … (la puerta del flag y el motor los puso cableado.comando)."""
+    if getattr(brain, "settings", None) is None:
+        return SIN_BRAIN
+
     return ModoCodigo(brain.settings, engine, ask, brain).comando(resto)
 
 
 def pedido_en_modo(brain, texto, engine, ask) -> str:
     """Lo que escribes sin «/» con la sesión abierta."""
+    if getattr(brain, "settings", None) is None:
+        return SIN_BRAIN
+
     return ModoCodigo(brain.settings, engine, ask, brain).pedido(texto)
 
 

@@ -418,6 +418,9 @@ class _Local(Proveedor):
 
 def completador_local(brain, engine, tokens=TOKENS_JUEZ):
     """(completador, "") con tu modelo local solamente, o (None, motivo). Lo usan /debate y /bots reunion."""
+    if brain is None or getattr(brain, "settings", None) is None:
+        return None, "No hay modelo local: falta el brain de Asia (ábrelo desde Asia, o pásale al menos sus settings)."
+
     chat = getattr(brain, "chat_local_2x", None)
 
     if chat is None:

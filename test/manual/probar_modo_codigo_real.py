@@ -70,6 +70,22 @@ def preguntar(pregunta, detalle=""):
     return input("Responde «sí» o «no»: ").strip().lower(), "texto"
 
 
+def crear_brain(settings_manager=None):
+    """Lo mínimo de Brain que usa el modo código: sus settings (los mismos que usa Asia), para el modelo local de los pedidos fáciles."""
+    from types import SimpleNamespace
+
+    if settings_manager is None:
+        from config.settings_manager import SettingsManager
+
+        settings_manager = SettingsManager()
+
+    return SimpleNamespace(settings=settings_manager)
+
+
+def crear_modo(settings, motor, ask, diario, brain=None):
+    return mc.ModoCodigo(settings, motor, ask, brain if brain is not None else crear_brain(), journal=diario)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--repo", default=r"C:\juguete\repo")
@@ -109,7 +125,7 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="probar_codigo_") as tmp:
         diario = UndoJournal(folder=Path(tmp) / "undo", session="prueba")
         motor = PermissionEngine(folders=[repo])
-        m = mc.ModoCodigo(settings, motor, preguntar, journal=diario)
+        m = crear_modo(settings, motor, preguntar, diario)
         hoy_antes = contador_claude.conteo()["por_tipo_dia"].get("codigo", 0)
         print(m.comando(f'iniciar "{repo}"'))
         e = mc.cargar()
