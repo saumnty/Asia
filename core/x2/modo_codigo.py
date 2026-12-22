@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -1043,7 +1044,7 @@ class ModoCodigo:
         """Pregunta, corre las pruebas del proyecto sobre la copia de trabajo (no sobre tu proyecto) y guarda el resultado para
         pasárselo a Claude en el próximo pedido. Sin tu «sí», no corre nada."""
         detalle = ("Corre pytest del proyecto sobre la COPIA de trabajo (no sobre tu carpeta), con tiempo máximo. Ejecuta el código que "
-                   "acaba de escribir Claude, con tus permisos y SIN aislar la red: solo di que sí si el diff de abajo te parece bien.\n\n"
+                   "acaba de escribir Claude, con tus permisos, SIN aislar la red: solo di que sí si el diff de abajo te parece bien.\n\n"
                    + _cortar(diff, MAX_DIFF))
 
         if not self._preguntar(e, "pruebas", e.nombre, "¿Corro las pruebas del proyecto sobre la copia de trabajo?", detalle):
@@ -1168,16 +1169,20 @@ def _tokens_de(datos: dict, previo=0) -> int:
 
 
 def _correr_pytest(prep, tope_s) -> str:
-    """pytest del proyecto (su .venv si lo tiene) sobre la copia de trabajo, con el entorno mínimo del delegado."""
+    """pytest del proyecto (su .venv si lo tiene; si no, el Python de Asia, con aviso) sobre la copia de trabajo, con el entorno
+    mínimo del delegado."""
     python = next((str(p) for p in (prep.repo / ".venv" / "Scripts" / "python.exe", prep.repo / ".venv" / "bin" / "python") if p.is_file()), None)
+    aviso = ""
 
     if python is None:
-        return "no hay .venv en el proyecto: no corrí pytest."
+        python = sys.executable
+        aviso = (f"AVISO: el proyecto no tiene .venv: usé el Python de Asia ({python}), que puede no tener las dependencias del proyecto "
+                 "(un fallo de importación no es un fallo de tu código).\n")
 
     env = delegar.entorno_delegado(prep, {})
     codigo, salida = delegar.ejecutor_real([python, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], prep.worktree, env, min(tope_s, 600))
     cola = "\n".join(salida.strip().splitlines()[-12:])
-    return f"código de salida {codigo}\n{cola}"
+    return f"{aviso}código de salida {codigo}\n{cola}"
 
 
 # ------------------------------------------------------------------ cableado
