@@ -87,3 +87,6 @@ data/documentos/
 
 # S+: objetivos autorizados del Laboratorio (nombran hosts y rutas locales)
 data/laboratorio/
+
+# Estado y copia de la sesión del modo código (nombres de proyecto, ids, números)
+data/codigo/
