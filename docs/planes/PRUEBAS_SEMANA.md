@@ -735,12 +735,12 @@ Asia no instala nada: lo corres tú. Orden del escalón 2: OpenRouter :free, lue
 
 ## Modo código (21-dic, rama `x2-modo-codigo`; hecho con un Claude Code falso, **nada probado con el real**)
 
-Antes (una vez): `scripts\x2\probar_modo_codigo_real.ps1 -IniciarSesion` (`/login` y `/exit` en la casa de código; no usa tu `~/.claude`). Con `asia_2_x` en true.
+Antes (una vez): `scripts\x2\probar_modo_codigo_real.ps1 -IniciarSesion` (/login y /exit en la casa de código; no usa tu `~/.claude`). Con `asia_2_x` en true.
 Repo de juguete: `C:\juguete\repo` (el script lo crea si no existe, con tu «sí»).
 
 | # | Prueba | Debe pasar | ✅ |
 |---|---|---|---|
-| MC1 | `scripts\x2\probar_modo_codigo_real.ps1` (gasta 2 llamadas; `-Compact` una más) | todos los pasos salen OK; los campos de uso del JSON, `--resume` y `/compact` quedan anotados en `logs\checks\probar_modo_codigo_real.txt` | ☐ |
+| MC1 | `scripts\x2\probar_modo_codigo_real.ps1` (gasta 2 llamadas; `-Compact` una más) | todos los pasos salen OK; los campos de uso del JSON, `--resume` y /compact quedan anotados en `logs\checks\probar_modo_codigo_real.txt` | ☐ |
 | MC2 | `/codigo iniciar C:\juguete\repo` en Asia | pregunta «¿Abro el modo código…?»; sin «sí» no crea nada; con «sí» dice la rama `asia/codigo-…` | ☐ |
 | MC3 | «explica qué hace README.md» | contesta `[Usé: modelo local]` y `/proveedores` no suma llamadas a Claude | ☐ |
 | MC4 | «refactoriza tests/test_vacio.py» | pregunta «¿Se lo paso a Claude Code?» mostrando lo que sale y «Llevas 0/8»; con «no» no se envía nada | ☐ |
