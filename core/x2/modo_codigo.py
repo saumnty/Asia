@@ -1044,7 +1044,7 @@ class ModoCodigo:
         """Pregunta, corre las pruebas del proyecto sobre la copia de trabajo (no sobre tu proyecto) y guarda el resultado para
         pasárselo a Claude en el próximo pedido. Sin tu «sí», no corre nada."""
         detalle = ("Corre pytest del proyecto sobre la COPIA de trabajo (no sobre tu carpeta), con tiempo máximo. Ejecuta el código que "
-                   "acaba de escribir Claude, con tus permisos, SIN aislar la red: solo di que sí si el diff de abajo te parece bien.\n\n"
+                   "acaba de escribir Claude, con tus permisos, pero sin red para Python (se cortan sus sockets hacia fuera). No es un cortafuegos: un programa externo que lancen las pruebas (curl, git, pip, node) o código hecho a propósito para saltarse la barrera sí podrían salir. Solo di que sí si el diff de abajo te parece bien.\n\n"
                    + _cortar(diff, MAX_DIFF))
 
         if not self._preguntar(e, "pruebas", e.nombre, "¿Corro las pruebas del proyecto sobre la copia de trabajo?", detalle):
@@ -1168,9 +1168,116 @@ def _tokens_de(datos: dict, previo=0) -> int:
     return nuevo + (max(int(previo), 0) if n("cache_read_input_tokens") and previo else 0)
 
 
+SIN_RED_PY = """\
+# Lo escribe Asia (modo código): las pruebas de la copia de trabajo corren SIN internet. Solo deja pasar el propio equipo (loopback).
+import ipaddress
+import socket
+
+_MSG = "sin red: Asia corre estas pruebas sin acceso a internet (solo loopback)"
+
+
+def _local(host):
+    h = str(host or "").split("%")[0]
+
+    if h in ("", "localhost", "localhost.localdomain"):
+        return True
+
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def _vigilar(original):
+    def envuelta(*args, **kw):                              # args = (socket, destino)
+        destino = args[1] if len(args) > 1 else None
+        host = destino[0] if isinstance(destino, (tuple, list)) and destino else destino
+
+        if isinstance(destino, (tuple, list)) and not _local(host):
+            raise OSError(_MSG)
+
+        return original(*args, **kw)
+
+    return envuelta
+
+
+def _nombre(original):
+    def envuelta(host=None, *args, **kw):
+        if isinstance(host, bytes):
+            host = host.decode("ascii", "ignore")
+
+        if host is not None and not _local(host):
+            raise socket.gaierror(_MSG)
+
+        return original(host, *args, **kw)
+
+    return envuelta
+
+
+socket.socket.connect = _vigilar(socket.socket.connect)
+socket.socket.connect_ex = _vigilar(socket.socket.connect_ex)
+_sendto = socket.socket.sendto
+
+
+def _sendto_vigilado(self, *args, **kw):
+    destino = args[-1] if len(args) >= 2 else None          # sendto(datos, destino) o sendto(datos, banderas, destino)
+
+    if isinstance(destino, (tuple, list)) and destino and not _local(destino[0]):
+        raise OSError(_MSG)
+
+    return _sendto(self, *args, **kw)
+
+
+socket.socket.sendto = _sendto_vigilado
+_sendmsg = getattr(socket.socket, "sendmsg", None)
+
+
+def _sendmsg_vigilado(self, buffers, ancdata=(), flags=0, address=None):
+    if isinstance(address, (tuple, list)) and address and not _local(address[0]):
+        raise OSError(_MSG)
+
+    return _sendmsg(self, buffers, ancdata, flags, address) if address is not None else _sendmsg(self, buffers, ancdata, flags)
+
+
+if _sendmsg is not None:
+    socket.socket.sendmsg = _sendmsg_vigilado
+
+
+def _inversa(original):
+    def envuelta(destino, *args, **kw):
+        host = destino[0] if isinstance(destino, (tuple, list)) and destino else destino
+
+        if not _local(host):
+            raise socket.gaierror(_MSG)
+
+        return original(destino, *args, **kw)
+
+    return envuelta
+
+
+socket.getnameinfo = _inversa(socket.getnameinfo)
+socket.gethostbyaddr = _inversa(socket.gethostbyaddr)
+socket.getaddrinfo = _nombre(socket.getaddrinfo)
+socket.gethostbyname = _nombre(socket.gethostbyname)
+socket.gethostbyname_ex = _nombre(socket.gethostbyname_ex)
+"""
+
+
+def entorno_sin_red(env: dict, contenedor: Path) -> dict:
+    """El entorno con un `sitecustomize.py` que corta los sockets de Python hacia fuera (deja el loopback). Es una barrera de
+    Python, no un cortafuegos: un programa externo que lancen las pruebas no queda cubierto."""
+    carpeta = Path(contenedor) / "sinred"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    (carpeta / "sitecustomize.py").write_text(SIN_RED_PY, encoding="utf-8")
+    previo = env.get("PYTHONPATH")
+    return {**env, "PYTHONPATH": str(carpeta) + (os.pathsep + previo if previo else ""),
+            "NO_PROXY": "localhost,127.0.0.1,::1", "no_proxy": "localhost,127.0.0.1,::1",      # el proxy muerto sigue valiendo para todo lo demás
+            "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9"}
+
+
 def _correr_pytest(prep, tope_s) -> str:
     """pytest del proyecto (su .venv si lo tiene; si no, el Python de Asia, con aviso) sobre la copia de trabajo, con el entorno
-    mínimo del delegado."""
+    mínimo del delegado y sin red."""
     python = next((str(p) for p in (prep.repo / ".venv" / "Scripts" / "python.exe", prep.repo / ".venv" / "bin" / "python") if p.is_file()), None)
     aviso = ""
 
@@ -1179,7 +1286,7 @@ def _correr_pytest(prep, tope_s) -> str:
         aviso = (f"AVISO: el proyecto no tiene .venv: usé el Python de Asia ({python}), que puede no tener las dependencias del proyecto "
                  "(un fallo de importación no es un fallo de tu código).\n")
 
-    env = delegar.entorno_delegado(prep, {})
+    env = entorno_sin_red(delegar.entorno_delegado(prep, {}), prep.contenedor)
     codigo, salida = delegar.ejecutor_real([python, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], prep.worktree, env, min(tope_s, 600))
     cola = "\n".join(salida.strip().splitlines()[-12:])
     return f"{aviso}código de salida {codigo}\n{cola}"
