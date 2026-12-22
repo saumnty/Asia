@@ -85,6 +85,13 @@ VSCODE_EXTENSIONS_DIR = Path.home() / ".vscode" / "extensions"
 DELEGATE_SESSION_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") \
     / "Asia" / "delegado" / "claude-code"
 
+# La casa del MODO CÓDIGO: otra distinta de la de /delegar (esa se limpia entera tras cada delegación; esta conserva la
+# transcripción de la sesión activa para poder retomarla). Mismas reglas: fuera de Asia y del proyecto, nunca tu ~/.claude.
+CODE_SESSION_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") \
+    / "Asia" / "codigo" / "claude-code"
+# Estado de la sesión de código (id, proyecto, números de contexto, encargos hechos): data/ no va a git.
+CODE_STATE_DIR = DATA_DIR / "codigo"
+
 LOGS_DIR = PROJECT_ROOT / "logs"
 # Resultados de las mediciones con modelo (test/manual/check_m*.py): éxito, tokens y tiempo, sin contenido.
 CHECKS_DIR = LOGS_DIR / "checks"
@@ -104,6 +111,7 @@ CIFRADO_LOG_FILE = LOGS_DIR / "cifrado.jsonl"                           # evento
 DISPOSITIVOS_LOG_FILE = LOGS_DIR / "dispositivos.jsonl"            # evento y alias; nunca MAC, IP ni nombres
 # Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
 DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
+CODE_LOG_FILE = LOGS_DIR / "codigo.jsonl"          # una línea por llamada, sin texto, diff ni rutas absolutas
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
