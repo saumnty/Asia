@@ -501,6 +501,14 @@ def responder_con_relevo(settings, engine, mensajes, etiquetas=(), ask=None, ent
         if primero.cuenta:
             raise
 
+        if not callable(lista):         # pedir la lista es una petición de red: antes, tu «sí» (aunque no lleve nada tuyo)
+            paso = puerta(settings, engine, Request("proveedor:openrouter-modelos", "consultar", "openrouter", nivel=RED, origen="asia",
+                                                    pregunta=f"«{primero.modelo}» dio 429. ¿Pido a OpenRouter la lista de modelos :free para buscar otro? "
+                                                             "(no envía nada tuyo)", detalle=""), ask, red=True)
+
+            if not paso:
+                raise primero from None
+
         try:
             libres = lista() if callable(lista) else modelos_gratis(entorno)[0]
         except ErrorOpenRouter:

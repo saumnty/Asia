@@ -65,3 +65,49 @@ def test_la_misma_frase_no_se_bloquea_hablandole_a_asia():
     from core.brain import Brain
 
     assert Brain.cambio_fijo_en_seguida("confirmar cambio") and not Brain.cambio_fijo_en_seguida("qué hora es")
+
+
+# --- (3) tras un 429 de OpenRouter, se pregunta ANTES de pedir la lista de modelos a la red ---
+
+def _relevo(tmp_path, monkeypatch, respuestas):
+    import json
+
+    from core.permissions import PermissionEngine
+    from core.x2 import openrouter_real as orr
+
+    pedidos, preguntas = [], []
+
+    def lista_de_red(entorno=None, transporte=None, timeout=30.0):
+        pedidos.append(1)
+        return ["a/uno:free", "b/dos:free"], "prueba"
+
+    def transporte(url, cabeceras, cuerpo, timeout):
+        return 429, b"rate limited"
+
+    def ask(pregunta, detalle):
+        preguntas.append(pregunta)
+        return next(respuestas), "texto"
+
+    monkeypatch.setattr(orr, "modelos_gratis", lista_de_red)
+    ajustes = Settings(asia_2_x=True, proveedores_2x={"openrouter": {"modelo": "a/uno:free"}})
+    monkeypatch.setattr(orr, "_modelo_elegido", lambda s: "a/uno:free")
+    return orr, pedidos, preguntas, lambda: orr.responder_con_relevo(
+        ajustes, PermissionEngine(folders=[tmp_path]), [{"role": "user", "content": "x"}], (), ask,
+        {orr.VARIABLE: "clave-de-prueba"}, transporte, orr.Tope(tmp_path / "e.json"))
+
+
+def test_sin_tu_si_no_se_pide_la_lista_de_modelos_a_la_red(tmp_path, monkeypatch):
+    orr, pedidos, preguntas, correr = _relevo(tmp_path, monkeypatch, iter(["sí", "no"]))
+
+    with pytest.raises(orr.Limite429):
+        correr()
+
+    assert pedidos == [] and len(preguntas) == 2 and "openrouter" in preguntas[1].lower() and "Envío esto" not in preguntas[1]
+
+
+def test_con_tu_si_se_pide_la_lista_y_luego_se_pregunta_el_relevo(tmp_path, monkeypatch):
+    orr, pedidos, preguntas, correr = _relevo(tmp_path, monkeypatch, iter(["sí", "sí", "no"]))
+
+    r = correr()
+
+    assert pedidos == [1] and len(preguntas) == 3 and not r.enviado
