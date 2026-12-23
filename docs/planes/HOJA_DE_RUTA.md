@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (21-dic-2026)
+# Asia · Hoja de ruta (22-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -774,3 +774,10 @@ Diseño y decisiones en `docs/planes/MODO_CODIGO.md` (sección 13). Pruebas a ma
 Detalle en `docs/planes/2x_DISENO.md` («Asia proactiva y confianza gradual»).
 - 💡 **Proactiva**: se adelanta con sugerencias (solo texto; hacerlas sigue pidiendo permiso), con tope por hora y callándose tras dos «no».
 - 💡 **Confianza gradual por tipo de acción**: tras N aciertos que tú confirmes, propone hacerla sin tu «sí»; solo reversible y con bitácora; un `/deshacer` la quita. **Red, dinero, borrar y secretos SIEMPRE con tu «sí»** (fijo en el código).
+
+## Integración v2.1 (22-dic, rama `integracion-2-1`, sin push ni etiqueta)
+
+- ✅ Hecho en 2.x y unido (todo tras `asia_2_x`, apagado por defecto): modo código, escritorio/servidor, conexiones (proveedores, Brave, bots), Laboratorio (binario/apk/firmware, dinámico, fuente, estándares, ARTEX, auditor, revisar), cifrado y llavero, Claude por `/delegar`, maratón 2.x (pulsar, documentos, debate, programar), avatar del boxer (diseño y script de Blender).
+- ✅ pytest completo sin flag y con `--asia-2-x`: 9915 pasan, 2 saltadas, rc=0 las dos.
+- 🔄 Falta tu prueba real de lo marcado 🔄 en `docs/CONTEXTO.md` («Pendientes míos»).
+- 💡 Solo diseño (2x_DISENO.md, secciones 28 y 29): aprendizaje por refuerzo (2.x: 👍/👎 → elegir local vs Claude; 3.0 con servidor L: DPO/LoRA maestro-alumno; lo aprendido nunca da permisos) y multiplataforma Linux/Mac (separar la capa Windows).

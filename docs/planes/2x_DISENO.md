@@ -1399,3 +1399,28 @@ Idea de Santiago, **sin aprobar para construir**: se escribe para no perderla. T
 - La confianza vive en un archivo que el modelo no puede escribir; solo la sube el contador de aciertos de Asia, nunca lo que el modelo diga de sí mismo.
 
 **Riesgos a revisar antes de construir** (Opus): que una acción «reversible» deje de serlo por un cambio posterior; que la sugerencia proactiva sea un vector de inyección (lo que lee Asia sugiere acciones: debe tratarse como dato); fatiga de sugerencias; que N aciertos con temas distintos se cuenten como el mismo tipo.
+
+## 28. Aprendizaje por refuerzo y maestro-alumno (💡 diseño, 22-dic; **solo diseño, sin código**, nada instalado)
+
+**2.x · aprender de tus 👍/👎.** Tras una respuesta o un diff, un 👍/👎 o un «eso no» se guarda como ejemplo local (pedido, quién respondió —local o Claude—, resultado aprobado/rechazado), en `data/` ignorado por git y sin secretos (pasa por el filtro). Con eso Asia aprende **a elegir entre el modelo local y Claude** según los diffs aprobados y rechazados por tipo de tarea. Se une con la confianza gradual (sección «Asia proactiva y confianza gradual»): el mismo contador de aciertos, que vive en un archivo que el modelo no puede escribir.
+
+**3.0 · con el servidor L.** Reentrenar el modelo local con los ejemplos aprobados (DPO o LoRA), con Claude como maestro y el local como alumno. Requiere el servidor L; antes habrá que medir memoria y tiempo, y pedir tu «sí» para instalar o descargar cualquier cosa.
+
+**Regla fija: lo aprendido nunca da permisos.** Red, dinero, borrar y secretos siempre piden tu «sí»; ningún ejemplo, contador ni modelo reentrenado puede saltárselo. Lo aprendido solo cambia *a quién se le pregunta primero*, no *qué se puede hacer sin preguntar*.
+
+Por decidir: cuántos ejemplos hacen falta antes de que cambie una elección, cómo se olvidan ejemplos viejos o equivocados, y cómo ver y borrar lo guardado (`/aprender`).
+
+## 29. Multiplataforma Linux/Mac (💡 diseño, 22-dic; **solo diseño**)
+
+Hoy Asia asume Windows. Para llevarla a Linux/Mac hay que **separar una capa Windows** con una interfaz común y una implementación por sistema:
+
+| Capa Windows hoy | Qué hace | Hace falta |
+|---|---|---|
+| Ventanas y apps (`open_app`, `config/apps.json`) | abrir y enfocar aplicaciones | interfaz `plataforma.apps` con implementación por sistema |
+| Scripts `.ps1` (`scripts/`) | arranque, pruebas reales, firewall | equivalentes `.sh` o un lanzador en Python |
+| Avisos (toasts) | notificaciones de `/programar` y Duet | `plataforma.avisos` (libnotify / `osascript`) |
+| Tecla de hablar (Ctrl+Espacio, sondeo de teclado) | `/pulsar` | capa de teclado por sistema (permisos de accesibilidad en Mac) |
+| `arp` y red local | descubrir dispositivos | `ip neigh` en Linux, `arp -a` en Mac |
+| Audio (micrófono, Piper, dispositivos) | voz | capa de audio por sistema |
+
+Pasos propuestos: (1) listar todo lo que llame a `os.name == "nt"`, `powershell`, `arp`, `winreg`, `ctypes.windll`; (2) moverlo detrás de un módulo `core/plataforma/` con la parte Windows como primera implementación (sin cambiar su comportamiento); (3) pruebas con carpetas temporales y sistema simulado; (4) probar de verdad en un Linux/Mac solo cuando lo tengas. No se instala nada ni se cambia código hasta tu «sí».
