@@ -19,6 +19,13 @@ Sin `asia_2_x: true` en tu `config/settings.json`, Asia se comporta como v2.0.
 - `web.wikipedia_sin_preguntar`: `true` → `false` (Wikipedia apagada por defecto; decisión de `RED_SIN_SI.md`).
 - Añadido `num_gpu: 16` para `huihui_ai/qwen2.5-coder-abliterate:7b`.
 
+### Cambios que se notan aun con `asia_2_x` apagado (revisión Opus 5.5)
+- Lo que va a la red pregunta en modo normal; `confidential.check` y el intent con un Ollama externo piden el «sí» por sesión.
+- Arrancar un servidor MCP pide «sí».
+- El resumen de sesión descarta palabras inventadas; `/deshacer` agrupa por archivo.
+- Los modelos «abliterated» quedan reservados al Laboratorio.
+- `requirements.txt` añade PyYAML, openpyxl, python-docx y cryptography.
+
 ### Higiene
 - `.gitignore` cubre subcarpetas de `data/` (bots, brave, claude, escritorio, openrouter, documentos, maestro…) y `p.out`; nunca `data/` entero.
 - La sección de avatar de `2x_DISENO.md` pasó de 23 a 27 (el 23 ya era «OpenUltron»).
