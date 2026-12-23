@@ -100,3 +100,6 @@ data/brave/
 data/claude/
 data/escritorio/
 data/openrouter/
+
+# Excepción: esta guía sí va a git.
+!docs/laboratorio/REVISAR.md
