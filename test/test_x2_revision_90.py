@@ -44,3 +44,24 @@ def test_lo_oido_en_la_seguida_pide_tu_si_aunque_haya_permiso_de_sesion_o_modo_a
 def test_modo_local_sigue_mandando_en_la_seguida():
     puente.entrada(puente.SEGUIDA)
     assert "modo local" in check(pedido(), Settings(confidential_mode="local"), authorized=True).reason
+
+
+# --- (2) la guarda de la conversación seguida cubre las frases fijas que cambian algo ---
+
+@pytest.mark.parametrize("frase", ["confirmar cambio", "Confirma el cambio.", "aplicar cambio", "cancelar cambio",
+                                   "confirmar ejecución", "cancelar ejecución", "/ayuda", "/buscar algo",
+                                   "/conversacion off", "cifra C:\\docs\\a.pdf", "descifra C:\\docs\\a.pdf.asiacif"])
+def test_en_la_seguida_no_se_confirma_ni_se_cifra_ni_valen_los_slash(frase):
+    from core.brain import Brain, SOLO_LLAMANDO
+
+    brain = Brain.__new__(Brain)
+    brain.settings = Settings()
+    puente.entrada(puente.SEGUIDA)
+
+    assert brain.process_labeled(frase) == SOLO_LLAMANDO
+
+
+def test_la_misma_frase_no_se_bloquea_hablandole_a_asia():
+    from core.brain import Brain
+
+    assert Brain.cambio_fijo_en_seguida("confirmar cambio") and not Brain.cambio_fijo_en_seguida("qué hora es")

@@ -371,11 +371,29 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         return SOLO_LLAMANDO if action in self.HANDLERS or action in DIRECT_TOOL_ACTIONS else None
 
+    @staticmethod
+    def cambio_fijo_en_seguida(text):
+        """Frases fijas que cambian algo y se atienden sin IntentEngine («confirmar cambio», confirmar o cancelar la ejecución,
+        cualquier «/» y «cifra…»/«descifra…»): oídas en la conversación seguida no se hacen."""
+        if str(text or "").lstrip().startswith("/"):
+            return True
+
+        command = normalized_command(text)
+        accion = SHORTCUT_ACTIONS.get(command)
+
+        if (accion and accion not in SEGUIDA_ACTIONS) or command in RUN_CONFIRM_PHRASES or command in RUN_CANCEL_PHRASES:
+            return True
+
+        from core.x2 import cifrado_cmd
+
+        return cifrado_cmd.entender(text) is not None
+
     def process_labeled(self, text):
         self.last_action = None
 
         if puente.via_actual() == puente.SEGUIDA and (
-                confidential_command(text) or model_command(text) or puente.pide_deshacer(text, self.settings)):
+                confidential_command(text) or model_command(text) or puente.pide_deshacer(text, self.settings)
+                or self.cambio_fijo_en_seguida(text)):
             return SOLO_LLAMANDO
         previous = self.remember_said(text)
         # "¿Lo busco en internet?" (core/pregunta_general.py): vale solo para este mensaje.
