@@ -135,6 +135,15 @@ def exportable_en_sesion(valor: bool | None = None) -> bool:
     return _EXPORTABLE_SESION
 
 
+def _de_la_seguida() -> bool:
+    """¿El mensaje en curso se oyó en la conversación seguida? (import tardío: puente importa el motor)."""
+    try:
+        from core.permissions import puente
+        return puente.via_actual() == puente.SEGUIDA
+    except Exception:
+        return False
+
+
 def check(request: OutgoingRequest, settings, authorized=False) -> Decision:
     """¿Puede salir request? authorized: autorización de una sola vez."""
     if is_local_mode(settings):
@@ -153,6 +162,14 @@ def check(request: OutgoingRequest, settings, authorized=False) -> Decision:
         return Decision(
             False, f"lleva lo que se oyó en la reunión ({describe_chars(request.turn, once)}), que solo sale "
                    "si autorizas ese envío, también en modo abierto", local_labels(labels, settings),
+        )
+
+    # Lo oído en la conversación seguida (sin Enter ni palabra de activación) puede ser la sala o la tele: no cuenta como
+    # «usuario». Pide tu sí por envío aunque esté «permitir envíos esta sesión» o el modo abierto.
+    if not authorized and _de_la_seguida():
+        return Decision(
+            False, "lo oído en la conversación seguida solo sale si autorizas ese envío, también en modo abierto "
+                   "o con «permitir envíos esta sesión»", local_labels(labels, settings),
         )
 
     if is_open_mode(settings):
