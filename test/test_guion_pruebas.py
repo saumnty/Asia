@@ -33,7 +33,7 @@ def test_el_nombre_exacto_abre_sin_preguntar(tool):  # noqa: F811
 
 def test_el_guion_de_pruebas_semana_pregunta_con_la_misma_frase():
     orden = (PLANES / "B8_ORDEN.md").read_text(encoding="utf-8")
-    semana = (PLANES / "PRUEBAS_SEMANA.md").read_text(encoding="utf-8")
+    semana = (PLANES / "archivo" / "PRUEBAS_SEMANA.md").read_text(encoding="utf-8")
     frase, pregunta = re.search(r'- Abrir app: "([^"]+)" → «([^»]+)»', orden).groups()
     fila = next(linea for linea in semana.splitlines() if linea.startswith("| 5a |"))
 
@@ -41,6 +41,6 @@ def test_el_guion_de_pruebas_semana_pregunta_con_la_misma_frase():
 
 
 def test_las_ordenes_de_los_guiones_no_llevan_tabuladores_ni_retrocesos():
-    for nombre in ("B8_ORDEN.md", "PRUEBAS_SEMANA.md"):
+    for nombre in ("B8_ORDEN.md", "archivo/PRUEBAS_SEMANA.md", "PRUEBAS_2_1.md"):
         texto = (PLANES / nombre).read_text(encoding="utf-8")
         assert "\t" not in texto and "\b" not in texto, nombre

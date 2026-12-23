@@ -11,7 +11,7 @@ from core import conocimiento, paths
 from core.commands import COMMANDS_2_0, resolve
 from core.x2 import cableado, cli_anything, comandos, modelos
 
-DOCUMENTO = paths.PROJECT_ROOT / "docs" / "planes" / "PRUEBAS_SEMANA.md"
+DOCUMENTO = paths.PROJECT_ROOT / "docs" / "planes" / "archivo" / "PRUEBAS_SEMANA.md"
 PARTE_4 = DOCUMENTO.read_text(encoding="utf-8").split("## Parte 4 ")[1]
 
 # Subcomandos que acepta cada comando con subcomandos; "" es el comando solo.
