@@ -186,10 +186,11 @@ def test_red_segun_etiquetas_y_modo(engine):
     with_file = Request("proveedor", "enviar", "gemini", etiquetas=frozenset({"usuario", "archivo"}))
     download = Request("red", "descargar", "modelo.gguf")
 
-    assert engine.check(user_only).efecto == LIBRE
+    assert engine.check(user_only).efecto == PREGUNTAR          # desde el 21-dic nada sale sin tu sí, aunque solo lleve lo que escribiste
     assert engine.check(with_file).efecto == PREGUNTAR
 
     engine.mode = "abierto"
+    assert engine.check(user_only).efecto == LIBRE              # el modo abierto lo eliges tú para que no pregunte
     assert engine.check(with_file).efecto == LIBRE
     assert engine.check(download).efecto == PREGUNTAR
 

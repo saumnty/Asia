@@ -80,12 +80,25 @@ def work(tmp_path):
     return folder
 
 
+ARRANQUE = "¿Arranco el servidor MCP"
+
+
+def con_arranque(ask):
+    """Estas pruebas son de las políticas de las llamadas: el «sí» a arrancar el servidor (test_mcp_arranque.py) se da aparte y no se cuenta."""
+    def preguntar(pregunta, detalle=""):
+        if ARRANQUE in pregunta:
+            return "sí", "texto"
+        return ask(pregunta, detalle) if ask else None
+
+    return preguntar
+
+
 def make_hub(server_file, work, tmp_path, ask=None, **server):
     # "raiz": estas pruebas suponen un servidor que resuelve las rutas relativas en la carpeta de trabajo.
     config = {"notas": {"comando": ["python", str(server_file)], "raiz": str(work),
                         "herramientas": {"leer_nota": "leer", "borrar_nota": "borrar"}, **server}}
     engine = PermissionEngine(folders=[work], project_root=tmp_path / "asia")
-    return MCPHub(config, engine, ask=ask, work_dir=tmp_path / "mcp")
+    return MCPHub(config, engine, ask=con_arranque(ask), work_dir=tmp_path / "mcp")
 
 
 # ---------------------------------------------------------------- cliente

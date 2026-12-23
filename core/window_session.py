@@ -52,7 +52,7 @@ def conversation_parts(brain):
     if router is not None:
         parts.append((router, {
             "history": list, "history_labels": list, "last_fragments": nothing, "last_request": nothing,
-            "pending_authorization": nothing, "sticky_model": StickyModel,
+            "pending_authorization": nothing, "pending_session": bool, "sticky_model": StickyModel,
         }))
 
     app_tool = getattr(getattr(brain, "tool_registry", None), "app_tool", None)

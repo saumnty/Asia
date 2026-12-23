@@ -50,6 +50,7 @@ Resume en 2 a 3 frases, en español y en pasado, qué se hizo en esta sesión de
 
 Reglas:
 - Usa solo lo que aparece abajo. No inventes nada ni agregues recomendaciones.
+- No uses nombres, temas ni palabras que no aparezcan abajo; si dudas de algo, no lo digas. Mejor corto que inventado.
 - Un solo párrafo, sin listas.
 - De cada respuesta solo ves el principio: un "…" al final es que aquí se acorta, no que se cortara. No digas que una respuesta quedó cortada o incompleta.
 

@@ -149,7 +149,7 @@ def test_el_tick_no_crea_la_sesion_y_no_repite_el_aviso(brain):  # noqa: F811
 
 
 # 6. Sin el flag no hay hilo de recordatorios.
-def test_sin_el_flag_no_arranca_el_hilo():
+def test_sin_el_flag_no_arranca_el_hilo(flag_apagado):
     SettingsManager.set_overrides({"asia_2_0": False})
     brain = SimpleNamespace(reminder_tick=lambda: [], settings=SettingsManager())
 

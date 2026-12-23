@@ -187,3 +187,36 @@ def test_un_programados_roto_se_avisa_en_vez_de_desaparecer_en_silencio(brain): 
 
     assert len(avisos) == 1 and "estaba roto" in avisos[0] and "programados.json.roto" in avisos[0]
     assert brain.reminder_tick(datetime.now() + LUEGO) == []
+
+
+def test_de_punta_a_punta_con_reloj_simulado_suena_solo_y_en_silencio_sale_despues(brain):  # noqa: F811
+    """/programar -> sí -> el vigilante (cada 30 s, aquí a mano) -> se muestra sin que escribas nada; en /silencio no
+    sale, y al salir del silencio sale una sola vez."""
+    assert "Programado #1" in programar(brain) and sin_hilos()
+    ahora, shown = [datetime.now()], []
+    vigilante = launcher.ReminderWatcher(brain, 30, show=shown.append, reloj=lambda: ahora[0])
+    vigilante.waiting = True                                  # el prompt está esperando
+
+    ahora[0] += timedelta(minutes=5)
+    vigilante.once()
+    assert shown == []                                        # todavía no toca
+
+    ahora[0] += timedelta(minutes=6)
+    vigilante.once()
+    assert shown == ["\nRecordatorio: sacar la ropa"]         # suena solo, sin escribir nada
+    vigilante.once()
+    assert len(shown) == 1                                    # una sola vez
+
+    # segundo recordatorio, ahora en /silencio
+    programar(brain, "llamar a mamá")
+    ahora[0] += timedelta(minutes=11)
+    encender(**{SILENT_SETTING: True})
+    vigilante.once()
+    vigilante.flush()
+    assert len(shown) == 1                                    # la terminal puede estar compartida: nada sale
+
+    encender()
+    vigilante.once()
+    assert shown[1:] == ["\nRecordatorio: llamar a mamá"]
+    vigilante.once()
+    assert len(shown) == 2

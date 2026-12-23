@@ -52,6 +52,10 @@ SKILLS_APPROVED_FILE = DATA_DIR / "skills" / "aprobadas.json"
 MCP_AUTH_FILE = DATA_DIR / "mcp" / "autorizados.json"
 CLI_APPROVED_FILE = DATA_DIR / "cli" / "aprobados.json"
 SERVER_TOKEN_FILE = DATA_DIR / "servidor" / "token.key"   # O1 (core/x2/servidor.py)
+SERVER_DEVICES_FILE = DATA_DIR / "servidor" / "dispositivos.json"   # O1: solo hashes de tokens (core/x2/emparejar.py)
+SERVER_LOG_FILE = PROJECT_ROOT / "logs" / "servidor.jsonl"                     # O1: quién se emparejó o falló, sin tokens ni textos
+CLAUDE_COUNTER_FILE = DATA_DIR / "claude" / "contador.json"          # llamadas a Claude por día y tipo (solo números)
+DESKTOP_FORM_FILE = DATA_DIR / "escritorio" / "forma.json"          # la casa de Asia: orbe o bóxer
 VIGIA_DIR = DATA_DIR / "vigia"
 VIGIA_LIST_FILE = DATA_DIR / "vigia" / "lista.json"
 SCHEDULE_FILE = DATA_DIR / "programacion" / "programados.json"   # tareas y recordatorios a una hora (2.0)
@@ -62,6 +66,10 @@ IMAGENES_DIR = DATA_DIR / "imagenes"
 # Dispositivos (core/x2/dispositivos.py): la lista de autorizados vive FUERA del repo, como M_WORK_DIR.
 DISPOSITIVOS_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Asia" / "dispositivos"
 DISPOSITIVOS_FILE = DISPOSITIVOS_DIR / "autorizados.json"
+# Cifrado de archivos (2.x, core/x2/cifrado_cmd.py): fuera del repo, como los dispositivos.
+CIFRADO_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Asia" / "cifrado"
+LLAVERO_FILE = CIFRADO_DIR / "llavero.asiacif"
+CONFIDENCIALES_FILE = CIFRADO_DIR / "confidenciales.json"           # huellas de rutas (no de contenido) que nunca salen
 TASKS_FILE = REFLECTION_DIR / "pendientes.json"
 SESSION_SUMMARY_FILE = REFLECTION_DIR / "ultima_sesion.json"
 # Fase H: las fuentes de la biblioteca de conocimiento (no versionadas).
@@ -76,6 +84,13 @@ VSCODE_EXTENSIONS_DIR = Path.home() / ".vscode" / "extensions"
 # Fuera del repo y de la copia del proyecto, protegida como secreto. Tu sesión no se lee ni se copia.
 DELEGATE_SESSION_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") \
     / "Asia" / "delegado" / "claude-code"
+
+# La casa del MODO CÓDIGO: otra distinta de la de /delegar (esa se limpia entera tras cada delegación; esta conserva la
+# transcripción de la sesión activa para poder retomarla). Mismas reglas: fuera de Asia y del proyecto, nunca tu ~/.claude.
+CODE_SESSION_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") \
+    / "Asia" / "codigo" / "claude-code"
+# Estado de la sesión de código (id, proyecto, números de contexto, encargos hechos): data/ no va a git.
+CODE_STATE_DIR = DATA_DIR / "codigo"
 
 LOGS_DIR = PROJECT_ROOT / "logs"
 # Resultados de las mediciones con modelo (test/manual/check_m*.py): éxito, tokens y tiempo, sin contenido.
@@ -92,9 +107,11 @@ SCHEDULE_LOG_FILE = LOGS_DIR / "programacion.jsonl"
 PROGRAMADOS_NOTAS_FILE = DATA_DIR / "programacion" / "notas.txt"   # lo que anota un programado !nota (2.x)
 AVISOS_LOG_FILE = LOGS_DIR / "avisos.jsonl"                          # Duet: qué leyó y qué avisó, sin contenido
 IMAGEN_LOG_FILE = LOGS_DIR / "imagen.jsonl"                            # /imagen: operación y tamaños, sin nombres
+CIFRADO_LOG_FILE = LOGS_DIR / "cifrado.jsonl"                           # evento, nombre base, tamaño y ok; nunca contraseñas
 DISPOSITIVOS_LOG_FILE = LOGS_DIR / "dispositivos.jsonl"            # evento y alias; nunca MAC, IP ni nombres
 # Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
 DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
+CODE_LOG_FILE = LOGS_DIR / "codigo.jsonl"          # una línea por llamada, sin texto, diff ni rutas absolutas
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"
 
@@ -113,14 +130,26 @@ def has_ignored_part(path: Path, root: Path, ignored: set[str]) -> bool:
     return any(part.lower() in ignored for part in parts)
 
 
+def es_de_afecto(path) -> bool:
+    """True si path es data/afecto o está dentro (tu registro de ánimo): no se lee ni se recorre."""
+    carpeta = os.path.normcase(os.path.realpath(PROJECT_ROOT / "data" / "afecto"))
+    real = os.path.normcase(os.path.realpath(path))
+    return real == carpeta or real.startswith(carpeta + os.sep)
+
+
 def iter_files(root: Path, ignored: set[str]):
     """Recorre los archivos de root sin ENTRAR en las carpetas ignoradas.
 
     A diferencia de filtrar el resultado de rglob, no se listan node_modules,
     target, .git, etc., que en proyectos grandes tienen miles de archivos.
+    Tampoco entra en data/afecto.
     """
+    if es_de_afecto(root):
+        return
+
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [name for name in dirnames if name.lower() not in ignored]
+        dirnames[:] = [name for name in dirnames if name.lower() not in ignored
+                       and not (name.lower() == "afecto" and es_de_afecto(os.path.join(dirpath, name)))]
 
         for name in filenames:
             yield Path(dirpath) / name

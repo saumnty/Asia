@@ -1,6 +1,6 @@
 """/imagen (2.x, flag asia_2_x): arreglos clásicos de una foto, solo con Pillow. Sin modelos, sin red, sin OpenCV.
 
-    /imagen <archivo> aclarar | contraste | recortar | enderezar | ampliar [2|3|4]
+    /imagen <archivo> aclarar | contraste | recortar | enderezar | ruido | ampliar [2|3|4]
 
 Reglas (2x_DISENO.md, secciones 11 y 15.1):
 - **Nunca toca el original.** La copia va a una carpeta de salida propia (data/imagenes/, ignorada por git) con el
@@ -32,11 +32,11 @@ MAX_BYTES = 25 * 1024 * 1024               # punto de partida a medir (2x_DISENO
 MAX_PIXELES_ENTRADA = 40_000_000
 MAX_PIXELES_SALIDA = 40_000_000
 MAX_INTENTOS_NOMBRE = 100
-OPERACIONES = ("aclarar", "contraste", "recortar", "enderezar", "ampliar")
+OPERACIONES = ("aclarar", "contraste", "recortar", "enderezar", "ruido", "ampliar")
 FACTORES = (2, 3, 4)
 FORMATOS = ("PNG", "JPEG", "WEBP", "BMP")
 
-USO = ("Uso: /imagen <archivo> aclarar | contraste | recortar | enderezar | ampliar [2|3|4]. "
+USO = ("Uso: /imagen <archivo> aclarar | contraste | recortar | enderezar | ruido | ampliar [2|3|4]. "
        "Nunca cambia el original: deja una copia PNG sin metadatos en data/imagenes/.")
 FLAG_APAGADO = "Esto es de 2.x: enciende asia_2_x en tu settings.json."
 
@@ -162,6 +162,15 @@ def contraste(imagen):
     rgb, alfa = _rgb_y_alfa(imagen)
     rgb = ImageOps.autocontrast(rgb, cutoff=1)
     return _con_alfa(ImageEnhance.Contrast(rgb).enhance(1.3), alfa), "Más contraste (autocontraste y +30 %)."
+
+
+def ruido(imagen):
+    """Quita el ruido de sal y pimienta con un filtro de mediana 3×3 de Pillow (sin OpenCV). Suaviza un poco los bordes
+    finos: es la copia, el original no cambia."""
+    from PIL import ImageFilter
+
+    rgb, alfa = _rgb_y_alfa(imagen)
+    return _con_alfa(rgb.filter(ImageFilter.MedianFilter(3)), alfa), "Ruido reducido (filtro de mediana 3×3 de Pillow; puede suavizar detalles finos)."
 
 
 def _color_de_fondo(rgb):
@@ -359,7 +368,8 @@ def procesar(ruta, operacion, factor, engine, ask=None, salida=None, bitacora=No
         tam = len(datos)
         imagen, formato, avisos = abrir(datos)
         entrada = imagen.size
-        funcion = {"aclarar": aclarar, "contraste": contraste, "recortar": recortar, "enderezar": enderezar}.get(operacion)
+        funcion = {"aclarar": aclarar, "contraste": contraste, "recortar": recortar, "enderezar": enderezar,
+                   "ruido": ruido}.get(operacion)
         nueva, que = (ampliar(imagen, factor) if operacion == "ampliar" else funcion(imagen))
         carpeta = Path(salida or paths.IMAGENES_DIR)
         base = f"{nombre_seguro(ruta)}_{operacion}"

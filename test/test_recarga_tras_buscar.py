@@ -61,7 +61,7 @@ def test_si_el_7b_respondio_qwen3_vuelve_igual():
     assert client.events[-2:] == [("descarga", SEVEN_B), ("carga", chat_model)]
 
 
-def test_sin_voz_no_hay_precarga_ni_recarga():
+def test_sin_voz_no_hay_precarga_ni_recarga(flag_apagado):
     brain, client, chat_model = search_brain(prompts.NOTHING_TO_ANSWER[0] if isinstance(prompts.NOTHING_TO_ANSWER, (list, tuple, set)) else prompts.NOTHING_TO_ANSWER)
     del brain.action_notice
 

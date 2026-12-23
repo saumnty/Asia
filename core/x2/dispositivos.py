@@ -3,7 +3,7 @@ Diseño en 2x_DISENO.md, secciones 14 y 15.4.
 
     /dispositivos listar | autorizar <n o IP> <alias> | olvidar <alias>
 
-Qué hay y qué NO hay:
+Qué hay y qué NO hay (la capa 1 real y de solo lectura, `arp -a` y mDNS, vive aparte en dispositivos_real.py; este\nmódulo sigue sin importar nada de red ni de procesos):
 - Hay un parser de `arp -a` de Windows, un parser de registros mDNS **grabados** (JSON), una tabla OUI pequeña embebida
   de ejemplo, el modelo de datos y la lista de dispositivos autorizados.
 - **No hay sockets, ni escaneo, ni mDNS en vivo, ni `arp` ejecutado, ni pychromecast, ni androidtvremote2.** Los datos
@@ -285,6 +285,11 @@ def marcar(dispositivos: list, autorizados: list):
             continue
 
         d.alias = a["alias"]
+
+        if not a["instancia"]:                   # anotado a mano solo para despertarlo (core/x2/aparatos.py)
+            d.estado = "despertador"
+            continue
+
         # La misma MAC en dos IP es sospechoso (copia): ninguna cuenta como autorizada.
         d.estado = "autorizado" if a["instancia"] and a["instancia"] == d.instancia and d.mac not in repetidas else "cambió"
 
@@ -361,7 +366,7 @@ def descubrir(fuente) -> tuple:
     if datos is None:
         return [], 0
 
-    servicios, descartados = parsear_mdns(datos[1])
+    servicios, descartados = parsear_mdns(datos[1]) if datos[1].strip() else ([], 0)
     return unir(parsear_arp(datos[0]), servicios), descartados
 
 
@@ -371,8 +376,8 @@ def _fila(n: int, d: Dispositivo) -> str:
     servicios = ", ".join(sorted({s.tipo for s in d.servicios})) or "sin servicios"
     omitido = any(s.instancia == OMITIDO for s in d.servicios)
     nombre = f" «{d.instancia}»" if d.instancia else (f" {OMITIDO}" if omitido else "")
-    estado = {"autorizado": f"autorizado como {d.alias}", "cambió": f"¡CAMBIÓ! era {d.alias}: no cuenta como autorizado"}.get(
-        d.estado, "desconocido")
+    estado = {"autorizado": f"autorizado como {d.alias}", "cambió": f"¡CAMBIÓ! era {d.alias}: no cuenta como autorizado",
+              "despertador": f"anotado como {d.alias}, solo para despertarlo"}.get(d.estado, "desconocido")
     privada = " · MAC aleatoria" if d.privada else ""
     return f"{n}. {d.ip} · {d.fabricante} · {enmascara(d.mac)}{privada} · {servicios}{nombre} · {estado}"
 
@@ -390,6 +395,18 @@ def comando_dispositivos(brain, resto, engine, ask, fuente=None, autorizados=Non
 
     palabras = str(resto or "").split()
     accion = palabras[0].lower() if palabras else "listar"
+    real = False
+
+    if fuente is None and getattr(brain, "fuente_dispositivos", None) is None and accion in ("listar", "lista", "autorizar"):
+        from core.x2 import dispositivos_real          # aparte: este módulo no importa nada de red ni de procesos
+
+        fuente, motivo = dispositivos_real.fuente_real(settings, engine, ask, **getattr(brain, "inyectado_dispositivos", {}))
+
+        if motivo:
+            return motivo
+
+        real = fuente is not None
+
     fuente = fuente or getattr(brain, "fuente_dispositivos", None) or FuenteSimulada()
     almacen = autorizados or Autorizados()
     lista = almacen.cargar()
@@ -418,7 +435,8 @@ def comando_dispositivos(brain, resto, engine, ask, fuente=None, autorizados=Non
         extra = f"\n({descartados} registros mDNS descartados: tipo o dirección no válidos)" if descartados else ""
         extra = "" if any("mdns.json no es" in a for a in avisos) else extra
         extra += nota
-        return ("Dispositivos (DATOS SIMULADOS; los nombres los anuncia cada aparato y son solo datos):\n"
+        return (("Dispositivos (de tu red, solo lectura; " if real else "Dispositivos (DATOS SIMULADOS; ")
+                + "los nombres los anuncia cada aparato y son solo datos):\n"
                 + "\n".join(_fila(i, d) for i, d in enumerate(dispositivos, 1)) + extra)
 
     if accion == "autorizar" and len(palabras) == 3:

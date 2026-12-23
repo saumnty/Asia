@@ -1,4 +1,4 @@
-# Asia · Hoja de ruta (12-dic-2026)
+# Asia · Hoja de ruta (22-dic-2026)
 
 Base: la del 23-nov (prompts/PLAN_MES_ASIA.md). Cambios: módulo nuevo **Z
 (modo silencioso)** en 1.1 (Z1–Z3) y 2.x (Z4, Z5, idea de detección),
@@ -6,7 +6,7 @@ módulos **X (escritorio aislado)** y **O (modo servidor y control
 remoto)** en 2.x, y pendientes tuyos. Lo demás no cambió.
 
 ```
-ASIA · 12-dic-2026
+ASIA · 14-dic-2026
 
 HECHO
  ✅ Cimientos: revisión con evidencia, escrituras seguras, CLI tipo chat,
@@ -81,6 +81,8 @@ ASIA 1.1 · deuda y pulido
     (review_file 35 s, /buscar 45 s; VELOCIDAD_2_0.md)
  💡 2.x: optimizar ese primer audio (traducción de /buscar con el 7B,
     midiendo check_rag antes y después)
+ ✅ 14-dic: config/settings.json no se lee ni se muestra, también sin
+    asia_2_0; las pruebas no tocan el Ollama real ni internet (2x-trabajo)
  ✅ 8-dic: 2.x cableado a Brain (apagado), /modelos recomendar y cuaderno
     del sistema en borrador; experimento de palabras clave sin fusionar
  ✅ 8-dic (otro maratón): pypdf y pillow en requirements; cuaderno de Brain,
@@ -128,7 +130,7 @@ VOZ PROPIA (1.1) · ✅ TERMINADA (23-nov)
  ⬜ escuchar la segunda tanda de 30 frases y marcar lo que siga fallando
  💡 si quieres más claridad: Piper + RVC con los 747 audios
 
-ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
+ASIA 2.0 ✅ (etiqueta v2.0, ec37d25, 15-dic; push hecho)
  📄 Plan: docs/planes/2_0_PLAN.md · qué falta: 2_0_FALTA.md · encender: B8_ACTIVACION.md
  ✅ 5-dic: B4 a B7 con el código hecho; pytest completo en 57c3fff: 6327
     pasan, 2 saltadas, rc=0
@@ -137,19 +139,22 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         preguntado, reglas "prohibido" con el flag, modo autónomo)
  ✅ B2: conectado a Brain; prueba manual hecha (informe de Santiago, 5-dic)
  ✅ B3: /m experimental; /m a mano y check_m_agente 2/3 (informe de Santiago)
- 🔄 B4: web real (Wikipedia); código hecho, falta una corrida que cite
+ ✅ B4: web real (Wikipedia); check_aprender --real 15-dic: Hermite con cita, 0 fugas
         (6-dic, informe de Santiago: 4 consultas reales OK y filtro corregido después)
  ✅ B5: MCP; mcp-server-git instalado y usado desde /mcp (informe de Santiago)
  ✅ B6: delegación real hecha (informe de Santiago, 5 y 6-dic)
  ✅ B7: Laboratorio; /laboratorio con 7 analizadores (informe de Santiago)
- ⬜ B8: pruebas manuales, encender el flag y v2.0  ← estás aquí (tras B2–B7)
+ ✅ B8: pruebas manuales, flag y v2.0 (15-dic)
         📄 orden de tus pasos: B8_ORDEN.md
         ✅ 7-dic: rama pre-2.0-flag creada; batería corrida con el flag apagado
         ✅ check_rag --wikipedia 0: 11/12 aceptado en 2.0 (14-dic; modo
            offline). Antes: 10/12 informativo (modelo
            local, no el código); base y batería en 10
-        ⬜ b8-flag sin crear (B8_ORDEN.md, Parte B)
-        ⬜ check_m_agente --simulado en tu terminal (sin TTY dio 0/3)
+        ✅ b8-flag fusionada en main (de32b98, 15-dic)
+        ✅ check_m_agente se corre aparte (decisión 15-dic; sin TTY dio 0/3)
+        ✅ ensayo de vuelta atrás 15-dic: 6 comprobaciones con asia_2_0 false; settings.json limpio después
+        ✅ V1c y V2a (15-dic, a oído)
+        ⬜ aprendizaje.activo sigue APAGADO (decisión de Santiago)
         ✅ A8 (limpieza de settings) hecha, según tu informe del 12-dic. Ojo: el
            12-dic config/settings.json aún tenía "asia_2_0": false y
            "asia_2_x": false; hay que borrar esas dos líneas antes de B8, porque
@@ -196,7 +201,7 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
            la pregunta nueva, el año de nacimiento de Hermite; 6-dic: 4 consultas
            reales OK, la cita sigue sin anotar)
         ⬜ revisar 0 claves en logs/ y encender aprendizaje.activo (tú)
-        → 2.x: Brave, SearXNG sin Google, Gemini Grounding (Custom Search se
+        → 2.x: SearXNG sin Google, Gemini Grounding (Custom Search se
            apaga 1-ene-2027), herramienta de estado de red (era opcional)
         💡 2.x: Obscura (Apache-2.0, ~30 MB, MCP propio) para leer páginas con
            JavaScript. Dos usos: respuestas rápidas y aprendizaje hacia el
@@ -218,15 +223,33 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ capa y OpenRouter con transporte simulado
         ✅ tope de 5 USD también sobre el libro de gastos
         ✅ 8-dic: respaldo de Gemini en la extracción de aprender (2.x)
-        ⬜ conectar la capa (hoy no la usa Brain, M ni el aprendizaje; la
-           decisión 15 la pedía para M, aprendizaje y delegación)
-        ⬜ cliente real de OpenRouter probado y tarifas reales
+        🔄 14-dic: niveles en Brain (/preguntar, /subir); simulado, sin probar por Santiago; sin cliente
+           real. M, aprendizaje y delegación siguen sin usar la capa
+        ✅ 20-dic, probado por ti, cliente real de OpenRouter (rama x2-conectar, `core/x2/openrouter_real.py`): solo modelos :free, 0 USD, tope de pedidos al día, 429 sin
+           reintentos, nada sensible ni tu nombre, con tu «sí» y bitácora; /proveedores muestra qué modelo respondió. Probado por ti el 20-dic
+           (`scripts\x2\probar_openrouter_real.ps1`); sin modelo fijo (se elige de la lista de :free), la espera por 429 es por modelo y se
+           ofrece con tu «sí» el siguiente :free. Sin verificar: el techo de 50 pedidos al día (confírmalo en tu cuenta)
+        🔄 20-dic, escalón 2 con Gemini CLI por tu plan de Google AI Pro (`core/x2/gemini_cli.py`, `docs/GEMINI_CLI.md`): solo respuesta, sin
+           herramientas ni repo, carpeta vacía y HOME propio, tope de tiempo, secretos y nombre tapados, bitácora; nunca sensible, emocional,
+           confidencial ni código de tus apps. Orden: OpenRouter :free → Gemini CLI → Gemini API gratis. Simulado; la instalación
+           (`scripts\x2\instalar_gemini_cli.ps1`) y el inicio de sesión los haces tú: falta tu prueba (filas K de PRUEBAS_SEMANA)
         ✅ 12-dic, tu jerarquía: fácil = Ollama local; sencillo = Gemini gratis
            (nunca datos sensibles ni emocionales, solo con tu sí, con tope y
            bitácora); muy difícil = Claude Code por delegación con tu sí
-           📄 diseño (sin implementar): 2x_DISENO.md, sección 17
-        ⬜ elegir nivel por tipo de tarea y subir si el local falla; lo que
-           falta para conectarlo a Brain está en 17.4
+           🔄 14-dic: simulado, sin probar por Santiago (2x_DISENO.md, sección 17)
+        ✅ 17-dic: nivel por tipo de tarea desde CADA manejador de Brain
+           (llamar_manejador → cableado.por_niveles → core/x2/tareas.py);
+           sube solo si el manejador devuelve "" y lo tecleado es lo único
+           que sale (nunca archivos ni proyecto); simulado, check_niveles
+        ✅ 17-dic (rama proveedores-claude; real el 20-dic): cliente de Claude por el runner
+           de /delegar en modo solo respuesta (core/x2/claude_delegado.py:
+           sin herramientas, sin repo, carpeta vacía, tope de tiempo, filtro
+           de secretos, origen en la bitácora); se pide con «claude» en
+           proveedores_2x.externos. Probado de verdad: 20-dic, segunda opinión real
+           de /laboratorio revisar por este cliente ✅ (scripts\x2\probar_claude_real.ps1 queda como prueba suelta)
+        ⬜ lo que falta de 17.4: 5 (gancho «la comprobación no pasó»),
+           6 (voz e historial), 7 (modo abierto del router), 8 (nivel 3 que
+           no sea código)
  🔄 Recordatorios                                                  [2.0]
         ✅ /programar, /programados, /desprogramar; el launcher lanza el tick
            cada 30 s (solo con el flag); programados.json protegido
@@ -238,23 +261,94 @@ ASIA 2.0 · núcleo (en main, asia_2_0 apagado)
         ✅ (informe de Santiago, 5-dic) prueba manual con "asia_2_0": true en tu settings.json:
            /permisos log hoy, "recuerda que…" → "deshaz eso" → "sí", las 4
            confirmaciones de 1.0 por texto y voz; luego quitar la clave
- ⬜ Flag                                                           [2.0]
-        ⬜ criterios cumplidos, o pasados a 2.x por escrito
+ ✅ Flag                                                           [2.0]
+        ✅ criterios cumplidos (2_0_PLAN.md sección 6, 15-dic)
         ✅ 7-dic: rama pre-2.0-flag y pytest de partida (6629 pasan, rc=0)
-        ⬜ "asia_2_0": true en config/defaults.json y ajustar las pruebas que lo
+        ✅ "asia_2_0": true en config/defaults.json (de32b98, 15-dic) y ajustar las pruebas que lo
            esperan apagado (un commit; lo apruebas tú)
         ✅ 6-dic: scripts/b8 listos y sin ejecutar (bateria.ps1, etiquetar_v2_0.ps1, vuelta_atras_completa.ps1, README)
-        ⬜ batería de check_* sin bajar (wikipedia 11/12 ya aceptado),
+        ✅ batería de check_* sin bajar (wikipedia 11/12 ya aceptado),
            prueba de humo y ensayo de la vuelta atrás (los corres tú)
         ⬜ 11-dic (tu orden): pruebas V1–V4 y Parte A de B8_ORDEN.md primero; el flag en
            defaults.json y b8-flag solo si V1–V4 salen bien (nada marcado como hecho sin tu prueba)
            12-dic (informe de Santiago): V1c ⚠️ (pausa tras «50» con %) y V2a ❌ (cuelgue);
            V1 texto, V1a, V1b, V3 y V4 ✅
- ⬜ Tag v2.0                                                       [2.0]
+ ✅ Tag v2.0                                                       [2.0]
         ✅ docs/INSTALAR_2.0.md, CONTEXTO, ARQUITECTURA, README, ROADMAP
            (estado con el flag apagado; repasarlos al encender)
         ✅ borrar PLAN.md (12-dic)
-        ⬜ etiqueta local v2.0 (el push lo haces tú)
+        ✅ etiqueta v2.0 puesta y push hecho (15-dic)
+
+ESTADO REAL AL 20-dic-2026  (✅ = hecho Y probado por ti o con prueba real en tu PC; 🔄 = simulado o sin tu prueba)
+ 📍 DÓNDE VIVE: `main` llega solo hasta v2.0 (ec37d25, 15-dic). TODO lo de abajo está en ramas locales, SIN fusionar y SIN push:
+    · laboratorio-revisar = la más completa: incluye cifrado, proveedores-claude, noche-17dic, splus, 2x-maraton, laboratorio-plus,
+      lab-fuente, lab-estandares, lab-artex-runbook, lab-artex-auditor y auditor-api-real.
+    · maraton-2x y avatar-boxer salen de main aparte (NO están en laboratorio-revisar): hay que fusionarlas por separado.
+ ✅ Cifrado (rama cifrado, dentro de laboratorio-revisar): /cifra, /descifra, /llavero (AES-256-GCM + Argon2id); tus pruebas a mano C1–C12 ✅
+ ✅ Laboratorio (rama laboratorio-revisar; todo tras asia_2_x):
+        ✅ fuente (/laboratorio fuente: código Dart/Kotlin/Java/Python/JS como texto; informes reales de Camelot y vault en docs/laboratorio/)
+        ✅ estándares (catálogo OWASP Top 10, ASVS, MASVS y CWE en cada hallazgo)
+        ✅ ARTEX real (Docker + ARTEX + Ollama en C:\lab, probado en tu PC desde el 18-dic)
+        ✅ auditor con la API real (/laboratorio artex auditar, con el JWT de ARTEX solo en memoria)
+        ✅ /laboratorio revisar: prueba real del 20-dic con arranque automático de Docker + ARTEX, cruce, segunda opinión (HUECO) y
+           cierre de Docker (arrancador: pide «sí» en cada acción y al final pregunta si apaga lo que Asia prendió)
+        🔄 20-dic, sin tu prueba: /laboratorio artex correr <objetivo> y /laboratorio revisar --nueva (arranca Camelot y ARTEX, crea UNA
+           tarea nueva por la API con perfil «Asia», empresa «Camelot-lab» y cerco Allow·Domain(exact), solo para objetivos autorizados:
+           hoy `app` de camelot_lab); Camelot en el registro del arrancador (C:\lab\camelot, compose.yml, red interna camelot_lab);
+           9 clases en el cruce (SQLi, IDOR, auth, XSS, config Spring + SSRF/path traversal, deserialización/RCE, carga de archivos,
+           secretos en respuestas); /laboratorio artex preparar acepta las carpetas del registro; el título de la terminal se restaura
+           tras llamar a Claude Code
+        📄 Shannon: SOLO la fila «deshabilitada» del arrancador y la lista de lo que falta (docs/laboratorio/REVISAR.md); sigue como
+           mirror de solo lectura, no se ejecuta
+ ✅ Ghidra real (rama noche-17dic, dentro de laboratorio-revisar): Ghidra 12.2 + JDK 25 portables en C:\herramientas; medido en tu PC
+    el 17-dic (/laboratorio binario 6 s; Ghidra 113 s, pico 1,1 GB)
+ ✅ Modelo sin censura (huihui_ai/qwen2.5-coder-abliterate:7b): corrido de verdad el 17-dic (89 s con la carga) y reservado por código a
+    /laboratorio explicar
+ ✅ Claude como proveedor real por /delegar (rama proveedores-claude, dentro de laboratorio-revisar): usado de verdad como segunda
+    opinión en /laboratorio revisar (20-dic); sin Gemini gratis para nada sensible
+ 🔄 Avatar bóxer (rama avatar-boxer, NO fusionada): ficha de referencia, diseño (2x_DISENO.md, sección 23) y script paramétrico de
+    Blender (Asia no lo ejecuta); SIN probar por ti
+ ✅ Brave real, probado por ti el 20-dic (fusionada en la rama x2-conectar, sin push): código con tope de consultas y de gasto, clave solo del entorno y ≥ 2 fuentes
+    independientes; script `scripts\x2\probar_brave_real.ps1` (una consulta); probado el 20-dic con tu clave; falta confirmar el precio y las condiciones en tu cuenta
+ 🔄 20-dic, rama x2-conectar (sin push, sin tocar settings.json ni defaults.json, nada instalado; todo simulado salvo tu prueba): `/bots` con rol,
+    instrucciones y herramientas limitadas (reunión de 2 o 3 bots por turnos, en vivo, lo dicho es dato) · Z5 traducción en vivo (Whisper en
+    inglés → qwen3 local → subtítulos, con `--timing`) · `/laboratorio revisar` por tipo de proyecto (web, Android, Flutter con APK, Ghidra en
+    libs tuyas y Frida pendiente) · el auditor marca «débil» si duda (IP con 4 números, access_token de un login) y no lee `data/` de artex-src
+ 🔄 Otros de maraton-2x (simulados, sin tu prueba): registro de proveedores gratis y /proveedores, capa CLI-Anything, crear/instalar
+    MCP y skills solo con aprobación, esqueleto de bots personalizados
+
+PRÓXIMOS (20-dic)
+ ✅ Brave real, probado el 20-dic con BRAVE_API_KEY en el entorno y ≥ 2 fuentes independientes; falta confirmar precio y condiciones (código en x2-conectar:
+    `scripts\x2\probar_brave_real.ps1`; el simulado de /buscar --web del 12-dic ya existe)
+ 🔄 Z5 traducción en vivo (código y prueba simulada en x2-conectar, `scripts\x2\probar_traduccion_vivo.ps1 --timing`; falta tu prueba con un video, filas H): escucha una conversación en inglés (audio de la reunión) y muestra subtítulos en español en la ventanita;
+    todo local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y ~1,7 GB de RAM libre va con retraso de unos segundos;
+    mejor con el servidor L. Pide tu «sí»: Z3 probado con audio real, medir qwen3 traduciendo y la prueba en una reunión
+    📄 diseño: 2x_DISENO.md, sección 8
+ 🔄 Bots personalizados (x2-conectar): `/bots crear | listar | ver | hablar | reunion`, 2 bots de ejemplo inocuos; credenciales solo las que declara cada
+    bot (nombre de variable); falta tu prueba (filas G). Sin credenciales reales ni herramientas con efecto
+ 🔄 App de escritorio (21-dic, rama `x2-escritorio`, sin probar por ti): `/escritorio` abre en tu navegador la casa de Asia
+    (core/x2/escritorio_web: chat, estado de la voz, avisos y la forma); `/forma orbe|boxer` o el botón alternan. El ORBE es la forma
+    base (el orbe amarillo, completo); el BÓXER es el avatar y hoy es un MARCADOR (falta three.js y el modelo glTF, que decides tú:
+    LEEME.txt de la carpeta). Sigue a `show_state` y a los avisos de Duet. Ventana propia opcional: `scripts\x2\instalar_pywebview.ps1`
+    (informa; solo instala con `-Si`).
+ 🔄 O1 servidor local REAL (21-dic, `core/x2/servidor.py` + `emparejar.py`; sin probar por ti): solo 127.0.0.1; red local solo con
+    `servidor_2x.red_local` en tu settings Y un segundo «sí»; emparejado con código de un solo uso, token por dispositivo (en disco solo
+    el hash), `/servidor dispositivos|revocar|codigo|apagar`, bitácora `logs/servidor.jsonl` sin tokens ni textos; cada petición pasa por
+    el motor. La app es su primer cliente. Hueco para Cloudflare (`# CLOUDFLARE` en `encender`); nada de túneles todavía.
+ 🔄 Autoaprendizaje 2.x (21-dic; `aprendizaje.activo` sigue APAGADO): Wikipedia y Brave siempre juntas (≥2 fuentes independientes,
+    Brave con su tope mensual); verificador de nivel 2 (OpenRouter :free → Gemini CLI → Gemini API, un «sí» por proveedor) que solo
+    puede vetar (cita que no respalda, sujeto/objeto invertidos; si duda no se propone; nada sensible); modo con confirmación sí/no
+    por hecho (`/aprender confirmar on|off`, por defecto encendido en 2.x). Nada usa a Claude.
+ 🔄 Contador y tope de Claude (21-dic, `core/x2/contador_claude.py`): llamadas por día y semana (delegar, segunda opinión, nivel 3),
+    tope `claude_tope_2x` (20/día y 80/semana por defecto, aviso al 80 %), `/proveedores` lo muestra; en disco solo números.
+ 🔄 Bots (21-dic): contexto «asistente personal local de UNA persona, en Windows; no es un producto con usuarios», crítico que debe
+    hallar un problema real o justificar que no hay, y `/bots nube <bot> on|off` (OpenRouter :free solo en temas no sensibles, con tu «sí»).
+ 🔄 Cortafuegos de Ghidra (21-dic): `scripts\x2\firewall_ghidra.ps1` (administrador, `-Quitar` lo deshace) y `/laboratorio` dice en el
+    informe si la regla está. Lo corres tú.
+ 📄 Modo código (21-dic, SOLO DISEÑO): docs/planes/MODO_CODIGO.md (sesión persistente de Claude Code, jerarquía, contexto, riesgos y
+    plan por fases para el prompt 4). Nada implementado.
+ 📄 Decepticon (2.x, solo anotado, 21-dic): espejo en C:\archivo_repos\PurpleAILAB__Decepticon.git (Apache-2.0, 344 MB), sin ejecutar ni
+    instalar. Ideas para el Laboratorio, benchmark (`hinted` por defecto; `blind` para medir sin pistas) y riesgos: DECEPTICON_NOTA.md.
 
 ASIA 2.x · después del núcleo
  🔄 Mejoras pequeñas detrás del flag asia_2_x (apagado, sin clave en defaults.json; 6-dic)
@@ -277,8 +371,22 @@ ASIA 2.x · después del núcleo
         ⬜ no conectar Obscura hasta comprobar con el binario que no puede
            saltarse el proxy
         ✅ 8-dic: vigía: tope de bytes y de tiempo total en el git real
- ⬜ S+  Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada),
-        apps, firmware, Android; Ghidra, Frida…; motor de permisos + sandbox
+ 🔄 S+  16-dic (rama splus): solo análisis ESTÁTICO, nunca se ejecuta el binario. Ver docs/planes/2x_DISENO.md, «Decisiones del 16-dic».
+        ✅ 16-dic: /laboratorio binario|apk|firmware|comparar (core/x2/lab/, parsers propios), informe en docs/laboratorio/
+        ✅ 16-dic: adaptadores de Frida (apagado) y ARTEX SIMULADOS, y el de Ghidra, por el motor de permisos
+        ✅ pruebas tuyas del 16-dic: pulsar (fallaba por el micrófono silenciado en Windows), Excel, debate, /programar y resumen
+        ✅ 17-dic (rama noche-17dic): Ghidra 12.2 + JDK 25 portables en C:\herramientas (sin admin, hash verificado) y runner REAL
+           (core/x2/lab/ghidra_real.py): Job Object con tope de RAM/tiempo, copia con nombre neutro, script propio de solo lectura,
+           nonce por corrida. Asia empaquetada con PyInstaller (build/, ignorada): /laboratorio binario 6 s; Ghidra 113 s, pico 1,1 GB
+        ✅ 17-dic: modelo sin censura huihui_ai/qwen2.5-coder-abliterate:7b (4,7 GB) SOLO para /laboratorio explicar (89 s con la carga,
+           RAM libre 1,6 GB); nunca charla, M, delegado ni confidencial local
+        ✅ 17-dic: comprobación de archivo cambiado mientras se lee (TOCTOU)
+        ✅ WSL2/Docker y ARTEX: ya corren en tu PC (C:\lab; ver ESTADO REAL AL 20-dic)
+        🔄 18-dic (rama laboratorio-plus, simulado): Laboratorio, ingeniería inversa: .exe (incluida Asia empaquetada), apps, firmware,
+           Android; Ghidra (real) y Frida; motor de permisos + sandbox. `/laboratorio dinamico <ruta>` PREPARA un paquete (copia con
+           nombre neutro + manifiesto) y NO ejecuta nada; Frida corre solo en una VM/emulador sin red con
+           scripts/x2/lab/frida_en_vm.ps1; instalar_re.ps1 (simulacro por defecto). 📄 2x_DISENO.md, sección 24
+           ⬜ pide tu "sí": instalar Frida (en la VM), elegir la VM/emulador, anotar objetivos en reversa.objetivos
         💡 ARTEX: pentesting autónomo con agentes (planner + workers),
            https://github.com/BaaRai/ARTEX (Go + Next.js, un binario +
            PostgreSQL; con API de Anthropic/OpenAI, o con Ollama local sin
@@ -298,25 +406,30 @@ ASIA 2.x · después del núcleo
            pide tu "sí": Docker/WSL2 o VM, la imagen de ARTEX, los
            objetivos autorizados, API externa o solo local y la primera
            corrida
-        📄 Shannon (KeygraphHQ, AGPL-3.0), pentester autónomo de apps web:
+        📄 Shannon (KeygraphHQ, AGPL-3.0), pentester autónomo de apps web (verificado el 18-dic: mirror en ccd96a2, nada suyo en el repo,
+           prueba que lo vigila):
            mirror de solo lectura; no se ejecuta. Requisitos, licencia y
            cómo convivir con ARTEX: SHANNON_NOTA.md. No es un punto a
            implementar
+        🔄 18-dic: el modelo sin censura queda RESERVADO POR CÓDIGO a /laboratorio explicar (providers/reservados.py; guardia en
+           unload_others; prueba de que ningún otro módulo lo nombra). 📄 2x_DISENO.md, sección 25
         💡 Modelo local sin censura (tipo abliterated) para el
            Laboratorio, para que no se niegue a tareas legítimas de
            seguridad; no cambia el "sí" ni el sandbox que protegen la PC
            📄 diseño: 2x_DISENO.md
            pide tu "sí": cuál modelo y su peso, la descarga, reservarlo
            para el Laboratorio y medir RAM y tiempos
-        💡 Ingeniería inversa y análisis de binarios (Ghidra, Frida…),
-           por el motor de permisos y en sandbox
-           📄 diseño: 2x_DISENO.md (sin sección propia de ingeniería inversa)
-           pide tu "sí": instalar las herramientas de ingeniería inversa
+        🔄 Ingeniería inversa y análisis de binarios (Ghidra, Frida…), por el motor de permisos y en sandbox
+           📄 diseño: 2x_DISENO.md, sección 24 (18-dic)
+           pide tu "sí": instalar Frida en la VM y elegir la VM o el emulador
         📄 rea y replica-skill (solo lectura): S_PLUS_REPLICA.md. No usar el
            fork Replica-Dev-1 (añade una app cripto); solo apps propias o
            con permiso. morluto/rea clonado y auditado (solo lectura); nada
            instalado
- 💡 T   Cloudflare: Tunnel + Access para usar Asia desde el celular o los
+ 🔄 T   18-dic (simulado, rama laboratorio-plus): core/x2/cloudflare.py (entrada remota firmada, avisos, webhooks recogidos, AI Gateway con
+        topes por función, Workers AI de respaldo, MCP solo lectura; el modo local lo corta todo) y scripts/x2/cloudflare/ para que los
+        corras tú. Falta: servidor HTTP de la entrada, JWT de Access real, clientes reales. 📄 2x_DISENO.md, sección 26
+        Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);
         Workers AI como respaldo; el modo confidencial corta todo
@@ -345,10 +458,6 @@ ASIA 2.x · después del núcleo
     ✅ módulo simulado: /cli aprobar|correr (asia_2_x); sin sandbox real no
        ejecuta nada
     ⬜ generar CLIs, sandbox real e informe de instalación
- ⬜ Brave (decidido el 1-dic: pasa de 2.0 a 2.x): verificar precio y
-    condiciones, BRAVE_API_KEY y prueba real con ≥ 2 fuentes independientes
-    ✅ 12-dic: en /buscar --web solo en simulado (transporte grabado, clave de
-       mentira), con tope de gasto y dos fuentes independientes
  💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
     compatibles) desde una carpeta skills/. Instalar una skill requiere mi
     sí, después de que el laboratorio la audite (licencia, red, borrado o
@@ -362,9 +471,11 @@ ASIA 2.x · después del núcleo
  🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)
     ✅ 12-dic, 2.x: escritores de texto, JSON, CSV y DXF mínimo; no pisan nada
        sin sha256 y confirmación; sin comando, DXF sin abrir en un CAD
-    ⬜ los demás escritores
+    🔄 14-dic: Markdown, YAML y codificación en texto; simulado, sin probar por Santiago
+    🔄 15-dic: XLSX y DOCX listos en código; openpyxl y python-docx no están instalados (se anotó en FALTA_SANTIAGO.md)
     (Minecraft → AutoCAD)
- 🔄 Knowledge Manager BM25 con citas   ⬜ embeddings (nomic-embed-text)
+ 🔄 Knowledge Manager BM25 con citas   ✅ embeddings (nomic-embed-text) en core/x2/hibrido.py, apagado (conocimiento_2x.hibrido);
+    15-dic con tu nomic real (check_saber_hibrido): BM25 primero 4/14, en los 5 5/14, MRR 0,321 → híbrido 4/14, 7/14, 0,354
  ✅ Z4  ocultar ventanas ajenas en modo silencioso: /ocultar
         guarda la lista, /silencio pregunta si la minimiza, y /mostrar o
         /sin silencio restauran; /salir en silencio no restaura y al
@@ -376,18 +487,10 @@ ASIA 2.x · después del núcleo
            PRUEBAS_SEMANA, filas 52 a 54)
         ✅ prueba manual (Z4_PLAN, sección 6), ciclo completo con los puntos 5, 6, 7 y 9 (informe de Santiago, 12-dic)
  🔄 /imagen: aclarar, contraste, recortar, enderezar y ampliar YA con Pillow (12-dic);
-    falta quitar ruido (OpenCV, sin aprobar); nunca sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
+    ✅ 15-dic: quitar ruido con la mediana de Pillow (sin OpenCV); nunca sobrescribe el original. Después, "encontrar cosas" (OCR y detección) con un
     modelo de visión local medido con check_*. 📄 diseño: 2x_DISENO.md, sección 11
- 🔄 Z5 / Z3: texto en vivo mientras escucha: módulo simulado hecho el 12-dic, sin
-    enganchar (2x_DISENO.md, secciones 12 y 12.A)
- ⬜ Z5  Traducción en vivo: escucha una conversación en inglés (audio de la
-        reunión) y muestra subtítulos en español en la ventanita; todo
-        local, sin guardar audio salvo que lo pidas. Con 4 GB de GPU y
-        ~1,7 GB de RAM libre va con retraso de unos segundos; mejor con
-        el servidor L
-        📄 diseño completo: 2x_DISENO.md, sección 8
-        pide tu "sí": Z3 probado con audio real, medir qwen3 traduciendo y,
-        solo si no basta, un modelo de traducción; la prueba en una reunión
+ 🔄 Z3 · texto en vivo mientras escucha (la parte «texto en vivo» de Z5): módulo simulado hecho el 12-dic; 15-dic enganchado a la reunión del
+    launcher (asia_2_x, /silencio y opción texto_en_vivo_2x apagada); sin probar con micrófono (2x_DISENO.md, 12 y 12.A)
  🔄 Z   Detectar que Zoom/Meet comparte pantalla y proponer el modo
         silencioso solo
         ✅ propuesta de /silencio con ventanas simuladas
@@ -415,6 +518,7 @@ ASIA 2.x · después del núcleo
            una petición y se descargan solos, como hoy con Ollama
            ✅ módulo simulado (core/x2/servidor.py): solo 127.0.0.1, token y
               permiso para encender; sin comando, nunca se ha abierto el puerto
+           🔄 21-dic: ya es real (emparejado, token por dispositivo, red local opcional, `/servidor`); falta tu prueba
         ⬜ O2 entrada desde cualquier dispositivo (celular, laptop, lentes)
            por T (Cloudflare Tunnel + Access): sin abrir puertos, con tu
            cuenta
@@ -446,7 +550,7 @@ ASIA 2.x · después del núcleo
         sueltas; análisis continuo cuando esté el servidor L. Instalarlo
         requiere mi sí; antes, copia en C:\archivo_repos\ sin ejecutar. Se
         conecta con Celular (C).
- 🔄 Dispositivos (capa 1 simulada hecha el 12-dic; lo demás, idea): solo mis aparatos en mi red
+ 🔄 Dispositivos (capas 1 a 4 en simulado, 14-dic; simulado, sin probar por Santiago): solo mis aparatos en mi red
         local, sin ADB ni instalar nada en ellos. Capa 1: descubrimiento de solo
         lectura (mDNS con zeroconf + tabla ARP: IP, MAC, fabricante y servicios).
         Capa 2: transmitir imagen, video o música a mi TCL Google TV (Cast,
@@ -472,21 +576,24 @@ ASIA 2.x · después del núcleo
  🔄 Conversación seguida (escucha ~8 s tras responder) y pulsar-y-hablar
         ✅ módulo simulado (core/x2/voz_manos.py): flag y motor; sin comando ni tecla; no escucha con una
            confirmación pendiente
-        ⬜ cablear al launcher, elegir la tecla y probar con micrófono
+        🔄 14-dic: en el launcher (/conversacion, /pulsar); simulado, sin probar por Santiago
+        ⬜ elegir la tecla y probar con micrófono
  🔄 Voz: números y siglas
         ✅ 8-dic: %, grados, unidades, horas, dinero, ordinales y siglas sin vocales (asia_2_x, sin oírlo)
         ✅ tu prueba de oído (PRUEBAS_SEMANA, filas 55 a 57) (informe de Santiago, 12-dic)
  ⬜ Bots personalizados con credenciales limitadas
  ⬜ V   Visión
- ⬜ K   Avatar bóxer e identidad visual completa
+ 🔄 K   Avatar bóxer (rama avatar-boxer, 19-dic: ficha, diseño y script de Blender; sin probar por ti) e identidad visual completa
  ⬜ Afecto completo
-    💡 idea 2.x (no es punto a implementar), capas 1 a 3: mapa de emociones
+    🔄 14-dic: capas 1 a 3 (/animo), simulado, sin probar por Santiago; el tono no está conectado al chat
+    💡 capas 1 a 3: mapa de emociones
        con intensidad, registro de ánimo local sin frases y ajuste de tono y
        de cuándo callar, sin fingir ni manipular. Dato sensible: nunca sale
        📄 diseño: 2x_DISENO.md, sección 18
  🔄 Debate de perspectivas: 3 o 4 «abogados» y un juez (seguridad primero)
     ✅ 12-dic: módulo simulado core/x2/debate.py con topes; sin comando
-    ⬜ comando, conectarlo a Brain y probarlo con decisiones reales
+    🔄 14-dic: /debate en Brain; simulado, sin probar por Santiago
+    ⬜ probarlo con decisiones reales
     📄 diseño: 2x_DISENO.md, sección 16
  ⬜ Confidencialidad avanzada: guardián con prueba de fugas, modo sin
     rastro, perfiles aislados
@@ -547,7 +654,7 @@ ASIA 3.0 · ideas
 IDEAS DEL 12-dic (💡 solo anotadas; no son puntos a implementar)
  💡 Jerarquía de proveedores: ya en «Proveedores»; presupuesto de referencia
     para la API de Claude (sin precios verificados) en 2x_DISENO.md, 17.5
- 💡 Maestro y alumno: un Claude revisa a Ollama y Gemini; las correcciones se
+ 🔄 Maestro y alumno (17-dic: parte 1 hecha, simulada: buenas respuestas de Claude NO sensibles → ejemplos few-shot y pares JSONL para LoRA, /maestro ejemplos; sin entrenar) (/maestro, 14-dic, simulado, sin probar por Santiago): un Claude revisa a Ollama y Gemini; las correcciones se
     guardan en tu PC, sin lo emocional ni confidencial; comparte base con el
     debate de perspectivas (2x_DISENO.md, 19)
  💡 Pares de corrección en JSONL para LoRA/QLoRA en el servidor L (19.3)
@@ -562,14 +669,23 @@ IDEAS DEL 12-dic (💡 solo anotadas; no son puntos a implementar)
     ~2–2,5 meses sin hardware; con lo que pide tu «sí», ~3,5 meses; el resto,
     según cuándo llegue el servidor L
 
+IDEA DEL 15-dic (💡 solo anotada, 2.x; NO se implementa ahora)
+ 💡 Multiplataforma: Linux probado y Mac preparada, sin probar. Orden: primero
+    MEDIR (pytest completo en Linux o WSL2, ver cuánto falla y por qué); luego
+    separar la capa Windows en un solo lugar: ventanas (core/hide_windows.py,
+    ctypes/user32), config/apps.json, scripts .ps1, avisos de escritorio,
+    tecla de pulsar-y-hablar (GetAsyncKeyState), arp -a de /dispositivos y
+    audio. Lo común (cerebro, permisos, RAG, filtro de secretos) no cambia.
+    Mac queda solo preparada: sin equipo para probarla no se promete.
+    pide tu «sí»: una máquina o WSL2 con Linux y qué sistemas te importan
+
 LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simulados)
  ✅ identidad: Asia se identifica como mujer (prompt de sistema; decisión tuya
     del 11-dic). Instrucción al modelo, no garantía: R4 es tuya
  ✅ voz: la fila de tabla larga ya no se parte; una respuesta cortada por el
     tope de tokens a media frase acaba en «…»; con --timing, diagnóstico por
     etapa en logs/voz_diagnostico.jsonl (sin texto)
- 🔄 el cuelgue de «di Te amo lo más alargado posible» sigue SIN reproducirse
-    por Claude; a ti te volvió a pasar el 12-dic (V2a ❌, informe de Santiago)
+ ✅ el cuelgue de «di Te amo lo más alargado posible»: V2a ✅ a oído el 15-dic
  ✅ Duet: la aprobación de un vigía cubre topes, horario, canal y motor; los
     ajustes solo estrechan; SearXNG solo en bucle local y sin proxy
  ✅ permisos: lista de dispositivos autorizados y archivos de Duet protegidos
@@ -577,11 +693,15 @@ LOTE DEL SÁBADO 12-dic (maratón; sin push, nada instalado, todo con datos simu
  ✅ /imagen (2.x, solo Pillow): aclarar, contraste, recortar, enderezar y
     ampliar; copia PNG sin metadatos en data/imagenes, sin tocar el original;
     revisada por Opus. Con imágenes generadas, SIN probar con tus fotos (N2)
- 🔄 Z5 texto en vivo: módulo simulado hecho (core/voice/vivo.py); NO enganchado
-    al launcher (cargaría Whisper): falta tu sí
- 🔄 Dispositivos capa 1 en simulado: parsers de arp -a y mDNS grabado,
-    /dispositivos listar|autorizar|olvidar; sin sockets. Descubrir de verdad,
-    Cast, TV y Wake-on-LAN siguen sin hacer
+ 🔄 Dispositivos capa 1: parsers de arp -a y mDNS grabado, /dispositivos listar|autorizar|olvidar. 15-dic: capa 1 real
+    de solo lectura (core/x2/dispositivos_real.py: arp -a y mDNS opcional) en las redes de casa que marcas y con tu «sí»;
+    sin zeroconf instalado, solo ARP (no se puede autorizar sin el nombre mDNS). Cast, TV y Wake-on-LAN siguen sin hacer
+ 🔄 15-dic, rama 2x-maraton (secretos-ou y main fusionadas; ver RESUMEN_NOCHE.md): nivel 2 conectado a Brain con tu nombre tapado,
+    guardia de bucles en /m, criterios del debate por defecto, Ctrl+Espacio, dispositivos reales, recordatorios de punta a punta,
+    XLSX/DOCX listos, texto en vivo enganchado, /imagen ruido, Duet con SearXNG simulado en HTTP local
+ 🔄 14-dic, rama 2x-trabajo (todo simulado, sin probar por Santiago): /preguntar y
+    /subir, /debate, /maestro, /transmitir, /tv, /despertar, /animo, /conversacion,
+    /pulsar y escritores Markdown y YAML. Detalle: RESUMEN_NOCHE.md
  ✅ 2.º maratón: sandbox sin choque entre pruebas; PLAN.md borrado; documentos
     y cuaderno del sistema al día; 8 arreglos del cuaderno de voz (sin
     ejecutar); huecos de Vigía, Dispositivos y Avisos cerrados
@@ -625,6 +745,9 @@ PENDIENTES TUYOS
  ⬜ borrar asia_voz/entrada/fa_normal_22050.zip de Drive y vaciar la Papelera
  ⬜ responder las 8 preguntas de docs/NOCHE_PREGUNTAS.md
  ⬜ consentimiento escrito de quien prestó la voz
+ ✅ 17-dic, 2.x (rama cifrado, dentro de laboratorio-revisar; sin push): /cifra, /descifra y /llavero (AES-256-GCM + Argon2id,
+    contraseña oculta, llavero con maestra, original solo se borra con otro «sí»); lo cifrado es confidencial y nunca sale a Gemini
+    ni a Claude. Tus pruebas a mano C1–C12 ✅ (PRUEBAS_SEMANA.md, «Cifrado»). Formato: docs/CIFRADO_FORMATO.md
  ⬜ revisar el orbe en el navegador
  ⬜ audios del JSON de Facebook (cuando lleguen)
  ⬜ elegir el acrónimo de A.S.I.A.
@@ -635,3 +758,27 @@ PENDIENTES TUYOS
  ⬜ 10 casos de interacción y registro de ánimo
  💡 hardware dedicado (cuando quieras): PC con 5060 Ti 16 GB
 ```
+
+- 15-dic: maratón 2.x cerrado en `2x-maraton` (sin push); pytest sin flag, `--asia-2-0` y `--asia-2-x`: 8093 pasan, 2 saltadas, rc=0 los tres. Ver RESUMEN_NOCHE.md.
+
+## Modo código (21-dic, rama `x2-modo-codigo`; hecho con un Claude Code falso, **falta tu prueba real**)
+
+Diseño y decisiones en `docs/planes/MODO_CODIGO.md` (sección 13). Pruebas a mano: `PRUEBAS_SEMANA.md`, «Modo código».
+
+- ✅ `/codigo iniciar|estado|pausar|reanudar|cerrar|claude`, lenguaje normal dentro del modo, local para lo fácil y Claude para lo difícil, diff + «sí» antes de escribir, `/deshacer`, tope de 8 llamadas al día, una sola sesión, pruebas que corre Asia, medidor de contexto con `/compact` o sesión nueva con resumen.
+- 🔄 Falta: `scripts\x2\probar_modo_codigo_real.ps1` sobre `C:\juguete\repo` (gasta 2 llamadas de tu plan).
+- 💡 **Magnitude** (idea, **NO aprobada**; nada decidido ni escrito en código): correr modelos grandes leyendo los pesos desde el SSD en vez de la RAM, para el servidor **L** (Jetson). Habría que medir velocidad real y desgaste del SSD antes de pensar en ello; hoy no se toca.
+
+## Asia proactiva + confianza gradual (21-dic; 💡 idea, **solo diseño, sin código**, para cuando haya servidor L)
+
+Detalle en `docs/planes/2x_DISENO.md` («Asia proactiva y confianza gradual»).
+- 💡 **Proactiva**: se adelanta con sugerencias (solo texto; hacerlas sigue pidiendo permiso), con tope por hora y callándose tras dos «no».
+- 💡 **Confianza gradual por tipo de acción**: tras N aciertos que tú confirmes, propone hacerla sin tu «sí»; solo reversible y con bitácora; un `/deshacer` la quita. **Red, dinero, borrar y secretos SIEMPRE con tu «sí»** (fijo en el código).
+
+## Integración v2.1 (22-dic, rama `integracion-2-1`, sin push ni etiqueta)
+
+- ✅ Hecho en 2.x y unido (todo tras `asia_2_x`, apagado por defecto): modo código, escritorio/servidor, conexiones (proveedores, Brave, bots), Laboratorio (binario/apk/firmware, dinámico, fuente, estándares, ARTEX, auditor, revisar), cifrado y llavero, Claude por `/delegar`, maratón 2.x (pulsar, documentos, debate, programar), avatar del boxer (diseño y script de Blender).
+- ✅ pytest completo sin flag y con `--asia-2-x`: 9915 pasan, 2 saltadas, rc=0 las dos.
+- ✅ Revisión Opus de v2.1: hallazgos 1, 2 y 3 corregidos (seguida y envíos externos, guarda de frases fijas, 429 de OpenRouter). 🔄 Lote siguiente: hallazgos 4 y 6.
+- 🔄 Falta tu prueba real de lo marcado 🔄 en `docs/CONTEXTO.md` («Pendientes míos»).
+- 💡 Solo diseño (2x_DISENO.md, secciones 28 y 29): aprendizaje por refuerzo (2.x: 👍/👎 → elegir local vs Claude; 3.0 con servidor L: DPO/LoRA maestro-alumno; lo aprendido nunca da permisos) y multiplataforma Linux/Mac (separar la capa Windows).

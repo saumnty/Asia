@@ -466,3 +466,23 @@ def test_enderezar_mira_el_tope_antes_de_reservar_memoria(tmp_path, monkeypatch)
     r = corre(raiz, salida, bit, engine, "t.png", "enderezar")
 
     assert not r.ok and "tope" in r.mensaje and all(s[0] <= 400 for s in giros)
+
+
+def test_ruido_quita_la_sal_y_pimienta_sin_tocar_el_original(tmp_path):
+    import random
+
+    raiz, salida, bit, engine = mundo(tmp_path)
+    limpia = Image.new("RGB", (60, 40), (120, 120, 120))
+    sucia = limpia.copy()
+    azar = random.Random(7)
+
+    for _ in range(120):
+        sucia.putpixel((azar.randrange(60), azar.randrange(40)), azar.choice([(0, 0, 0), (255, 255, 255)]))
+
+    original = guarda(raiz / "sucia.png", sucia)
+    antes = original.read_bytes()
+    r = corre(raiz, salida, bit, engine, "sucia.png", "ruido")
+
+    assert r.ok and r.salida.name == "sucia_ruido.png" and original.read_bytes() == antes
+    assert ImageStat.Stat(Image.open(r.salida).convert("L")).stddev[0] < ImageStat.Stat(sucia.convert("L")).stddev[0] / 4
+    assert "mediana" in r.mensaje

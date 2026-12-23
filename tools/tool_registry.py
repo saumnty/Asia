@@ -1,6 +1,6 @@
 import inspect
 
-from core.provenance import record_tool_result
+from core.provenance import CIFRADO, Fragment, record, record_tool_result
 
 from tools.app_tool import AppTool
 from tools.file_tool import FileTool
@@ -65,6 +65,9 @@ class ToolRegistry:
         except TypeError as e:
             return f"Parámetros inválidos para {action}: {e}"
 
+        # Un archivo que cifraste o descifraste con Asia (2.x) marca la petición como «cifrado»: nada de lo que se lea o se
+        # pregunte en este turno sale a ningún proveedor.
+        self._marcar_cifrado(kwargs)
         result = tool(**kwargs)
 
         # El contenido de archivos y del RAG queda anotado como local en la
@@ -73,5 +76,14 @@ class ToolRegistry:
 
         return result
     
+    @staticmethod
+    def _marcar_cifrado(kwargs):
+        from core.x2 import cifrado_registro
+
+        for valor in kwargs.values():
+            if isinstance(valor, str) and cifrado_registro.toca_confidencial(valor):
+                record(Fragment(CIFRADO, "archivo cifrado con Asia"))
+                return
+
     def get_apply_changes_tool(self):
         return self.apply_changes_tool

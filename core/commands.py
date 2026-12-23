@@ -199,6 +199,7 @@ COMMANDS_2_0 = {
     "/m": "run_comandos2",
     "/delegar": "run_comandos2",
     "/gastos": "run_gastos",
+    "/wikipedia": "run_wikipedia",
     "/saber": "run_saber",
     "/arnes": "run_arnes",
     "/aprender": "run_aprender",
@@ -217,6 +218,7 @@ HELP_2_0 = [
     ("/delegar <tarea>", "Claude Code hace la tarea en una rama aparte; sale a Anthropic, pregunta cada vez y "
                          "no fusiona"),
     ("/gastos", "lo gastado hoy y en el mes, y los topes"),
+    ("/wikipedia sesion|no", "deja que Asia consulte Wikipedia (es, en) sin volver a preguntar hasta que cierres Asia, o lo quita"),
     ("/saber", "base de conocimiento local: /saber agregar|buscar|fuentes|quitar|reindexar"),
     ("/arnes", "ediciones verificadas y reversibles: /arnes verificar|aplicar|contexto"),
     ("/aprendido", "lo aprendido de la web (o \"qué aprendiste hoy\"): ver, aceptar, rechazar, borrar, exportar"),

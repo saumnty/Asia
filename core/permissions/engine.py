@@ -30,6 +30,7 @@ Cada decisión final va a logs/permisos.jsonl. Uso:
 
 o, de una vez, engine.authorize(request, ask=funcion_que_pregunta).
 """
+import fnmatch
 import json
 import os
 import shlex
@@ -48,7 +49,7 @@ from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, 
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
                                     Request, Rule, glob, strongest,
                                     wikipedia_exacta)
-from core.provenance import DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
+from core.provenance import CIFRADO, DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
 # (motor, decisión) mientras authorize espera la respuesta: así core/permissions/sesion.py sabe quién pregunta.
@@ -63,6 +64,9 @@ IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
 # Excepción acotada: docx, xlsx, pptx y pdf (por extensión) suelen pesar más. El motor no abre el
 # contenido; un archivo disfrazado lo mide core/formatos.py por su tipo real.
 MAX_READ_BYTES_DOCUMENTO = MAX_BYTES_DOCUMENTO
+# S+: el Laboratorio estático lee binarios (Asia empaquetada pesa decenas de MB) con sus lectores acotados; solo la herramienta
+# «laboratorio» y solo para leer. Fuera de las carpetas permitidas sigue pidiendo «sí».
+MAX_READ_BYTES_LABORATORIO = 128 * 1024 * 1024
 DOCUMENT_SUFFIXES = frozenset("." + tipo for tipo in TIPOS_DOCUMENTO)
 WINDOWS = os.name == "nt"
 
@@ -78,14 +82,25 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    # 2.x: lo que aprobaste (skills), autorizaste (servidores MCP) y diste de alta (vigía).
                    "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/vigia/lista.json",
                    "data/cli/aprobados.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
+                   # Laboratorio ARTEX: la huella del runbook que autorizaste por adelantado, el pid de Ollama y la bitácora de lo
+                   # que corrió. Solo los escribe core/x2/lab/banco_pruebas.py; uno escrito por otra herramienta falsificaría el permiso.
+                   "data/laboratorio/artex_aprobado.json", "data/laboratorio/artex_estado.json", "logs/artex_lab.jsonl",
+                   # Auditor del laboratorio: el contador de rondas y la bitácora (los informes auditoria-*.md van en PROTECTED_WRITE_GLOBS).
+                   "data/laboratorio/artex_auditorias.json", "logs/artex_auditor.jsonl",
                    # Los pendientes de "confirmar cambio" y "confirmar ejecución": solo los escriben ApplyChangesTool y
                    # PendingRun (sin pasar por aquí). Uno escrito por una herramienta haría que la confirmación
                    # escribiera o corriera algo distinto de lo que se mostró.
                    "memory/pending_change.json", "memory/pending_run.json")
-PROTECTED_READ = ("config/settings.json",)
+# El registro de ánimo (core/x2/animo.py) es dato sensible: ninguna herramienta lo lee.
+PROTECTED_READ = ("config/settings.json", "data/afecto/animo.jsonl")
 # Carpetas enteras que ninguna acción escribe: la última copia buena de la configuración, con la que
 # SettingsManager la recupera (él la guarda por su cuenta, sin pasar por aquí).
-PROTECTED_WRITE_DIRS = ("data/config_buena",)
+# Tampoco data/maestro (lo que apruebes podría llegar a un prompt) ni data/afecto.
+# Con comodín (carpeta, patrón del nombre): los informes de auditoría los escribe solo core/x2/lab/auditor_informe.py; uno escrito o
+# reescrito por otra herramienta falsificaría el veredicto que sirve para decidir si subir a la nube.
+PROTECTED_WRITE_GLOBS = (("docs/laboratorio", "auditoria-*.md"),)
+PROTECTED_WRITE_DIRS = ("data/config_buena", "data/maestro", "data/afecto")
+PROTECTED_READ_DIRS = ("data/afecto",)               # enteras: tampoco se leen ni se recorren
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 
@@ -137,6 +152,11 @@ def escritura_protegida(ruta) -> str | None:
     for extra in (paths.PERMISSIONS_FILE, paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.PENDING_CHANGE_FILE,
                   paths.PENDING_RUN_FILE, paths.DISPOSITIVOS_FILE):
         protegidos.setdefault(Path(extra).name, Path(extra))
+    for carpeta_g, patron in PROTECTED_WRITE_GLOBS:
+        real_g = Path(os.path.realpath(raiz / carpeta_g))
+        for c in candidatos:
+            if os.path.normcase(str(c.parent)) == os.path.normcase(str(real_g)) and fnmatch.fnmatch(c.name.lower(), patron):
+                return f"{carpeta_g}/{patron}"
     for carpeta in PROTECTED_WRITE_DIRS:
         real = Path(os.path.realpath(raiz / carpeta))
         if any(Path(os.path.normcase(c)).is_relative_to(os.path.normcase(real)) for c in candidatos):
@@ -290,6 +310,10 @@ def hide_windows_target(objetivo: str) -> str:
     return f"{n} {'ventana' if n == 1 else 'ventanas'} de tu lista"
 
 DEFAULT_RULES = ()
+# 2.x, cifrado de archivos (core/x2/cifrado_cmd.py): solo lo pide el usuario, siempre pregunta y ningún permiso dado lo abre.
+CIFRADO_ACCIONES = ("cifrar", "descifrar")
+LLAVERO_TOOL = "x2-llavero"
+BORRAR_ORIGINAL_TOOL = "x2-cifrado-borrar"       # el sí de borrar el original tras cifrar: de ese archivo y de esa vez
 
 
 @dataclass(frozen=True)
@@ -508,13 +532,15 @@ class PermissionEngine:
             return True
         if level == ESCRIBIR and self._en_carpeta_protegida(path):
             return True
+        if self._en_carpeta_protegida(path, PROTECTED_READ_DIRS):
+            return True
 
         memoria = (self.project_root / "memory").resolve()
         return level == ESCRIBIR and self._same(path.parent, memoria) and path.suffix.lower() == ".json"
 
-    def _en_carpeta_protegida(self, path: Path) -> bool:
-        """path (ya resuelto) es una carpeta de PROTECTED_WRITE_DIRS o está dentro."""
-        carpetas = ((self.project_root / c).resolve() for c in PROTECTED_WRITE_DIRS)
+    def _en_carpeta_protegida(self, path: Path, nombres=PROTECTED_WRITE_DIRS) -> bool:
+        """path (ya resuelto) es una de esas carpetas protegidas o está dentro."""
+        carpetas = ((self.project_root / c).resolve() for c in nombres)
         return any(self._same(path, c) or self._contiene(c, path) for c in carpetas)
 
     def _enlazado_a_protegido(self, path: Path, level: str) -> bool:
@@ -719,10 +745,19 @@ class PermissionEngine:
             return make(PREGUNTAR, "codigo-de-agente",
                         f"ejecuta código que escribió {self._agent(request)}: se pregunta cada vez")
 
+        if effect == LIBRE and self._es_cifrado(request):
+            effect = PREGUNTAR
+            rules = [Rule("cifrado-pregunta", PREGUNTAR, motivo="cifrar o descifrar pregunta siempre")]
+
         if effect == LIBRE and request.herramienta == "delegado" and level == RED:
             # Cada delegación a un externo se pregunta (DISENO 9.7): ninguna regla libre la abre.
             effect = PREGUNTAR
             rules = [Rule("delegacion-externa", PREGUNTAR, motivo="cada delegación a un externo se pregunta")]
+
+        if effect == LIBRE and request.herramienta == "codigo" and level == RED:
+            # Modo código: lo que sale a Anthropic se pregunta siempre, también en modo abierto (nada sale a la red sin tu «sí»).
+            effect = PREGUNTAR
+            rules = [Rule("codigo-externo", PREGUNTAR, motivo="cada envío del modo código a Claude se pregunta")]
 
         if effect == LIBRE and (level == DINERO or self._carries_local(request, level)):
             effect = PREGUNTAR
@@ -802,8 +837,17 @@ class PermissionEngine:
                                                or request.accion == "delegar"):
             return "emocional", "lo emocional nunca sale"
 
+        if CIFRADO in request.etiquetas and (level in (RED, DINERO) or request.herramienta.startswith("mcp:")
+                                             or request.accion == "delegar"):
+            return "cifrado", "lo que cifraste nunca sale"
+
         if level == DINERO and request.importe is None:
             return "sin-importe", "un pago sin importe no se aprueba"
+
+        if self._es_cifrado(request) and (str(request.origen or "").strip().lower() != "asia"
+                                          or str(self.origin or "").strip().lower() != "asia"):
+            return "cifrado-solo-usuario", ("cifrar y descifrar solo lo pide el usuario desde Asia: "
+                                            f"{self._agent(request) or request.origen or '?'} no puede")
 
         if not self._is_path(request):
             return None
@@ -827,7 +871,10 @@ class PermissionEngine:
         name = path.name.lower()
         lowered = [p.lower() for p in path.parts]
 
-        if any(glob(pattern, name) for pattern in SECRET_NAMES) or ".ssh" in lowered:
+        # Cifrar una clave es justo para lo que sirve: ese caso no se niega por el nombre (descifrar sí: escribiría la clave).
+        cifrando = self._es_cifrado(request) and request.accion in ("cifrar", "borrar")
+
+        if not cifrando and (any(glob(pattern, name) for pattern in SECRET_NAMES) or ".ssh" in lowered):
             return "secretos", f"{path.name} puede tener claves"
 
         try:
@@ -842,11 +889,17 @@ class PermissionEngine:
 
         if relative in PROTECTED_WRITE and level == ESCRIBIR:
             return "protegido", f"{relative} es un archivo protegido"
+        # Informes de auditoría: solo los escribe el auditor del laboratorio (herramienta "artex-lab"), y siempre uno nuevo.
+        if level == ESCRIBIR and relative and request.herramienta != "artex-lab" \
+                and any(PurePosixPath(relative).parent.as_posix() == c and fnmatch.fnmatch(PurePosixPath(relative).name, pat)
+                        for c, pat in PROTECTED_WRITE_GLOBS):
+            return "protegido", f"{PurePosixPath(relative).name} es un informe de auditoría: solo lo escribe el auditor del laboratorio"
         if level == ESCRIBIR and self._en_carpeta_protegida(path):
             return "protegido", f"{path.name} es de la copia buena de la configuración, un archivo protegido"
         # También donde de verdad estén (core/paths.py), aunque no cuelguen de la raíz del proyecto del motor.
         if level == ESCRIBIR and any(self._same(path, Path(p).resolve())
-                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DISPOSITIVOS_FILE)):
+                                     for p in (paths.SPEND_FILE, paths.SCHEDULE_FILE, paths.DISPOSITIVOS_FILE, paths.LLAVERO_FILE,
+                                       paths.CONFIDENCIALES_FILE)):
             return "protegido", f"{path.name} solo lo escribe su módulo"
         if level == ESCRIBIR and self._same(path, self.config_path.resolve()):
             return "protegido", f"{path.name} son tus reglas de permisos"
@@ -870,6 +923,8 @@ class PermissionEngine:
             return "protegido", f"{path.name} está enlazado con un archivo protegido"
         if relative in PROTECTED_READ:
             return "protegido", f"{relative} es un archivo protegido"
+        if level in (LEER, ESCRIBIR) and self._en_carpeta_protegida(path, PROTECTED_READ_DIRS):
+            return "protegido", f"{path.name} es de tu registro de ánimo"
 
         if relative and PurePosixPath(relative.lower()).match("memory/*.json") and level == ESCRIBIR \
                 and request.accion not in MEMORY_ACTIONS:
@@ -887,6 +942,9 @@ class PermissionEngine:
             documento = path.suffix.lower() in DOCUMENT_SUFFIXES
             imagen = path.suffix.lower() in IMAGE_SUFFIXES
             tope = MAX_READ_BYTES_DOCUMENTO if documento else MAX_READ_BYTES_IMAGEN if imagen else MAX_READ_BYTES
+
+            if request.herramienta == "laboratorio" and request.accion == "leer":
+                tope = max(tope, MAX_READ_BYTES_LABORATORIO)
             if path.stat().st_size > tope:
                 return "tamano", f"{path.name} pasa de {tope // 1_000_000 if not imagen else 25} MB"
 
@@ -934,8 +992,11 @@ class PermissionEngine:
             return PREGUNTAR, "nivel:ejecutar", "ejecutar pregunta"
 
         if level == RED:
-            if request.accion == "enviar" and not self._carries_local(request, level):
-                return LIBRE, f"red-{self.mode}", "solo sale lo que escribiste o es público"
+            # Desde el 21-dic nada sale sin tu «sí», aunque solo lleve lo que escribiste o algo público (auditoría RED_SIN_SI). La única
+            # excepción es el modo abierto: lo eliges tú, expresamente, para que no pregunte.
+            if request.accion == "enviar" and self.mode == "abierto" and request.herramienta != "codigo" \
+                    and not self._carries_local(request, level):
+                return LIBRE, f"red-{self.mode}", "modo abierto: solo sale lo que escribiste o es público"
             return PREGUNTAR, "nivel:red", "sale contenido de esta máquina, se consulta o se descarga algo"
 
         return PREGUNTAR, "nivel:dinero", "lo que cuesta dinero pregunta siempre"
@@ -1049,6 +1110,12 @@ class PermissionEngine:
         path = self._absolute(arg).resolve()
         return self._inside(path) is not None and not self._enlazado_fuera(path)
 
+    @staticmethod
+    def _es_cifrado(request: Request) -> bool:
+        """Cifrar o descifrar un archivo, borrar su original tras cifrarlo, o abrir o cambiar el llavero (core/x2/llavero.py)."""
+        return request.herramienta in (LLAVERO_TOOL, BORRAR_ORIGINAL_TOOL) \
+            or (request.herramienta == "archivo" and request.accion in CIFRADO_ACCIONES)
+
     def _once_only(self, request: Request, level: str) -> bool:
         """Lo que solo admite "una vez": dinero, ejecutar, descargar y sacar contenido local."""
         if level in (DINERO, EJECUTAR):
@@ -1056,16 +1123,22 @@ class PermissionEngine:
         # Autorizar u olvidar un aparato de tu red pide tu sí cada vez (14.4): ni «en esta sesión» ni «siempre».
         if request.herramienta == "dispositivos":
             return True
+        # /wikipedia sesion: el «sí» vale por la sesión y lo da el propio comando; un «siempre» no deja el permiso puesto.
+        if request.herramienta == "web" and request.accion == "wikipedia-sesion":
+            return True
         # El «sí» previo de un programado de tipo acción (2.x) es de ese programado y de ninguno más.
         if request.herramienta == "x2-programado-aprobar":
             return True
         # Reemplazar un archivo con los escritores de 2.x: el sí es de ese contenido y de ninguno más.
         if request.herramienta == "x2-sobrescribir":
             return True
+        # Cifrar o descifrar un archivo: cada vez, ni «en esta sesión» ni «siempre».
+        if self._es_cifrado(request):
+            return True
         if request.herramienta == "delegado" and level == RED:
             return True     # y un "sí en esta sesión" no deja permiso
         # La oferta de investigar (la consulta cambia cada vez) y "¿Borro lo aprendido…?": nunca dejan permiso.
-        if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar"):
+        if request.herramienta == "aprendizaje" and request.accion in ("consultar", "borrar", "guardar-hecho"):
             return True
         # Un archivo de dentro con otro nombre fuera: un permiso con su clave de dentro no basta.
         if level in (LEER, ESCRIBIR) and self._pide_enlazado_fuera(request):
@@ -1085,6 +1158,9 @@ class PermissionEngine:
             # La oferta tras "no lo encontré" de /buscar (core/actions/comandos_2_0.py): la consulta exacta va en el
             # detalle y cada petición de red se pregunta aparte.
             return "¿Lo investigo en la web?"
+
+        if (request.herramienta, request.accion) == ("aprendizaje", "guardar-hecho") and request.pregunta:
+            return request.pregunta        # 2.x (core/x2/aprender_2x.py): un sí/no por hecho; nunca deja permiso
 
         if request.herramienta == "asia" and request.accion == HIDE_WINDOWS:
             # Minimizar se deshace con /mostrar (core/hide_windows.py), no con /deshacer: sin el aviso de
@@ -1127,7 +1203,58 @@ class PermissionEngine:
 
         # MCP: la pregunta redactada por quien llama (herramienta, repositorio y efecto) sustituye a la genérica
         # también cuando el servidor es remoto (nivel red) o la herramienta no está clasificada. Solo el texto.
-        if request.pregunta and (request.herramienta.startswith("mcp:") or request.accion == "aprobar") and decision.nivel != LEER                 and decision.regla != "codigo-de-agente":
+        if request.pregunta and (request.herramienta.startswith("mcp:") or request.herramienta == "dispositivos"
+                                 or request.accion == "aprobar") and decision.nivel != LEER                 and decision.regla != "codigo-de-agente":
+            text = request.pregunta
+
+        # Encender el micrófono (/pulsar, /conversacion) no corre código de nadie ni deja nada que deshacer: la frase
+        # es la de quien llama, sin «voz_manos pide» ni el aviso de irreversible. Solo cambia el texto: la decisión
+        # (la regla, el nivel y la bitácora) sigue siendo la de siempre.
+        if request.herramienta == "voz" and request.accion == "ejecutar" \
+                and request.origen == "voz_manos" and request.pregunta:
+            return request.pregunta
+
+        # Claude Code por tu plan (core/x2/niveles.py): no se paga aparte (el importe solo hace que el motor pregunte) y no hay
+        # nada que deshacer. Solo cambia el texto: la decisión, la regla y la bitácora siguen siendo las de siempre.
+        if (request.herramienta, request.accion, request.objetivo) == ("proveedor", "enviar", "claude-code") \
+                and request.pregunta and request.origen == "asia" and "sensible" not in request.etiquetas:
+            return request.pregunta
+
+        # Reunión de bots (core/x2/bots_reunion.py): solo conversan con tu modelo local, sin herramientas, claves ni archivos. La frase
+        # es la de quien llama («¿Inicio la reunión de N bots sobre…?», no el número del tema). Solo cambia el texto: la decisión,
+        # la regla, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.accion, request.origen) == ("bots", "ejecutar", "asia") and request.pregunta \
+                and decision.nivel == EJECUTAR:
+            return request.pregunta
+
+        # /wikipedia sesion (core/actions/comandos_2_0.py): la frase es la de quien llama («¿Dejo que Asia consulte Wikipedia…?»), no
+        # «¿Consulto wikipedia.org?». Solo cambia el texto: la decisión, la regla, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.accion, request.origen) == ("web", "wikipedia-sesion", "asia") and request.pregunta \
+                and decision.nivel == RED:
+            return request.pregunta
+
+        # Servicio local de Asia (core/x2/servidor.py, /escritorio y /servidor encender): la frase es la de quien llama («¿Abro la app de
+        # Asia en tu navegador (solo este equipo)?»), no «Corre el código que escribió servidor». Solo cambia el texto: la decisión, la regla,
+        # el nivel y la bitácora siguen siendo los de siempre. La pregunta de la red local (nivel RED) conserva su aviso.
+        if (request.herramienta, request.accion, request.origen) == ("servicio", "ejecutar", "servidor") and request.pregunta \
+                and decision.nivel == EJECUTAR:
+            return request.pregunta
+
+        # Modo código (core/x2/modo_codigo.py): abrir la sesión, pasarle una tarea a Claude, aplicar un diff, correr las pruebas o compactar.
+        # La frase es la de quien llama. Solo cambia el texto: la decisión, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.origen) == ("codigo", "asia") and request.pregunta and decision.nivel in (EJECUTAR, RED):
+            return request.pregunta
+
+        # Lo sensible y difícil que sube a Claude (core/x2/niveles.py, `_claude_directo`): la frase dice qué es, no «¿Pago 0.01 USD en
+        # claude-sensible?» (va por tu plan, no se paga). Solo cambia el texto: la decisión, el nivel y la bitácora siguen igual.
+        if (request.herramienta, request.accion, request.objetivo) == ("proveedor", "enviar", "claude-sensible") \
+                and request.pregunta and request.origen == "asia":
+            return request.pregunta
+
+        # OpenRouter y Gemini CLI (core/x2/openrouter_real.py, gemini_cli.py): la frase dice QUÉ modelo y por qué (p. ej. el relevo tras un 429),
+        # no solo «¿Lo envío a openrouter?». Solo el texto: el aviso de «no se puede deshacer», la regla y la bitácora siguen igual.
+        if request.herramienta.startswith("proveedor") and request.accion == "enviar" and request.objetivo in ("openrouter", "gemini-cli") \
+                and request.pregunta and request.origen == "asia" and decision.nivel == RED:
             text = request.pregunta
 
         if request.origen != "asia" and decision.nivel != LEER:

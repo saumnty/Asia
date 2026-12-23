@@ -14,6 +14,7 @@ Hace una tarea de código larga en pasos chicos con tu modelo local, dentro de u
 |---|---|
 | `comandos.py` | `/m` y sus cuatro órdenes |
 | `agente.py` | El agente: planear, y paso → verificar → reparar |
+| `bucles.py` | Guardia de bucles (asia_2_x): corta si repite la misma edición o alterna A-B-A-B |
 | `runner.py` | El ciclo de `/m hacer`: sandbox con git, pruebas, commit o revertir |
 | `trabajo.py` | Qué archivos tuyos puede ver y copiar |
 | `modelo.py` | Garantiza que el modelo es local |
@@ -78,7 +79,7 @@ Saca el diff desde la base, lo guarda como parche, muestra el principio y te da 
 
 ### `agente._paso` (agente M)
 
-El agente de `agente.py` (usado por `/m plan` para listar los pasos) sigue la misma idea: intento y reparaciones, deshacer lo escrito si falla la verificación, dividir una sola vez. La salida de las pruebas vuelve al modelo marcada como dato (`como_dato`), no como instrucciones.
+El agente de `agente.py` (usado por `/m plan` para listar los pasos) sigue la misma idea: intento y reparaciones, deshacer lo escrito si falla la verificación, dividir una sola vez. Con asia_2_x, `bucles.GuardiaBucles` anota cada edición (herramienta + huella de sus archivos) y corta el paso como fallido si se repite la misma dos veces seguidas o alterna entre dos (sin gastar las reparaciones que quedaban). La salida de las pruebas vuelve al modelo marcada como dato (`como_dato`), no como instrucciones.
 
 ## Cómo se conecta con lo demás
 

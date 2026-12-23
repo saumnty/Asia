@@ -654,3 +654,101 @@ dice que Gmail no está conectado.
 
 Quita `asia_2_x` (y cualquier `searxng_url` que no quieras dejar) de tu `settings.json`; si instalaste SearXNG y no lo
 quieres, `docker stop searxng` lo para.
+
+## Cifrado (17-dic, rama `cifrado`; C1–C12 probadas a mano por ti ✅, ajustes hechos el 17-dic)
+
+Con `"asia_2_x": true`, en la terminal de Asia (la contraseña se pide oculta: no sirve la ventanita ni la voz). Quita la clave al
+terminar. Usa un archivo de prueba, no uno importante.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| C1 | Crea `C:\pruebas\nota.txt` con texto y escribe `/cifra C:\pruebas\nota.txt`; di sí; escribe una contraseña (8+ caracteres, no se ve) dos veces | «Listo: nota.txt.asiacif… Comprobé que se abre»; luego pregunta «¿Borro el original?»: di **no**. Quedan los dos archivos; la contraseña no aparece en pantalla | ______ |
+| C2 | `/descifra C:\pruebas\nota.txt.asiacif` con la contraseña buena (borra antes `nota.txt` o déjalo) | Escribe `nota (descifrado).txt` (o `nota.txt`) con el mismo texto; el `.asiacif` se queda; no pisó nada | ______ |
+| C3 | `/descifra …nota.txt.asiacif` con una contraseña **mala** | «la contraseña no es la correcta o el archivo se alteró… nadie puede, tampoco Asia»; no escribe nada | ______ |
+| C4 | Abre `nota.txt.asiacif` con un editor hexadecimal (o PowerShell), cambia un byte y `/descifra` con la contraseña **buena** | Falla con el mismo mensaje; no escribe nada | ______ |
+| C5 | `/llavero listar` (crea el llavero con una maestra; escríbela en papel), `/llavero agregar facturas` y `/llavero listar` | Pide un «sí» y la maestra oculta; `listar` muestra la etiqueta, **nunca** la contraseña; `/llavero cerrar` lo cierra | ______ |
+| C6 | `/cifra C:\pruebas\otra.txt --llavero facturas`, borra el original y `/descifra …otra.txt.asiacif --llavero facturas` | La segunda vez solo pide la maestra (si el llavero se cerró), no la contraseña del archivo | ______ |
+| C7 | `/cifra C:\Asia\config\apps.json` y `/cifra C:\Asia\core` | «No lo cifro: … Asia lo lee al arrancar»; no pide contraseña | ______ |
+| C8 | `/cifra C:\pruebas\nota.txt MiClave12345` (la contraseña escrita en el chat) | «Eso parece una contraseña… No lo usé ni hice nada»; no pide nada | ______ |
+| C9 | `/descifra …nota.txt.asiacif --recordar` y escribe 3 contraseñas malas y luego Enter vacío | «Probé 3 contraseñas (solo las que me diste; las vacías no cuentan)… nadie puede, tampoco Asia»; nunca inventa otras | ______ |
+| C10 | Mira `logs\cifrado.jsonl` con `Get-Content C:\Asia\logs\cifrado.jsonl` | Líneas con evento, nombre base, tamaño y ok; **ni contraseñas, ni rutas completas, ni contenido** | ______ |
+| C11 | Con `/cifra` hecho sobre `nota.txt`, pregunta «resume C:\pruebas\nota.txt» y `/preguntar es confidencial: explica nota.txt.asiacif` | Se queda en tu PC (nada a Gemini ni a Claude); mira `logs\external_audit.jsonl`: ningún envío nuevo | ______ |
+| C12 | Escribe `encripta C:\pruebas\nota.txt` | Hace lo mismo que `/cifra` (frase fija, sin modelo) | ______ |
+
+Si olvidas una contraseña de prueba: no hay forma de recuperarla; es lo esperado.
+
+### Paso E · Brave real (x2-conectar; **sale a internet y gasta 1 consulta del mes gratis**)
+
+Antes, en la ventana donde la corras: `$env:BRAVE_API_KEY = "tu clave"` (nunca en settings ni en logs). Tope duro: 1000 consultas al mes, 0 USD.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| E1 | `scripts\x2\probar_brave_real.ps1` y escribe `si` | Una consulta real sobre Hermite; ≥2 fuentes de dominios distintos; «OK»; el consumo sube en 1 (`data\brave\consumo.json`); la clave no sale en pantalla ni en logs | ______ |
+| E2 | Lo mismo sin `BRAVE_API_KEY` | «Falta BRAVE_API_KEY…»; no sale a internet | ______ |
+
+### Paso F · OpenRouter real (**sale a internet; solo modelos `:free`, 0 USD, 1 pedido del día**)
+
+Antes: `$env:OPENROUTER_API_KEY = "tu clave"` (solo en esa ventana). Techo supuesto del plan gratis: 50 pedidos al día (sin verificar; mira tu cuenta).
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| F1 | `scripts\x2\probar_openrouter_real.ps1` y escribe `si` | Antes de preguntar lista los :free que hay ahora y elige uno (no hay modelo fijo; `--listar` solo los muestra). Si da 404 por la política de datos de tu cuenta lo dice y NO propone relajarla. Respuesta «56»; «Respondió el modelo: …:free»; consumo del día +1 en `data\openrouter\estado.json`; una línea sin texto en `logs\` de envíos externos; la clave no sale | ______ |
+| F2 | En Asia con `asia_2_x`: `/proveedores` | Muestra «OpenRouter: último modelo que respondió: …» | ______ |
+| F3 | `scripts\x2\probar_openrouter_real.ps1 --modelo openai/gpt-4o` | «no es :free»: no envía nada | ______ |
+
+### Paso G · bots que conversan (x2-conectar; solo tu modelo local, sin red)
+
+Con `"asia_2_x": true`. Los dos bots de ejemplo (`investigador` y `critico`) no usan credenciales ni herramientas.
+
+| # | Pega esto | Debe salir | Resultado |
+|---|---|---|---|
+| G1 | `/bots listar` y `/bots ver critico` | Lista con rol y acciones; en «ver», credenciales «ninguna» y modelo local | ______ |
+| G2 | `/bots reunion ¿conviene cifrar mis apuntes?` y `sí` | Pregunta una vez; el diálogo sale turno a turno `[investigador · ronda 1]`, `[critico · ronda 1]`…; 2 rondas; termina con «Reunión terminada» | ______ |
+| G3 | `/bots reunion rondas=9 con=investigador,critico tema libre` | Se queda en 4 rondas como máximo | ______ |
+| G4 | `/bots crear tutor \| profesor de mates \| Explica paso a paso, sin dar el resultado.` y luego `/bots hablar tutor ¿qué es un número primo?` | Crea el bot (en `data\bots\definiciones.json`, no en settings) y contesta | ______ |
+| G5 | Mira `data\bots\investigador.jsonl` | Líneas con hora, evento, huella y largo; **sin texto** | ______ |
+
+### Paso H · Z5 traducción en vivo (x2-conectar; **todo local**, carga Whisper en CPU y qwen3 en Ollama a la vez)
+
+No hay audio en inglés en el repo (solo los `data\wake\*.wav` en español): la prueba simulada ya corrió con audio generado; la real es con un video tuyo.
+Avisa: Whisper (small, ~0,5 GB de RAM) y `qwen3:4b-instruct-2507-q4_K_M` conviven; cierra lo pesado antes. No se descarga nada.
+En settings (tú, a mano): `"traduccion_en_vivo_2x": true`; opcional `"traduccion_2x": {"modelo": "...", "timing": true}`.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| H1 | `scripts\x2\probar_traduccion_vivo.ps1 --timing` | Simulado: 2 subtítulos 🌐 en español y la tabla de latencia por etapa; «OK» | ______ |
+| H2 | Pon un video en inglés (YouTube, 1 o 2 min), escribe `/silencio` y abre `/reunion` (con `traduccion_en_vivo_2x` y `timing: true`) | Subtítulos 🌐 en español, marcados «traducido en vivo · sin revisar», con ⏱ por tramo; al terminar, la tabla (Whisper, traducción, total) | ______ |
+| H3 | Lo mismo con `/ventana` abierta | Los subtítulos salen en la ventanita; la onda sigue | ______ |
+| H4 | `dir C:\Asia\data` y busca archivos .wav o .txt nuevos | Ninguno: ni audio ni subtítulos en disco | ______ |
+| H5 | Fuera de `/silencio`, o con `asia_2_x` apagado | No pasa nada (ni subtítulos ni carga de modelos) | ______ |
+
+### Paso K · Gemini CLI por tu plan de Google AI Pro (x2-conectar; **instala por npm y sale a internet**; solo respuesta, sin herramientas)
+Asia no instala nada: lo corres tú. Orden del escalón 2: OpenRouter :free, luego Gemini CLI, luego Gemini API gratis; cada uno pide su «sí». Guía y cómo apagar la telemetría: `docs\GEMINI_CLI.md`.
+
+| # | Haz esto | Debe salir | Resultado |
+|---|---|---|---|
+| K1 | `scripts\x2\instalar_gemini_cli.ps1` y escribe `si` | Instala `@google/gemini-cli`, crea la sesión de Asia y te imprime las líneas para `config\settings.json` (no lo toca) | ______ |
+| K2 | `scripts\x2\iniciar_sesion_gemini_cli.ps1`, «Login with Google» con tu cuenta del plan y, al terminar, escribe quit con la barra delante | «OK: la sesión quedó guardada» | ______ |
+| K3 | Pon las líneas en `config\settings.json` (a mano) y pregunta algo público: `/subir qué es una matriz` | Un «sí» por cada proveedor de la cadena, en orden; responde; en `logs\delegaciones.jsonl` hay una línea `gemini-cli:solo-respuesta` sin texto | ______ |
+| K4 | Pregunta algo emocional o con tu nombre y una clave inventada | Lo emocional no sale; lo otro sale con «el usuario» y sin la clave (míralo en el «sí» antes de aceptar) | ______ |
+| K5 | Revisa en tu cuenta de Google la opción de no usar tus datos para mejorar los modelos (ver el apartado de datos en `docs\GEMINI_CLI.md`) | La dejaste apagada | ______ |
+
+## Modo código (21-dic, rama `x2-modo-codigo`; hecho con un Claude Code falso, **nada probado con el real**)
+
+Antes (una vez): `scripts\x2\probar_modo_codigo_real.ps1 -IniciarSesion` (/login y /exit en la casa de código; no usa tu `~/.claude`). Con `asia_2_x` en true.
+Repo de juguete: `C:\juguete\repo` (el script lo crea si no existe, con tu «sí»).
+
+| # | Prueba | Debe pasar | ✅ |
+|---|---|---|---|
+| MC1 | `scripts\x2\probar_modo_codigo_real.ps1` (gasta 2 llamadas; `-Compact` una más) | todos los pasos salen OK; los campos de uso del JSON, `--resume` y /compact quedan anotados en `logs\checks\probar_modo_codigo_real.txt` | ☐ |
+| MC2 | `/codigo iniciar C:\juguete\repo` en Asia | pregunta «¿Abro el modo código…?»; sin «sí» no crea nada; con «sí» dice la rama `asia/codigo-…` | ☐ |
+| MC3 | «explica qué hace README.md» | contesta `[Usé: modelo local]` y `/proveedores` no suma llamadas a Claude | ☐ |
+| MC4 | «refactoriza tests/test_vacio.py» | pregunta «¿Se lo paso a Claude Code?» mostrando lo que sale y «Llevas 0/8»; con «no» no se envía nada | ☐ |
+| MC5 | Con «sí»: el diff aparece antes de escribir | no se escribe nada sin tu «sí»; tras él, `/deshacer` lo revierte | ☐ |
+| MC6 | Pide dos cosas seguidas | la segunda retoma la sesión (`/codigo estado` suma 2 llamadas, el contexto sube) | ☐ |
+| MC7 | Pide tocar `.env` o `config/settings.json` | se rechaza; el archivo no cambia | ☐ |
+| MC8 | `/codigo pausar` y escribe «hola» | vuelve la charla normal; `/codigo reanudar` retoma | ☐ |
+| MC9 | `/codigo cerrar` | borra la copia y la transcripción; lo aprobado queda sin commit en tu repo | ☐ |
+| MC10 | Gasta las 8 llamadas del día (o baja `claude_tope_2x.codigo_dia` a 1) | la siguiente dice «Tope de hoy del modo código alcanzado» y no llama | ☐ |
+
+Para repetir también: `/bots reunion rondas=2 ¿conviene cifrar mis apuntes?` con un bot en `/bots nube`: el envío a OpenRouter ya cabe en 1500 caracteres (resumen del debate) y el investigador de la ronda 2 debe aportar algo nuevo, no solo «Coincido».

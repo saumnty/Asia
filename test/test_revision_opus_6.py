@@ -86,7 +86,8 @@ def test_una_revision_cuya_ruta_pasa_por_un_enlace_no_pasa(mcp, raiz):
 
 def test_el_error_del_servidor_mcp_dice_como_permitir_el_suyo(raiz, tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", "")
-    hub = MCPHub({"s": {"comando": ["no-existe-xyz"]}}, PermissionEngine(folders=[raiz]), work_dir=tmp_path / "mcp")
+    hub = MCPHub({"s": {"comando": ["no-existe-xyz"]}}, PermissionEngine(folders=[raiz]),
+                 ask=lambda p, d="": ("sí", "texto"), work_dir=tmp_path / "mcp")
 
     with pytest.raises(MCPError, match="path_extra"):
         hub.connect("s")

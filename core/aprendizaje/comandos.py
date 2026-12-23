@@ -78,7 +78,9 @@ class ComandosAprendizaje:
                 if preguntar:
                     self.pendiente = ("auto", None)
                 return texto
-            return "Uso: /aprender auto on|off"
+            if partes[1:2] == ["confirmar"] and partes[2:3] in (["on"], ["off"]) and hasattr(self.aprendiz, "poner_confirmar"):
+                return self.aprendiz.poner_confirmar(partes[2] == "on")
+            return "Uso: /aprender auto on|off" + (" · /aprender confirmar on|off" if hasattr(self.aprendiz, "poner_confirmar") else "")
 
         orden, numero = (partes[1] if len(partes) > 1 else ""), (partes[2] if len(partes) > 2 else "")
 

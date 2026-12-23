@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asia</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main>
+  <section class="escena" aria-label="Asia">
+    <canvas id="lienzo" role="img" aria-label="Asia"></canvas>
+    <div id="estado" class="estado" aria-live="polite">Conectando…</div>
+    <div class="forma" role="group" aria-label="Forma de Asia">
+      <button id="f-orbe" aria-pressed="true">Orbe</button>
+      <button id="f-boxer" aria-pressed="false">Bóxer</button>
+    </div>
+  </section>
+  <section class="panel">
+    <div id="avisos" class="avisos" aria-live="polite"></div>
+    <div id="chat" class="chat" role="log" aria-label="Conversación"></div>
+    <form id="formulario" autocomplete="off">
+      <input id="texto" maxlength="2000" placeholder="Pregúntale a Asia (sin herramientas: solo respuesta)" aria-label="Mensaje">
+      <button type="submit">Enviar</button>
+    </form>
+    <p id="emparejar" class="aviso-emparejar" hidden>
+      Este navegador no está emparejado. En la terminal de Asia escribe <b>/servidor codigo</b> y teclea el código aquí:
+      <input id="codigo" maxlength="12" aria-label="Código de emparejado" autocomplete="off">
+      <button id="canjear" type="button">Emparejar</button>
+    </p>
+  </section>
+</main>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

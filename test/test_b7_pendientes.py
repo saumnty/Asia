@@ -339,7 +339,7 @@ def conectar(tmp_path, monkeypatch):
     def con(carpetas_de_trabajo, **servidor):
         engine = PermissionEngine(folders=carpetas_de_trabajo, audit_path=tmp_path / "b.jsonl",
                                   config_path=tmp_path / "permisos.json")
-        hub = tools.MCPHub({"s": {"comando": ["servidor-falso"], **servidor}}, engine, work_dir=tmp_path / "mcp")
+        hub = tools.MCPHub({"s": {"comando": ["servidor-falso"], **servidor}}, engine, ask=lambda p, d="": ("sí", "texto"), work_dir=tmp_path / "mcp")
         hub.connect("s")
         return lanzados[-1]
 

@@ -267,6 +267,10 @@ def result_text(result: dict) -> str:
     return "\n".join(parts)
 
 
+class MCPDenegado(MCPError):
+    """No dijiste que sí a arrancar el servidor: no se lanzó nada."""
+
+
 @dataclass
 class MCPHub:
     servers: dict
@@ -296,12 +300,30 @@ class MCPHub:
 
     # ------------------------------------------------------------ conexión
 
+    def _permiso_de_arrancar(self, name):
+        """Arrancar un servidor es ejecutar un programa (y un `npx` o un remoto pueden bajar paquetes o salir a la red): se pregunta
+        ANTES, una vez por servidor y conexión. Sin tu «sí» (o sin nadie que conteste) no se lanza nada."""
+        server = self.servers[name]
+
+        if list(server.get("comando") or [])[:3] == ["python", "-I", str(FILES_SERVER)] and not server.get("remoto"):
+            return          # el que trae Asia (files_server): su propio código, solo lee dentro de su raíz y no toca la red
+        comando = " ".join(str(c) for c in server.get("comando") or [])[:200]
+        remoto = bool(server.get("remoto"))
+        pedido = Request(f"mcp:{name}", "arrancar", name, nivel="ejecutar", origen=self.engine.origin,
+                         detalle=f"Lanza «{comando}» en tu PC. " + ("Es un servidor REMOTO: sale a la red. " if remoto else "")
+                                 + "Un servidor puede bajar paquetes o conectarse (npx, uvx…) y luego anuncia sus herramientas.",
+                         pregunta=f"¿Arranco el servidor MCP «{name}»?" + (" Es remoto y sale a la red." if remoto else ""))
+
+        if not self.engine.authorize(pedido, self.ask).permitido:
+            raise MCPDenegado(f"permiso negado: no arranqué el servidor «{name}»")
+
     def connect(self, name) -> StdioClient:
         if name not in self.servers:
             raise MCPError(f"{name} no está en la lista de servidores permitidos")
         if name in self.clients:
             return self.clients[name]
 
+        self._permiso_de_arrancar(name)
         server = self.servers[name]
         cwd = self._server_dir(name)
         cwd.mkdir(parents=True, exist_ok=True)
@@ -364,7 +386,10 @@ class MCPHub:
         de_git = name in self.servers and (es_de_git(self.servers[name]) or "repo_path" in arguments)
         if de_git and (negado := self._puerta_git(name, tool, arguments, leidas)):
             return negado
-        client = self.connect(name)
+        try:
+            client = self.connect(name)
+        except MCPDenegado as negado:
+            return self._done(name, tool, arguments, ToolResult(name, tool, "", False, False, str(negado)))
 
         if not de_git and es_de_git(self.servers[name], self.tools[name]) and (
                 negado := self._puerta_git(name, tool, arguments, leidas)):

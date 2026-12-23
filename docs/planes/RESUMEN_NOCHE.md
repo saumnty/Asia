@@ -1,36 +1,40 @@
-# Resumen del segundo maratón del sábado 12-dic-2026
+# Resumen de la noche (18-dic, rama `laboratorio-plus`, desde `cifrado`)
 
-El anterior (mismo día): `RESUMEN_NOCHE_2026-12-12.md`. Sin push, nada instalado, sin red real ni puertos;
-`config/settings.json`, `defaults.json` y `memory/` sin tocar. Sonnet 5.5 hace todo; Opus 5.5 solo la revisión de la fase D.
+Sin push. `config/settings.json` sin tocar. Nada instalado ni descargado. Todo tras `asia_2_x`, simulado.
 
-## Fase A · Estabilidad (hecha)
-
-| # | Qué | Commit |
+## Qué se hizo (un commit por punto, con su prueba)
+| # | Punto | Resultado |
 |---|---|---|
-| 1 | `test_sandbox.py`: la prueba comparaba **todas** las `asia_sandbox_*` del temporal del sistema, así que cualquier otro proceso que usara el sandbox a la vez la rompía. `SandboxRunner` acepta una raíz temporal propia y la prueba mira solo la suya; dos pruebas nuevas | `e2d6425` |
+| 1 | Laboratorio / ingeniería inversa | `/laboratorio dinamico <ruta>` **prepara** un paquete (copia con nombre neutro + manifiesto) y no ejecuta nada; `scripts/x2/lab/frida_en_vm.ps1` (solo VM/emulador sin red), `frida_trace_*.js` (solo observan), `instalar_re.ps1` (simulacro por defecto). 2x_DISENO §24 |
+| 2 | Modelo sin censura | reservado **por código** a `/laboratorio explicar`: `providers/reservados.py` + guardia en `unload_others`, `warm()` y embedder; prueba de que ningún otro módulo lo nombra. §25 |
+| 3 | Shannon | mirror verificado (`ccd96a2`, AGPL-3.0); la nota cubre requisitos, licencia y convivencia; prueba de que nada suyo entra en el repo |
+| 4 | Cloudflare | `core/x2/cloudflare.py` simulado (entrada remota firmada, avisos, webhooks recogidos, AI Gateway con topes por función, Workers AI de respaldo, MCP solo lectura; el modo local lo corta todo) + `scripts/x2/cloudflare/`. §26 |
+| 5 | Revisión y pruebas | Opus 5.5: 0 altas, 5 medias, 9 bajas; arregladas (abajo) |
 
-Causa **deducida del código y reproducida con un proceso vecino simulado**; no pude saber cuál era el otro proceso esa noche.
+## Revisión de seguridad (Opus 5.5, solo lectura)
+Medias arregladas: «sin red» de la VM (IPv6, adaptadores solo-anfitrión), un único emulador con `adb -s`/`frida -D`, guardia del modelo reservado en `warm()` y en el embedder, worker con ruta firmada + nonce en KV + ventana de 60 s, prueba de Shannon que fallaba con su propio archivo. Bajas arregladas: `ts` NaN, dominio vacío, topes infinitos, costo no informado, avisos sin etiquetas, `query` fuera de lectura, huella del archivo al preparar, hash de la copia de trabajo, tope del log, nombre del modelo por base.
+Sin arreglar (diseño pendiente): la cola del Worker no guarda cuerpo/firma original (la respuesta de `/recoger` va firmada; el cliente que la verifique no existe aún).
 
-## Fase B · Limpieza y documentos (hecha)
+## pytest completo (`ollama ps` vacío antes)
+| Corrida | Resultado |
+|---|---|
+| con `--asia-2-x` | 8896 passed, 2 skipped, rc=0 (43 min) |
+| sin la bandera | 8896 passed, 2 skipped, rc=0 (45 min) |
 
-| # | Qué | Commit |
-|---|---|---|
-| 2 | `PLAN.md` borrado; referencias arregladas en B8_ORDEN, B8_ACTIVACION, scripts/b8/README, 2_0_PLAN, 2_0_FALTA, hoja de ruta y CONTEXTO. Los reportes históricos se dejan como estaban; el `PLAN.md` de `/m` es otra cosa | `097fd4c` |
-| 3 | INSTALAR_2.0, README, ARQUITECTURA, CONTEXTO y ROADMAP: flags apagados, Shannon, Dispositivos | `252f71a` |
-| 4 | Cuaderno de voz: los 8 arreglos, **sin ejecutar nada** (7 pruebas nuevas en `test_colab_voz_propia.py`) | `ef70672` |
-| 5 | Cuaderno del sistema: 7 borradores nuevos, índice y mapa | `7aa4643` |
-| 6 | PRUEBAS_SEMANA: R1–R6 y N1–N4 paso a paso para PowerShell 5 | `078def4` |
+## Partes y modelos
+| Parte | Modelo |
+|---|---|
+| Diseño, implementación, pruebas, arreglos, docs | Sonnet 5.5 |
+| Revisión de seguridad | Opus 5.5 (subagente, solo lectura) |
 
-**Ojo con el punto 4:** la hoja de ruta solo nombraba los arreglos; no encontré escrito qué falló en Colab. Los hice según
-lo que cada nombre implica en el código. Ver «Necesita tu sí».
+## Decisiones tomadas
+- Lo dinámico no corre en la PC: Asia solo prepara el paquete (un Job Object no aísla archivos ni red).
+- Frida y `cloudflared` no se instalan desde Asia; scripts en simulacro por defecto que piden `SI`.
+- Un texto con una clave dentro cuenta como «reservado» y no sale a AI Gateway (más estricto que solo redactar).
+- El modelo reservado se protege en `unload_others` (toda carga pasa por ahí), no solo en el redactor.
+- ARTEX sigue solo en papel (§3); no se tocó.
 
-## Necesita tu sí
-1. Cuaderno de voz: comparar mis 8 arreglos con lo que hiciste en Colab y decir cuál no coincide.
-   - checkpoint ald: un archivo a medias se borra y se baja otra vez; se lee desde el disco de Colab.
-   - espeakbridge: se comprueba tras compilar y se recompila si falta.
-   - max_time: al reanudar se suma el tiempo ya guardado en el checkpoint (si no, la sesión 2 pararía enseguida).
-   - Drive durante el entrenamiento: copia en un hilo, aunque no haya salida.
-   - «Ejecutar todas»: `DELETE_AUDIO = False` por defecto y el `git clone` no falla al repetir.
-   - val_mos: `mejor.ckpt` en Drive (otros ~850 MB); supuse que más alto es mejor.
-   - mezcla + A/B: sección 5b, mezcla 0,7 contra tu voz sola.
-   - inferencia: 0,5 / 1,35 / 0,6 escritos en el `.onnx.json`.
+## Para Santiago
+- Tus «sí» están en `FALTA_SANTIAGO.md` («Laboratorio+»): Frida en una VM, VM/emulador, objetivos, modelo definitivo y su medición, Cloudflare (cuenta, `cloudflared`, túnel, Access, acciones, tope de AI Gateway).
+- Cloudflare **no funciona de punta a punta**: falta el servidor HTTP de la entrada, el JWT de Access real y los clientes.
+- Sugerencia: `/compact` antes del siguiente prompt.

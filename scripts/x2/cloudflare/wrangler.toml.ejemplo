@@ -1,0 +1,11 @@
+# Plantilla: cópiala a wrangler.toml FUERA del repo. Sin secretos aquí (se ponen con `wrangler secret put`).
+name = "asia-avisos"
+main = "worker_avisos.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "COLA"
+id = "<ID-de-tu-KV>"
+
+[vars]
+DESTINO_AVISO = "https://<tu-servicio-de-notificaciones>/<tu-tema>"

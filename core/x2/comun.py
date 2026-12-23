@@ -7,6 +7,9 @@ from core.permissions import puente
 
 FLAG_APAGADO = "Esto es de 2.x: enciende asia_2_x en tu settings.json."
 MODO_LOCAL = "En modo local no sale nada a la red."
+# Sin esto, un modelo pequeño toma «Asia» por el continente (lo vimos en /debate y al crear un Word).
+CONTEXTO_ASIA = ("Contexto: «Asia» (A.S.I.A.) es el asistente de IA local del usuario, un proyecto de software en Python que "
+                 "corre en su computadora. No es el continente ni un lugar: si el pedido la menciona, habla de ese programa.")
 
 
 @dataclass

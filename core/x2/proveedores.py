@@ -6,7 +6,10 @@
 - Lo emocional y lo marcado como secreto nunca llega a un externo, aunque el motor dijera que sí.
 - Sin red real aquí: los proveedores los pone quien llama (en pruebas, falsos). Los errores no llevan contenido.
 """
-from providers.capa import Capa, ErrorProveedores
+import re
+import unicodedata
+
+from providers.capa import Capa, ErrorProveedores, Proveedor
 
 from core.x2 import comun
 
@@ -14,6 +17,139 @@ TOPE_MES = 5.0
 SOLO_LOCAL = frozenset({"emocional", "secreto", "secretos"})
 ETIQUETAS_APRENDIZAJE = frozenset({"publica"})
 ETIQUETAS_M = frozenset({"archivo"})
+
+
+GENERICO = "el usuario"
+
+
+def nombres_del_usuario(brain) -> list:
+    """Tu nombre para taparlo ante un externo: el de la memoria primero y luego los de settings["proveedores_2x"]["nombres"].
+    Se descartan los muy cortos y los que ya son el texto genérico («usuario»)."""
+    nombres = []
+
+    try:
+        propio = brain.memory.load().get("nombre")
+    except (AttributeError, OSError, ValueError, TypeError):
+        propio = None
+
+    config = brain.settings.get("proveedores_2x") if hasattr(brain.settings, "get") else None
+    extra = config.get("nombres") if isinstance(config, dict) else None
+
+    for n in [propio, *(extra if isinstance(extra, list) else [])]:
+        if isinstance(n, str) and len(n.strip()) >= 2 and _plano_texto(n) not in {"usuario", "el usuario"} \
+                and n.strip().lower() not in {x.lower() for x in nombres}:
+            nombres.append(n.strip())
+
+    return nombres
+
+
+def _plano(texto):
+    """(texto, mapa): en minúsculas, sin acentos ni caracteres invisibles y en forma NFKC; mapa[i] es la posición del
+    original de la letra i. Con un solo argumento devuelve solo el texto."""
+    salida, mapa = [], []
+
+    for i, c in enumerate(str(texto)):
+        for d in unicodedata.normalize("NFKC", c):
+            if unicodedata.category(d) == "Cf":
+                continue
+
+            for e in unicodedata.normalize("NFD", d.casefold()):
+                if not unicodedata.combining(e):
+                    salida.append(e)
+                    mapa.append(i)
+
+    return "".join(salida), mapa
+
+
+def _plano_texto(texto) -> str:
+    return _plano(texto)[0]
+
+
+def _partes(nombre) -> list:
+    """El nombre entero y cada una de sus palabras de 3 letras o más (con solo «Santy», un «Santy dijo» también cuenta)."""
+    llano = _plano_texto(nombre).split()
+    return [" ".join(llano), *[p for p in llano if len(p) >= 3 and len(llano) > 1]]
+
+
+def sin_nombre(texto, nombres) -> str:
+    """Cambia tu nombre por «el usuario», sin que importen mayúsculas, acentos, ancho completo, caracteres invisibles,
+    espacios o saltos de línea de más; también cada palabra suelta del nombre. Una letra pegada delante o detrás
+    lo hace parte de otra palabra y no se toca, pero «_», cifras y puntos sí cuentan como borde (notas_santy.txt)."""
+    texto = str(texto)
+    llano, mapa = _plano(texto)
+    rangos = []
+
+    for n in sorted(nombres, key=len, reverse=True):
+        for parte in sorted(set(_partes(n)), key=len, reverse=True):
+            if not parte:
+                continue
+
+            patron = r"\s+".join(re.escape(p) for p in parte.split())
+
+            for m in re.finditer(rf"(?<![^\W\d_]){patron}(?![^\W\d_])", llano):
+                rangos.append((mapa[m.start()], mapa[m.end() - 1] + 1))
+
+    fusion = []
+
+    for ini, fin in sorted(rangos):
+        if fusion and ini <= fusion[-1][1]:
+            fusion[-1] = (fusion[-1][0], max(fusion[-1][1], fin))
+        else:
+            fusion.append((ini, fin))
+
+    for ini, fin in reversed(fusion):
+        texto = texto[:ini] + GENERICO + texto[fin:]
+
+    return texto
+
+
+def con_nombre(texto, nombres) -> str:
+    """Lo contrario, al mostrar: «el usuario» vuelve a ser tu nombre (el primero, el de la memoria)."""
+    if not nombres:
+        return str(texto)
+
+    return re.sub(r"(?<!\w)el usuario(?!\w)", lambda _: nombres[0], str(texto), flags=re.IGNORECASE)
+
+
+def _sin_nombre_en(valor, nombres, nivel: int = 0):
+    """sin_nombre en cada texto de un valor (cadena, lista o diccionario); lo demás queda igual."""
+    if isinstance(valor, str):
+        return sin_nombre(valor, nombres)
+
+    if isinstance(valor, (list, tuple)) and nivel < 20:
+        return [_sin_nombre_en(v, nombres, nivel + 1) for v in valor]
+
+    if isinstance(valor, dict) and nivel < 20:
+        return {k: v if k in ("images", "id", "type") else _sin_nombre_en(v, nombres, nivel + 1) for k, v in valor.items()}
+
+    return valor
+
+
+class SinNombre(Proveedor):
+    """Envuelve a un proveedor externo: lo que sale lleva «el usuario» en vez de tu nombre y la respuesta lo recupera.
+    `nombres` es una función (se lee en cada envío, por si cambia la memoria)."""
+
+    def __init__(self, interior, nombres):
+        self.interior, self._nombres = interior, nombres
+        self.nombre, self.local = interior.nombre, interior.local
+
+    def __getattr__(self, atributo):                 # audita, ultimo_uso, etc.
+        return getattr(self.interior, atributo)
+
+    def disponible(self) -> bool:
+        return self.interior.disponible()
+
+    def enviado(self, mensajes) -> list:
+        """Lo que sale de verdad: tu nombre tapado (también en `name`, `tool_calls` y partes) y, después, lo que el
+        proveedor de dentro tape por su cuenta (secretos). La Capa calcula de esto el hash de la bitácora."""
+        nombres = self._nombres()
+        limpios = [{k: v if k == "role" else _sin_nombre_en("" if k == "content" and v is None else v, nombres)
+                    for k, v in m.items()} for m in mensajes]
+        interior = getattr(type(self.interior), "enviado", None)
+        return interior(self.interior, limpios) if callable(interior) else limpios
+
+    def completar(self, mensajes, **opciones) -> str:
+        return con_nombre(self.interior.completar(self.enviado(mensajes), **opciones), self._nombres())
 
 
 def config_segura(config=None) -> dict:

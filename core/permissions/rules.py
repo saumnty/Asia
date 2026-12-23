@@ -101,6 +101,10 @@ def level_of(tool: str, action: str, level=None) -> str:
     if (tool.split(":", 1)[0], action) in (("skill", "aprobar"), ("mcp", "autorizar")):
         return EJECUTAR
 
+    # 2.x: cifrar y descifrar escriben un archivo nuevo al lado (no salen a la red).
+    if tool in ("x2-llavero", "x2-cifrado-borrar") or tool == "archivo" and action in ("cifrar", "descifrar"):
+        return ESCRIBIR
+
     # Lo desconocido se trata como lo más delicado que no cuesta dinero.
     return RED
 
@@ -161,6 +165,14 @@ class Request:
 
     @property
     def reversible(self) -> bool:
+        # Cifrar y descifrar solo agregan un archivo al lado: /deshacer lo quita. El llavero (abrir, crear, agregar) no
+        # destruye nada; solo «olvidar» sí, y sigue avisando.
+        if self.herramienta == "archivo" and self.accion in ("cifrar", "descifrar"):
+            return self.level == ESCRIBIR
+
+        if self.herramienta == "x2-llavero":
+            return self.accion != "olvidar"
+
         return self.accion in REVERSIBLE_ACTIONS and self.level == ESCRIBIR
 
 

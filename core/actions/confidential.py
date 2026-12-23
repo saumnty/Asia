@@ -13,7 +13,7 @@
 """
 from core.actions.models import command_text, set_session
 from core.audit import summary as audit_summary
-from core.confidential import LOCAL_MODE, NORMAL_MODE, OPEN_MODE, is_open_mode
+from core.confidential import LOCAL_MODE, NORMAL_MODE, OPEN_MODE, exportable_en_sesion, is_local_mode, is_open_mode
 from core.permissions import puente
 from core.provenance import labels_of
 
@@ -23,6 +23,10 @@ AUTHORIZE_PHRASES = {
 }
 CONFIRM_PHRASES = {"confirmar envio", "confirmo envio", "confirmo el envio", "confirmar el envio"}
 CANCEL_PHRASES = {"cancelar envio", "cancela el envio", "cancelar el envio"}
+SESSION_PHRASES = {"permitir envios esta sesion", "permite envios esta sesion", "permitir envios en esta sesion",
+                   "permite los envios de esta sesion", "permitir los envios de esta sesion"}
+SESSION_CONFIRM_PHRASES = {"confirmar envios de esta sesion", "confirmo envios de esta sesion", "confirmar envios de la sesion"}
+SESSION_OFF_PHRASES = {"no permitir envios", "quitar envios de la sesion", "quita los envios de la sesion", "no permitas envios"}
 LOCAL_PHRASES = {"modo local", "activa el modo local", "pasa a modo local"}
 NORMAL_PHRASES = {
     "modo normal", "sal del modo local", "salir del modo local", "desactiva el modo local",
@@ -51,6 +55,9 @@ def confidential_command(text: str):
         ("authorize", AUTHORIZE_PHRASES),
         ("confirm", CONFIRM_PHRASES),
         ("cancel", CANCEL_PHRASES),
+        ("session", SESSION_PHRASES),
+        ("session_confirm", SESSION_CONFIRM_PHRASES),
+        ("session_off", SESSION_OFF_PHRASES),
         ("local", LOCAL_PHRASES),
         ("normal", NORMAL_PHRASES),
         ("open", OPEN_PHRASES),
@@ -92,9 +99,22 @@ class ConfidentialActions:
         if name == "audit":
             return audit_summary()
 
+        if name == "session":
+            return self.prepare_session(router)
+
+        if name == "session_confirm":
+            return self.confirm_session(router)
+
+        if name == "session_off":
+            router.pending_session = False
+            exportable_en_sesion(False)
+            return "Listo: nada de lo que tecleas sale a un proveedor externo sin tu sí en cada envío."
+
         if name == "local":
             set_session(confidential_mode=LOCAL_MODE)
             router.pending_authorization = None
+            router.pending_session = False
+            exportable_en_sesion(False)
             return (
                 "Modo local: no sale nada de esta máquina, ni la memoria ni lo que "
                 'escribas, hasta que escribas "modo normal" o salgas de Asia.'
@@ -114,6 +134,39 @@ class ConfidentialActions:
             "Modo normal: lo que escribes puede ir a un proveedor externo si lo usas; "
             "archivos, adjuntos, RAG (salvo fuentes públicas), proyecto y memoria siguen sin salir sin tu autorización."
         )
+
+    def prepare_session(self, router):
+        """«permitir envíos esta sesión»: un sí que vale hasta que cierres Asia (o digas «modo local» o «no permitir envíos»)."""
+        if is_local_mode(self.settings):
+            return 'Estás en modo local: no sale nada de esta máquina. Escribe "modo normal" y luego "permitir envíos esta sesión".'
+
+        if is_open_mode(self.settings) or exportable_en_sesion():
+            return "Ya está permitido en esta sesión. \"no permitir envíos\" lo quita."
+
+        provider = self.settings.get("default_provider", "gemini")
+        vetoed = puente.vetado("enviar", provider if provider != "ollama" else "gemini", frozenset({"usuario"}),
+                               settings=getattr(self, "settings", None))
+
+        if vetoed:
+            return vetoed
+
+        router.pending_session = True
+        return ("Dejaré salir a un proveedor externo (Gemini u otro) lo que tecleas, sin preguntarte en cada envío, hasta que cierres Asia. "
+                "Siguen sin salir la memoria, los archivos, las rutas, lo que se oyó en una reunión y lo emocional; los secretos se redactan "
+                'y cada envío queda en la bitácora. Escribe "confirmar envíos de esta sesión" para aceptar; "no permitir envíos" lo quita.')
+
+    def confirm_session(self, router):
+        if not getattr(router, "pending_session", False):
+            return 'No hay nada por confirmar. Primero escribe "permitir envíos esta sesión".'
+
+        router.pending_session = False
+
+        if is_local_mode(self.settings):
+            return 'Estás en modo local: no lo activo. Escribe "modo normal" y vuelve a pedirlo.'
+
+        exportable_en_sesion(True)
+        puente.resuelto("enviar", "sesion", True, etiquetas=frozenset({"usuario"}), settings=getattr(self, "settings", None))
+        return 'Listo: lo que tecleas puede salir a un proveedor externo hasta que cierres Asia. "no permitir envíos" lo quita.'
 
     def prepare_send(self, router):
         """"envía esto a Gemini". Con el flag asia_2_0, una regla prohibido o el modo local lo paran ya al

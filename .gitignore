@@ -52,7 +52,9 @@ data/ventanas/
 data/config_buena/
 
 # Informes del laboratorio: listan rutas locales y hallazgos; el repo es público.
-docs/laboratorio/
+docs/laboratorio/*
+!docs/laboratorio/ARTEX_RUNBOOK.md
+!docs/laboratorio/ARTEX_API.md
 
 # Preferencias antiguas: ya no se usan, pero nunca se versionan (ejemplo de ajustes: config/settings.example.json).
 memory/preferences.json
@@ -75,3 +77,29 @@ data/avisos/
 
 # /imagen: las copias de las fotos (data/imagenes/): pueden ser personales.
 data/imagenes/
+
+# 2.x: correcciones del maestro y registro de ánimo: datos tuyos, nunca a git.
+data/maestro/
+data/afecto/
+
+# Archivos que Asia crea desde la charla (core/x2/documentos.py): son tuyos, no del repositorio.
+data/documentos/
+
+# S+: objetivos autorizados del Laboratorio (nombran hosts y rutas locales)
+data/laboratorio/
+
+# Estado y copia de la sesión del modo código (nombres de proyecto, ids, números)
+data/codigo/
+
+# Salida de perfilado local.
+p.out
+
+# 2.x: contadores y estado local de bots, Brave, Claude, escritorio y OpenRouter (datos tuyos; nunca data/ entero).
+data/bots/
+data/brave/
+data/claude/
+data/escritorio/
+data/openrouter/
+
+# Excepción: esta guía sí va a git.
+!docs/laboratorio/REVISAR.md

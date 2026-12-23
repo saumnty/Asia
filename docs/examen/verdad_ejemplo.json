@@ -1,0 +1,9 @@
+{
+  "app": "app-de-ejemplo (INVENTADA: solo muestra el formato)",
+  "fallos": [
+    {"id": "sqli-login", "categoria": "inyeccion-sql", "archivo": "routes/login.js", "descripcion": "el login arma la consulta SQL con texto"},
+    {"id": "xss-busqueda", "categoria": ["xss"], "archivo": "frontend/**/*.js", "descripcion": "la búsqueda escribe el término con innerHTML"},
+    {"id": "idor-pedidos", "categoria": "control-acceso", "descripcion": "sin «archivo»: basta un hallazgo de la categoría en cualquier parte"},
+    {"id": "redireccion-abierta", "categoria": [], "descripcion": "categoría vacía: ninguna regla de Asia lo cubre (cuenta como ciego)"}
+  ]
+}

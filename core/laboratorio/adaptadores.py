@@ -383,9 +383,22 @@ def planear_pip_audit(repo: Path):
     return Plan(ORDEN_PIP_AUDIT, alcance, tuple(lineas), "; ".join(parcial))
 
 
-def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool) -> bool:
+def vedadas_de(repo) -> tuple:
+    """Subcarpetas de un repo del laboratorio que no se leen como código (p. ej. data/ de ARTEX). Sin asia_2_x o fuera del registro, ()."""
+    try:
+        from core.x2.lab import arrancador
+
+        return tuple(v.lower() for v in arrancador.vedadas_del_repo(repo))
+    except Exception:
+        return ("data",)            # falla cerrado: ante un error, data/ no se lee
+
+
+def _fuera(camino, nombre: str, relativa: str, es_carpeta: bool, vedadas=()) -> bool:
     """Si esa entrada se deja fuera. relativa: desde la raíz del repo, con "/"."""
     corto = nombre.lower()
+
+    if es_carpeta and relativa.lower() in vedadas:
+        return True
 
     if corto in ENTORNOS:
         # Un enlace con ese nombre se deja fuera sin mirar dentro (seguirlo podría contactar \\host\share).
@@ -399,6 +412,7 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None, enlaces: list |
     contenga algo de FUERA (o un archivo mayor que max_bytes) se abre y se listan sus partes. Los enlaces no se
     siguen; si se pasa enlaces, recibe sus nombres."""
     grandes = 0
+    vedadas = vedadas_de(repo)
 
     def recorrer(carpeta: Path, relativa: str):
         """(rutas que cubren la carpeta, True si va entera)."""
@@ -410,7 +424,7 @@ def rutas_del_proyecto(repo: Path, max_bytes: int | None = None, enlaces: list |
             es_carpeta = entrada.is_dir(follow_symlinks=False)
             camino = Path(entrada.path)
 
-            if _fuera(entrada.path, entrada.name, nombre, es_carpeta):
+            if _fuera(entrada.path, entrada.name, nombre, es_carpeta, vedadas):
                 entera = False
             # Un enlace o una unión: su destino puede estar fuera del repo (lstat antes que resolve, que lo sigue).
             elif _enlace(entrada.path) or os.path.normcase(str(camino.resolve())) != os.path.normcase(
@@ -442,6 +456,8 @@ def _sin_seguir(enlaces: list, tope: int = 10) -> str:
 
 def _excluidas_en(repo: Path):
     """Las carpetas del repo que se dejan fuera, estén a la profundidad que estén (sin entrar en ellas)."""
+    vedadas = vedadas_de(repo)
+
     for actual, subcarpetas, _ in os.walk(repo):
         relativa = Path(actual).relative_to(repo).as_posix()
         quedan = []
@@ -449,7 +465,7 @@ def _excluidas_en(repo: Path):
         for sub in sorted(subcarpetas):
             nombre = sub if relativa == "." else f"{relativa}/{sub}"
 
-            if _fuera(os.path.join(actual, sub), sub, nombre, True):
+            if _fuera(os.path.join(actual, sub), sub, nombre, True, vedadas):
                 yield nombre
             elif not _enlace(os.path.join(actual, sub)):     # os.walk de 3.11 entra en una unión: no se sigue
                 quedan.append(sub)

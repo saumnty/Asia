@@ -41,6 +41,9 @@ def test_recorrido_completo_con_el_servidor_grabado(config, capsys, respuesta):
     preguntas = []
 
     def ask(pregunta, detalle=""):
+        if "¿Arranco el servidor MCP" in pregunta:           # arrancar el servidor se pregunta antes de todo; aquí siempre sí
+            return "sí", "texto"
+
         preguntas.append(pregunta)
         return respuesta, "texto"
 

@@ -129,7 +129,8 @@ def test_sin_la_opcion_de_wikipedia_sin_preguntar_no_sale():
     brain = make_brain(web)
     brain.settings = type("S", (Settings,), {"values": {**Settings.values, "web": {}}})()
 
-    assert fallback(brain, prompts.NOT_FOUND_IN_WIKIPEDIA) == prompts.NOT_FOUND_IN_WIKIPEDIA
+    respuesta = fallback(brain, prompts.NOT_FOUND_IN_WIKIPEDIA)
+    assert respuesta.startswith(prompts.NOT_FOUND_IN_WIKIPEDIA) and wikipedia_dual.SIN_SI in respuesta        # dice que falta tu sí
     assert web.urls == []
 
 

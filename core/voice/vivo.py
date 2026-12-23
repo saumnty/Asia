@@ -3,7 +3,8 @@
 Hoy Z3 graba hasta un silencio, Enter o el tope y solo entonces transcribe. Aquí se va transcribiendo **por tramos**,
 cortados por las pausas, y cada tramo se enseña en la terminal cuando está listo, marcado «sin revisar». Este módulo
 es solo la lógica y se prueba con audio simulado (archivos WAV de prueba o tramos generados): **no abre el micrófono,
-no carga Whisper y no está enganchado al launcher** (hacerlo es otro «sí»: carga un modelo).
+no carga Whisper y el launcher lo engancha (15-dic) solo con asia_2_x, en /silencio y con la opción texto_en_vivo_2x**
+(apagada por defecto); usa el Whisper que la reunión ya tiene, sin cargar otro.
 
 Reglas:
 - **Sin audio en disco.** El búfer vive en memoria y se vacía tras cada tramo; nada se escribe.
@@ -26,6 +27,7 @@ from core import flag_2x
 from core.voice.audio import FRAME, SAMPLE_RATE
 from core.voice.stt import is_hallucination
 
+CLAVE = "texto_en_vivo_2x"        # opción de settings.json; apagada por defecto
 MARCA = "🎧"
 SIN_REVISAR = "sin revisar"
 PAUSA_MS = 600                  # silencio que cierra un tramo
@@ -67,6 +69,21 @@ class EnergiaVAD:
     def probabilidad(self, frame) -> float:
         rms = float(np.sqrt(np.mean(np.square(np.asarray(frame, dtype=np.float32))))) if len(frame) else 0.0
         return 1.0 if rms >= self.umbral else 0.0
+
+
+def enganche(settings, silencio: bool, transcribir=None, emitir=print, **opciones):
+    """El punto de unión para cuando se cablee: (TextoEnVivo, "") o (None, motivo). Su feed() sirve de on_level de
+    VoiceSession.listen (lo que ya usa la reunión). Sin un transcriptor que dé quien llama no hace nada: aquí no se
+    carga Whisper."""
+    vale, motivo = permitido(settings, silencio)
+
+    if not vale:
+        return None, motivo
+
+    if transcribir is None:
+        return None, "Sin transcriptor conectado: no cargo Whisper."
+
+    return TextoEnVivo(transcribir, emitir, **opciones), ""
 
 
 def tramos_de_wav(ruta, frame=FRAME):

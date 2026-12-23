@@ -40,7 +40,8 @@ SUMMARY_CHARS = 400
 MIN_PARAGRAPH = 40
 MIN_ALONE = 6
 
-NOT_LOCAL = "No encontré «{name}» en la copia local de Wikipedia. No lo busqué en la web."
+NOT_LOCAL = ("No encontré «{name}» en la copia local de Wikipedia. No lo busqué en la web: no consulto sin tu sí "
+             "(/wikipedia sesion lo deja libre hasta que cierres Asia).")
 LOCAL_OFFLINE = "No encontré «{name}» en la copia local de Wikipedia."
 NOT_ANYWHERE = "No encontré «{name}» en la Wikipedia, ni en la copia local ni en la web."
 # Sin copia local que mirar, no se dice que se miró.
