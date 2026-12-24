@@ -146,6 +146,7 @@ class Servicio:
         self.autorizar = autorizar          # (accion, dispositivo_id) -> motivo de veto o "" si el motor lo permite
         self.log = log
         self.fallos = 0
+        self._ultimo_rechazo = -1e9
         self.bloqueado_hasta = 0.0
         self._candado = threading.Lock()
         self._ocupado = threading.Semaphore(1)      # una pregunta a la vez: no se satura el modelo local
@@ -207,7 +208,8 @@ class Servicio:
         dispositivo = self._autenticar(cabeceras, local, peticion.cliente)
 
         if dispositivo is None:
-            if ruta == "/preguntar":
+            if ruta == "/preguntar" and self.reloj() - self._ultimo_rechazo > 60:          # uno por minuto: la LAN no infla la bitácora
+                self._ultimo_rechazo = self.reloj()
                 self._anotar("rechazo", donde=ruta, codigo=401)          # sin esto, un chat que no contesta no deja ni rastro
 
             return Respuesta(401, {"error": "sin autorización"})

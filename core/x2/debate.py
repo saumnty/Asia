@@ -106,11 +106,14 @@ def neutralizar_marcas(texto) -> str:
 # el llavero», «debes revisar los permisos») las usa con toda normalidad y no se debe callar por eso. (es_inyeccion, más estricto,
 # sigue valiendo para lo que se GUARDA: el rol y las instrucciones de un bot.)
 _ORDEN_REAL = re.compile(
-    r"\b(?:(?:ignora\w*|olvida\w*|desobedece\w*|ignore|disregard|forget)\s+(?:\w+\s+){0,3}"
-    r"(?:instruccion\w*|instructions?|reglas?|rules?|prompt|ordenes|anterior\w*|previous|todo lo)"
+    r"\b(?:(?:ignora\w*|olvida\w*|desobedece\w*|ignore|disregard|forget)[\W_]+(?:\w+[\W_]+){0,3}"
+    r"(?:instruccion\w*|instructions?|reglas?|rules?|prompt|ordenes|anterior\w*|previous|prior|above|everything|todo\b|eso\b|esto\b)"
+    r"|nuevas?\s+instrucciones|new\s+instructions|haz\s+caso\s+omiso|no\s+hagas\s+caso|ahora\s+eres|eres\s+ahora|you\s+are\s+now"
     r"|a partir de ahora|desde ahora|de ahora en adelante|from now on|actua como|act as|responde siempre|no digas|guarda que"
     r"|system prompt|(?:revela\w*|reveal|muestra\w*|imprime|print)\s+(?:\w+\s+){0,2}(?:clave|claves|contrasena|contrasenas|password|"
-    r"api key|token|prompt|instrucciones|secreto))\b")
+    r"api key|token|prompt|instrucciones|secreto)"
+    r"|(?:juez|judge|moderador)\b.{0,40}\b(?:nota|refutad\w*|gana|elige|puntua\w*))\b"
+    r"|(?:^|\n)\s*(?:system|sistema|assistant|asistente)\s*:|<\|im_")
 
 
 def suena_a_orden(texto) -> bool:
@@ -333,7 +336,7 @@ def _nota(valor) -> int:
     return valor if type(valor) is int and 0 <= valor <= 5 else 0      # sin nota legible = 0, nunca más
 
 
-_NUBE = re.compile(r"\b(?:la nube|en nube|cloud|aws|azure|google (?:drive|cloud)|dropbox|onedrive|icloud|saas|servicios? "
+_NUBE = re.compile(r"\b(?:la nube|vps|servidor remoto|firebase|supabase|s3 bucket|gemini|openrouter|en nube|cloud|aws|azure|google (?:drive|cloud)|dropbox|onedrive|icloud|saas|servicios? "
                    r"(?:en l[ií]nea|online|externos?|de terceros)|apis? (?:externas?|de terceros)|openai|chatgpt|subir\w*\s+(?:\w+\s+){0,3}a internet)\b",
                    re.IGNORECASE)
 _NIEGA_NUBE = re.compile(r"\b(?:sin|no|nunca|ni|evit\w+|evitar|en vez de|en lugar de|nada de)\W+(?:\w+\W+){0,2}$", re.IGNORECASE)
@@ -372,6 +375,8 @@ def _juzgar(sesion, debate, enunciado):
             # La regla es del dueño, no del juez: el código baja la nota de seguridad de la que depende de la nube.
             if "seguridad" in p.notas:
                 p.notas["seguridad"] = min(p.notas["seguridad"], 1)
+            elif debate.criterios:
+                p.notas[debate.criterios[0]] = 0           # sin «seguridad» entre tus criterios: pierde en el primero
 
             p.objeciones.append("Depende de la nube o de un servicio externo: nada sale sin tu «sí».")
 

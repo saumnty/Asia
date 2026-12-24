@@ -39,3 +39,10 @@ def test_usa_la_nube_no_se_dispara_por_decir_que_se_evita():
     assert d.usa_la_nube("Respaldo en OneDrive cada noche.") and d.usa_la_nube("Usa un servicio en línea de copias.")
     assert not d.usa_la_nube("Todo local, sin la nube.") and not d.usa_la_nube("Evita Dropbox y guarda en un disco externo.")
     assert not d.usa_la_nube("Copia a un disco externo cada semana.")
+
+
+def test_sin_seguridad_entre_los_criterios_la_nube_pierde_en_el_primero(tmp_path):
+    veredicto = [{"letra": x, "refutada": False, "motivo": "m", "costo": 5, "simplicidad": 3, "objeciones": []} for x in "ABCD"]
+    guion = Guion(veredicto, propuestas={"costo": "Usa Firebase para guardar las copias."})
+    hecho, _ = debate(tmp_path, None, guion=guion, enfoques=list(d.ENFOQUES), criterios=["costo", "simplicidad"])
+    assert hecho.propuestas[0].notas["costo"] == 0 and hecho.ganadora.letra != "A"

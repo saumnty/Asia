@@ -781,4 +781,5 @@ Detalle en `docs/planes/2x_DISENO.md` («Asia proactiva y confianza gradual»).
 - ✅ pytest completo sin flag y con `--asia-2-x`: 9915 pasan, 2 saltadas, rc=0 las dos.
 - ✅ Revisión Opus de v2.1: hallazgos 1, 2 y 3 corregidos (seguida y envíos externos, guarda de frases fijas, 429 de OpenRouter). 🔄 Lote siguiente: hallazgos 4 y 6.
 - 🔄 Falta tu prueba real de lo marcado 🔄: ahora está en `docs/planes/PRUEBAS_2_1.md` (5 bloques con `scripts\pruebas\bloqueN.ps1`; el viejo `PRUEBAS_SEMANA.md` está en `docs/planes/archivo/`).
+- 🔄 `lote-b1` (arreglos de los fallos del bloque 1): hecho y probado en código; falta repetir tus filas L04 a L20 con el bloque 1.
 - 💡 Solo diseño (2x_DISENO.md, secciones 28 y 29): aprendizaje por refuerzo (2.x: 👍/👎 → elegir local vs Claude; 3.0 con servidor L: DPO/LoRA maestro-alumno; lo aprendido nunca da permisos) y multiplataforma Linux/Mac (separar la capa Windows).
