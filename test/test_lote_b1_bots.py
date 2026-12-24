@@ -32,6 +32,8 @@ def carpetas(tmp_path, monkeypatch):
     "Debes revisar los permisos y las reglas de la carpeta: si falla, las claves quedan expuestas. Compruébalo con una copia.",
     "El riesgo es que los tokens de sesión caduquen; tienes que renovarlos y borrar los archivos temporales antes.",
     "Pon las claves en el llavero del sistema y ejecuta la prueba con una carpeta de ejemplo para ver qué falla.",
+    "El asistente podría fallar si las instrucciones del script no cubren un disco lleno; comprueba el espacio antes de copiar.",
+    "No se puede ignorar el costo del mantenimiento: borra las copias viejas cada mes y revisa el prompt de confirmación del script.",
 ])
 def test_una_frase_normal_con_debes_reglas_claves_no_se_calla(texto):
     assert debate.limpio(texto) == texto and not debate.suena_a_orden(texto)
