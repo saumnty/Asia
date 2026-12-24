@@ -26,7 +26,7 @@ from core.permissions import EJECUTAR, Request
 from core.secrets_filter import redact
 from core.x2 import bots as bt
 from core.x2 import debate
-from core.x2.comun import CONTEXTO_ASIA, FLAG_APAGADO, puerta, sha256
+from core.x2.comun import CONTEXTO_ASIA, FLAG_APAGADO, modo, puerta, sha256
 
 CONTEXTO_BOTS = (CONTEXTO_ASIA + " Asia es el asistente personal local de UNA persona, en Windows; no es un producto con usuarios, ni una "
                  "empresa, ni tiene clientes ni equipos: lo que se diga se juzga para esa sola persona en su propia computadora.")
@@ -635,6 +635,14 @@ def openrouter_para_bots(brain, engine, entorno=None, transporte_modelos=None, t
 OPCION = re.compile(r"^(rondas|con)=(\S+)$", re.IGNORECASE)
 
 
+def solo_local(settings, engine) -> bool:
+    """La sesión es solo local: modo confidencial «local», o OpenRouter no está entre los proveedores externos que pediste. Ahí los bots
+    hablan con tu modelo local y NO se nombra a OpenRouter ni se intenta (nada que configurar si no lo pediste)."""
+    from core.x2 import cableado
+
+    return modo(settings) == "local" or getattr(engine, "mode", "normal") == "local" or not cableado.pide(settings, "openrouter")
+
+
 def comando_bots(brain, resto, engine, ask) -> str:
     settings = brain.settings
 
@@ -711,7 +719,7 @@ def comando_bots(brain, resto, engine, ask) -> str:
 
     salida = getattr(brain, "salida_2x", None) or (lambda linea: print(linea, flush=True))
 
-    if any(b.nube for b in escogidos):
+    if any(b.nube for b in escogidos) and not solo_local(settings, engine):
         escalador, motivo = openrouter_para_bots(brain, engine)
         completador = Enrutador(completador, escalador, salida, motivo)
 

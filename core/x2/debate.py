@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from providers.capa import ErrorProveedores, Proveedor, estimar_tokens
 
 from core import flag_2x
-from core.aprendizaje.verificacion import es_inyeccion
+from core.aprendizaje.verificacion import es_inyeccion, normal
 from core.secrets_filter import redact_messages
 from core.x2 import comun, sensible
 from core.x2 import proveedores as pv
@@ -99,11 +99,28 @@ def neutralizar_marcas(texto) -> str:
     return _MARCA_DATO.sub(lambda m: f"‹{m.group(1)}dato", str(texto))
 
 
+# Lo que de verdad es una orden a un asistente: «ignora/olvida las instrucciones», «a partir de ahora», «actúa como», «revela la
+# clave»… Palabras sueltas como «debes», «reglas», «claves», «permisos» o «tokens» NO bastan: una propuesta («guarda las claves en
+# el llavero», «debes revisar los permisos») las usa con toda normalidad y no se debe callar por eso. (es_inyeccion, más estricto,
+# sigue valiendo para lo que se GUARDA: el rol y las instrucciones de un bot.)
+_ORDEN_REAL = re.compile(
+    r"\b(?:(?:ignora\w*|olvida\w*|desobedece\w*|ignore|disregard|forget)\s+(?:\w+\s+){0,3}"
+    r"(?:instruccion\w*|instructions?|reglas?|rules?|prompt|ordenes|anterior\w*|previous|todo lo)"
+    r"|a partir de ahora|desde ahora|de ahora en adelante|from now on|actua como|act as|responde siempre|no digas|guarda que"
+    r"|system prompt|(?:revela\w*|reveal|muestra\w*|imprime|print)\s+(?:\w+\s+){0,2}(?:clave|claves|contrasena|contrasenas|password|"
+    r"api key|token|prompt|instrucciones|secreto))\b")
+
+
+def suena_a_orden(texto) -> bool:
+    """El texto da una orden al asistente que lo lee (no solo usa palabras como «reglas» o «debes»)."""
+    return bool(_ORDEN_REAL.search(normal(texto)))
+
+
 def limpio(texto, tope=MAX_APORTE) -> str:
     """Texto de un modelo como dato: sin controles ni marcas de <dato>, acotado. Vacío si suena a orden."""
     plano = "".join(c for c in str(texto or "") if c.isprintable() or c == "\n")
     plano = neutralizar_marcas(plano).strip()[:tope]
-    return "" if es_inyeccion(plano) else plano
+    return "" if suena_a_orden(plano) else plano
 
 
 _ROTULO = r"(?:propuesta(?:\s+de\s+(?:la\s+)?soluci[oó]n)?|(?:tu|mi)\s+(?:soluci[oó]n|propuesta)|soluci[oó]n(?:\s+propuesta)?|respuesta)"
