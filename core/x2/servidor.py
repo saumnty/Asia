@@ -207,6 +207,9 @@ class Servicio:
         dispositivo = self._autenticar(cabeceras, local, peticion.cliente)
 
         if dispositivo is None:
+            if ruta == "/preguntar":
+                self._anotar("rechazo", donde=ruta, codigo=401)          # sin esto, un chat que no contesta no deja ni rastro
+
             return Respuesta(401, {"error": "sin autorización"})
 
         with self._candado:
@@ -224,6 +227,7 @@ class Servicio:
         veto = self.autorizar(f"{metodo} {ruta}", dispositivo["id"]) if self.autorizar and ruta in ("/preguntar", "/forma") else ""
 
         if veto:
+            self._anotar("veto", donde=ruta, codigo=403, motivo=veto)
             return Respuesta(403, {"error": str(veto)[:160]})
 
         if (metodo, ruta) == ("POST", "/forma"):
@@ -340,9 +344,16 @@ class Servicio:
             self.bus.publicar("estado", {"estado": "pensando"})
             self._anotar("pregunta", id=(dispositivo or {}).get("id", ""), largo=len(texto))
             respuesta = str(self.preguntar(texto))
+
+            if not respuesta.strip():
+                # Una burbuja vacía parece que Asia no contesta: se dice que no hubo texto.
+                self._anotar("sin_texto", donde="/preguntar")
+                respuesta = "No tengo respuesta para eso ahora: mira la terminal de Asia por si pasó algo."
+
             self.bus.publicar("estado", {"estado": "hablando"})
             return Respuesta(200, {"respuesta": respuesta})
-        except Exception:
+        except Exception as error:
+            self._anotar("error", donde="/preguntar", codigo=500, tipo=type(error).__name__)
             return Respuesta(500, {"error": "no pude contestar"})
         finally:
             self._ocupado.release()

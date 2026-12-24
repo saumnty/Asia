@@ -52,10 +52,18 @@ async function enviar(ev) {
   ev.preventDefault();
   const texto = $("texto").value.trim(); if (!texto || enChat) return;
   $("texto").value = ""; mensaje("yo", texto); enChat = true; ponerEstado("pensando");
-  const r = await api("/preguntar", { texto });
-  if (r.ok) { mensaje("asia", r.datos.respuesta || ""); ponerEstado("hablando"); await new Promise(f => setTimeout(f, Math.min(6000, 800 + (r.datos.respuesta || "").length * 25))); }
-  else { mensaje("asia", r.datos.error || "No pude contestar."); ponerEstado("error"); }
-  enChat = false; ponerEstado("libre");
+  const espera = document.createElement("div"); espera.className = "msg asia"; espera.textContent = "Pensando… tu modelo local puede tardar varios minutos."; $("chat").append(espera);
+  try {
+    const r = await api("/preguntar", { texto });
+    espera.remove();
+    if (r.ok) { mensaje("asia", r.datos.respuesta || "(sin texto)"); ponerEstado("hablando"); await new Promise(f => setTimeout(f, Math.min(6000, 800 + (r.datos.respuesta || "").length * 25))); }
+    else { mensaje("asia", r.datos.error || ("No pude contestar (código " + r.estado + ").")); ponerEstado("error"); }
+  } catch (e) {
+    // Sin esto, un corte de la conexión dejaba el chat mudo y bloqueado para siempre (enChat nunca volvía a false).
+    espera.remove(); mensaje("asia", "No pude hablar con el servicio de Asia. ¿Sigue encendido? En la terminal: /servidor estado, y /escritorio para abrirlo de nuevo."); ponerEstado("error");
+  } finally {
+    enChat = false; ponerEstado("libre");
+  }
 }
 
 async function canjear() {
