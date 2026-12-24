@@ -77,7 +77,7 @@ def test_sin_el_flag_es_el_mensaje_de_siempre_y_ni_mira_ventanas(tmp_path, monke
     assert tool.start("Chrome", "chrome") == "Abriendo Chrome." and api.esperas == 0
 
 
-@pytest.mark.parametrize("comando", ["spotify:", "calc", "desconocida"])
+@pytest.mark.parametrize("comando", ["spotify:", "desconocida"])
 def test_lo_que_no_se_sabe_identificar_no_afirma_nada(tmp_path, monkeypatch, comando):
     api = Escritorio()
 
@@ -139,3 +139,21 @@ def test_sin_ajustes_puestos_por_brain_lee_los_de_asia(tmp_path, monkeypatch, fl
     SettingsManager().set("asia_2_x", True)
 
     assert tool.start("Chrome", "chrome") == "Abrí Chrome: apareció su ventana."
+
+
+def test_la_calculadora_se_verifica_aunque_calc_exe_se_haga_a_un_lado(tmp_path, monkeypatch):
+    nueva = FakeWindow(7, 77, "CalculatorApp.exe", title="Calculadora")
+    api = Escritorio(nueva=nueva)
+
+    assert herramienta(tmp_path, api, monkeypatch=monkeypatch).start("la calculadora", "calc") == \
+        "Abrí la calculadora: apareció su ventana."
+
+
+def test_si_la_calculadora_no_aparece_lo_dice_en_vez_de_afirmar_que_se_abrio(tmp_path, monkeypatch):
+    texto = herramienta(tmp_path, Escritorio(), monkeypatch=monkeypatch).start("la calculadora", "calc")
+    assert texto == "Lancé la calculadora, pero no vi su ventana en 6 s. Puede tardar; si no aparece, dímelo."
+
+
+def test_identidad_de_calc_es_la_de_todos_sus_nombres():
+    quien = av.identidad("calc", lambda c: r"C:\Windows\System32\calc.exe")
+    assert quien[0] == "alguno" and {"calculatorapp.exe", "calc.exe"} <= set(quien[1])

@@ -11,7 +11,10 @@ from core import hide_windows as hw
 ESPERA_S = 6.0
 PASO_S = 0.4
 # Apps cuya ventana no es la del .exe que se lanza (Windows abre otro proceso): no se verifican.
-SIN_VERIFICAR = frozenset({"calc.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "wt.exe", "mspaint.exe", "snippingtool.exe"})
+SIN_VERIFICAR = frozenset({"cmd.exe", "powershell.exe", "pwsh.exe", "wt.exe", "mspaint.exe", "snippingtool.exe"})
+# «calc» abre un .exe que se hace a un lado: la ventana es de la Calculadora de la tienda (CalculatorApp.exe, dentro de un marco de
+# Windows) o, en equipos viejos, de calc.exe / win32calc.exe. Se vigilan todos esos nombres.
+ALIAS = {"calc.exe": frozenset({"calculatorapp.exe", "calculator.exe", "win32calc.exe", "calc.exe"})}
 APPS_FOLDER = re.compile(r"^\s*(?:explorer(?:\.exe)?\s+)?shell:AppsFolder[/\\](?P<id>[^\s!]+)(?:!\S*)?\s*$", re.IGNORECASE)
 NUEVA, YA_ESTABA, NO_VISTA = "nueva", "ya_estaba", "no_vista"
 
@@ -33,6 +36,9 @@ def identidad(comando: str, buscar_programa):
 
     exe = hw.exe_name(ruta)
 
+    if exe in ALIAS:
+        return ("alguno", ALIAS[exe])
+
     if not exe.endswith(".exe") or exe in SIN_VERIFICAR or exe in hw.ALWAYS_EXCLUDED:
         return None
 
@@ -44,6 +50,9 @@ def _es(ventana, quien) -> bool:
 
     if tipo == "exe":
         return ventana.exe == valor or ventana.app == valor
+
+    if tipo == "alguno":
+        return ventana.exe in valor or ventana.app in valor
 
     return ventana.app.startswith(hw.AUMID_PREFIX + valor) or valor in ventana.path.lower()
 
