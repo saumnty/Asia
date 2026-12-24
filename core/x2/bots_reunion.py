@@ -724,7 +724,9 @@ def comando_bots(brain, resto, engine, ask) -> str:
         completador = Enrutador(completador, escalador, salida, motivo)
 
     if verbo == "hablar":
-        return hablar(settings, completador, escogidos[0], tema, ask)
+        nombre_bot = escogidos[0].nombre
+        return (hablar(settings, completador, escogidos[0], tema, ask) +
+                f"\n(Para seguir con «{nombre_bot}»: /bots hablar {nombre_bot} <tu mensaje>. Lo que escribas sin «/» le llega a Asia, no al bot.)")
 
     dichos = reunion(settings, completador, escogidos, tema, rondas, ask, salida)
     return f"Reunión terminada: {len(dichos)} intervención(es) de {len(escogidos)} bots. Bitácora por bot en data/bots/."
