@@ -183,3 +183,11 @@ def test_el_doc_viejo_esta_archivado_y_el_nuevo_existe():
     assert DOC.exists()
     assert (RAIZ / "docs" / "planes" / "archivo" / "PRUEBAS_SEMANA.md").exists()
     assert not (RAIZ / "docs" / "planes" / "PRUEBAS_SEMANA.md").exists()
+
+
+def test_ninguna_llamada_nativa_usa_2_mayor_null_en_los_scripts():
+    """En PowerShell 5, «exe 2>$null» con ErrorActionPreference=Stop lanza NativeCommandError y aborta el bloque."""
+    for ruta in CARPETA.glob("*.ps1"):
+        assert "2>$null" not in _sin_comentarios(_leer(ruta)), ruta.name
+    comun = _leer(CARPETA / "_comun.ps1")
+    assert 'cmd /c "$Linea 2>nul"' in comun and 'Invoke-Nativo "ollama stop $n"' in comun

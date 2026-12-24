@@ -10,9 +10,9 @@ $antes = {
     Write-Host "Comprobaciones locales (sin red):"
     Write-Host ("  C:\lab: {0}" -f $(if (Test-Path "C:\lab") { "existe" } else { "NO existe: sin él no hay nada que probar" }))
     foreach ($c in @("C:\lab\camelot", "C:\lab\artex-src")) { Write-Host ("  {0}: {1}" -f $c, $(if (Test-Path $c) { "existe" } else { "NO existe" })) }
-    if (Get-Command docker -ErrorAction SilentlyContinue) { Write-Host "  docker: $((& docker --version) 2>$null)" } else { Write-Host "  docker: no está en el PATH" -ForegroundColor Yellow }
+    if (Get-Command docker -ErrorAction SilentlyContinue) { Write-Host "  docker: $((Invoke-Nativo "docker --version") -join " ")" } else { Write-Host "  docker: no está en el PATH" -ForegroundColor Yellow }
     if (Get-Command ollama -ErrorAction SilentlyContinue) {
-        $m = (& ollama list 2>$null | Out-String)
+        $m = ((Invoke-Nativo "ollama list") -join "`n")
         Write-Host ("  modelo qwen3-ctx16k en Ollama: {0}" -f $(if ($m -match "qwen3-ctx16k") { "sí" } else { "NO (se crea con: ollama create qwen3-ctx16k -f C:\lab\Modelfile.qwen3-ctx16k; lo haces tú)" }))
     }
     Write-Host "En la IU de ARTEX deben existir el perfil de modelo «Asia» y la empresa «Camelot-lab» (Asia no los crea) antes de D03/D04." -ForegroundColor Yellow

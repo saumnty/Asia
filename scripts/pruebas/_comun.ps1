@@ -23,13 +23,22 @@ function Confirm-Si {
     return ($r.Trim() -in @("si", "sí"))
 }
 
+function Invoke-Nativo {
+    # Corre un comando nativo por cmd /c con el stderr descartado dentro de cmd: en PowerShell 5 un «2>$null» sobre un .exe con
+    # ErrorActionPreference=Stop lanza NativeCommandError y aborta el bloque. Devuelve la salida (líneas) y nunca lanza.
+    param([string]$Linea)
+    $previo = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { return @(cmd /c "$Linea 2>nul") } catch { return @() } finally { $ErrorActionPreference = $previo }
+}
+
 function Stop-ModelosOllama {
     # Solo habla con el Ollama de esta PC (127.0.0.1). Sin Ollama en marcha, no hace nada.
     if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) { Write-Host "  (ollama no está en el PATH: sin ollama stop)"; return }
     $nombres = @()
-    try { $nombres = @(& ollama ps 2>$null | Select-Object -Skip 1 | ForEach-Object { ($_ -split "\s+")[0] } | Where-Object { $_ }) } catch { }
+    try { $nombres = @(Invoke-Nativo "ollama ps" | Select-Object -Skip 1 | ForEach-Object { ($_ -split "\s+")[0] } | Where-Object { $_ }) } catch { }
     if ($nombres.Count -eq 0) { Write-Host "  ollama: ningún modelo cargado."; return }
-    foreach ($n in $nombres) { & ollama stop $n 2>$null | Out-Null; Write-Host "  ollama stop $n" }
+    foreach ($n in $nombres) { [void](Invoke-Nativo "ollama stop $n"); Write-Host "  ollama stop $n" }
 }
 
 function Set-AjustesTemporales {
