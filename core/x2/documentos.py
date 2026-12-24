@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core import flag_2x, paths
-from core.permissions import EJECUTAR, Request
 from core.secrets_filter import redact
 from core.x2 import comun, escritores
 
@@ -198,8 +197,8 @@ def crear(brain, pedido: Pedido, engine, ask=None, carpeta: Path | None = None) 
     carpeta_destino = Path(carpeta) if carpeta else CARPETA
     pregunta = (f"¿Creo un archivo {NOMBRE_FORMATO[pedido.formato]} nuevo con «{redact(pedido.texto)[0][:80]}»? "
                 f"Queda en {carpeta_destino}; no toco ningún otro archivo.")
-    paso = comun.puerta(brain.settings, engine, Request("documento", "crear", pedido.nombre or pedido.formato, nivel=EJECUTAR, origen="asia",
-                                                       pregunta=pregunta, detalle="Un archivo nuevo: nunca pisa uno que ya exista."), ask)
+    paso = comun.confirmar(brain.settings, engine, "documento", "crear", pedido.nombre or pedido.formato, pregunta,
+                           "Un archivo nuevo: nunca pisa uno que ya exista.", ask)
 
     if not paso:
         return "No: " + (paso.motivo or "sin tu «sí»") + f". No creé ningún {NOMBRE_FORMATO[pedido.formato]}."

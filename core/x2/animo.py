@@ -236,6 +236,18 @@ USO = ("Uso: /animo · /animo <año-mes> · /animo on|off · /animo soy <" + "|"
 _FECHA = re.compile(r"\d{4}-\d{2}(-\d{2})?")
 
 
+_SIN_BARRA = re.compile(r"^\s*[áa]nimo\s+(?:soy|borrar|on|off)\b", re.IGNORECASE)
+
+
+def sin_barra(texto) -> str | None:
+    """«animo soy cansado» (sin «/») no es un comando: se dice cómo escribirlo y no se hace nada ni se manda a un modelo (el registro de
+    ánimo es dato sensible: lo que dices a medias no debe acabar en una respuesta vacía)."""
+    if not _SIN_BARRA.match(str(texto or "")):
+        return None
+
+    return "Eso es un comando de Asia: escríbelo con la barra, por ejemplo «/animo soy cansado» o «/animo borrar todo». No hice nada."
+
+
 def comando_animo(brain, resto, engine, ask) -> str:
     record(Fragment(EMOCIONAL, "/animo " + str(resto or "")))     # nada de este turno sale
     registro = getattr(brain, "registro_animo", None) or Registro()
@@ -254,6 +266,15 @@ def comando_animo(brain, resto, engine, ask) -> str:
         return "Anotado." if guardado else "Entendido. No lo guardo (el registro está apagado o es neutral)."
 
     if accion == "borrar" and len(palabras) == 2 and (palabras[1] == "todo" or _FECHA.fullmatch(palabras[1])):
+        from core.x2.comun import confirmar
+
+        que = "todo tu registro de ánimo" if palabras[1] == "todo" else f"tu registro de ánimo de {palabras[1]}"
+        paso = confirmar(brain.settings, engine, "registro", "borrar", "datos-locales", f"¿Borro {que}? No se puede deshacer: no guardo copias.",
+                         "Solo el registro local de ánimo (fecha, emoción e intensidad).", ask)
+
+        if not paso:
+            return "No: " + (paso.motivo or "sin tu «sí»") + ". No borré nada."
+
         return f"Borradas: {registro.borrar('' if palabras[1] == 'todo' else palabras[1])}."
 
     if not accion or (len(palabras) == 1 and _FECHA.fullmatch(accion)):

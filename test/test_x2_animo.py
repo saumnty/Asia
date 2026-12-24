@@ -83,14 +83,16 @@ def test_el_comando(tmp_path):
     engine = PermissionEngine(folders=[tmp_path])
     brain = SimpleNamespace(settings=ON, registro_animo=registro(tmp_path),
                             sesion_permisos=lambda: SimpleNamespace(motor=lambda: engine),
-                            correr_con_permisos=lambda nombre, fn: fn(None))
+                            correr_con_permisos=lambda nombre, fn: fn(lambda p, d: ("sí", "texto")))
     assert "No hay nada" in cableado.comando(brain, "/animo")
     assert cableado.comando(brain, "/animo soy cansado") == "Anotado."
     assert "cansado 3/5 (lo dijiste tú)" in cableado.comando(brain, "/animo 2026-12")
     assert cableado.comando(brain, "/animo soy eufórico") == animo.USO
     assert cableado.comando(brain, "/animo borrar todo") == "Borradas: 1."
     assert cableado.comando(SimpleNamespace(settings={}), "/animo") is None
-    assert not paths.PERMISSIONS_AUDIT_FILE.exists()                # nada de ánimo en la bitácora
+    # Borrar pasa por el motor (pregunta antes), con un nombre genérico: nada de ánimo (ni la palabra) queda en la bitácora de permisos.
+    auditoria = paths.PERMISSIONS_AUDIT_FILE.read_text(encoding="utf-8").lower() if paths.PERMISSIONS_AUDIT_FILE.exists() else ""
+    assert "animo" not in auditoria and "ánimo" not in auditoria and "cansado" not in auditoria
 
 
 def test_el_registro_esta_protegido_de_las_herramientas():
