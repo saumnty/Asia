@@ -520,7 +520,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
                 return ayuda_2x.desconocido(slash.unknown, dos) if mejoras else unknown_command(slash.unknown)
 
             if slash.command.special == "opciones":
-                return options_text(two=puente.activo(getattr(self, "settings", None)))
+                return options_text(two=puente.activo(getattr(self, "settings", None))) + (ayuda_2x.opciones_2x() if mejoras else "")
 
             if slash.command.special == "calibrar":
                 return CALIBRATE_ONLY_INTERACTIVE

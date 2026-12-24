@@ -58,7 +58,7 @@ USO = ("Uso: /avisos crear <frase> · /avisos listar · /avisos ver [id] · /avi
        "/avisos reanudar <id> · /avisos borrar <id> · /avisos correo ... "
        "(ej. /avisos crear busca cada día batallas de freestyle cerca de mí y avísame si hay nueva)")
 SIN_SEARXNG = ("No tengo un SearXNG local para buscar (aprendizaje.searxng_url está vacío o no es local). "
-               "Los pasos que pediría, y que no hago sin tu sí, están en docs/planes/PRUEBAS_SEMANA.md, «Duet».")
+               "Los pasos que pediría, y que no hago sin tu sí, están en docs/planes/PRUEBAS_2_1.md, paso 1.F («Duet /avisos sin SearXNG»).")
 
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
@@ -264,7 +264,7 @@ def propuesta_texto(vigia: Vigia) -> str:
         vigia.repetir, vigia.repetir)
     return (f"Buscaré «{limpio(vigia.consulta, 120)}» en {vigia.ciudad}, {cuando}, solo en tu SearXNG local "
             f"(gasto 0, a lo sumo {MAX_CONSULTAS_VIGIA_DIA} consultas al día). Solo te aviso si hay algo nuevo, "
-            f"con título, fecha, lugar y enlace; sin horario de {DESDE}:00 a {HASTA}:00 no aviso. No respondo, "
+            f"con título, fecha, lugar y enlace. Solo busco y aviso entre las {DESDE}:00 y las {HASTA}:00; fuera de ese horario no hago nada. No respondo, "
             "borro ni publico nada.")
 
 

@@ -205,6 +205,21 @@ def unsupported_words(summary: str, source: str) -> list:
     return [w for w in _words(summary) if len(w) >= 6 and w[:5] not in known and w[:5] not in GENERIC_STEMS]
 
 
+# «creó un YAML», «guardó el archivo»: algo que el resumen afirma haber hecho en disco.
+FILE_CLAIM = re.compile(r"\b(?:cre[óo]|cre[aá]mos|crearon|guard[óo]|guardamos|escribi[óo]|gener[óo]|generamos)\b[^.]{0,60}"
+                        r"\b(?:archivos?|yaml|yml|excel|word|documentos?|csv|markdown|json)\b", re.IGNORECASE)
+FILE_DONE = re.compile(r"\b(?:cre[ée]|guard[ée]|escrib[ií])\b", re.IGNORECASE)          # lo que Asia dice cuando de verdad lo hizo
+
+
+def claims_unmade_files(summary: str, log) -> bool:
+    """El resumen dice que se creó o guardó un archivo, pero ningún turno lo hizo (solo hubo texto en el chat): un YAML escrito en la
+    respuesta no es un archivo creado. Cuenta como hecho un turno con una acción (no chat) o una respuesta de Asia que lo dice."""
+    if not FILE_CLAIM.search(summary or ""):
+        return False
+
+    return not any(t["accion"] != CHAT or FILE_DONE.search(str(t.get("respuesta", ""))) for t in log.turns)
+
+
 def within_timeout(call, timeout: float):
     """El resultado de call() o None si falla, no llega a tiempo o se pulsa Ctrl+C.
 
@@ -344,7 +359,7 @@ class SessionSummarizer:
 
             # Solo vale lo que pasó en la sesión: un resumen con palabras que no salen de ella se descarta y la salida
             # guarda el resumen simple (la lista de acciones), que no inventa nada.
-            if text and unsupported_words(text, messages[0]["content"]):
+            if text and (unsupported_words(text, messages[0]["content"]) or claims_unmade_files(text, self.log)):
                 text = ""
         except Exception:
             text = ""

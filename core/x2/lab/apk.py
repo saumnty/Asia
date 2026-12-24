@@ -214,6 +214,8 @@ def analizar_archivo(ruta) -> Analisis:
     a.no_visto += ["código del .dex (qué hace de verdad): no se decompila ni se desensambla",
                    "recursos compilados (resources.arsc) y textos de la interfaz",
                    "validez de la firma y de quién es el certificado", "librerías nativas (.so): solo se listan"]
+    if d.get("flutter"):
+        a.no_visto.append("Flutter: el código de la app está compilado en libapp.so (lib/<abi>/); no lo decompilo ni lo desensamblo")
     return a
 
 
@@ -250,6 +252,9 @@ def _analizar_zip(z, ruta, a):
         if not dex:
             a.hallazgo(INFO, "no hay .dex (puede ser un paquete sin código Java/Kotlin o uno con el código en otro sitio)")
         d["librerias_nativas"] = sorted({n for n in nombres if n.startswith("lib/") and n.endswith(".so")})[:60]
+        # Flutter: su motor (libflutter.so) y el código del dueño compilado (libapp.so) van como librerías nativas, no en el .dex; sin esto el
+        # informe parecía el de una app casi vacía.
+        d["flutter"] = any(n.endswith(("/libflutter.so", "/libapp.so")) for n in nombres) or any(n.startswith("assets/flutter_assets/") for n in nombres)
         d["abis"] = sorted({n.split("/")[1] for n in nombres if n.startswith("lib/") and n.count("/") >= 2})
         incrustados = [n for n in nombres if n.lower().endswith((".apk", ".jar", ".dex", ".elf", ".exe", ".dll")) and not n.startswith("classes")]
         if incrustados:

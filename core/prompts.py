@@ -52,6 +52,7 @@ Reglas:
 - Usa solo lo que aparece abajo. No inventes nada ni agregues recomendaciones.
 - No uses nombres, temas ni palabras que no aparezcan abajo; si dudas de algo, no lo digas. Mejor corto que inventado.
 - Un solo párrafo, sin listas.
+- Una respuesta que solo muestra un texto en el chat (un YAML, un código, una lista) NO es un archivo creado: di «creó» o «guardó» un archivo solo si la respuesta lo dice («Listo: creé…») o el turno trae una acción; si no, di que Asia «mostró» o «escribió en el chat».
 - De cada respuesta solo ves el principio: un "…" al final es que aquí se acorta, no que se cortara. No digas que una respuesta quedó cortada o incompleta.
 
 Sesión:

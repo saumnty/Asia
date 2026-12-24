@@ -24,5 +24,6 @@ $pasos = @(
     @{ Id = "4.B"; Titulo = "Corrida nueva en ARTEX y revisar --nueva"; Texto = @("Filas D04 a D06. Gasta tu modelo local hasta 30 min (tope de espera).", "Mide la RAM de fondo (D10): Get-Process / Administrador de tareas.") ; Accion = $abrir }
     @{ Id = "4.C"; Titulo = "Aprobar, auditar, apagar"; Texto = @("Filas D07 a D10. Al final Asia pregunta si apaga lo que prendió.") ; Accion = $abrir }
     @{ Id = "4.D"; Titulo = "Fuente real (Vault / ghdora)"; Texto = @("Fila D11. Estático y local: no usa Docker.") ; Accion = $abrir }
+    @{ Id = "4.E"; Titulo = "Revisar un proyecto móvil por tipo (Flutter + APK)"; Texto = @("Fila D12. Sin --nueva no usa Docker; Ghidra pide un «sí» por librería nativa.", "Ten a mano una carpeta Flutter tuya y su APK.") ; Accion = $abrir }
 )
 Invoke-Bloque -Titulo "Bloque 4 · Docker (ARTEX / Camelot)" -Base $base -Pasos $pasos -Antes $antes

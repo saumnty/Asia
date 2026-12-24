@@ -63,6 +63,16 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 
+def opciones_2x() -> str:
+    """El bloque de /opciones con los comandos de 2.x (los de DE_2X): /debate, /bots, /animo, /maestro, /proveedores… Solo con asia_2_x."""
+    lineas = ["\nAsia 2.x (flag asia_2_x; /ayuda <comando> explica uno):"]
+
+    for slash, descripcion, ejemplo in DE_2X:
+        lineas += [f"  {slash}  {descripcion}", f"      ej.: {ejemplo}"]
+
+    return "\n".join(lineas)
+
+
 def _cabezas(dos: bool) -> dict:
     """{«/silencio»: [descripción, ejemplo]} de cada comando visible (los de sintaxis, como @ruta, no)."""
     cabezas = {}

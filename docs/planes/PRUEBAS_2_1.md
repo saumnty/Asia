@@ -83,7 +83,6 @@ ARTEX real y traducción en vivo apagados; `conocimiento_2x.hibrido` solo en el 
 |---|---|---|---|
 | L26 | `Asia> /laboratorio binario C:\ruta\a\un.exe` (uno tuyo) | Informe en `docs\laboratorio\` con señales (cadenas, imports, secciones); no ejecuta el binario; Ghidra solo con tu «sí». Anota qué señales sobran o faltan | ☐ |
 | L27 | `Asia> /laboratorio apk C:\ruta\app.apk` o `Asia> /laboratorio firmware C:\ruta\fw.bin` (solo si tienes uno propio) | Informe estático; sin ejecutar nada; sobran/faltan señales | ☐ |
-| L28 | `Asia> /laboratorio revisar C:\ruta\proyecto_flutter --apk C:\ruta\app.apk` | Revisa por tipo de proyecto; Ghidra pide un «sí» por cada librería nativa tuya; informe con cobertura por categoría; sin Docker (aquí ARTEX está apagado) | ☐ |
 
 ### 1.H · Recordatorio en texto y primera búsqueda en frío
 | Id | Qué escribo | Qué debo ver | ✅/❌/nota |
@@ -254,6 +253,11 @@ Antes, en la IU de ARTEX: perfil de modelo «Asia» y empresa «Camelot-lab» (A
 | Id | Qué escribo | Qué debo ver | ✅/❌/nota |
 |---|---|---|---|
 | D11 | `Asia> /laboratorio fuente C:\ruta\a\Vault` (y `ghdora`) | Informe con estándares, «qué podría hacer un atacante», cobertura y amenazas; secretos enmascarados. Anota qué sobra o falta | ☐ |
+
+### 4.E · Revisar un proyecto móvil por tipo (antes L28)
+| Id | Qué escribo | Qué debo ver | ✅/❌/nota |
+|---|---|---|---|
+| D12 | `Asia> /laboratorio revisar C:\ruta\proyecto_flutter --apk C:\ruta\app.apk` (sin `--nueva`) | Revisa por tipo de proyecto (Flutter); Ghidra pide un «sí» por cada librería nativa tuya; informe con cobertura por categoría, con «Framework: Flutter» y las `.so` listadas; sin `--nueva` no corre Docker | ☐ |
 
 ---
 
