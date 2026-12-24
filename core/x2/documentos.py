@@ -1,8 +1,10 @@
-"""«Crea un Excel con 3 frutas y sus precios» (2.x, flag asia_2_x): la charla escribe un XLSX, DOCX, CSV o Markdown con
+"""«Crea un Excel con 3 frutas y sus precios» (2.x, flag asia_2_x): la charla escribe un XLSX, DOCX, CSV, Markdown o YAML con
 los escritores de core/x2/escritores.py.
 
 - El pedido se reconoce con reglas (un verbo de crear y un formato), sin modelo. Solo entonces el modelo local escribe
   el contenido, en JSON; lo que devuelve es dato: los escritores lo validan y tapan las fórmulas.
+- **Pregunta siempre antes** («¿Creo un Excel con lo que pides…?»): crear dentro de tu carpeta de trabajo no preguntaría sola, y un
+  archivo nuevo en tu disco es cosa tuya. Sin tu «sí» ni siquiera se llama al modelo.
 - **Nunca pisa nada.** El archivo es siempre nuevo en `data/documentos/` (ignorada por git): si el nombre existe,
   `_2`, `_3`… Pasa por el motor de permisos como cualquier escritura (crear), y el modelo no elige la carpeta.
 - Sin nadie que conteste lo que el motor preguntaría, se niega. Sin openpyxl o python-docx lo dice (no instala nada).
@@ -14,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core import flag_2x, paths
+from core.permissions import EJECUTAR, Request
+from core.secrets_filter import redact
 from core.x2 import comun, escritores
 
 CARPETA = paths.DATA_DIR / "documentos"
@@ -33,9 +37,10 @@ FORMATOS = (
     ("docx", re.compile(r"\b(?:word|docx|documento\s+de\s+word)\b", re.IGNORECASE)),
     ("csv", re.compile(r"\bcsv\b", re.IGNORECASE)),
     ("markdown", re.compile(r"\b(?:markdown|md)\b", re.IGNORECASE)),
+    ("yaml", re.compile(r"\b(?:yaml|yml)\b", re.IGNORECASE)),
 )
-EXTENSION = {"xlsx": ".xlsx", "docx": ".docx", "csv": ".csv", "markdown": ".md"}
-NOMBRE_FORMATO = {"xlsx": "Excel", "docx": "Word", "csv": "CSV", "markdown": "Markdown"}
+EXTENSION = {"xlsx": ".xlsx", "docx": ".docx", "csv": ".csv", "markdown": ".md", "yaml": ".yaml"}
+NOMBRE_FORMATO = {"xlsx": "Excel", "docx": "Word", "csv": "CSV", "markdown": "Markdown", "yaml": "YAML"}
 
 FORMA_FILAS = ('Responde SOLO un objeto JSON con esta forma: {"filas": [["Fruta", "Precio"], ["Manzana", 25]]}. '
                "Ese ejemplo es solo de forma: escribe lo que pide el usuario. La primera fila son los encabezados; los "
@@ -45,7 +50,9 @@ FORMA_BLOQUES = ('Responde SOLO un objeto JSON con esta forma: {"bloques": [["pa
                  "el usuario, nada más (si pide un párrafo, un solo bloque «parrafo»; sin listas ni tablas que no pida). "
                  "Tipos de bloque: titulo (así: [\"titulo\", 1, \"texto\"], nivel 1 a 3), parrafo, lista y tabla. Pon un título "
                  "solo si el usuario lo pide o el documento es largo, y nunca un encabezado genérico como «Título».")
-ESQUEMA = {"xlsx": FORMA_FILAS, "csv": FORMA_FILAS, "docx": FORMA_BLOQUES, "markdown": FORMA_BLOQUES}
+FORMA_DATOS = ('Responde SOLO un objeto JSON con esta forma: {"datos": {"nombre": "Asia", "version": 2}}. Ese ejemplo es solo de forma: '
+               "escribe las claves y valores que pide el usuario (las claves que nombre, y solo esas). Sin listas ni textos fuera del JSON.")
+ESQUEMA = {"xlsx": FORMA_FILAS, "csv": FORMA_FILAS, "docx": FORMA_BLOQUES, "markdown": FORMA_BLOQUES, "yaml": FORMA_DATOS}
 # Encabezados de plantilla que un modelo pequeño deja tal cual (se quitan; no son contenido).
 TITULOS_GENERICOS = frozenset({"titulo", "titulo del documento", "titulo aqui", "encabezado", "title", "heading", "subtitulo"})
 SIN_MODELO = "No pude escribir el contenido con el modelo local ({motivo}). No creé nada."
@@ -133,11 +140,11 @@ def contenido_de(formato: str, dato):
     if not isinstance(dato, dict):
         raise escritores.ErrorEscritor("No es un objeto.")
 
-    clave = "filas" if formato in ("xlsx", "csv") else "bloques"
+    clave = "filas" if formato in ("xlsx", "csv") else "datos" if formato == "yaml" else "bloques"
     contenido = dato.get(clave)
 
-    if not isinstance(contenido, list):        # Markdown aceptaría un texto suelto: el del modelo no entra sin bloques
-        raise escritores.ErrorEscritor("Falta la lista.")
+    if not isinstance(contenido, dict if formato == "yaml" else list) or not contenido:        # Markdown aceptaría un texto suelto: el del modelo no entra sin bloques
+        raise escritores.ErrorEscritor("Falta la lista." if formato != "yaml" else "Faltan los datos.")
 
     if clave == "bloques":
         contenido = [b for b in contenido if not _titulo_generico(b)]
@@ -187,6 +194,15 @@ def crear(brain, pedido: Pedido, engine, ask=None, carpeta: Path | None = None) 
         return escritores.comun.FLAG_APAGADO
 
     from core.maraton.modelo import ModeloNoLocal
+
+    carpeta_destino = Path(carpeta) if carpeta else CARPETA
+    pregunta = (f"¿Creo un archivo {NOMBRE_FORMATO[pedido.formato]} nuevo con «{redact(pedido.texto)[0][:80]}»? "
+                f"Queda en {carpeta_destino}; no toco ningún otro archivo.")
+    paso = comun.puerta(brain.settings, engine, Request("documento", "crear", pedido.nombre or pedido.formato, nivel=EJECUTAR, origen="asia",
+                                                       pregunta=pregunta, detalle="Un archivo nuevo: nunca pisa uno que ya exista."), ask)
+
+    if not paso:
+        return "No: " + (paso.motivo or "sin tu «sí»") + f". No creé ningún {NOMBRE_FORMATO[pedido.formato]}."
 
     try:
         chat = _chat_local(brain)
