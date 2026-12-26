@@ -2,6 +2,7 @@ import re
 
 from providers.ollama_provider import RESPONSE_RESERVE_TOKENS, OllamaProvider, estimate_tokens, model_options
 from core.instrucciones import EMPTIED, Filtro, limpia
+from core.clock import prompt_date
 from core.voice.meeting import MEETING_RULES
 from core.actions.models import command_text
 from core.actions.voice import SILENT_SETTING, silent_tokens
@@ -240,6 +241,8 @@ class ProviderRouter:
 
 Contexto del proyecto:
 {project_context}
+
+{prompt_date()}
 """
 
         model = self.sticky_model.choose(prompt, self.settings)
@@ -464,7 +467,8 @@ Contexto del proyecto:
         if project_context:
             omitted.append("resumen del proyecto")
 
-        system = f"{SYSTEM_PROMPT}\n\n{CHAT_RULES}"
+        # Fecha y hora sí; la zona (dónde está el equipo) no sale.
+        system = f"{SYSTEM_PROMPT}\n\n{CHAT_RULES}\n\n{prompt_date(with_zone=False)}"
         exportable_history = [m for m, label in zip(history, history_labels) if label in exportable]
         exported = {label for label in history_labels if label in exportable}
 

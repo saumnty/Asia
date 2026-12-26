@@ -41,11 +41,30 @@ TIME_QUESTION = re.compile(
     r"la\s+hora(?:\s+actual)?|hora\s+actual)"
 )
 
-def is_time_question(text: str) -> bool:
-    """"¿Qué hora es?" y sus formas; el texto entero, no "a qué hora es la reunión"."""
+# "qué día es hoy", "fecha", "dime la fecha": igual, sin el modelo (inventaba la fecha).
+DATE_QUESTION = re.compile(
+    r"(?:(?:hola|oye)\s+asia\s+)?(?:"
+    r"que\s+dia\s+es(?:\s+hoy)?|(?:a\s+)?que\s+dia\s+estamos(?:\s+hoy)?|a\s+cuantos\s+estamos(?:\s+hoy)?|"
+    r"(?:que|cual\s+es\s+la)\s+fecha(?:\s+es)?(?:\s+(?:de\s+)?hoy)?|"
+    r"(?:(?:me\s+)?(?:dices|dime|podrias\s+decirme|puedes\s+decirme|sabes)\s+)?(?:la\s+)?fecha(?:\s+(?:actual|de\s+hoy))?)"
+)
+# "con fecha", "qué hora es con fecha", "fecha y hora": las dos cosas.
+DATE_AND_TIME = re.compile(
+    r"(?:(?:hola|oye)\s+asia\s+)?(?:"
+    r"(?:(?:que\s+hora\s+es|(?:dime|dame)\s+la\s+hora|la\s+hora|hora)\s+)?con\s+(?:la\s+)?fecha|"
+    r"(?:(?:dime|dame)\s+)?(?:la\s+)?(?:fecha\s+y\s+(?:la\s+)?hora|hora\s+y\s+(?:la\s+)?fecha)(?:\s+actual)?)"
+)
+
+def clock_question(text: str):
+    """"time", "date", "both" o None: el texto entero, no "a qué hora es la reunión"."""
     # Sin puntuación interior: "Hola, Asia. ¿Qué hora es?" llega así del micrófono.
     plain = " ".join(re.sub(r"[¿?¡!,.;:]", " ", command_text(text or "")).split())
-    return bool(TIME_QUESTION.fullmatch(plain))
+
+    for kind, pattern in (("time", TIME_QUESTION), ("date", DATE_QUESTION), ("both", DATE_AND_TIME)):
+        if pattern.fullmatch(plain):
+            return kind
+
+    return None
 
 
 SEARCH_VERB = r"(?:(?:puedes|podrias|me\s+puedes)\s+)?(?:busca|buscame|buscar|buscarme|consulta|consultar|mira|investiga)"
@@ -179,7 +198,7 @@ def fixed_intent(text: str):
     if not text or "\n" in text.strip():
         return None
 
-    if is_time_question(text):
+    if clock_question(text):
         return {"action": "show_time", "params": {}}
 
     library = library_search(text)

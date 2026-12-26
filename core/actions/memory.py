@@ -4,7 +4,8 @@ from pathlib import Path
 
 from core import prompts
 from core.actions.models import set_session
-from core.clock import spoken_time
+from core.clock import spoken_date, spoken_time
+from core.fixed_intents import clock_question
 from core.confirm import confirmation
 from core.permissions import puente
 from core.project_history import read_roadmap, recent_commits
@@ -287,7 +288,12 @@ class MemoryActions:
 
     def handle_show_time(self, text, params):
         """La hora local del equipo, sin modelo (core/clock.py)."""
-        return spoken_time()
+        kind = clock_question(text)
+
+        if kind == "date":
+            return spoken_date()
+
+        return f"{spoken_date()} {spoken_time()}" if kind == "both" else spoken_time()
 
     def handle_show_active_project(self, text, params):
         return f"Proyecto activo: {self.active_project()}"

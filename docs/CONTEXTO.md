@@ -1,4 +1,4 @@
-# Contexto de Asia · 23-dic-2026
+# Contexto de Asia · 25-dic-2026
 
 Respóndeme en español.
 
@@ -556,6 +556,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   de la TV, Wake-on-LAN; diseño en 2x_DISENO.md, sección 14. Sin código ni dependencias.
 
 ### HECHO
+- 25-dic: 🔄 fecha y hora: el chat recibe la del equipo en cada turno (hacia la nube, sin la zona) y «qué día es hoy», «fecha» y «con fecha» se contestan sin el modelo; falta probarlo tú con qwen3.
 - 21-dic: rama `x2-escritorio`: 🔄 app de escritorio (orbe + marcador del bóxer), 🔄 O1 servidor real, 🔄 autoaprendizaje 2.x con verificador, 🔄 contador de Claude, 🔄 bots ajustados, 🔄 cortafuegos de Ghidra, 📄 diseño del modo código y 📄 Decepticon (2.x, solo anotado); ninguno ✅ hasta que lo pruebes tú. Ver docs/planes/HOJA_DE_RUTA.md.
 - 20-dic: rama `x2-conectar`: ✅ Brave real y ✅ OpenRouter real (probados por ti el 20-dic); 🔄 `/bots` (reunión con lo dicho por los demás, cierre con acuerdos y desacuerdos), Z5 traducción en vivo, revisar por tipo (Ghidra salta librerías de terceros) y Gemini CLI por tu plan (escalón 2: OpenRouter :free → Gemini CLI → Gemini API); ✅ solo con tu prueba real (PRUEBAS_SEMANA, E a H y K).
 - ✅ 20-dic: `/laboratorio revisar` real con arranque automático (Docker + ARTEX), cifrado C1–C12, Ghidra real, modelo sin censura y Claude por /delegar probados; ver docs/planes/HOJA_DE_RUTA.md («ESTADO REAL AL 20-dic»).
@@ -664,6 +665,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Probar en el chat «qué día es hoy» y una pregunta que no sea atajo (p. ej. «cuántos días faltan para año nuevo») para ver que qwen3 usa la fecha del prompt.
 - Hacer `docs/planes/PRUEBAS_2_1.md` con `scripts\pruebas\bloqueN.ps1` (1 local, 2 voz, 3 red con tu «sí», 4 Docker, 5 dispositivos); las pruebas viejas de `archivo/PRUEBAS_SEMANA.md` ya no se siguen salvo lo que ahí se cita como hecho.
 - Repetir con `PRUEBAS_2_1.md` las filas que fallaron (L11 a L20, L05, L06, L13, L04) tras `lote-b1`; si el chat de `/escritorio` sigue mudo, mirar `logs\servidor.jsonl`.
 - Lote siguiente: hallazgos 4 y 6 de la revisión Opus de v2.1 (anotados, sin tocar).
