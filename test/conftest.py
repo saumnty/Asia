@@ -245,6 +245,15 @@ def good_config_copy_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def bots_in_tmp(tmp_path, monkeypatch):
+    """Las definiciones, el permiso de nube y la bitácora de los bots no van a data/bots real."""
+    from core.x2 import bots_reunion
+
+    monkeypatch.setattr(bots_reunion, "CARPETA", tmp_path / "bots")
+    monkeypatch.setattr(bots_reunion, "DEFINICIONES", tmp_path / "bots" / "definiciones.json")
+
+
+@pytest.fixture(autouse=True)
 def audit_in_tmp(tmp_path, monkeypatch):
     """La bitácora de envíos externos de las pruebas no va a logs/ real."""
     from core import paths
