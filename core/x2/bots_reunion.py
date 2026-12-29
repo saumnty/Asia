@@ -697,7 +697,7 @@ def cerrar_charla(brain) -> str:
     """Cierra la charla abierta y dice con quién era; «» si no había."""
     charla = charla_abierta(brain)
     brain.charla_bot_2x = None
-    return f"Listo: dejas de hablar con «{charla['bot']}». Lo que escribas vuelve a Asia." if charla else ""
+    return f"Lista: dejas de hablar con «{charla['bot']}». Lo que escribas vuelve a Asia." if charla else ""
 
 
 def seguir(brain, texto, engine, ask) -> str:
@@ -717,6 +717,10 @@ def seguir(brain, texto, engine, ask) -> str:
         return error
 
     charla["hasta"] = time.monotonic() + CHARLA_SEGUNDOS
+
+    if hasattr(completador, "_sin_nube"):
+        completador._sin_nube = charla.setdefault("sin_nube", set())
+
     return hablar(brain.settings, completador, bot, texto, ask, historial=charla["historial"]) + "\n" + SIGUE.format(nombre=bot.nombre)
 
 
@@ -826,7 +830,8 @@ def comando_bots(brain, resto, engine, ask) -> str:
         nombre_bot = escogidos[0].nombre
         historial = []
         respuesta = hablar(settings, completador, escogidos[0], tema, ask, historial=historial)
-        brain.charla_bot_2x = {"bot": nombre_bot, "historial": historial, "hasta": time.monotonic() + CHARLA_SEGUNDOS}
+        brain.charla_bot_2x = {"bot": nombre_bot, "historial": historial, "hasta": time.monotonic() + CHARLA_SEGUNDOS,
+                               "sin_nube": getattr(completador, "_sin_nube", set())}
         return respuesta + "\n" + SIGUE.format(nombre=nombre_bot)
 
     dichos = reunion(settings, completador, escogidos, tema, rondas, ask, salida)

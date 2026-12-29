@@ -41,6 +41,8 @@ UNVERIFIED = "Esto encontré en internet (sin verificar):"
 FILLER = frozenset("como que cual puedo puede hago hacer quitar quitarle poner ponerle cambiar saber sabes dime "
                    "explica explicame funciona sirve tiene mejor quien quienes cuando donde".split())
 RESULTS = 3
+# Preguntas sobre la vida de alguien: ahí el nombre propio es el sujeto.
+BIOGRAFICA = re.compile(r"\b(?:nacio|nacimiento|murio|muerte|fallecio|biografia|born|died)\b")
 
 
 def about_project(question: str, sources: list, project: str = "") -> bool:
@@ -131,10 +133,9 @@ def names_in(names: list, text: str) -> bool:
 
 
 def about_who(question: str, result) -> bool:
-    """El artículo corresponde a quien se pregunta. De una persona («quién es X», «cuándo nació X») el título tiene
-    que llevar su nombre; con otros nombres propios, al menos el título o el resumen. Que una página solo lo mencione
+    """El artículo corresponde a quien se pregunta. Si el nombre es el sujeto («quién es X», «cuándo nació X») el título
+    tiene que llevarlo; con otros nombres propios («quién descubrió América»), basta el título o el resumen. Que una página solo lo mencione
     («Derecho de propiedad» cita a un Epstein) no la hace suya."""
-    from core.aprendizaje.verificacion import PREGUNTA_PERSONA
     from core.quien_es import asked_name
 
     def titled(names):
@@ -152,7 +153,7 @@ def about_who(question: str, result) -> bool:
     if not names:
         return True
 
-    if PREGUNTA_PERSONA.search(without_accents(question.lower())):
+    if BIOGRAFICA.search(without_accents(question.lower())):
         return titled(names)
 
     return names_in(names, f"{result.titulo} {result.resumen}")

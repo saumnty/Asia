@@ -65,6 +65,10 @@ SIN_MODELO = "No pude escribir el contenido con el modelo local ({motivo}). No c
 CONTENIDO_MALO = "El modelo local no devolvió algo que pueda guardar como {formato}. No creé nada; prueba de nuevo."
 
 
+# «no hagas un Word», «no me crees…»: se pide justo lo contrario.
+NEGADO = re.compile(r"\bno\s+(?:(?:me|lo|la|te)\s+)?$", re.IGNORECASE)
+
+
 @dataclass
 class Pedido:
     formato: str
@@ -97,12 +101,13 @@ def entender(texto) -> Pedido | None:
         # El verbo y el formato, con a lo sumo cuatro palabras entre ellos («crea un archivo nuevo de Excel»).
         for union in (re.search(VERBO.pattern + r"((?:\s+[\wáéíóúñü]+){0,4}?)\s+(?:\.)?" + patron.pattern, limpio, re.IGNORECASE),
                       re.search(DESEO + "()" + patron.pattern, limpio, re.IGNORECASE)):
-            if union and not BLOQUEA.search(union[1]):
+            if union and not BLOQUEA.search(union[1]) and not NEGADO.search(limpio[:union.start()]):
                 return Pedido(formato, plano, nombre_del_pedido(limpio[union.end():]))
 
     union = re.search(r"(?:" + VERBO.pattern + "|" + DESEO + r")((?:\s+[\wáéíóúñü]+){0,4}?)\s*" + ARCHIVO.pattern, limpio, re.IGNORECASE)
 
-    if union and not BLOQUEA.search(union[1]):
+    if union and not BLOQUEA.search(union[1]) and not NEGADO.search(limpio[:union.start()]) \
+            and not re.search(r"\b(?:en|para|commit|cambios?)\b", union[1], re.IGNORECASE):
         return Pedido(POR_EXTENSION[union[3].lower()], plano, nombre_seguro(union[2], ""))
 
     return None

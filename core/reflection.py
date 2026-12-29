@@ -228,7 +228,7 @@ def claims_unmade_files(summary: str, log) -> bool:
         return False
 
     made = [f"{t.get('texto', '')} {t.get('respuesta', '')}" for t in log.turns
-            if not str(t.get("respuesta", "")).startswith("No")                # «No creé ningún…» no cuenta
+            if not re.match(r"No\b", str(t.get("respuesta", "")))              # «No creé ningún…» no cuenta
             and (t["accion"] in WRITING_ACTIONS or FILE_DONE.search(str(t.get("respuesta", ""))))]
 
     if not made:

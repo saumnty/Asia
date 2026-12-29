@@ -409,6 +409,19 @@ def una_sola_persona(paginas: list, consulta: str, otras=None) -> list:
         return paginas
 
     nombres = [nombres_de_pila(p.titulo, sujeto) for p in paginas]
+    completos = [p for p in paginas if len(sujeto) > 1 and sujeto <= {normal(w)[:RAIZ] for w in re.findall(r"[^\W\d_]+", p.titulo)}]
+
+    if completos:
+        # Diste el nombre entero y hay páginas que lo llevan: sobran las que acompañan el apellido con otro nombre.
+        fuera = [p for p, n in zip(paginas, nombres) if p not in completos and n
+                 and not any(x[:RAIZ] in sujeto or (len(x) == 1 and any(s.startswith(x) for s in sujeto)) for x in n)]
+
+        if fuera and otras is not None:
+            otras.append(completos[0].titulo)
+            otras.extend(p.titulo for p in fuera)
+
+        return [p for p in paginas if p not in fuera]
+
     con_nombre = [n for n in nombres if n]
 
     if not con_nombre:

@@ -66,7 +66,7 @@ DIFICIL = re.compile(r"\b(?:refactor\w*|reestructur\w*|migr\w+|implement\w+|dise
 RUTA = re.compile(r"[\w.\\/-]+\.[A-Za-z0-9]{1,6}")
 BLOQUE = re.compile(r"=== ARCHIVO: (.+?) ===\r?\n(.*?)\r?\n=== FIN ===", re.S)
 # «sin tocar .env», «no modifiques config/x ni memory/y»: nombrar algo para dejarlo fuera no es pedir que se toque.
-NEGADO = re.compile(r"(?i)\b(?:sin (?:tocar|modificar|cambiar|editar|leer)|no (?:toques|modifiques|cambies|edites|leas)|excepto|salvo)\s+"
+NEGADO = re.compile(r"(?i)\b(?:sin (?:tocar|modificar|cambiar|editar|leer|usar|abrir|incluir)|no (?:toques|modifiques|cambies|edites|leas|uses|abras|incluyas)|excepto|salvo)\s+"
                     r"(?:[\w.\\/-]+\s*(?:,|\by\b|\bni\b)\s*)*(?:(?:el|la|los|las|mi|mis|archivos?)\s+)*$")
 
 
@@ -291,6 +291,9 @@ def protegido_nombrado(texto, raiz: Path) -> str:
 
         if not any(c in nombrado for c in "./\\_") or NEGADO.search(texto[:hallado.start()]):
             continue
+
+        if re.match(r"(?i)\s+(?:a|al|en(?:\s+el)?)\s+\.gitignore\b", texto[hallado.end():]):
+            continue                      # «agrega .env a .gitignore»: se escribe en .gitignore, no en lo nombrado
 
         rel = ruta_relativa(nombrado, raiz)
 

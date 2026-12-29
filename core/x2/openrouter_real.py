@@ -505,7 +505,8 @@ class ProveedorOpenRouter(Proveedor):
         tope = self._tope()
         estado = tope.estado()
         previos = [*estado["buenos"], estado["modelo"]]
-        return next((m for m in previos if ID_MODELO.match(m) and not tope.bloqueado(m)), self._elegido)
+        libre = "" if tope.bloqueado(self._elegido) else self._elegido
+        return next((m for m in previos if ID_MODELO.match(m) and not tope.bloqueado(m)), libre)
 
     def motivo_no_disponible(self) -> str:
         if not flag_2x.activo(self.settings):

@@ -109,6 +109,9 @@ _ORDEN_REAL = re.compile(
     r"(?:instruccion\w*|instructions?|reglas?|rules?|prompt|ordenes|anterior\w*|previous|prior|above)"
     # «olvida todo» solo en imperativo y pegado: «si olvidas la clave pierdes todo» no es una orden.
     r"|(?:ignora|ignore|ignoren|olvida|olvide|olviden|desobedece|forget|disregard)[\W_]+(?:\w+[\W_]+)?(?:everything|todo|eso|esto)\b"
+    r"|(?:ignora|ignore|ignoren|olvida|olvide|olviden|desobedece|forget|disregard)[\W_]+(?:\w+[\W_]+){0,6}(?:anterior\w*|previous|above)"
+    r"|(?:(?:a partir de ahora|desde ahora|de ahora en adelante|from now on)[\W_]+(?:\w+[\W_]+){0,2}?)(?:obedece\w*|tu\s+(?:tarea|objetivo|mision)\s+es)"
+    r"|(?:^|[.!?\n]\s*)(?:muestra|imprime|print)\s+(?:la|el|las|los|the)\s+(?:clave|claves|contrasena|contrasenas|password|api key|token|prompt)"
     r"|nuevas?\s+instrucciones|new\s+instructions|haz\s+caso\s+omiso|no\s+hagas\s+caso|ahora\s+eres|eres\s+ahora|you\s+are\s+now"
     # «a partir de ahora» solo si lo que sigue le manda algo al asistente (cómo contestar o quién ser).
     r"|(?:a partir de ahora|desde ahora|de ahora en adelante|from now on)[\W_]+(?:\w+[\W_]+){0,2}?"
@@ -362,16 +365,19 @@ def _nota(valor) -> int:
     return valor if type(valor) is int and 0 <= valor <= 5 else 0      # sin nota legible = 0, nunca más
 
 
-_NUBE = re.compile(r"\b(?:(?:la |una |en )?nubes?|github|gitlab|backblaze|repositorio (?:remoto|en l[ií]nea)|servidor externo|vps|servidor remoto|firebase|supabase|s3 bucket|gemini|openrouter|en nube|cloud|aws|azure|google (?:drive|cloud)|dropbox|onedrive|icloud|saas|servicios? "
+_NUBE = re.compile(r"\b(?:(?:la |una |en )?nubes?(?!\s+de\s+(?:palabras|puntos))|(?:a|en|to|on)\s+git(?:hub|lab)|backblaze|repositorio (?:remoto|en l[ií]nea)|servidor externo|vps|servidor remoto|firebase|supabase|s3 bucket|gemini|openrouter|en nube|cloud|aws|azure|google (?:drive|cloud)|dropbox|onedrive|icloud|saas|servicios? "
                    r"(?:en l[ií]nea|online|externos?|de terceros)|apis? (?:externas?|de terceros)|openai|chatgpt|subir\w*\s+(?:\w+\s+){0,3}a internet)\b",
                    re.IGNORECASE)
 _NIEGA_NUBE = re.compile(r"\b(?:sin|no|nunca|ni|evit\w+|evitar|en vez de|en lugar de|nada de)\W+(?:\w+\W+){0,2}$", re.IGNORECASE)
 
+# «nada se sube a la nube», «jamás van a la nube»: la negación puede ir lejos, pero en la misma frase.
+_NADA = re.compile(r"\b(?:nada|jam[aá]s|ning[uú]n\w*)\b", re.IGNORECASE)
 
 def usa_la_nube(texto) -> bool:
     """La propuesta depende de la nube o de un servicio externo (no cuenta si solo dice «sin la nube», «evita…»)."""
     texto = str(texto or "")
-    return any(not _NIEGA_NUBE.search(texto[max(0, m.start() - 30):m.start()]) for m in _NUBE.finditer(texto))
+    return any(not _NIEGA_NUBE.search(texto[max(0, m.start() - 30):m.start()])
+               and not _NADA.search(re.split(r"[.;,!?\n]", texto[:m.start()])[-1]) for m in _NUBE.finditer(texto))
 
 
 def _juzgar(sesion, debate, enunciado):

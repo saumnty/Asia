@@ -1359,10 +1359,11 @@ class ReminderWatcher:
         while not self.stopping.wait(self.interval):
             self.once()
 
-    def once(self):
+    def once(self, vigias=True):
+        """vigias=False: solo recordatorios; los vigías buscan en la web y eso no se espera en el hilo principal."""
         try:
             found = list(self.brain.reminder_tick(self.reloj()) if self.reloj else self.brain.reminder_tick())
-            tick = getattr(self.brain, "avisos_tick", None)
+            tick = getattr(self.brain, "avisos_tick", None) if vigias else None
             found += list(tick()) if tick else []
         except Exception as error:
             # Solo el tipo: el mensaje de un error puede llevar el texto de un recordatorio o una ruta.
@@ -1390,7 +1391,7 @@ class ReminderWatcher:
 
         if self.held:
             self.held = False
-            self.once()
+            self.once(vigias=False)
 
         with self.lock:
             notices, self.notices = self.notices, []

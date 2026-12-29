@@ -13,6 +13,7 @@ queda nada pendiente y no se hace.
 """
 import contextvars
 import hashlib
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -28,6 +29,8 @@ MAX_S = 600          # una pregunta de hace más de 10 minutos ya no vale
 STOP_WAIT = 5        # lo más que se espera a que termine un hilo cancelado
 INSISTIR = frozenset({"codigo"})     # preguntas que, ante algo que no es sí ni no, se repiten en vez de soltar el mensaje a la charla
 MAX_REPETIR = 2
+DESISTE = re.compile(r"(?i)^\W*(?:no\b|mejor no\b|olv[ií]da(?:lo)?\b|d[eé]ja(?:lo)?\b|cancela\w*|para\W*$)")
+DESISTIDO = "De acuerdo: no hice nada."
 REPITO = "No entendí un «sí» ni un «no», así que todavía no hice nada. {pregunta} (responde sí o no)"
 SIN_RESPUESTA = ("No entendí tu respuesta: lo dejo como «no» y no hice nada. Vuelve a pedirlo si lo quieres.")
 STALE = "Esa pregunta ya no vale: vuelve a pedirlo."
@@ -264,7 +267,14 @@ class SesionPermisos:
         parsed = parse_answer(texto) if via in USER_VIAS else None
 
         if parsed is None:
-            if via in USER_VIAS and self._insiste(pregunta, texto):
+            insiste = via in USER_VIAS and self._insiste(pregunta, texto)
+
+            if insiste and DESISTE.match(str(texto)):
+                self.olvidar(pregunta)
+                # Corto («mejor no»): se contesta aquí. Si sigue con otra cosa («no, mejor cambia…»), sigue su camino.
+                return Turno(DESISTIDO) if len(str(texto).split()) <= 3 else None
+
+            if insiste:
                 if pregunta.repetida >= MAX_REPETIR:
                     self.olvidar(pregunta)
                     return Turno(SIN_RESPUESTA)

@@ -282,6 +282,21 @@ def avisos_tick(brain) -> list:
     return avisos_nuevos
 
 
+def _es_orden_de_asia(brain, texto) -> bool:
+    """Frases fijas de Asia («modo local», «confirmar cambio», «deshaz eso»…): nunca se las queda un bot."""
+    from core.actions.confidential import confidential_command
+    from core.actions.models import model_command
+    from core.actions.sandbox import RUN_CANCEL_PHRASES, RUN_CONFIRM_PHRASES, normalized_command
+    from core.actions.voice import voice_command
+    from core.brain import SHORTCUT_ACTIONS
+
+    frase = normalized_command(texto)
+
+    return bool(frase in SHORTCUT_ACTIONS or frase in RUN_CONFIRM_PHRASES or frase in RUN_CANCEL_PHRASES
+                or confidential_command(texto) or voice_command(texto) or model_command(texto)
+                or puente.pide_deshacer(texto, getattr(brain, "settings", None)))
+
+
 def charla_bot(brain, text) -> str | None:
     """Con una charla abierta por «/bots hablar», lo que escribes sin «/» le llega a ese bot; None si no aplica. Cualquier
     otro comando «/» (o «fin») la cierra."""
@@ -298,6 +313,10 @@ def charla_bot(brain, text) -> str | None:
 
     if bots_reunion.SALIR_CHARLA.match(texto):
         return bots_reunion.cerrar_charla(brain)
+
+    if _es_orden_de_asia(brain, texto):
+        brain.charla_bot_2x = None
+        return None
 
     return _con_motor(brain, "bots", lambda engine, ask: bots_reunion.seguir(brain, texto, engine, ask))
 
