@@ -105,6 +105,10 @@ def level_of(tool: str, action: str, level=None) -> str:
     if tool in ("x2-llavero", "x2-cifrado-borrar") or tool == "archivo" and action in ("cifrar", "descifrar"):
         return ESCRIBIR
 
+    # 2.x: quitar acceso desde la app de escritorio (revocar, olvidar).
+    if tool == "x2-app":
+        return ESCRIBIR
+
     # Lo desconocido se trata como lo más delicado que no cuesta dinero.
     return RED
 

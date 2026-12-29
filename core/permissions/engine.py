@@ -746,6 +746,11 @@ class PermissionEngine:
             return make(PREGUNTAR, "codigo-de-agente",
                         f"ejecuta código que escribió {self._agent(request)}: se pregunta cada vez")
 
+        if effect == LIBRE and request.herramienta == "x2-app":
+            # Lo que se pide desde la app de escritorio pregunta cada vez: ni una regla libre lo abre.
+            effect = PREGUNTAR
+            rules = [Rule("app-pregunta", PREGUNTAR, motivo="lo pedido desde la app se pregunta cada vez")]
+
         if effect == LIBRE and self._es_cifrado(request):
             effect = PREGUNTAR
             rules = [Rule("cifrado-pregunta", PREGUNTAR, motivo="cifrar o descifrar pregunta siempre")]
@@ -1126,7 +1131,7 @@ class PermissionEngine:
         if level in (DINERO, EJECUTAR):
             return True
         # Autorizar u olvidar un aparato de tu red pide tu sí cada vez (14.4): ni «en esta sesión» ni «siempre».
-        if request.herramienta == "dispositivos":
+        if request.herramienta in ("dispositivos", "x2-app"):
             return True
         # /wikipedia sesion: el «sí» vale por la sesión y lo da el propio comando; un «siempre» no deja el permiso puesto.
         if request.herramienta == "web" and request.accion == "wikipedia-sesion":
