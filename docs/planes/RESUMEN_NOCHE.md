@@ -44,7 +44,17 @@ El servidor no distingue tu clic de otro programa de tu equipo que tenga el toke
 pasos solo. Por eso desde la app solo se quita acceso.
 
 ## Pruebas
-PENDIENTE_PYTEST
+pytest completo, por código de salida:
+
+| Momento | --asia-2-0 | --asia-2-x |
+|---|---|---|
+| Tras fusionar escritorio-app | 10059 pasan, 9 errores (rc=1) | 10059 pasan, 9 errores (rc=1) |
+| Tras fusionar x2-puntos | 10273 pasan, 9 errores (rc=1) | 10272 pasan, 1 falla, 9 errores (rc=1) |
+| Final, en `8172d97` | 10319 pasan, 3 saltadas (rc=0) | 10319 pasan, 3 saltadas (rc=0) |
+
+- Los 9 errores: pruebas de fuentes públicas que tocaban `memory/memory.json` en las copias de trabajo temporales. Arreglado en la prueba (`8172d97`).
+- La falla: la prueba de OCR no contaba con la etiqueta «imagen» de asia_2_x. Arreglada (`04ce6c1`).
+- **Pendiente en el código:** un argumento vacío en una herramienta se toma como la carpeta actual y hace revisar (abrir) hasta 2000 archivos buscando confidenciales. No lo cambié.
 
 Además: la app probada en Edge sin ventana con un servicio temporal (salida a internet cortada con un proxy muerto):
 «No» no cambia nada, «Sí» revoca y olvida. Esa prueba leyó tu libro de gastos real, sin escribir en él.
