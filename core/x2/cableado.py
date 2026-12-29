@@ -31,6 +31,7 @@ from core.x2 import imagen
 from core.x2 import modo_codigo
 from core.x2.lab import comando as laboratorio_estatico
 from core.x2 import maestro
+from core.x2 import mcp_catalogo
 from core.x2 import mcp_pc
 from core.x2 import modelos
 from core.x2 import niveles
@@ -188,7 +189,8 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar, "/animo": animo.comando_animo,
          "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar,
          "/cifra": cifrado_cmd.comando_cifra, "/descifra": cifrado_cmd.comando_descifra, "/llavero": cifrado_cmd.comando_llavero,
-         "/pc": mcp_pc.comando_pc, "/bolsa": bolsa.comando_bolsa}
+         "/pc": mcp_pc.comando_pc, "/bolsa": bolsa.comando_bolsa,
+         "/catalogo": mcp_catalogo.comando_catalogo}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 

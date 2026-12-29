@@ -80,7 +80,7 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
                    "data/programacion/programados.json",
                    # 2.x: lo que aprobaste (skills), autorizaste (servidores MCP) y diste de alta (vigía).
-                   "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/vigia/lista.json",
+                   "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/mcp/catalogo_si.json", "data/vigia/lista.json",
                    "data/cli/aprobados.json", "data/mcp_pc/bitacora.jsonl", "data/bolsa/contador.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
                    # Laboratorio ARTEX: la huella del runbook que autorizaste por adelantado, el pid de Ollama y la bitácora de lo
                    # que corrió. Solo los escribe core/x2/lab/banco_pruebas.py; uno escrito por otra herramienta falsificaría el permiso.
@@ -104,6 +104,7 @@ PROTECTED_READ_DIRS = ("data/afecto",)               # enteras: tampoco se leen 
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 
+PREGUNTA_PROPIA = frozenset({"mcp-catalogo", "mcp-ajeno", "x2-equipos", "x2-aislado", "x2-cli"})
 RED_MESSAGE = "No lo hago: {nombre} es una ruta de red o de un dispositivo, y solo escribo en archivos locales."
 
 
@@ -1261,6 +1262,11 @@ class PermissionEngine:
         # no solo «¿Lo envío a openrouter?». Solo el texto: el aviso de «no se puede deshacer», la regla y la bitácora siguen igual.
         if request.herramienta.startswith("proveedor") and request.accion == "enviar" and request.objetivo in ("openrouter", "gemini-cli") \
                 and request.pregunta and request.origen == "asia" and decision.nivel == RED:
+            text = request.pregunta
+
+        # Los comandos nuevos de 2.x (catálogo de MCP, equipos, escritorio aislado): la frase es la de quien llama. Solo cambia el
+        # texto: la decisión, el aviso de «no se puede deshacer», el nivel y la bitácora siguen siendo los de siempre.
+        if request.pregunta and request.origen == "asia" and request.herramienta in PREGUNTA_PROPIA:
             text = request.pregunta
 
         if request.origen != "asia" and decision.nivel != LEER:

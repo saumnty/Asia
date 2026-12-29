@@ -64,6 +64,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/pc listar proyecto"),
          ("/bolsa", "cotizaciones SIMULADAS y cifras de un símbolo; solo asesora, nunca compra ni vende; no es consejo financiero",
           "/bolsa comparar AAPL MSFT"),
+         ("/catalogo", "servidores MCP oficiales o verificados (instalación SIMULADA en sandbox, con sí); los demás, con auditoría y sí",
+          "/catalogo listar"),
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 
