@@ -2,7 +2,7 @@
 
 Solo mira ventanas (core/hide_windows.py: visibles, sin títulos ni contenido) con el mismo criterio que Z4; no lee, no
 escribe, no cambia permisos y no sale a la red. Si no sabe identificar la app (una dirección como "spotify:", una
-terminal, el Explorador, una app que Windows mete en otro marco), dice lo de siempre, sin afirmar nada.
+terminal, el Explorador, una app que Windows mete en otro marco), dice que no puede comprobarlo.
 """
 import re
 

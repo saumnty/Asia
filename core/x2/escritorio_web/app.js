@@ -8,6 +8,7 @@ const $ = id => document.getElementById(id);
 const CLAVE = "asia_token", QUIETO = "asia_quieto";
 const lienzo = $("lienzo");
 const formas = { orbe: new Orbe(lienzo), boxer: new Boxer(lienzo) };
+let reposo = 0;
 let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion", caida = false, ultima = null;
 const vivos = [];                 // avisos que llegaron de verdad en esta sesión
 const sistema = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -77,16 +78,19 @@ async function enviar(ev) {
   const texto = $("texto").value.trim(); if (!texto || enChat) return;
   $("texto").value = ""; mensaje("yo", texto); enChat = true; ponerEstado("pensando");
   const espera = document.createElement("div"); espera.className = "msg asia"; espera.textContent = "Pensando… tu modelo local puede tardar varios minutos."; $("chat").append(espera);
+  let hablar = 0;                  // cuánto se ve «Hablando»; el chat queda libre desde que llega la respuesta
   try {
     const r = await api("/preguntar", { texto });
     espera.remove();
-    if (r.ok) { mensaje("asia", r.datos.respuesta || "(sin texto)"); ponerEstado("hablando"); await new Promise(f => setTimeout(f, Math.min(6000, 800 + (r.datos.respuesta || "").length * 25))); }
-    else { mensaje("asia", r.datos.error || ("No pude contestar (código " + r.estado + ").")); ponerEstado("error"); }
+    if (r.estado === 401) { mensaje("asia", "Esta ventana ya no está emparejada: no mandé tu mensaje."); $("texto").value = texto; sinEmparejar(); return; }
+    if (r.ok) { mensaje("asia", r.datos.respuesta || "(sin texto)"); ponerEstado("hablando"); hablar = Math.min(6000, 800 + (r.datos.respuesta || "").length * 25); }
+    else { mensaje("asia", r.datos.error || ("No pude contestar (código " + r.estado + ").")); ponerEstado("error"); hablar = 3000; }
   } catch (e) {
     // Sin esto, un corte de la conexión dejaba el chat mudo y bloqueado para siempre (enChat nunca volvía a false).
-    espera.remove(); mensaje("asia", "No pude hablar con el servicio de Asia. ¿Sigue encendido? En la terminal: /servidor estado, y /escritorio para abrirlo de nuevo."); ponerEstado("error");
+    espera.remove(); mensaje("asia", "No pude hablar con el servicio de Asia. ¿Sigue encendido? En la terminal: /servidor estado, y /escritorio para abrirlo de nuevo."); ponerEstado("error"); hablar = 3000;
   } finally {
-    enChat = false; ponerEstado("libre");
+    enChat = false;
+    clearTimeout(reposo); reposo = setTimeout(() => { if (!enChat) ponerEstado("libre"); }, hablar);
   }
 }
 

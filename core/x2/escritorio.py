@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from core import atomic_write, paths
+from core.model_selection import classify_domain, model_for
 from core.x2 import comun
 from core.x2 import equipos
 from core.x2 import panel_real
@@ -24,6 +25,7 @@ WEB = Path(__file__).with_name("escritorio_web")
 USO_SERVIDOR = ("Uso: /servidor · /servidor encender · /servidor apagar · /servidor codigo · /servidor dispositivos · "
                 "/servidor revocar <id|todos>. La red local se activa en tu settings.json (\"servidor_2x\": {\"red_local\": true}).")
 USO_FORMA = "Uso: /forma orbe · /forma boxer"
+TOPE_CHAT = 1024    # tokens de respuesta en el chat de la app
 _BUS = None         # el bus del servicio encendido (None: apagado); lo usan show_state y los avisos sin conocer a brain
 
 
@@ -64,6 +66,35 @@ def _activo(brain):
     return getattr(brain, "servidor_activo_2x", None)
 
 
+def responder_app(brain, texto) -> str:
+    """La respuesta del chat de la app: solo tu modelo local, el de tu chat según el tema (no el de código para todo, que
+    tarda minutos en cargar y contestar), sin herramientas, sin subir de nivel y sin nadie que pueda decir «sí»."""
+    from core import confidential
+    from core.x2 import niveles
+
+    if (aviso := niveles._es_un_cifrado(texto)):
+        return aviso
+
+    if confidential.ollama_is_external(brain.settings):
+        return "Tu ollama_host no es esta máquina: el chat de la app solo usa tu modelo local."
+
+    local = getattr(brain, "chat_local_2x", None)
+
+    if local is None:
+        from core.maraton.modelo import ChatLocal, ModeloNoLocal
+
+        try:
+            local = ChatLocal(brain.settings, modelo=model_for(brain.settings, classify_domain(texto)), max_tokens=TOPE_CHAT)
+        except ModeloNoLocal as error:
+            return str(error)
+
+    try:
+        return niveles._limpio(local(texto))
+    except Exception as error:                              # Ollama apagado, sin el modelo, sin memoria...
+        return (f"Tu modelo local no pudo contestar ({type(error).__name__}). Revisa que Ollama esté abierto y prueba lo "
+                "mismo en la terminal.")
+
+
 def encender(brain, engine, ask, pregunta=None) -> str:
     """"" si queda encendido (o ya lo estaba); si no, el motivo."""
     global _BUS
@@ -77,8 +108,7 @@ def encender(brain, engine, ask, pregunta=None) -> str:
     bus = sv.Bus()
 
     def preguntar(texto):
-        from core.x2 import niveles
-        return niveles.comando_preguntar(brain, texto, engine, None)    # sin ask: ningún «sí» llega por la red
+        return responder_app(brain, texto)
 
     def vigente():
         return comun.motor_vigente(brain, engine)

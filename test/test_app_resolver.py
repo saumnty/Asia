@@ -42,6 +42,7 @@ def tool(tmp_path, monkeypatch):
 
     t = AppTool(config_file=config)
     t.launched, t.start_menu = launched, start_menu
+    t.settings = {"asia_2_x": False}          # mirar la ventana se prueba en test_apps_verificadas.py (aquí no se miran las reales)
     yield t
 
     if real_hash:

@@ -189,7 +189,8 @@ class AppTool:
         return self.start(shown, command)
 
     def start(self, shown, command):
-        comprobacion, antes = self.comprobacion(command), None
+        comprueba = self.comprueba_ventanas()           # asia_2_x en Windows: se dice si apareció o no, o que no se pudo ver
+        comprobacion, antes = (self.comprobacion(command) if comprueba else None), None
 
         if comprobacion:
             try:
@@ -209,10 +210,13 @@ class AppTool:
             except Exception:
                 pass
 
+        if comprueba:
+            return f"Abriendo {shown}, pero no puedo comprobar si apareció su ventana."
+
         return f"Abriendo {shown}."
 
-    def comprobacion(self, command):
-        """Con el flag asia_2_x y en Windows, lo que sabe mirar si la ventana de esta app aparece; si no, None."""
+    def comprueba_ventanas(self) -> bool:
+        """Con el flag asia_2_x y en Windows."""
         from core import flag_2x
 
         settings = self.settings
@@ -223,11 +227,12 @@ class AppTool:
 
                 settings = SettingsManager()
             except Exception:
-                return None
+                return False
 
-        if not flag_2x.activo(settings) or (self.api_ventanas is None and os.name != "nt"):
-            return None
+        return flag_2x.activo(settings) and (self.api_ventanas is not None or os.name == "nt")
 
+    def comprobacion(self, command):
+        """Lo que sabe mirar si la ventana de esta app aparece, o None si no se puede saber cuál es."""
         try:
             from core import apps_verificadas as av
 
