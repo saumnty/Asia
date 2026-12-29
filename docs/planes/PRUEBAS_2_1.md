@@ -58,7 +58,7 @@ ARTEX real y traducción en vivo apagados; `conocimiento_2x.hibrido` solo en el 
 ### 1.D · Escritorio, forma y servidor (solo 127.0.0.1)
 | Id | Qué escribo | Qué debo ver | ✅/❌/nota |
 |---|---|---|---|
-| L15 | `Asia> /escritorio` y `sí` | Enciende el servicio en 127.0.0.1:8765, abre el navegador y trae un código de un solo uso; el chat de la app contesta y muestra estado de la voz y avisos | ☐ |
+| L15 | `Asia> /escritorio` y `sí` | Enciende el servicio en 127.0.0.1:8765, abre la app en su propia ventana (Edge o Chrome; si no, tu navegador) y trae un código de un solo uso; el chat contesta y muestra estado y avisos; las otras pantallas dicen «Datos de ejemplo» | ☐ |
 | L16 | `Asia> /forma boxer` y `Asia> /forma orbe` (o el botón de la app) | Alterna; el orbe amarillo es la forma base; el bóxer es un marcador que dice qué falta (three.js y el modelo glTF) | ☐ |
 | L17 | `Asia> /servidor dispositivos` · `Asia> /servidor codigo` · `Asia> /servidor apagar` | Lista (vacía o con la app emparejada); código nuevo de 5 min que anula el anterior; el puerto se cierra; `logs\servidor.jsonl` sin tokens ni textos | ☐ |
 | L18 | `Asia> /aprender confirmar on` y `Asia> /aprender confirmar off` | Cada uno dice el estado nuevo; `aprendizaje.activo` sigue apagado (aquí no hay red) | ☐ |
