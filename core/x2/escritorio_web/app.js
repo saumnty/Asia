@@ -8,14 +8,17 @@ const $ = id => document.getElementById(id);
 const CLAVE = "asia_token", QUIETO = "asia_quieto";
 const lienzo = $("lienzo");
 const formas = { orbe: new Orbe(lienzo), boxer: new Boxer(lienzo) };
-let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion";
+let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion", caida = false, ultima = null;
 const vivos = [];                 // avisos que llegaron de verdad en esta sesión
 const sistema = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function token() { return localStorage.getItem(CLAVE) || ""; }
 function quieto() { return sistema.matches || localStorage.getItem(QUIETO) === "si"; }
 async function api(ruta, cuerpo) {
-  const r = await fetch(ruta, { method: cuerpo ? "POST" : "GET", headers: { "Authorization": "Bearer " + token(), "Content-Type": "application/json" }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  // Sin token no se manda la cabecera: el servicio contaría cada petición como un intento fallido y bloquearía el emparejado.
+  const cabeceras = { "Content-Type": "application/json" };
+  if (token()) cabeceras.Authorization = "Bearer " + token();
+  const r = await fetch(ruta, { method: cuerpo ? "POST" : "GET", headers: cabeceras, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   let datos = {}; try { datos = await r.json(); } catch { /* sin cuerpo */ }
   return { ok: r.ok, estado: r.status, datos };
 }
@@ -38,7 +41,10 @@ function ponerEstado(nombre) {
   $("estado").textContent = ESTADOS[e].etiqueta;
 }
 function conexion(texto, bien) { $("conexion").textContent = texto; $("conexion").classList.toggle("bien", !!bien); }
-function sinEmparejar() { $("emparejar").hidden = false; $("estado").textContent = "Sin emparejar"; conexion("Sin emparejar"); }
+function sinEmparejar() {          // tras un 401: el token no sirve; se tira y se deja de preguntar
+  localStorage.removeItem(CLAVE); clearInterval(sondeo); sondeo = 0;
+  $("emparejar").hidden = false; $("estado").textContent = "Sin emparejar"; conexion("Sin emparejar");
+}
 function mensaje(clase, texto) {
   const d = document.createElement("div"); d.className = "msg " + clase; d.textContent = texto; $("chat").append(d); $("chat").scrollTop = 1e9;
 }
@@ -52,10 +58,11 @@ function aviso(texto) {
 
 async function sondear() {
   let r;
-  try { r = await api("/eventos?desde=" + ultimo); } catch { conexion("Sin conexión con Asia"); ponerEstado("error"); return; }
+  try { r = await api("/eventos?desde=" + ultimo); } catch { caida = true; conexion("Sin conexión con Asia"); ponerEstado("error"); return; }
   if (r.estado === 401) { sinEmparejar(); return; }
-  if (!r.ok) { conexion("Asia no contesta"); ponerEstado("error"); return; }
+  if (!r.ok) { caida = true; conexion("Asia no contesta"); ponerEstado("error"); return; }
   conexion("Conectada", true);
+  if (caida) { caida = false; if (!enChat) ponerEstado("libre"); }
   ultimo = r.datos.ultimo;
   for (const e of r.datos.eventos) {
     if (e.tipo === "estado" && !enChat) ponerEstado(e.datos.estado);
@@ -94,18 +101,33 @@ async function canjear() {
   else { sinEmparejar(); $("estado").textContent = d.error || "No se pudo emparejar"; }
 }
 
+// Al abrir con un código: si el token guardado todavía sirve no se canjea (cada canje ocupa un lugar de dispositivo).
+async function entrar() {
+  if (token()) {
+    let r;
+    try { r = await api("/yo"); } catch { /* lo reintenta arrancar */ }
+    if (!r || r.estado !== 401) { arrancar(); return; }
+    localStorage.removeItem(CLAVE);
+  }
+  canjear();
+}
+
 // ---------------------------------------------------------------- pantallas
 const app = {
   vivos,
   local: {
     get forma() { return forma; },
     get quieto() { return quieto(); },
+    get loPideElSistema() { return sistema.matches; },
     elegirForma: f => elegir(f),
     ponerQuieto(si) { localStorage.setItem(QUIETO, si ? "si" : "no"); animar(); },
   },
   async actuar(pantalla, accion, id, valor) {
     let r;
-    try { r = await api("/panel/" + pantalla, { accion, id, valor }); } catch { $("nota").textContent = "No pude hablar con Asia."; return false; }
+    try { r = await api("/panel/" + pantalla, { accion, id, valor }); } catch {
+      if (vista === pantalla && ultima) { mostrar(pantalla, ultima); $("nota").textContent = "No pude hablar con Asia: no se cambió nada."; }
+      return false;
+    }
     if (vista !== pantalla) return r.ok;
     if (r.ok) { mostrar(pantalla, r.datos); return true; }
     await abrirPantalla(pantalla);                 // vuelve a pintar lo que de verdad hay
@@ -114,11 +136,13 @@ const app = {
   },
 };
 function mostrar(nombre, respuesta) {
+  ultima = respuesta; app.ejemplo = !!respuesta.ejemplo;
   $("ejemplo").hidden = !respuesta.ejemplo;
   $("nota").textContent = "";
   pintar(nombre, respuesta.datos, $("contenido"), app);
 }
 async function abrirPantalla(nombre) {
+  if (!token()) { $("nota").textContent = "Primero empareja esta ventana."; $("emparejar").hidden = false; return; }
   let r;
   try { r = await api("/panel/" + nombre); } catch { r = { ok: false, datos: { error: "No pude hablar con Asia. ¿Sigue encendido el servicio?" } }; }
   if (vista !== nombre) return;                    // ya cambiaste de pantalla
@@ -136,15 +160,19 @@ function navegar() {
   const enConversacion = vista === "conversacion";
   $("v-conversacion").hidden = !enConversacion; $("v-pantalla").hidden = enConversacion;
   animar();
-  if (enConversacion) return;
+  if (enConversacion) { $("chat").scrollTop = 1e9; return; }
   $("titulo").textContent = TITULOS[vista]; $("ejemplo").hidden = true; $("nota").textContent = ""; $("contenido").replaceChildren();
   abrirPantalla(vista);
 }
 
 async function arrancar() {
+  if (!token()) { ponerEstado("libre"); sinEmparejar(); return; }
   let r;
-  try { r = await api("/yo"); } catch { conexion("Sin conexión con Asia"); ponerEstado("error"); return; }
-  if (!r.ok) { ponerEstado("libre"); sinEmparejar(); return; }
+  try { r = await api("/yo"); } catch { r = null; }
+  if (r && r.estado === 401) { ponerEstado("libre"); sinEmparejar(); return; }
+  if (!r || !r.ok) {                 // apagado o bloqueado un momento: se reintenta, sin pedir código
+    ponerEstado("error"); conexion((r && r.datos.error) || "Sin conexión con Asia"); setTimeout(arrancar, 3000); return;
+  }
   conexion("Conectada", true);
   ponerForma(r.datos.forma); ponerEstado("libre");
   if (!sondeo) sondeo = setInterval(sondear, 1000);
@@ -161,7 +189,7 @@ function icono() {
 
 $("formulario").addEventListener("submit", enviar);
 $("canjear").addEventListener("click", canjear);
-async function elegir(f) { ponerForma(f); try { await api("/forma", { forma: f }); } catch { conexion("Sin conexión con Asia"); } }
+async function elegir(f) { ponerForma(f); if (!token()) return; try { await api("/forma", { forma: f }); } catch { conexion("Sin conexión con Asia"); } }
 $("f-orbe").addEventListener("click", () => elegir("orbe"));
 $("f-boxer").addEventListener("click", () => elegir("boxer"));
 window.addEventListener("resize", () => { if (vista === "conversacion") formas[forma].tamano(); });
@@ -173,4 +201,4 @@ icono();
 const m = location.hash.match(/codigo=([A-Za-z0-9]{4,12})/);
 if (m) { history.replaceState(null, "", location.pathname); $("codigo").value = m[1]; }
 navegar();
-if (m) canjear(); else arrancar();
+if (m) entrar(); else arrancar();

@@ -155,3 +155,27 @@ def test_la_app_tiene_las_ocho_pantallas_y_cada_boton_llama_a_una_accion_que_exi
 def test_el_servicio_entrega_las_pantallas():
     r = servicio(estatico=es.WEB).atender(sv.Peticion("GET", "/static/pantallas.js", {"Host": "127.0.0.1:8765"}))
     assert r.codigo == 200 and r.tipo.startswith("text/javascript")
+
+
+def test_un_sustituto_suelto_no_rompe_la_pantalla():
+    s = servicio()
+    r = hacer(s, "agenda", "agregar", valor="hola \ud83d mundo")
+    assert r.codigo == 200 and r.datos["datos"]["pendientes"][-1]["texto"] == "hola mundo"
+    json.dumps(pedir(s, "GET", "/panel/agenda").datos, ensure_ascii=False).encode("utf-8")
+    assert hacer(s, "codigo", "instruccion", valor="\udc00").codigo == 400
+
+
+def test_la_etiqueta_solo_se_quita_con_fuente_real_y_entonces_no_se_cambia_el_ejemplo(monkeypatch):
+    monkeypatch.setitem(pn.REALES, "memoria", lambda: {"recuerdos": []})
+    s = servicio()
+    r = pedir(s, "GET", "/panel/memoria")
+    assert r.datos["ejemplo"] is False and r.datos["datos"] == {"recuerdos": []}
+    assert hacer(s, "memoria", "olvidar", "m1").codigo == 400
+
+
+def test_la_app_no_gasta_intentos_sin_token_ni_lugares_con_un_token_bueno():
+    js = (es.WEB / "app.js").read_text(encoding="utf-8")
+    assert 'if (token()) cabeceras.Authorization' in js                      # sin token no hay cabecera que cuente como fallo
+    assert "localStorage.removeItem(CLAVE); clearInterval(sondeo)" in js     # tras un 401 deja de insistir
+    assert "if (m) entrar(); else arrancar();" in js                         # el código solo se canjea si el token no sirve
+    assert 'if (!token()) { $("nota")' in js

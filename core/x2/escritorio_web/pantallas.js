@@ -23,10 +23,16 @@ const lista = (elementos, fila, siNada) => elementos.length ? e("ul", { class: "
 const doble = (principal, secundario) => e("div", { class: "doble" }, e("span", {}, principal), e("small", {}, secundario));
 const formulario = (etiqueta, texto, alEnviar) => {
   const campo = e("input", { maxlength: 300, "aria-label": etiqueta, placeholder: etiqueta });
-  return e("form", { autocomplete: "off", onsubmit: ev => { ev.preventDefault(); if (campo.value.trim()) alEnviar(campo.value); } }, campo, e("button", { type: "submit" }, texto));
+  const enviar = async ev => {
+    ev.preventDefault();
+    const v = campo.value; if (!v.trim()) return;
+    campo.value = "";
+    if (!await alEnviar(v)) { const c = document.querySelector(`#contenido input[aria-label="${etiqueta}"]`); if (c) c.value = v; }   // no se pierde lo escrito
+  };
+  return e("form", { autocomplete: "off", onsubmit: enviar }, campo, e("button", { type: "submit" }, texto));
 };
-const interruptor = (nombre, valor, alCambiar) => {
-  const c = e("input", { type: "checkbox", checked: valor, onchange: ev => alCambiar(ev.target.checked) });
+const interruptor = (nombre, valor, alCambiar, fijo = false) => {
+  const c = e("input", { type: "checkbox", checked: valor, disabled: fijo, onchange: ev => alCambiar(ev.target.checked) });
   return e("label", { class: "interruptor" }, c, e("span", {}, nombre));
 };
 
@@ -74,7 +80,7 @@ const PANTALLAS = {
       const busca = campo.value.trim().toLowerCase();
       const visibles = d.recuerdos.filter(r => (r.texto + " " + r.tipo).toLowerCase().includes(busca));
       zona.replaceChildren(lista(visibles, r => [doble(r.texto, r.tipo + " · " + r.cuando),
-        boton("Olvidar", () => { if (confirm("¿Olvido esto?\n\n" + r.texto)) app.actuar("memoria", "olvidar", r.id); })],
+        boton("Olvidar", () => { if (confirm((app.ejemplo ? "(Ejemplo) " : "") + "¿Olvido esto?\n\n" + r.texto)) app.actuar("memoria", "olvidar", r.id); })],
         busca ? "Nada coincide con tu búsqueda." : "Todavía no recuerdo nada."));
     }
     llenar();
@@ -100,7 +106,7 @@ const PANTALLAS = {
   dispositivos(d, app) {
     return [
       tarjeta("Tus aparatos", lista(d.dispositivos, x => [doble(x.nombre, x.tipo + " · " + x.estado + " · " + x.ultimo),
-        x.propio ? null : boton("Quitar", () => { if (confirm("¿Quito " + x.nombre + "?")) app.actuar("dispositivos", "revocar", x.id); })], "No hay aparatos.")),
+        x.propio ? null : boton("Quitar", () => { if (confirm((app.ejemplo ? "(Ejemplo) " : "") + "¿Quito " + x.nombre + "?")) app.actuar("dispositivos", "revocar", x.id); })], "No hay aparatos.")),
       tarjeta("Emparejar otro", e("p", { class: "tenue" }, "Se hace en la terminal de Asia con /servidor codigo. Desde aquí no se empareja ni se revoca de verdad.")),
     ];
   },
@@ -111,13 +117,31 @@ const PANTALLAS = {
     return [
       tarjeta("En esta app", e("p", { class: "tenue" }, "Estos sí funcionan."),
         e("label", { class: "campo" }, e("span", {}, "Forma de Asia"), forma),
-        interruptor("Menos movimiento", app.local.quieto, v => app.local.ponerQuieto(v))),
+        interruptor(app.local.loPideElSistema ? "Menos movimiento (lo pide tu sistema)" : "Menos movimiento", app.local.quieto,
+          v => app.local.ponerQuieto(v), app.local.loPideElSistema)),
       tarjeta("De Asia", e("p", { class: "tenue" }, "De ejemplo: no cambian tu settings.json."),
         ...d.opciones.map(o => interruptor(o.nombre, o.valor, v => app.actuar("ajustes", "cambiar", o.id, v)))),
     ];
   },
 };
 
+// Lo que hay que saber antes de tocar nada en una pantalla de ejemplo (desaparece sola al conectarla).
+const AVISOS_EJEMPLO = {
+  permisos: "De ejemplo: esto no cambia tus permisos.", codigo: "De ejemplo: no se escribe ningún archivo.",
+  memoria: "De ejemplo: no es tu memoria ni la cambia.", modelos: "De ejemplo: no cambia tu modelo ni tu tope de gasto.",
+  agenda: "De ejemplo: no es tu agenda.",
+};
+
 export function pintar(nombre, datos, contenedor, app) {
-  contenedor.replaceChildren(...PANTALLAS[nombre](datos, app).filter(Boolean));
+  // Lo que estabas escribiendo (y el foco) sobrevive al volver a pintar.
+  const campos = () => [...contenedor.querySelectorAll("input:not([type]), input[type=search]")];
+  const antes = campos().map(c => [c.getAttribute("aria-label"), c.value, c === document.activeElement]);
+  const nota = app.ejemplo && AVISOS_EJEMPLO[nombre] ? vacio(AVISOS_EJEMPLO[nombre]) : null;
+  contenedor.replaceChildren(...[nota, ...PANTALLAS[nombre](datos, app)].filter(Boolean));
+  for (const [etiqueta, valor, conFoco] of antes) {
+    const c = campos().find(x => x.getAttribute("aria-label") === etiqueta);
+    if (!c) continue;
+    c.value = valor; c.dispatchEvent(new Event("input"));
+    if (conFoco) c.focus();
+  }
 }

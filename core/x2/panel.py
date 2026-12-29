@@ -3,7 +3,9 @@
 El contrato para conectarlas de verdad es este y la interfaz no tiene que cambiar:
 - `leer(pantalla)` -> {"pantalla", "ejemplo": bool, "datos": {...}} (GET /panel/<pantalla>).
 - `accion(pantalla, accion, id, valor)` -> (True, lo mismo que leer) o (False, motivo) (POST /panel/<pantalla>).
-Cuando una pantalla tenga fuente real se cambia su entrada de REALES: la etiqueta «Datos de ejemplo» desaparece sola.
+Para conectar una pantalla se registra en REALES la función que da sus datos de verdad: solo entonces desaparece la etiqueta
+«Datos de ejemplo», y sus acciones quedan cerradas hasta que se escriban las reales. **Antes de conectar un POST**: el veto
+de hoy lo trata como lectura (motor_autorizar); olvidar, revocar, aprobar o cambiar ajustes piden su nivel y tu «sí».
 
 Hoy las acciones solo cambian una copia en memoria: no leen ni escriben archivos, no tocan tus ajustes, tu memoria ni
 tus permisos, y no sale nada a la red. Al apagar el servicio se pierden.
@@ -14,7 +16,7 @@ import threading
 MAX_TEXTO = 300
 MAX_ELEMENTOS = 100
 DECISIONES = ("permitir", "preguntar", "negar")
-REALES: frozenset = frozenset()     # pantallas ya conectadas (ninguna todavía)
+REALES: dict = {}       # pantalla -> función que da sus datos reales (ninguna todavía)
 
 EJEMPLOS = {
     "agenda": {
@@ -113,7 +115,9 @@ class Panel:
             if pantalla not in self._datos:
                 return None
 
-            return {"pantalla": pantalla, "ejemplo": pantalla not in REALES, "datos": copy.deepcopy(self._datos[pantalla])}
+            fuente = REALES.get(pantalla)
+            datos = fuente() if fuente else copy.deepcopy(self._datos[pantalla])
+            return {"pantalla": pantalla, "ejemplo": fuente is None, "datos": datos}
 
     def accion(self, pantalla, accion, ident="", valor=None):
         """(True, lo que devuelve leer) o (False, motivo). Solo cambia la copia de ejemplo en memoria."""
@@ -121,6 +125,9 @@ class Panel:
 
         if funcion is None:
             return False, "esa acción no existe"
+
+        if pantalla in REALES:
+            return False, "esto todavía no se puede cambiar desde la app"
 
         with self._candado:
             motivo = funcion(self, self._datos[pantalla], ident, valor)
@@ -137,7 +144,11 @@ def _buscar(lista, ident):
 
 
 def _texto(valor) -> str:
-    return " ".join(valor.split())[:MAX_TEXTO] if isinstance(valor, str) else ""
+    if not isinstance(valor, str):
+        return ""
+
+    # Un sustituto suelto («\ud83d») no se puede escribir en UTF-8: guardado, rompía la pantalla entera.
+    return " ".join(valor.encode("utf-8", "ignore").decode("utf-8").split())[:MAX_TEXTO]
 
 
 def _quitar(lista, ident):

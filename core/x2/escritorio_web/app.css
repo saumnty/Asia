@@ -42,7 +42,7 @@ input[type="checkbox"] { flex:none; width:18px; height:18px; margin:0; accent-co
 
 .pantalla { flex:1; min-height:0; overflow:auto; padding:20px clamp(14px, 4vw, 40px); }
 .pantalla > * { max-width:820px; margin-inline:auto; }
-.pantalla header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.pantalla header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; position:sticky; top:-20px; z-index:1; padding:10px 0; background:var(--fondo); }
 h1 { font-size:22px; font-weight:600; margin:0; color:var(--nucleo); }
 h2 { font-size:13px; font-weight:600; margin:0 0 10px; color:var(--fragmentos); text-transform:uppercase; letter-spacing:.08em; }
 .etiqueta { font-size:12px; border:1px solid var(--sombras); color:var(--brillo); background:var(--activo); border-radius:999px; padding:2px 10px; white-space:nowrap; }
