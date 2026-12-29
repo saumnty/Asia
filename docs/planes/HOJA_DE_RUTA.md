@@ -429,6 +429,8 @@ ASIA 2.x · después del núcleo
  🔄 T   18-dic (simulado, rama laboratorio-plus): core/x2/cloudflare.py (entrada remota firmada, avisos, webhooks recogidos, AI Gateway con
         topes por función, Workers AI de respaldo, MCP solo lectura; el modo local lo corta todo) y scripts/x2/cloudflare/ para que los
         corras tú. Falta: servidor HTTP de la entrada, JWT de Access real, clientes reales. 📄 2x_DISENO.md, sección 26
+        🔄 28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: entrada HTTP sin abrir puertos, JWT de Access con llaves de prueba y clientes de AI Gateway y
+           Workers AI con transporte falso (core/x2/cloudflare_red.py y cloudflare_access.py)
         Cloudflare: Tunnel + Access para usar Asia desde el celular o los
         lentes sin abrir puertos; Workers para avisos y webhooks; MCP oficial
         de Cloudflare; AI Gateway (caché, topes diarios, gasto por función);
@@ -436,19 +438,22 @@ ASIA 2.x · después del núcleo
         📄 diseño: 2x_DISENO.md
         pide tu "sí": cuenta y dominio de Cloudflare, instalar cloudflared,
         túnel con Access y MFA, qué acciones remotas, AI Gateway y su tope
- 💡 P   Control de la PC por MCP: archivos, terminal y pantalla (leer libre
+ 🔄 P   Control de la PC por MCP: archivos, terminal y pantalla (leer libre
         en carpetas elegidas; escribir, ejecutar y pantalla piden "sí")
+        🔄 28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: solo archivos y terminal (/pc, core/x2/mcp_pc.py); la pantalla va con «Control de la laptop»
         📄 diseño: 2x_DISENO.md
         pide tu "sí": carpetas de lectura libre, qué clientes y por dónde,
         pantalla y terminal, y la prueba con un cliente real
- 💡 Q   Bolsa: MCP de datos de mercado + búsqueda web. Solo asesora, nunca
+ 🔄 Q   Bolsa: MCP de datos de mercado + búsqueda web. Solo asesora, nunca
         compra ni vende
+        🔄 28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: /bolsa con datos inventados, tope diario y aviso
         📄 diseño: 2x_DISENO.md
         pide tu "sí": proveedor de datos, su clave y tope, instalar su
         servidor MCP, qué mercados y consultas
- 💡 Autoinstalación de MCP: sola para oficiales/verificados en sandbox; el
+ 🔄 Autoinstalación de MCP: sola para oficiales/verificados en sandbox; el
     resto, un "sí" y luego recordado
- 💡 CLI-Anything (HKUDS, Apache-2.0): generar CLIs para apps sin MCP y
+    🔄 28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: /catalogo con instalador simulado; los de fuera del catálogo preguntan siempre (no se recuerdan)
+ 🔄 CLI-Anything (HKUDS, Apache-2.0): generar CLIs para apps sin MCP y
     llamarlos por F2 con "sí". Para CLIs de CLI-Hub, Asia hace una auditoría
     previa (licencia, actividad, dependencias, lectura del código buscando
     red/borrado/exfiltración, prueba en sandbox sin red, comparación con MCP
@@ -457,8 +462,9 @@ ASIA 2.x · después del núcleo
     ✅ 8-dic: la auditoría está en Brain como /auditar (asia_2_x)
     ✅ módulo simulado: /cli aprobar|correr (asia_2_x); sin sandbox real no
        ejecuta nada
-    ⬜ generar CLIs, sandbox real e informe de instalación
- 💡 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
+    🔄 28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: /cli generar|informe|registrar|ejecutar (plantilla de Asia, F2)
+    ⬜ sandbox real (F2 no aísla el sistema)
+ 🔄 Skills externas: Asia puede cargar skills en formato SKILL.md (Claude y
     compatibles) desde una carpeta skills/. Instalar una skill requiere mi
     sí, después de que el laboratorio la audite (licencia, red, borrado o
     exfiltración). Sus scripts corren en el sandbox y solo con las
@@ -467,7 +473,8 @@ ASIA 2.x · después del núcleo
     ezdxf.
     ✅ módulo simulado, cableado a Brain: /skills listar|auditar|aprobar|ver|
        correr (asia_2_x); sin sandbox real no corre scripts
-    ⬜ sandbox real (X) y que un modelo use las instrucciones
+    🔄 28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: /skills usar; modelo simulado (o local con skills_2x.modelo) y piloto de planos sin ezdxf
+    ⬜ sandbox real (X)
  🔄 Formatos: 15 lectores + PDF (✅ tiempo límite del PDF: 30 s, con prueba)
     ✅ 12-dic, 2.x: escritores de texto, JSON, CSV y DXF mínimo; no pisan nada
        sin sha256 y confirmación; sin comando, DXF sin abrir en un CAD
@@ -496,9 +503,10 @@ ASIA 2.x · después del núcleo
         ✅ propuesta de /silencio con ventanas simuladas
         ✅ 8-dic: /reunion (a petición; no hay detección automática)
         ⬜ prueba real
- ⬜ X   Escritorio aislado: Asia trabaja en un escritorio aparte, sin
+ 🔄 X   Escritorio aislado: Asia trabaja en un escritorio aparte, sin
         tocar el tuyo ni verse en tu pantalla, con sus sandbox dentro
-        ⬜ X1 escritorio Linux en contenedor (Xvfb + noVNC + navegador):
+        🔄 X1 (28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: diseño en docs/planes/ESCRITORIO_AISLADO.md y /aislado sin Docker; falta la contraseña
+           de VNC, así que un backend real no arranca) escritorio Linux en contenedor (Xvfb + noVNC + navegador):
            la misma imagen sirve en tu PC (Docker en Windows, Linux o Mac)
            y en la nube; tú lo miras o lo tomas por el navegador
         ⬜ X2 en la nube cuando no quepa en tu RAM (~1,7 GB libres): solo
@@ -512,7 +520,7 @@ ASIA 2.x · después del núcleo
         📄 diseño completo: 2x_DISENO.md, sección 9 (tu Windows es Home: X3 no)
         pide tu "sí": WSL2 (administrador), Docker o Podman, la imagen,
         carpetas y dominios; en la nube, proveedor, coste y tope
- ⬜ O   Modo servidor y control remoto entre tus equipos
+ 🔄 O   Modo servidor y control remoto entre tus equipos
         ⬜ O1 asia servidor: servicio ligero siempre encendido (solo
            escucha, unas decenas de MB); los modelos se cargan al llegar
            una petición y se descargan solos, como hoy con Ollama
@@ -522,13 +530,13 @@ ASIA 2.x · después del núcleo
         ⬜ O2 entrada desde cualquier dispositivo (celular, laptop, lentes)
            por T (Cloudflare Tunnel + Access): sin abrir puertos, con tu
            cuenta
-        ⬜ O3 agente pequeño en cada equipo (Windows, Linux, Mac), como la
+        🔄 O3 (28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: /equipos en memoria; falta que servidor.py pase /agente/…) agente pequeño en cada equipo (Windows, Linux, Mac), como la
            extensión de Chrome: se conecta él solo al servidor y expone
            pantalla, archivos y terminal como servidor MCP (P); Asia lo
            usa como cliente MCP (N)
-        ⬜ O4 todo pasa por el motor de permisos: ver es libre en lo que
+        🔄 O4 (28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba) todo pasa por el motor de permisos: ver es libre en lo que
            elijas, controlar pide "sí"; puede usar el escritorio X
-        💡 Wake-on-LAN para despertar un equipo dormido al pedirle algo
+        🔄 (/equipos despertar, reutiliza Dispositivos) Wake-on-LAN para despertar un equipo dormido al pedirle algo
         💡 con el servidor L, O1 vive ahí
         📄 diseño: 2x_DISENO.md
         pide tu "sí": qué equipo es el servidor, instalar servicio y
@@ -572,7 +580,7 @@ ASIA 2.x · después del núcleo
         jugador con la personalidad de Asia (chat, seguirme, construir). Su
         ejecución de código en modo restringido o sandbox y por el motor de
         permisos. Mejor con el servidor L.
- ⬜ J4  Voz en segundo plano
+ 🔄 J4  Voz en segundo plano (28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: /fondo; nunca contesta un «sí»; falta el bucle con micrófono)
  🔄 Conversación seguida (escucha ~8 s tras responder) y pulsar-y-hablar
         ✅ módulo simulado (core/x2/voz_manos.py): flag y motor; sin comando ni tecla; no escucha con una
            confirmación pendiente
@@ -581,8 +589,8 @@ ASIA 2.x · después del núcleo
  🔄 Voz: números y siglas
         ✅ 8-dic: %, grados, unidades, horas, dinero, ordinales y siglas sin vocales (asia_2_x, sin oírlo)
         ✅ tu prueba de oído (PRUEBAS_SEMANA, filas 55 a 57) (informe de Santiago, 12-dic)
- ⬜ Bots personalizados con credenciales limitadas
- ⬜ V   Visión
+ 🔄 Bots personalizados con credenciales limitadas (28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: caja por bot, tope por hora y revocar)
+ 🔄 V   Visión (28-dic, rama `x2-puntos`, SIMULADO, sin tu prueba: interfaz para un modelo local de Ollama y simulado; nada descargado; las imágenes nunca salen)
  🔄 K   Avatar bóxer (rama avatar-boxer, 19-dic: ficha, diseño y script de Blender; sin probar por ti) e identidad visual completa
  ⬜ Afecto completo
     🔄 14-dic: capas 1 a 3 (/animo), simulado, sin probar por Santiago; el tono no está conectado al chat

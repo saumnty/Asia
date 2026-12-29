@@ -1,40 +1,75 @@
-# Resumen de la noche (18-dic, rama `laboratorio-plus`, desde `cifrado`)
+# Resumen de la noche (28-dic, rama `x2-puntos`, desde `lote-b1`)
 
-Sin push. `config/settings.json` sin tocar. Nada instalado ni descargado. Todo tras `asia_2_x`, simulado.
+Sin push. `main`, `config/settings.json` y `defaults.json` sin tocar. Nada instalado ni descargado; nada salió a la red. Todo tras `asia_2_x` y simulado. `core/x2/escritorio_web` y `core/x2/servidor.py` sin tocar.
 
-## Qué se hizo (un commit por punto, con su prueba)
-| # | Punto | Resultado |
+## Qué se hizo
+| # | Punto | Comando o módulo | Simulado |
+|---|---|---|---|
+| 1 | T Cloudflare | `cloudflare_red.py`, `cloudflare_access.py` | sin puertos, llaves de prueba, transporte falso |
+| 2 | P control de la PC por MCP | `/pc`, `mcp_pc.py` | archivos y terminal; sin cliente real |
+| 3 | Q Bolsa | `/bolsa` | datos inventados |
+| 4 | Autoinstalación de MCP | `/catalogo` | instalador falso; huellas de relleno |
+| 5 | CLI-Anything | `/cli generar · informe · registrar · ejecutar` | la app no se llama |
+| 6 | Skills externas | `/skills usar` | modelo falso; plano sin ezdxf |
+| 7 | X1 escritorio aislado | `/aislado`, `ESCRITORIO_AISLADO.md` | sin Docker |
+| 8 | O3 y O4 | `/equipos` | agentes en memoria |
+| 9 | V visión | `/imagen … texto · describir` | modelo falso u OCR |
+| 10 | Bots y J4 | `/bots credenciales · revocar · permitir`, `/fondo` | sin micrófono |
+
+## Revisión de Opus (14 hallazgos, todos corregidos, con prueba en `test/test_x2_revision.py` salvo 7 y 13)
+| Grado | Qué pasaba | Ahora |
 |---|---|---|
-| 1 | Laboratorio / ingeniería inversa | `/laboratorio dinamico <ruta>` **prepara** un paquete (copia con nombre neutro + manifiesto) y no ejecuta nada; `scripts/x2/lab/frida_en_vm.ps1` (solo VM/emulador sin red), `frida_trace_*.js` (solo observan), `instalar_re.ps1` (simulacro por defecto). 2x_DISENO §24 |
-| 2 | Modelo sin censura | reservado **por código** a `/laboratorio explicar`: `providers/reservados.py` + guardia en `unload_others`, `warm()` y embedder; prueba de que ningún otro módulo lo nombra. §25 |
-| 3 | Shannon | mirror verificado (`ccd96a2`, AGPL-3.0); la nota cubre requisitos, licencia y convivencia; prueba de que nada suyo entra en el repo |
-| 4 | Cloudflare | `core/x2/cloudflare.py` simulado (entrada remota firmada, avisos, webhooks recogidos, AI Gateway con topes por función, Workers AI de respaldo, MCP solo lectura; el modo local lo corta todo) + `scripts/x2/cloudflare/`. §26 |
-| 5 | Revisión y pruebas | Opus 5.5: 0 altas, 5 medias, 9 bajas; arregladas (abajo) |
-
-## Revisión de seguridad (Opus 5.5, solo lectura)
-Medias arregladas: «sin red» de la VM (IPv6, adaptadores solo-anfitrión), un único emulador con `adb -s`/`frida -D`, guardia del modelo reservado en `warm()` y en el embedder, worker con ruta firmada + nonce en KV + ventana de 60 s, prueba de Shannon que fallaba con su propio archivo. Bajas arregladas: `ts` NaN, dominio vacío, topes infinitos, costo no informado, avisos sin etiquetas, `query` fuera de lectura, huella del archivo al preparar, hash de la copia de trabajo, tope del log, nombre del modelo por base.
-Sin arreglar (diseño pendiente): la cola del Worker no guarda cuerpo/firma original (la respuesta de `/recoger` va firmada; el cliente que la verifique no existe aún).
-
-## pytest completo (`ollama ps` vacío antes)
-| Corrida | Resultado |
-|---|---|
-| con `--asia-2-x` | 8896 passed, 2 skipped, rc=0 (43 min) |
-| sin la bandera | 8896 passed, 2 skipped, rc=0 (45 min) |
-
-## Partes y modelos
-| Parte | Modelo |
-|---|---|
-| Diseño, implementación, pruebas, arreglos, docs | Sonnet 5.5 |
-| Revisión de seguridad | Opus 5.5 (subagente, solo lectura) |
+| Alta | El texto de una imagen o de algo cifrado podía salir en un turno posterior | la respuesta hereda la etiqueta |
+| Alta | Un «sí siempre» en `/pc escribir` dejaba escribir a un cliente MCP sin nadie presente | pregunta cada vez |
+| Alta | `/pc leer` entregaba archivos cifrados o descifrados con Asia | se niegan y no se listan |
+| Media | El veto de `/cli` se saltaba con `cmd.exe\.` | se veta la ruta real y solo `.exe` |
+| Media | `/cli` preguntaba sin mostrar los argumentos | orden final entera |
+| Media | `/catalogo auditar` instalaba lo que cambiara durante la pregunta | copia exacta de lo auditado |
+| Media | Un proxy del entorno podía recibir las imágenes | cliente sin proxys |
+| Media | Un mensaje MCP mal formado tumbaba el servidor | responde error |
+| Media | Las órdenes de `/equipos` no caducaban | 2 minutos; `/equipos resultados` |
+| Baja | Bloqueo global en `/equipos`; `/bots permitir` mentía con el estado roto; rutas con espacios; recorte sin aviso en skills; escritorio real sin contraseña de VNC | corregidos |
 
 ## Decisiones tomadas
-- Lo dinámico no corre en la PC: Asia solo prepara el paquete (un Job Object no aísla archivos ni red).
-- Frida y `cloudflared` no se instalan desde Asia; scripts en simulacro por defecto que piden `SI`.
-- Un texto con una clave dentro cuenta como «reservado» y no sale a AI Gateway (más estricto que solo redactar).
-- El modelo reservado se protege en `unload_others` (toda carga pasa por ahí), no solo en el redactor.
-- ARTEX sigue solo en papel (§3); no se tocó.
+- Base `lote-b1` (contiene `main` y `laboratorio-revisar`), en una copia aparte: `C:\asia-x2`. Tu carpeta `c:\Asia` no se tocó.
+- `/cli registrar` en vez de «instalar» (`/cli instalar` ya respondía otra cosa).
+- Con un cliente MCP externo no hay quien conteste: escribir y ejecutar se niegan.
+- La autoinstalación nueva (recordar el «sí» a oficiales) prevalece sobre la política MCP anterior.
+- El piloto de planos usa el dibujador de Asia; el script de la skill no corre sin sandbox.
+- Lo de imágenes y cifrado sigue local en el resto de la conversación. **Lo emocional no lo cambié** (mismo hueco, desde antes): volvería local toda la charla tras un solo mensaje. Dímelo si lo quieres así.
 
-## Para Santiago
-- Tus «sí» están en `FALTA_SANTIAGO.md` («Laboratorio+»): Frida en una VM, VM/emulador, objetivos, modelo definitivo y su medición, Cloudflare (cuenta, `cloudflared`, túnel, Access, acciones, tope de AI Gateway).
-- Cloudflare **no funciona de punta a punta**: falta el servidor HTTP de la entrada, el JWT de Access real y los clientes.
-- Sugerencia: `/compact` antes del siguiente prompt.
+## Límites conocidos
+- Delegar o el modo código pueden leer imágenes dentro de un repo que se le entregue a Claude Code.
+- `servidor.py` necesita las rutas `/agente/…` para `/equipos` real.
+- F2 no aísla el sistema.
+
+## Necesita tu «sí»
+| Para | Qué |
+|---|---|
+| Cloudflare | cuenta y dominio, instalar `cloudflared`, túnel con Access, bajar las llaves (JWKS), transporte real, abrir el puerto |
+| `/pc` | carpetas y programas permitidos; probar con un cliente MCP real |
+| `/bolsa` | proveedor de datos, su clave y tope |
+| `/catalogo` | instalador real y huellas verificadas contra la red |
+| `/cli` | apps reales con `simulado: false` |
+| Skills | usar un modelo local (`skills_2x.modelo`) |
+| X1 | WSL2 (administrador), Docker, imágenes; resolver la contraseña de VNC |
+| `/equipos` | agentes reales en tus equipos y red local |
+| Visión | descargar un modelo (antes te digo cuál y cuánto pesa) |
+| Bots | cuentas y credenciales reales |
+| `/fondo` | bucle con micrófono |
+
+## Pruebas
+Suite completa en 8 partes, en la copia `C:\asia-x2-pruebas`.
+
+| Corrida | Pasan | Fallan | Saltadas | Errores |
+|---|---|---|---|---|
+| Base `431d12f`, sin bandera | 10032 | 0 | 3 | 1 |
+| Base, `--asia-2-0` | 10032 | 0 | 3 | 9 |
+| HEAD `8b35399`, sin bandera | 10246 | 0 | 3 | 9 |
+| HEAD, `--asia-2-0` | 10246 | 0 | 3 | 9 |
+
+- Los errores son todos de `test/test_rag_public.py` y no son de estos cambios: aparecen cuando existe `memory/memory.json` (comprobado: sin él pasan las 32). `conftest` bloquea el acceso, así que no se toca nada real. En `c:\Asia` ese archivo existe: es de esperar que los veas. Sin corregir.
+- Por punto, en ambos modos: los puntos 1 a 5 no fallan; del 6 al 10 falla la referencia de 2.x (texto nuevo de `/skills usar`), y en 9 y 10 además la matriz de permisos (no cubría `imagen`). Ambos corregidos en `675191b` y `8b35399`; el historial no se reescribió.
+
+## Modelos
+Sonnet 5.6: implementación, pruebas, arreglos y documentos. Opus (subagente, solo lectura): revisión.

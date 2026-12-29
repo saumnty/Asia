@@ -1,4 +1,4 @@
-# Contexto de Asia · 25-dic-2026
+# Contexto de Asia · 28-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-dic (maratón 2.x), rama `x2-puntos` desde `lote-b1`, sin push, `main`, `settings.json` y `defaults.json` sin tocar, nada instalado ni enviado a la red: 10 puntos simulados tras `asia_2_x` (Cloudflare, `/pc`, `/bolsa`, `/catalogo`, `/cli generar`, `/skills usar`, `/aislado`, `/equipos`, visión, bots y `/fondo`) y 14 hallazgos de la revisión Opus corregidos. No se tocó `escritorio_web` ni `servidor.py`. Ninguno ✅: falta tu prueba. Ver docs/planes/RESUMEN_NOCHE.md.
 - 23-dic (lote de fallos del bloque 1), rama `lote-b1`, sin push, `settings.json` y `config/apps.json` sin tocar, nada instalado: (1) el crítico de `/bots` ya no se calla por «debes/permisos/claves/asistente» (`debate.suena_a_orden`, solo órdenes reales) y en sesión solo local no se nombra OpenRouter; (2) `/escritorio`: no reproduje el chat mudo (Edge headless + modelo real contestan); ahora `logs/servidor.jsonl` anota rechazo/veto/error/sin_texto y la app no se bloquea; (3) crear Excel/Word/Markdown/CSV/YAML pregunta «¿Creo…?» siempre y el YAML se crea; (4) `/debate`: sin falsos positivos, «Solución sugerida:» limpia, el código baja la seguridad de lo que usa la nube; (5) `/animo borrar` pregunta y «animo …» sin barra explica; (6) `/bots hablar` dice cómo seguir; (7) «abre la calculadora» verifica `CalculatorApp.exe`; (8) `/opciones` con 2.x, sugerencia en `/aprender`, resumen de sesión sin archivos inventados, `/laboratorio apk` con Flutter y `.so`, L28 pasó a D12. Revisión Opus: 1 media y 3 bajas, arregladas. Pruebas: `test/test_lote_b1_*.py`.
 - 23-dic (pruebas de v2.1), sin push, `settings.json` y `config/apps.json` sin tocar, nada instalado: `docs/planes/PRUEBAS_2_1.md` NUEVO con solo lo 🔄 o sin tu prueba (filas L, V, R, D, C en 5 bloques: local sin red, voz, red con tu «sí», Docker, dispositivos de casa) y `scripts\pruebas\bloque1.ps1` a `bloque5.ps1` (+ `_comun.ps1`, `ajustes_temporales.py`): copian `settings.json` a `%TEMP%`, fijan claves temporales y lo restauran byte a byte al acabar (también con Ctrl+C), hacen `ollama stop` entre pasos y no ejecutan nada que salga a la red, gaste, instale o descargue sin tu «si». `PRUEBAS_SEMANA.md` pasó a `docs/planes/archivo/` (sin editar). Prueba: `test/test_pruebas_scripts.py`.
 - 22-dic (revisión Opus de v2.1, hallazgos 1 a 3), rama `integracion-2-1`, sin push, tag ni merge: (1) lo oído en la conversación seguida no cuenta como «usuario» para envíos externos: pide tu sí por envío aunque esté «permitir envíos esta sesión» o el modo abierto (`core/confidential.py`); (2) la guarda de la seguida cubre «confirmar cambio», confirmar/cancelar ejecución, los «/» y «cifra…/descifra…» (`Brain.cambio_fijo_en_seguida`); (3) tras un 429 de OpenRouter se pregunta antes de pedir la lista de modelos a la red. Un commit con prueba cada uno (`test/test_x2_revision_90.py`).
@@ -657,7 +658,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   docs/planes/SHANNON_NOTA.md. No es un punto a implementar.
 - 🔄 14-dic (rama 2x-trabajo, simulado): conversación seguida y pulsar-y-hablar en el launcher, afecto capas 1 a 3,
   dispositivos capas 2 a 4, niveles de proveedores, debate y maestro.
-- ⬜ J4 (voz en segundo plano), bots, V (visión), K (avatar bóxer), afecto completo, confidencialidad avanzada.
+- 🔄 28-dic (rama `x2-puntos`, simulado): J4 (`/fondo`), bots con credenciales limitadas, V (visión), Cloudflare, P, Q, autoinstalación de MCP, CLI-Anything, skills, X1 y O3/O4.
+- ⬜ K (avatar bóxer), afecto completo, confidencialidad avanzada.
 - ⬜ L: servidor (Jetson para el robot).
 - ⬜ Automejora supervisada. 💡 Vigía de repos: resumen y auditoría de los cambios en C:\archivo_repos\ y otros
   que yo elija, sin sobrescribir la copia; aplicar siempre pide mi "sí"; nivel Red.
@@ -665,6 +667,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE.md (28-dic, rama `x2-puntos`), probar los comandos nuevos con `asia_2_x`, y decidir si lo emocional repetido en turnos posteriores debe quedar sin salir.
 - Probar en el chat «qué día es hoy» y una pregunta que no sea atajo (p. ej. «cuántos días faltan para año nuevo») para ver que qwen3 usa la fecha del prompt.
 - Hacer `docs/planes/PRUEBAS_2_1.md` con `scripts\pruebas\bloqueN.ps1` (1 local, 2 voz, 3 red con tu «sí», 4 Docker, 5 dispositivos); las pruebas viejas de `archivo/PRUEBAS_SEMANA.md` ya no se siguen salvo lo que ahí se cita como hecho.
 - Repetir con `PRUEBAS_2_1.md` las filas que fallaron (L11 a L20, L05, L06, L13, L04) tras `lote-b1`; si el chat de `/escritorio` sigue mudo, mirar `logs\servidor.jsonl`.
