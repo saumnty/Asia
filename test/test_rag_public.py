@@ -24,6 +24,13 @@ from tools.tool_registry import ToolRegistry
 pytestmark = pytest.mark.usefixtures("con_si_por_sesion")
 
 
+@pytest.fixture(autouse=True)
+def carpeta_de_trabajo_vacia(tmp_path, monkeypatch):
+    """Un argumento vacío de una herramienta se toma como la carpeta actual y la revisión de cifrado abre sus archivos: sin
+    esto, en una copia sin .venv llega a memory/memory.json del repo."""
+    monkeypatch.chdir(tmp_path)
+
+
 DOC = "La lista de politicas de QoS"
 PRIVATE = "SECRETO_DE_BOLITABOT"
 
