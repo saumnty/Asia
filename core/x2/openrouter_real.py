@@ -287,6 +287,37 @@ def transporte_get(url, cabeceras, timeout):
         raise ErrorOpenRouter("sin conexión con OpenRouter") from None
 
 
+# Para qué sirve un modelo, según lo que publica de sí mismo: lo que no es conversar (comprimir, clasificar, moderar, ordenar
+# resultados, representar texto, solo llamar herramientas…) no se elige solo. Lo que pongas en openrouter_2x.modelo no se filtra.
+OTRO_OFICIO = re.compile(r"(?<![a-z])(tool[-_ ]?(call(er|ing)?|use)|function[-_ ]?call(er|ing)?|compress(ion|or)?|embed(ding)?s?|"
+                         r"re[-_]?rank(er|ing)?|moderation|guard(rail)?s?|content[-_ ]safety|classifier|router|ocr|transcri(be|ption)|"
+                         r"tts)(?![a-z])")
+OTRO_OFICIO_DESCRITO = re.compile(r"\b(specialized|designed|built|purpose-built|trained|optimized|fine-tuned)\s+(\w+\s+)?(for|to)\s+"
+                                  r"(prompt compression|compress|content (safety|moderation)|classif|rerank|re-rank|embedding)")
+
+
+def apto_para_charla(m: dict) -> bool:
+    """¿La ficha del modelo (capacidades y propósito) es la de uno que conversa? Sin un dato, ese dato no descarta."""
+    arquitectura = m.get("architecture") if isinstance(m.get("architecture"), dict) else {}
+    entrada, salida = arquitectura.get("input_modalities"), arquitectura.get("output_modalities")
+
+    if isinstance(entrada, list) and entrada and "text" not in entrada:
+        return False
+
+    if isinstance(salida, list) and salida and set(map(str, salida)) != {"text"}:
+        return False
+
+    parametros = m.get("supported_parameters")
+
+    if isinstance(parametros, list) and parametros and not {"temperature", "max_tokens"} <= set(map(str, parametros)):
+        return False
+
+    if OTRO_OFICIO.search(f"{m.get('id', '')} {m.get('name', '')}".lower()):
+        return False
+
+    return not OTRO_OFICIO_DESCRITO.search(str(m.get("description") or "").lower())
+
+
 def _gratis_en(datos) -> list:
     """[(id, contexto)] de los modelos :free con precio 0 (más contexto primero, luego por nombre)."""
     try:
@@ -308,7 +339,7 @@ def _gratis_en(datos) -> list:
 
         precio = m.get("pricing") if isinstance(m.get("pricing"), dict) else {}
 
-        if cero(precio.get("prompt")) and cero(precio.get("completion")):
+        if cero(precio.get("prompt")) and cero(precio.get("completion")) and apto_para_charla(m):
             salida.append((str(m["id"]).strip(), int(m.get("context_length") or 0)))
 
     return sorted(salida, key=lambda x: (-x[1], x[0]))
@@ -449,32 +480,80 @@ def responder(settings, engine, mensajes, etiquetas=(), ask=None, entorno=None, 
 
 class ProveedorOpenRouter(Proveedor):
     """OpenRouter como primer paso del escalón 2 (core/x2/cableado.py). La Capa ya pidió tu «sí» por el motor; aquí van el filtro de
-    secretos, tu nombre, solo :free, el tope diario y el 429 por modelo. Sin modelo elegido en settings, usa el que ya respondió antes;
-    si no hay ninguno, no está disponible (la prueba real, scripts\\x2\\probar_openrouter_real.ps1, elige uno y lo recuerda)."""
+    secretos, tu nombre, solo :free, el tope diario y el 429 por modelo. Con clave está disponible: usa el modelo de settings o el que
+    ya respondió; si no hay ninguno, pide la lista de :free SOLO después de tu «sí» (la pregunta lo dice) y no escribe en settings."""
     nombre, local = "openrouter", False
     audita = True
 
-    def __init__(self, settings, engine=None, entorno=None, transporte=None, tope=None, nombres=None):
+    def __init__(self, settings, engine=None, entorno=None, transporte=None, tope=None, nombres=None, transporte_modelos=None):
         self.settings, self.engine, self.entorno, self.transporte, self.tope, self.nombres = settings, engine, entorno, transporte, tope, nombres
+        self.transporte_modelos, self._elegido, self.motivo_fallo = transporte_modelos, "", ""
 
     def _tope(self):
         return self.tope or Tope.desde(self.settings)
 
+    def _entorno(self):
+        return os.environ if self.entorno is None else self.entorno
+
     def modelo(self) -> str:
+        """El de settings; si no, el último que respondió y no espera por un 429; si no, el ya elegido de la lista (o "")."""
         elegido = _modelo_elegido(self.settings)
-        return elegido or next(iter(self._tope().estado()["buenos"]), "")
+
+        if elegido:
+            return elegido
+
+        tope = self._tope()
+        estado = tope.estado()
+        previos = [*estado["buenos"], estado["modelo"]]
+        return next((m for m in previos if ID_MODELO.match(m) and not tope.bloqueado(m)), self._elegido)
+
+    def motivo_no_disponible(self) -> str:
+        if not flag_2x.activo(self.settings):
+            return "asia_2_x apagado"
+
+        return "" if (self._entorno().get(VARIABLE) or "").strip() else f"falta {VARIABLE} en el entorno"
 
     def disponible(self) -> bool:
-        entorno = os.environ if self.entorno is None else self.entorno
-        return flag_2x.activo(self.settings) and bool((entorno.get(VARIABLE) or "").strip()) and bool(self.modelo())
+        return not self.motivo_no_disponible()
+
+    def pregunta_sin_costo(self) -> str:
+        """La frase del «sí» cuando no cuesta (modelo :free); "" si es de pago (la Capa pregunta entonces por el dinero)."""
+        modelo = self.modelo()
+
+        if not modelo:
+            return "¿Lo envío a openrouter (pido antes su lista de modelos :free y uso uno; 0 USD)?"
+
+        return f"¿Lo envío a openrouter ({modelo}, 0 USD)?" if es_gratis(modelo) else ""
+
+    def _elegir_de_la_lista(self):
+        try:
+            libres, _ = modelos_gratis(self._entorno(), self.transporte_modelos)
+        except ErrorOpenRouter as error:
+            raise ErrorOpenRouter(f'no pude pedir la lista de modelos :free ({str(error)[:100]}); pon "openrouter_2x": '
+                                  '{"modelo": "<un modelo>:free"} en settings.json') from None
+
+        self._elegido = siguiente_libre(libres, self._tope())
+
+        if not self._elegido:
+            raise ErrorOpenRouter('no hay ningún modelo :free libre ahora; pon "openrouter_2x": {"modelo": "<un modelo>:free"} '
+                                  "en settings.json")
 
     def completar(self, mensajes, etiquetas=(), autorizacion="motor", **opciones) -> str:
-        nombres = self.nombres() if callable(self.nombres) else self.nombres        # cableado pasa una función (se lee en cada envío)
-        r = responder(self.settings, self.engine, list(mensajes), tuple(etiquetas), None, self.entorno, self.transporte, self._tope(),
-                      nombres, modelo=self.modelo(), ya_autorizado=True)
+        self.motivo_fallo = ""
 
-        if not r.enviado:
-            raise ErrorOpenRouter(r.texto[:200])
+        try:
+            if not self.modelo():
+                self._elegir_de_la_lista()
+
+            nombres = self.nombres() if callable(self.nombres) else self.nombres    # cableado pasa una función (se lee en cada envío)
+            r = responder(self.settings, self.engine, list(mensajes), tuple(etiquetas), None, self.entorno, self.transporte,
+                          self._tope(), nombres, modelo=self.modelo(), ya_autorizado=True)
+
+            if not r.enviado:
+                raise ErrorOpenRouter(r.texto[:200])
+        except RuntimeError as error:                   # nuestros errores: sin la clave ni el contenido
+            self.motivo_fallo = str(error)[:200]
+            raise
 
         return r.texto
 

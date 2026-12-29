@@ -39,6 +39,11 @@ from core.x2 import proveedores as pv
 from tools.sandbox import minimal_env
 
 NOMBRE = "gemini-cli"
+# Google ya no deja entrar en Gemini CLI con una cuenta personal ni con AI Pro: el escalón queda cerrado y en su lugar va la API de
+# AI Studio (core/x2/cableado.py, GEMINI_API_KEY). El cliente se conserva por si vuelve a haber una forma de entrar.
+ABIERTO = False
+CERRADO = ("Gemini CLI no está disponible (Google ya no admite cuentas personales ni AI Pro); el respaldo es la API de AI Studio "
+           "(GEMINI_API_KEY)")
 ORIGEN = "gemini-cli:solo-respuesta"
 CLAVE = "gemini_cli_2x"                       # settings: {"ruta": ".exe o .js", "node": "node.exe", "modelo": "", "tope_s": 120}
 TOPE_S = 120
@@ -223,8 +228,11 @@ class GeminiCli(Proveedor):
 
     # ------------------------------------------------------------ Proveedor
     def disponible(self) -> bool:
-        """Solo mira que esté puesto en tus ajustes: no lanza nada."""
-        return bool(_config(self.settings).get("ruta")) and flag_2x.activo(self.settings)
+        """Solo mira que esté abierto y puesto en tus ajustes: no lanza nada."""
+        return ABIERTO and bool(_config(self.settings).get("ruta")) and flag_2x.activo(self.settings)
+
+    def motivo_no_disponible(self) -> str:
+        return "" if self.disponible() else CERRADO
 
     def completar(self, mensajes, etiquetas=(), autorizacion="motor", **opciones) -> str:
         texto = "\n\n".join(str(m.get("content", "")) for m in mensajes if m.get("role") != "system" and isinstance(m, dict))
@@ -291,7 +299,7 @@ class GeminiCli(Proveedor):
         archivo = sesion / ".gemini" / "settings.json"
 
         try:
-            previo = json.loads(archivo.read_text(encoding="utf-8")) if archivo.is_file() else {}
+            previo = json.loads(archivo.read_text(encoding="utf-8-sig")) if archivo.is_file() else {}
         except (OSError, ValueError):
             previo = {}
 

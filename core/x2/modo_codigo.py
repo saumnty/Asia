@@ -578,7 +578,16 @@ class ModoCodigo:
 
                 porque = "tu modelo local no pudo resolverlo"
 
-            return f"[Usé: Claude Code, porque {porque}] " + self._con_claude(e, texto)
+            self._claude_llamado = ""
+            respuesta = self._con_claude(e, texto)
+
+            if self._claude_llamado == "usado":
+                return f"[Usé: Claude Code, porque {porque}] " + respuesta
+
+            if self._claude_llamado == "fallo":
+                return f"[Intenté con Claude Code, porque {porque}; no hubo respuesta] " + respuesta
+
+            return respuesta                                        # no salió nada: sin etiqueta
         except (ErrorModoCodigo, delegar.DelegacionError) as error:
             return str(error)
         except OSError as error:
@@ -847,6 +856,7 @@ class ModoCodigo:
         prep = self._prep(e)
         self._guardar(e)
         r = self._llamar_claude(e, prep, envio)
+        self._claude_llamado = "fallo" if r["es_error"] else "usado"
         e.resumen_pendiente = "" if r["codigo"] == 0 else e.resumen_pendiente
         self._guardar(e)
         titulo = texto[:80]

@@ -98,8 +98,8 @@ def buscar(settings, engine, buscador, consulta, ask=None, etiquetas=None, n=8, 
 
     informe.fuentes = fuentes
     informe.corroborada = len(fuentes) >= minimo
-    if not informe.resultados:
-        informe.motivo = "sin resultados"
+    if not informe.resultados:          # un motor que falló no es lo mismo que no haber encontrado nada
+        informe.motivo = "; ".join(str(m) for _, m in informe.errores) or "sin resultados"
     elif not informe.corroborada:
         informe.motivo = f"solo {len(fuentes)} fuente independiente: no lo doy por confirmado"
     return informe

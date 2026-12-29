@@ -148,6 +148,9 @@ class OllamaAdaptador(_Perezoso):
 class GeminiAdaptador(_Perezoso):
     nombre, local = "gemini", False
 
+    def motivo_no_disponible(self) -> str:
+        return "" if self.disponible() else "falta GEMINI_API_KEY en el entorno"
+
     def disponible(self) -> bool:
         # Solo mira que exista la variable (sin leerla ni guardarla); con fábrica inyectada, sí.
         return bool(self._fabrica or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
@@ -313,13 +316,14 @@ class Capa:
         return self.libro.avisos()
 
     # --- permisos
-    def _permitido(self, proveedor, etiquetas, usd, ask, sha256=None):
+    def _permitido(self, proveedor, etiquetas, usd, ask, sha256=None, pregunta=""):
         if self.engine is None:
             return False, "sin motor de permisos"
         if self.modo == "local" and not proveedor.local:
             return False, "modo local"
+        # Con `pregunta` (un proveedor que no cuesta) el importe 0 se queda: mismas reglas de dinero (una vez, escrito), otra frase.
         pedido = Request("proveedor", "enviar", proveedor.nombre, etiquetas=frozenset(etiquetas),
-                         importe=usd if usd > 0 else None, sha256=sha256)
+                         importe=usd if usd > 0 or pregunta else None, sha256=sha256, pregunta=pregunta)
         try:
             resultado = self.engine.authorize(pedido, ask)
         except Exception as exc:
@@ -394,7 +398,8 @@ class Capa:
 
         for prov in cadena:
             if not prov.disponible():
-                falla(prov, "no disponible")
+                motivo = getattr(prov, "motivo_no_disponible", None)
+                falla(prov, (motivo() if callable(motivo) else "") or "no disponible")
                 continue
             tarifa = self.config.get("tarifas", {}).get(prov.nombre)
             estimado = 0.0 if prov.local else costo(tarifa, entrada, salida_est)
@@ -404,8 +409,12 @@ class Capa:
                     continue
                 # sin tarifa conocida el costo es 0, pero un externo siempre cuenta como dinero y pregunta
                 importe = estimado if estimado > 0 else IMPORTE_SIN_TARIFA
+                sin_costo = getattr(prov, "pregunta_sin_costo", None)
+                pregunta = sin_costo() if estimado <= 0 and callable(sin_costo) else ""
+                if pregunta:
+                    importe = 0.0
                 # El mismo sha256 en la decisión del motor (logs/permisos.jsonl) y en la bitácora de envíos.
-                ok, motivo = self._permitido(prov, etiquetas, importe, ask, prompt_hash(saliente(prov)))
+                ok, motivo = self._permitido(prov, etiquetas, importe, ask, prompt_hash(saliente(prov)), pregunta)
                 if not ok:
                     falla(prov, motivo)
                     continue

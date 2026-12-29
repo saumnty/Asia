@@ -261,7 +261,10 @@ class MotorBrave(Motor):
                 headers={"X-Subscription-Token": clave, "Accept": "application/json"})
 
             if not respuesta.ok:
-                raise ErrorMotor(f"brave: HTTP {respuesta.status}")
+                # Una clave mala llega como 401/403 o como 422 con «token» en el cuerpo (que no se copia: podría repetirla).
+                mala = respuesta.status in (401, 403) or (respuesta.status == 422 and b"token" in bytes(respuesta.cuerpo).lower())
+                raise ErrorMotor(f"brave: la clave (BRAVE_API_KEY) no es válida (HTTP {respuesta.status})" if mala
+                                 else f"brave: HTTP {respuesta.status}")
 
             filas = (respuesta.json().get("web") or {}).get("results") or []
         except ErrorMotor:

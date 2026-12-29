@@ -74,10 +74,6 @@ def main(argv, engine=None, transporte=None, transporte_modelos=None, entorno=No
     ajustes = {"asia_2_x": True, "openrouter_2x": {"modelo": modelo}}      # solo en memoria
     print(f"Pregunta (fija e inocua): {PREGUNTA}\nModelo pedido: {modelo}\nNo se envía nada tuyo.")
 
-    if "--si" not in argv and entrada("Escribe «si» para hacerla: ").strip().lower() not in ("si", "sí"):
-        print("Cancelado: no se envió nada.")
-        return 2
-
     try:
         r = orr.responder_con_relevo(ajustes, engine or PermissionEngine(), [{"role": "user", "content": PREGUNTA}], ("publica",),
                                      lambda p, d: print(f"\n{p}") or (("sí", "texto") if "--si" in argv or entrada("¿«si»? ").strip().lower() in ("si", "sí")

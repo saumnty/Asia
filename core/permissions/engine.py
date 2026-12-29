@@ -1273,7 +1273,7 @@ class PermissionEngine:
         # OpenRouter y Gemini CLI (core/x2/openrouter_real.py, gemini_cli.py): la frase dice QUÉ modelo y por qué (p. ej. el relevo tras un 429),
         # no solo «¿Lo envío a openrouter?». Solo el texto: el aviso de «no se puede deshacer», la regla y la bitácora siguen igual.
         if request.herramienta.startswith("proveedor") and request.accion == "enviar" and request.objetivo in ("openrouter", "gemini-cli") \
-                and request.pregunta and request.origen == "asia" and decision.nivel == RED:
+                and request.pregunta and request.origen == "asia" and (decision.nivel == RED or request.importe == 0):
             text = request.pregunta
 
         # Los comandos nuevos de 2.x (catálogo de MCP, equipos, escritorio aislado): la frase es la de quien llama. Solo cambia el

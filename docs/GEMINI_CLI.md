@@ -1,4 +1,11 @@
-# Gemini CLI por tu plan (Google AI Pro) · escalón 2 de Asia
+# Gemini CLI · escalón 2 de Asia (hoy NO disponible)
+
+**Estado:** Google ya no deja entrar en Gemini CLI con una cuenta personal ni con Google AI Pro, así que Asia tiene este escalón como
+**no disponible** (`ABIERTO = False` en `core/x2/gemini_cli.py`) y no lo lanza. El respaldo es la **API de AI Studio**: si tienes
+`gemini-cli` o `gemini` en `proveedores_2x.externos`, va la API con la variable de entorno `GEMINI_API_KEY` (solo en el entorno, nunca en
+settings, logs ni prompts), con tu «sí» antes de cada envío y **nunca nada sensible**. La capa gratis de AI Studio puede usar lo enviado para
+mejorar sus productos (revisa las condiciones en tu cuenta). Lo que sigue describe el cliente por si vuelve a haber una forma de entrar; los
+pasos de instalación e inicio de sesión hoy no sirven con una cuenta personal.
 
 Gemini CLI entra como Claude por `/delegar`: **modo solo respuesta**, sin herramientas, sin repo, en una carpeta vacía y con su propia
 sesión. Orden del escalón 2 (solo los que pongas en `proveedores_2x.externos`): **OpenRouter :free → Gemini CLI → Gemini API gratis**.

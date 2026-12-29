@@ -109,8 +109,8 @@ def pide(settings, nombre) -> bool:
 
 def niveles_2(brain, externos=None, openrouter=None, gemini_cli=None) -> bool:
     """El cliente del nivel 2 de /preguntar y /subir, en este orden y solo los que pediste en settings: OpenRouter :free → Gemini CLI
-    (tu plan de Google AI Pro, solo respuesta) → Gemini API gratis. Cada uno con tu nombre tapado y pidiendo su propio «sí».
-    Sin ninguno (o sin su clave o sesión) el nivel 2 queda sin cliente y no sale nada. `externos`, `openrouter` y `gemini_cli`
+    → Gemini API gratis. Cada uno con tu nombre tapado y pidiendo su propio «sí». Gemini CLI está cerrado (gc.ABIERTO): si lo pediste,
+    en su lugar va la API de AI Studio. Sin ninguno (o sin su clave o sesión) el nivel 2 queda sin cliente y no sale nada. `externos`, `openrouter` y `gemini_cli`
     se inyectan en las pruebas. Con uno solo, el cliente es ese; con varios, una lista en orden."""
     from core.x2 import gemini_cli as gc
     from core.x2 import openrouter_real
@@ -122,10 +122,13 @@ def niveles_2(brain, externos=None, openrouter=None, gemini_cli=None) -> bool:
     if pide(brain.settings, "openrouter") or openrouter is not None:
         cadena["openrouter"] = openrouter or openrouter_real.ProveedorOpenRouter(brain.settings, nombres=nombres)
 
-    if pide(brain.settings, "gemini-cli") or gemini_cli is not None:
+    if gemini_cli is not None or (gc.ABIERTO and pide(brain.settings, "gemini-cli")):
         cadena["gemini-cli"] = gemini_cli or gc.GeminiCli(brain.settings, nombres)
 
     gemini = next((p for p in pedidos if p.nombre == "gemini"), None)
+
+    if gemini is None and not gc.ABIERTO and pide(brain.settings, "gemini-cli"):
+        gemini = EXTERNOS["gemini"]()                   # el respaldo de Gemini CLI: AI Studio con GEMINI_API_KEY, con tu «sí»
 
     if gemini is not None:
         cadena["gemini"] = gemini

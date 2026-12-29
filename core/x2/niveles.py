@@ -132,6 +132,12 @@ class _SoloConSi(Proveedor):
         self.nombre, self.local = cliente.nombre, cliente.local
         self.audita = getattr(cliente, "audita", False)        # la Capa le pasa las etiquetas si él se audita solo
 
+    def __getattr__(self, atributo):                 # motivo_no_disponible, pregunta_sin_costo, motivo_fallo
+        if atributo == "cliente":
+            raise AttributeError(atributo)
+
+        return getattr(self.cliente, atributo)
+
     def disponible(self) -> bool:
         return self.cliente.disponible()
 
@@ -300,11 +306,13 @@ class Escalador:
                                self.registro, self.reloj)
         queda = max(0.0, completador.config["presupuesto"]["mes"] - completador.gastado_mes())
         orden = " → ".join(c.nombre for c in clientes)
+        gratis = all(callable(f := getattr(c, "pregunta_sin_costo", None)) and f() for c in clientes)
+        dinero = "No cuesta dinero (0 USD)." if gratis else f"Quedan {queda:.2f} USD del tope de este mes."
         quien = (f"Nivel 2: {orden}. Cada uno pide tu «sí» aparte; la capa gratis puede usar lo enviado para mejorar sus productos. "
-                 f"Quedan {queda:.2f} USD del tope de este mes.")
+                 f"{dinero}")
 
         def preguntar(pregunta, detalle):
-            nombrados = [c.nombre for c in clientes if re.search(rf"(?<![\w-]){re.escape(c.nombre)}(?![\w-])", str(pregunta))]
+            nombrados = [c.nombre for c in clientes if re.search(rf"(?<![\w/:-]){re.escape(c.nombre)}(?![\w/:-])", str(pregunta))]
             preguntado.extend(nombrados or [True])            # si la pregunta no nombra a nadie, vale para todos (como antes)
             respuesta = ask(pregunta, self._previa(quien, envio))
             return respuesta
@@ -319,6 +327,7 @@ class Escalador:
                 return Resultado(motivo=SIN_SI), False
 
             motivos = [i["motivo"] for i in error.intentos]
+            motivos += [m for c in clientes if isinstance(m := getattr(c, "motivo_fallo", ""), str) and m]     # el porqué en claro
             despues = completador.registro.gastado(completador.reloj())["llamadas_mes"]
             salio = despues > antes[1]
             return Resultado(motivo=(f"El nivel 2 no respondió ({', '.join(motivos)})." if salio else

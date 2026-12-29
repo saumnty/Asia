@@ -4,6 +4,10 @@
 $ErrorActionPreference = "Stop"
 $sesion = Join-Path $env:LOCALAPPDATA "Asia\delegado\gemini-sesion"
 if (-not (Test-Path (Join-Path $sesion ".gemini\settings.json"))) { Write-Host "Primero corre scripts\x2\instalar_gemini_cli.ps1"; exit 3 }
+Write-Host "AVISO: Google ya no deja entrar en Gemini CLI con cuenta personal ni AI Pro; Asia lo tiene como no disponible (docs\GEMINI_CLI.md)."
+# El CLI no lee un settings.json con BOM (lo dejaban versiones anteriores de la instalación): se reescribe en UTF-8 sin BOM.
+$ajustes = Join-Path $sesion ".gemini\settings.json"
+[System.IO.File]::WriteAllText($ajustes, [System.IO.File]::ReadAllText($ajustes), (New-Object System.Text.UTF8Encoding $false))
 
 $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
 $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source

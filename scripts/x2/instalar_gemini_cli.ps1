@@ -4,6 +4,7 @@
 #  - Al final imprime las líneas que tú pones en config\settings.json (el script NO lo toca).
 param([string]$Version = "")      # opcional: -Version 0.1.2 fija la versión que se instala (sin ella, la última)
 $ErrorActionPreference = "Stop"
+Write-Host "AVISO: Google ya no deja entrar en Gemini CLI con cuenta personal ni AI Pro; Asia lo tiene como no disponible (docs\GEMINI_CLI.md)."
 $sesion = Join-Path $env:LOCALAPPDATA "Asia\delegado\gemini-sesion"
 
 $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
@@ -36,7 +37,8 @@ $ajustes = Join-Path $sesion ".gemini\settings.json"
 if (-not (Test-Path $ajustes)) {
     $base = @{ privacy = @{ usageStatisticsEnabled = $false }; usageStatisticsEnabled = $false; telemetry = @{ enabled = $false }
                mcpServers = @{}; general = @{ disableAutoUpdate = $true; disableUpdateNag = $true } }
-    $base | ConvertTo-Json -Depth 6 | Set-Content -Path $ajustes -Encoding UTF8
+    # Windows PowerShell 5.1 pone BOM al escribir UTF8 con Set-Content y el CLI no lee el JSON: se escribe UTF-8 sin BOM.
+    [System.IO.File]::WriteAllText($ajustes, ($base | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding $false))
 }
 
 Write-Host ""

@@ -566,47 +566,6 @@ def escalador_openrouter(brain, engine):
                              nombres=lambda: pv.nombres_del_usuario(brain))
 
 
-class _OpenRouterDiferido:
-    """OpenRouter sin modelo fijo: la lista de :free NO se pide hasta que dijiste «sí» al envío (nada sale a la red sin tu «sí», ni una
-    consulta sin tus datos). Ya con el «sí», elige como probar_openrouter_real; no escribe en settings."""
-
-    def __new__(cls, *args, **kw):
-        from core.x2 import openrouter_real as orr
-
-        class Real(orr.ProveedorOpenRouter):
-            def __init__(self, settings, engine, entorno, transporte, nombres=None, transporte_modelos=None):
-                super().__init__(settings, engine, entorno, transporte, nombres=nombres)
-                self.transporte_modelos, self._elegido, self.motivo_fallo = transporte_modelos, "", ""
-
-            def modelo(self) -> str:
-                return super().modelo() or self._elegido
-
-            def disponible(self) -> bool:
-                entorno = os.environ if self.entorno is None else self.entorno
-                return orr.flag_2x.activo(self.settings) and bool((entorno.get(orr.VARIABLE) or "").strip())
-
-            def completar(self, mensajes, etiquetas=(), autorizacion="motor", **opciones) -> str:
-                if not self.modelo():
-                    entorno = os.environ if self.entorno is None else self.entorno
-
-                    try:
-                        libres, _ = orr.modelos_gratis(entorno, self.transporte_modelos)
-                    except orr.ErrorOpenRouter as error:
-                        self.motivo_fallo = (f'no pude pedir la lista de modelos :free ({str(error)[:100]}); pon "openrouter_2x": '
-                                             '{"modelo": "<un modelo>:free"} en settings.json')
-                        raise orr.ErrorOpenRouter(self.motivo_fallo) from None
-
-                    self._elegido = orr.siguiente_libre(libres, self._tope())
-
-                    if not self._elegido:
-                        self.motivo_fallo = 'no hay ningún modelo :free libre ahora; pon "openrouter_2x": {"modelo": "<un modelo>:free"} en settings.json'
-                        raise orr.ErrorOpenRouter(self.motivo_fallo)
-
-                return super().completar(mensajes, etiquetas, autorizacion, **opciones)
-
-        return Real(*args, **kw)
-
-
 def openrouter_para_bots(brain, engine, entorno=None, transporte_modelos=None, transporte=None) -> tuple:
     """(Escalador | None, motivo). Con OpenRouter pedido en settings (`proveedores_2x.externos`) y su clave en el entorno, usa el modelo
     de `openrouter_2x.modelo` o, si no hay, elige un :free de la lista pública como hace probar_openrouter_real, pero SOLO después de tu «sí» (no pide la lista antes). No escribe settings.
@@ -629,7 +588,7 @@ def openrouter_para_bots(brain, engine, entorno=None, transporte_modelos=None, t
         return None, f"falta la variable de entorno {orr.VARIABLE} (en esta ventana: $env:{orr.VARIABLE} = '...'; nunca en settings)"
 
     nombres = lambda: pv.nombres_del_usuario(brain)
-    interno = _OpenRouterDiferido(brain.settings, engine, entorno, transporte, nombres=nombres, transporte_modelos=transporte_modelos)
+    interno = orr.ProveedorOpenRouter(brain.settings, engine, entorno, transporte, nombres=nombres, transporte_modelos=transporte_modelos)
     cliente = pv.SinNombre(interno, nombres)
     return niveles.Escalador(brain.settings, engine, lambda t: "", [cliente], None, getattr(brain, "registro_2x", None), nombres=nombres), ""
 

@@ -269,8 +269,8 @@ def test_cableado_arma_la_cadena_en_orden_y_solo_con_lo_que_pediste(tmp_path):
     assert cableado.niveles_2(b, externos=[gem]) and b.cliente_nivel2.nombre == "gemini"
     b = brain([])
     assert not cableado.niveles_2(b, externos=[]) and not hasattr(b, "cliente_nivel2")
-    b = brain(["gemini-cli"])
-    assert cableado.niveles_2(b, externos=[]) and b.cliente_nivel2.nombre == "gemini-cli"
+    b = brain(["gemini-cli"])                                             # cerrado: en su lugar va la API de AI Studio
+    assert cableado.niveles_2(b, externos=[]) and b.cliente_nivel2.nombre == "gemini"
 
 
 def test_el_proveedor_de_openrouter_para_la_cadena_usa_el_modelo_que_ya_respondio_y_no_vuelve_a_preguntar(tmp_path, monkeypatch):
@@ -290,7 +290,7 @@ def test_el_proveedor_de_openrouter_para_la_cadena_usa_el_modelo_que_ya_respondi
     with pytest.raises(orr.ErrorOpenRouter):                              # lo sensible nunca sale: la cadena pasa al siguiente
         p.completar([{"role": "user", "content": "x"}], etiquetas=("emocional",))
     sin_modelo = orr.ProveedorOpenRouter(ON, None, {"OPENROUTER_API_KEY": "sk-or-falsa-1234567890"}, transporte, orr.Tope(tmp_path / "otro.json"))
-    assert not sin_modelo.disponible()
+    assert sin_modelo.disponible() and not sin_modelo.modelo()            # la lista se pide después del «sí», no antes
     sin_clave = orr.ProveedorOpenRouter(ON, None, {}, transporte, tope)
     assert not sin_clave.disponible()
 
@@ -299,7 +299,8 @@ def test_los_scripts_de_instalacion_piden_si_antes_de_instalar_y_no_tocan_settin
     raiz = Path(__file__).resolve().parents[1]
     instalar = (raiz / "scripts" / "x2" / "instalar_gemini_cli.ps1").read_text(encoding="utf-8")
     assert instalar.index("Read-Host") < instalar.index("& $npm install -g") and "-notin" in instalar
-    assert "Set-Content -Path $ajustes" in instalar and "gemini-sesion" in instalar and "Set-Content -Path config" not in instalar
+    assert "WriteAllText($ajustes" in instalar and "UTF8Encoding $false" in instalar and "-Encoding UTF8" not in instalar
+    assert "gemini-sesion" in instalar and "Set-Content -Path config" not in instalar
     sesion = (raiz / "scripts" / "x2" / "iniciar_sesion_gemini_cli.ps1").read_text(encoding="utf-8")
     assert "GEMINI_API_KEY" in sesion and "gemini-sesion" in sesion and "$env:HOME = $sesion" in sesion
     guia = (raiz / "docs" / "GEMINI_CLI.md").read_text(encoding="utf-8")
