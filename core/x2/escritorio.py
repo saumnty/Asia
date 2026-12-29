@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from core import atomic_write, paths
+from core.x2 import comun
 from core.x2 import equipos
 from core.x2 import panel_real
 from core.x2 import servidor as sv
@@ -79,6 +80,9 @@ def encender(brain, engine, ask, pregunta=None) -> str:
         from core.x2 import niveles
         return niveles.comando_preguntar(brain, texto, engine, None)    # sin ask: ningún «sí» llega por la red
 
+    def vigente():
+        return comun.motor_vigente(brain, engine)
+
     servidor, motivo = sv.encender(
         brain.settings, engine, ask, preguntar=preguntar, ruta_token=ruta / "token.key" if ruta else None,
         fabrica=getattr(brain, "fabrica_servidor_2x", sv._Local), emparejador=emparejador, bus=bus, estatico=WEB,
@@ -86,8 +90,8 @@ def encender(brain, engine, ask, pregunta=None) -> str:
         guardar_forma=lambda f: guardar_forma(f, ruta / "forma.json" if ruta else None),
         log=ruta / "servidor.jsonl" if ruta else None, pregunta=pregunta,
         panel=Panel(panel_real.fuentes(brain, emparejador),
-                    Confirmador(brain.settings, engine, log=ruta / "servidor.jsonl" if ruta else None)),
-        agentes=lambda peticion: equipos.central_de(brain, engine).atender(peticion))
+                    Confirmador(brain.settings, vigente, log=ruta / "servidor.jsonl" if ruta else None)),
+        agentes=lambda peticion: equipos.central_de(brain, engine).atender(peticion), vigente=vigente)
 
     if servidor is None:
         return motivo

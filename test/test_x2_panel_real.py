@@ -104,3 +104,38 @@ def test_fuente_que_falla_da_500_y_no_el_ejemplo(a):
 def test_las_otras_pantallas_siguen_de_ejemplo(a):
     for pantalla in ("agenda", "permisos", "codigo", "memoria", "ajustes"):
         assert leer(a, pantalla).datos["ejemplo"] is True, pantalla
+
+
+def test_un_fallo_de_lectura_no_aparta_ni_vacia_la_lista(tmp_path, monkeypatch):
+    autorizados(tmp_path)
+    ruta = tmp_path / "autorizados.json"
+    antes, original = ruta.read_bytes(), type(ruta).read_text
+
+    def falla(r, *args, **kw):
+        if r == ruta:
+            raise PermissionError("ocupado")
+        return original(r, *args, **kw)
+
+    monkeypatch.setattr(type(ruta), "read_text", falla)
+    almacen = panel_real.dv.Autorizados(ruta)
+    assert almacen.cargar() == [] and almacen.error
+    assert not almacen.agregar({"alias": "x", "mac": "B8:27:EB:00:00:01", "instancia": ""})
+    monkeypatch.undo()
+    assert ruta.read_bytes() == antes and list(tmp_path.glob("*.roto*")) == []
+
+
+def test_una_regla_contra_dispositivos_tambien_frena_la_app(tmp_path):
+    autorizados(tmp_path)
+    (tmp_path / "permisos.json").write_text(json.dumps({
+        "reglas": [{"id": "no", "herramienta": "dispositivos", "efecto": "prohibido"}]}), encoding="utf-8")
+    a = Armado(tmp_path)
+    assert a.post("red:tv-sala", accion="olvidar").codigo == 400
+
+
+def test_el_tope_con_externos_es_el_fijo(tmp_path):
+    brain = Brain(tmp_path, {"asia_2_x": True, "ollama_host": "localhost:11434", "ollama_model": "m",
+                             "proveedores_2x": {"externos": ["gemini"]}})
+    brain.libro_gastos_2x = LibroGastos(tmp_path / "g.jsonl")
+    brain.contador_claude_2x = tmp_path / "c.json"
+    datos = panel_real.modelos(brain).leer("x")
+    assert datos["tope"] == 5 and datos["modelos"][0]["donde"] == "en tu computadora"

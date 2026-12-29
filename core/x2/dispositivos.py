@@ -26,6 +26,7 @@ import ipaddress
 import json
 import re
 import threading
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -243,13 +244,36 @@ class Autorizados:
 
     def cargar(self, apartar=True) -> list:
         """apartar=False (la app, al solo mirar): un archivo roto se avisa pero no se mueve."""
+        with CANDADO:
+            return self._cargar(apartar)
+
+    def _texto(self) -> str:
+        for intento in range(5):                 # en Windows, leer mientras otro lo reemplaza falla un instante
+            try:
+                return self.ruta.read_text(encoding="utf-8-sig")
+            except FileNotFoundError:
+                raise
+            except OSError:
+                if intento == 4:
+                    raise
+                time.sleep(0.02)
+
+    def _cargar(self, apartar) -> list:
+        self.error = ""
+
         if not self.ruta.exists():
+            return []
+
+        try:
+            texto = self._texto()
+        except OSError as error:                # no poder leerlo no es estar roto: nunca se aparta por esto
+            self.error = f"no pude leer {self.ruta.name} ({type(error).__name__}): vuelve a intentarlo"
             return []
 
         try:
             lista = []
 
-            for d in json.loads(self.ruta.read_text(encoding="utf-8-sig"))["dispositivos"]:
+            for d in json.loads(texto)["dispositivos"]:
                 mac = normaliza_mac(d.get("mac"))
                 alias = str(d.get("alias") or "")
 
@@ -258,7 +282,7 @@ class Autorizados:
                                   "desde": str(d.get("desde") or "")[:19]})
 
             return lista[:MAX_AUTORIZADOS]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
             if not apartar:
                 self.error = f"{self.ruta.name} está roto ({type(error).__name__}): míralo desde la terminal"
                 return []
@@ -283,7 +307,7 @@ class Autorizados:
             lista = self.cargar()
             queda = [a for a in lista if not (a["alias"] == alias and a["mac"] == mac)]
 
-            if len(queda) == len(lista):
+            if self.error or len(queda) == len(lista):
                 return False
 
             self.guardar(queda)
@@ -294,7 +318,7 @@ class Autorizados:
         with CANDADO:
             lista = self.cargar()
 
-            if len(lista) >= MAX_AUTORIZADOS or any(a["alias"] == nuevo["alias"] or a["mac"] == nuevo["mac"] for a in lista):
+            if self.error or len(lista) >= MAX_AUTORIZADOS or any(a["alias"] == nuevo["alias"] or a["mac"] == nuevo["mac"] for a in lista):
                 return False
 
             self.guardar(lista + [nuevo])

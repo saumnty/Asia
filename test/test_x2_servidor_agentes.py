@@ -114,3 +114,21 @@ def test_el_servicio_encendido_usa_la_misma_central_que_equipos(tmp_path):
               host=f"127.0.0.1:{brain.servidor_activo_2x.servidor.servicio.puerto}")
     assert r.codigo == 200 and r.datos == {"ordenes": []}
     es.apagar(brain)
+
+
+def test_tu_regla_contra_el_servidor_tambien_corta_a_los_equipos(armado):
+    servicio, central, token, _ = armado
+    central.pedir("laptop", "carpetas", {})
+    central.engine.config_path.write_text(json.dumps(
+        {"reglas": [{"id": "no", "herramienta": "servidor", "efecto": "prohibido"}]}), encoding="utf-8")
+    central.engine.reload_config()
+    assert pedir(servicio, "/agente/sondear", token=token).codigo == 403
+
+
+def test_volver_del_modo_local_no_deja_a_los_equipos_fuera(armado, tmp_path):
+    servicio, central, token, _ = armado
+    viejo = central.engine
+    central.engine = PermissionEngine(folders=[tmp_path], mode="local", audit_path=tmp_path / "l.jsonl",
+                                      config_path=tmp_path / "l.json")
+    central.vigente = lambda: viejo
+    assert pedir(servicio, "/agente/sondear", token=token).codigo == 200

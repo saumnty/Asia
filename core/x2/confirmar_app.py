@@ -38,6 +38,7 @@ class Plan:
     request: Request
     huella: str                 # de lo que se te muestra: si cambia, no vale
     hacer: Callable             # () -> "" o el motivo por el que no se pudo
+    tambien: Request = None     # la misma cosa en la terminal: si una regla tuya la prohíbe, aquí tampoco
 
 
 def huella(dato) -> str:
@@ -56,7 +57,7 @@ class Confirmador:
 
     def _motor(self):
         """El mismo motor sin lo pendiente ni los permisos ya dados. Un permisos.json roto lanza: se niega."""
-        motor = copy.copy(self.engine)
+        motor = copy.copy(self.engine() if callable(self.engine) else self.engine)
         motor.pending, motor.voice_rejected, motor.grants = None, False, []
         motor.reload_config()
         motor.always = []
@@ -71,8 +72,10 @@ class Confirmador:
             return None, SIN_PAREJA
 
         try:
-            decision = self._motor().check(plan.request)
-        except (OSError, ValueError):
+            motor = self._motor()
+            vetada = motor.veto(plan.tambien) if plan.tambien else None
+            decision = vetada or motor.check(plan.request)
+        except (OSError, ValueError, KeyError, TypeError):
             return None, "No pude leer tus permisos: no se hace."
 
         if decision.efecto != PREGUNTAR:        # prohibido; y si saliera libre, tampoco: desde la app siempre se pregunta
@@ -112,8 +115,14 @@ class Confirmador:
             return ("sí", "texto") if (pregunta, detalle) == (guardado["pregunta"], guardado["detalle"]) else None
 
         try:
-            paso = comun.puerta(self.settings, self._motor(), plan.request, si, red=True)
-        except (OSError, ValueError):
+            motor = self._motor()
+
+            if plan.tambien and motor.veto(plan.tambien) is not None:
+                self._anotar("app_negada", dispositivo, accion)
+                return False, "Lo prohíbe una regla tuya."
+
+            paso = comun.puerta(self.settings, motor, plan.request, si, red=True)
+        except (OSError, ValueError, KeyError, TypeError):
             return False, "No pude leer tus permisos: no se hace."
 
         if not paso:

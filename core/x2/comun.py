@@ -25,6 +25,13 @@ def modo(settings) -> str:
     return puente.modo(settings)
 
 
+def motor_vigente(brain, engine):
+    """Para lo que llega por HTTP: un motor nuevo con la carpeta, el modo y las reglas de AHORA, sin tocar el de la
+    terminal (su pregunta pendiente). Sin sesión de permisos (pruebas), el que se dio. permisos.json roto: lanza."""
+    sesion = getattr(brain, "sesion_permisos", None)
+    return sesion()._nuevo() if callable(sesion) else engine
+
+
 def sha256(texto) -> str:
     datos = texto if isinstance(texto, bytes) else str(texto).encode("utf-8", "replace")
     return hashlib.sha256(datos).hexdigest()

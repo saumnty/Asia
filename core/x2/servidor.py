@@ -494,16 +494,22 @@ def ajustes(settings) -> dict:
 def motor_autorizar(settings, engine):
     """El veto por petición: el motor de permisos decide si un cliente puede preguntar o cambiar la forma. Sin nadie
     que conteste (ask=None), todo lo que el motor preguntaría se niega: un cliente remoto no aprueba nada."""
+    """`engine` puede ser el motor o una función que dé el vigente."""
     def autorizar(accion, dispositivo):
         # engine.veto no deja ninguna pregunta pendiente: desde el hilo HTTP no puede anular la que contestas en la terminal.
         if not flag_2x.activo(settings):
             return comun.FLAG_APAGADO
 
-        if comun.modo(settings) == "local" or getattr(engine, "mode", "normal") == "local":
+        try:
+            motor = engine() if callable(engine) else engine
+        except (OSError, ValueError, KeyError, TypeError):
+            return "no pude leer tus permisos"
+
+        if comun.modo(settings) == "local" or getattr(motor, "mode", "normal") == "local":
             return comun.MODO_LOCAL
 
         objetivo = "".join(c for c in f"{accion}:{dispositivo}" if c.isalnum() or c in " :_-")      # sin «/»: no es una ruta
-        decision = engine.veto(Request("servidor", "leer", objetivo, nivel=LEER, origen="servidor"))
+        decision = motor.veto(Request("servidor", "leer", objetivo, nivel=LEER, origen="servidor"))
         return "" if decision is None else (decision.motivo or "el motor de permisos lo veta")
 
     return autorizar
@@ -511,7 +517,7 @@ def motor_autorizar(settings, engine):
 
 def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_token=None, fabrica=_Local,
              emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None, pregunta=None,
-             panel=None, agentes=None):
+             panel=None, agentes=None, vigente=None):
     """(servidor, "") tras tu «sí», o (None, motivo). No arranca el bucle: quien llama decide servir_forever().
 
     El token no se crea ni se lee antes del «sí». Con "red_local": true en tus ajustes hace falta además un segundo «sí»
@@ -543,7 +549,7 @@ def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_to
     try:
         servicio = Servicio(token(ruta_token), puerto, preguntar, emparejador=emparejador, bus=bus, estatico=estatico,
                             red_local=red_local, forma=forma, guardar_forma=guardar_forma, log=log,
-                            autorizar=motor_autorizar(settings, engine), panel=panel, agentes=agentes)
+                            autorizar=motor_autorizar(settings, vigente or engine), panel=panel, agentes=agentes)
         servidor = fabrica(("0.0.0.0" if red_local else DIRECCION, puerto), _manejador(servicio))
         servidor.servicio = servicio
         bitacora("encendido", log, red_local=red_local, puerto=puerto)

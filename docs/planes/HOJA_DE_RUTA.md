@@ -333,7 +333,7 @@ PRÓXIMOS (20-dic)
     (informa; solo instala con `-Si`).
     28-dic (rama `escritorio-app`, sin probar por ti): ya abre en ventana propia (modo app de Edge o Chrome, sin instalar
     nada) y tiene ocho pantallas; agenda, permisos, modo código, memoria, modelos, dispositivos y parte de ajustes son
-    «Datos de ejemplo» (`core/x2/panel.py`). Qué falta para conectarlas: RESUMEN_NOCHE.md.
+    «Datos de ejemplo» (`core/x2/panel.py`). Qué falta para conectarlas: RESUMEN_NOCHE_escritorio.md.
  🔄 O1 servidor local REAL (21-dic, `core/x2/servidor.py` + `emparejar.py`; sin probar por ti): solo 127.0.0.1; red local solo con
     `servidor_2x.red_local` en tu settings Y un segundo «sí»; emparejado con código de un solo uso, token por dispositivo (en disco solo
     el hash), `/servidor dispositivos|revocar|codigo|apagar`, bitácora `logs/servidor.jsonl` sin tokens ni textos; cada petición pasa por

@@ -60,6 +60,8 @@ class Central:
         self.pendientes, self.resultados, self.fallos = {}, {}, []
         self._n = 0
         self.entregadas = {}                        # alias -> {id: hasta}: solo de esas se acepta un resultado
+        self.vigente = None                         # () -> el motor de ahora (lo pone central_de)
+        self._ultimo_rechazo = -1e9
         self._candado = threading.RLock()           # el hilo HTTP (agentes) y la terminal
 
     # ------------------------------------------------------------ registro (solo el hash de cada token)
@@ -177,7 +179,11 @@ class Central:
             return self._atender(p)
 
     def _atender(self, p: Peticion) -> Respuesta:
-        if not comun.flag_2x.activo(self.settings) or comun.modo(self.settings) == "local" or self.engine.mode == "local":
+        try:
+            motor = self.vigente() if self.vigente else self.engine
+        except (OSError, ValueError, KeyError, TypeError):
+            return Respuesta(503, {"error": "no disponible"})
+        if not comun.flag_2x.activo(self.settings) or comun.modo(self.settings) == "local" or motor.mode == "local":
             self.pendientes.clear()                 # al volver, lo aprobado antes ya no vale
             return Respuesta(503, {"error": "no disponible"})
         cab = {str(k).lower(): str(v) for k, v in p.cabeceras.items()}
@@ -190,7 +196,12 @@ class Central:
             if len(self.fallos) >= MAX_FALLOS:
                 return Respuesta(429, {"error": "demasiados intentos; espera unos minutos"})
             self.fallos.append(self.reloj())
+            if self.reloj() - self._ultimo_rechazo > 60:            # uno por minuto: la red no infla la bitácora
+                self._ultimo_rechazo = self.reloj()
+                self._anotar("rechazo", "")
             return Respuesta(401, {"error": "sin autorización"})
+        if motor.veto(Request("servidor", "leer", f"agente {alias}", nivel=LEER, origen="servidor")) is not None:
+            return Respuesta(403, {"error": "lo veta el motor de permisos"})
         if len(p.cuerpo) > MAX_CUERPO:
             return Respuesta(413, {"error": "demasiado grande"})
         if (p.metodo, p.ruta) == ("POST", "/agente/sondear"):
@@ -199,6 +210,7 @@ class Central:
             suyas = self.entregadas.setdefault(alias, {})
             for orden in ordenes:
                 suyas[orden["id"]] = self.reloj() + ENTREGADA_S
+                self._anotar("entregada", alias, str(orden["herramienta"]))
             return Respuesta(200, {"ordenes": ordenes})
         if (p.metodo, p.ruta) == ("POST", "/agente/resultado"):
             try:
@@ -211,6 +223,7 @@ class Central:
                 return Respuesta(400, {"error": "formato no válido"})
             limpio = "".join(c for c in redact(texto)[0][:MAX_RESULTADO] if c == "\n" or c.isprintable())
             self.resultados[(alias, ident)] = como_dato(limpio, HERRAMIENTA, fuente=f"equipo:{alias}")
+            self._anotar("resultado", alias, str(ident))
             while len(self.resultados) > MAX_GUARDADOS:
                 del self.resultados[next(iter(self.resultados))]
             return Respuesta(200, {"ok": True})
@@ -247,6 +260,7 @@ def central_de(brain, engine) -> Central:
         central = getattr(brain, "central_equipos", None)
         if central is None:
             central = brain.central_equipos = Central(brain.settings, engine)
+        central.vigente = lambda: comun.motor_vigente(brain, central.engine)
     return central
 
 

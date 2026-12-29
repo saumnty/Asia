@@ -133,6 +133,12 @@ const app = {
     ponerQuieto(si) { localStorage.setItem(QUIETO, si ? "si" : "no"); animar(); },
   },
   async actuar(pantalla, accion, id, valor) {
+    // Con datos reales, una cosa a la vez: un doble clic pedía dos boletos y el «sí» fallaba.
+    if (app.ocupado) return false;
+    app.ocupado = !app.ejemplo;
+    try { return await this.enviar(pantalla, accion, id, valor); } finally { app.ocupado = false; }
+  },
+  async enviar(pantalla, accion, id, valor) {
     let r;
     try { r = await api("/panel/" + pantalla, { accion, id, valor }); } catch {
       if (vista === pantalla && ultima) { mostrar(pantalla, ultima); $("nota").textContent = "No pude hablar con Asia: no se cambió nada."; }

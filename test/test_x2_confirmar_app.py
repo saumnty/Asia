@@ -60,7 +60,7 @@ def test_pedir_no_cambia_nada_y_muestra_la_pregunta(a):
     antes = guardado()
     r = a.post()
     assert r.codigo == 202 and r.datos["confirmar"]["detalle"]
-    assert r.datos["confirmar"]["pregunta"] == "Esto no se puede deshacer. ¿Quito el acceso a «teléfono»?"
+    assert r.datos["confirmar"]["pregunta"] == f"Esto no se puede deshacer. ¿Quito el acceso a «teléfono» (id {a.otro[:4]})?"
     assert guardado() == antes and a.activo()
 
 
@@ -179,3 +179,33 @@ def test_bitacora_con_origen_app_y_sin_boleto(a):
     permisos = (a.tmp / "permisos.jsonl").read_text(encoding="utf-8")
     servidor = (a.tmp / "servidor.jsonl").read_text(encoding="utf-8")
     assert '"app"' in permisos and "app_hecha" in servidor and boleto not in servidor + permisos
+
+
+def test_dos_aparatos_con_el_mismo_nombre_se_distinguen(a):
+    gemelo, _ = a.emparejar("teléfono")
+    preguntas = {a.post(f"emp:{i}").datos["confirmar"]["pregunta"] for i in (a.otro, gemelo)}
+    assert len(preguntas) == 2
+
+
+def test_si_no_se_puede_leer_no_se_guarda_encima(a, monkeypatch):
+    antes = a.emp.archivo.read_bytes()
+    original = type(a.emp.archivo).read_text
+
+    def falla(ruta, *args, **kw):
+        if ruta == a.emp.archivo:
+            raise PermissionError("ocupado")
+        return original(ruta, *args, **kw)
+
+    monkeypatch.setattr(type(a.emp.archivo), "read_text", falla)
+    assert a.emp.canjear(a.emp.crear_codigo(), "nuevo") is None and not a.emp.revocar(a.otro)
+    monkeypatch.undo()
+    assert a.emp.archivo.read_bytes() == antes
+
+
+def test_el_motor_vigente_manda_aunque_el_de_encender_no_diga_nada(tmp_path):
+    a = Armado(tmp_path)
+    otro = PermissionEngine(folders=[tmp_path], mode="local", audit_path=tmp_path / "p2.jsonl",
+                            config_path=tmp_path / "permisos.json")
+    boleto = a.boleto()
+    a.servicio.panel.confirmador.engine = lambda: otro
+    assert a.post(confirmar=boleto).codigo == 409 and a.activo()

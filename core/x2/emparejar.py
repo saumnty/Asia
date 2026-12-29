@@ -4,7 +4,8 @@
   teclea o llega por el enlace del navegador. Pedir otro anula el anterior.
 - Canjearlo da un TOKEN por dispositivo (se enseña una sola vez). En disco solo queda su hash SHA-256: leer
   data/servidor/dispositivos.json no sirve para entrar.
-- Cada dispositivo se puede revocar (desde la terminal; nunca por la red) y la lista dice cuándo se usó por última vez.
+- Cada dispositivo se puede revocar (en la terminal, o en la app de este equipo con tu «sí»; nunca desde la red) y la
+  lista dice cuándo se usó por última vez.
 - La bitácora (logs/servidor.jsonl) guarda quién se emparejó, se revocó o falló: nunca un token, un código ni un texto.
 """
 import hashlib
@@ -58,17 +59,37 @@ class Emparejador:
 
     # ------------------------------------------------------------ disco
 
-    def _leer(self) -> list:
+    def _leer(self, estricto=False) -> list:
+        """estricto (antes de guardar encima): si el archivo está pero no se puede leer, lanza en vez de darlo por vacío."""
         try:
-            datos = json.loads(self.archivo.read_text(encoding="utf-8"))
+            for intento in range(5):             # en Windows, leer mientras otro lo reemplaza falla un instante
+                try:
+                    texto = self.archivo.read_text(encoding="utf-8")
+                    break
+                except FileNotFoundError:
+                    return []
+                except OSError:
+                    if intento == 4:
+                        if estricto:
+                            raise
+                        return []
+                    time.sleep(0.02)
+
+            datos = json.loads(texto)
             lista = datos["dispositivos"]
             return [d for d in lista if isinstance(d, dict) and d.get("id") and d.get("hash")]
-        except (OSError, ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError):
             return []
 
     def _guardar(self, lista: list):
         self.archivo.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write.write_json_atomic(self.archivo, {"dispositivos": lista})
+        for intento in range(5):                 # otro proceso puede tenerlo abierto un instante
+            try:
+                return atomic_write.write_json_atomic(self.archivo, {"dispositivos": lista})
+            except PermissionError:
+                if intento == 4:
+                    raise
+                time.sleep(0.02)
 
     def _anotar(self, evento, **datos):
         bitacora(evento, self.log or paths.SERVER_LOG_FILE, **datos)
@@ -103,7 +124,11 @@ class Emparejador:
                 return None
 
             self._codigo = None             # un solo uso
-            lista = self._leer()
+            try:
+                lista = self._leer(estricto=True)
+            except OSError:
+                self._anotar("emparejar_sin_disco", ip=ip)
+                return None
 
             if sum(1 for d in lista if not d.get("revocado")) >= MAX_DISPOSITIVOS:
                 self._anotar("emparejar_lleno", ip=ip)
@@ -152,11 +177,19 @@ class Emparejador:
 
     def listar(self) -> list:
         return [{"id": d["id"], "nombre": d.get("nombre", ""), "ip": d.get("ip", ""), "creado": d.get("creado"),
-                 "ultimo_uso": d.get("ultimo_uso"), "revocado": bool(d.get("revocado"))} for d in self._leer()]
+                 "ultimo_uso": d.get("ultimo_uso"), "revocado": bool(d.get("revocado"))} for d in self._leer_con_candado()]
+
+    def _leer_con_candado(self) -> list:
+        with self._candado:
+            return self._leer()
 
     def revocar(self, identificador) -> bool:
         with self._candado:
-            lista = self._leer()
+            try:
+                lista = self._leer(estricto=True)
+            except OSError:
+                return False
+
             hecho = False
 
             for dispositivo in lista:
