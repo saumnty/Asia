@@ -15,11 +15,11 @@ from core.permissions import EJECUTAR, LEER, Request
 from core.provenance import HERRAMIENTA, como_dato
 from core.rag.exclusions import is_link
 from core.session import Session
-from core.x2 import auditoria_cli, skills
+from core.x2 import auditoria_cli, cli_generar, skills
 from core.x2.comun import puerta
 
 USO = ("Uso: /cli · /cli aprobar <carpeta> · /cli correr <carpeta> [argumentos]. Sin sandbox no corre nada y nunca "
-       "instala.")
+       "instala.\n" + cli_generar.USO)
 SIN_SANDBOX = "no hay sandbox sin red: un CLI ajeno no corre fuera de él"
 MAX_ARCHIVOS = auditoria_cli.MAX_ARCHIVOS
 MAX_BYTES = 20_000_000
@@ -87,6 +87,9 @@ def comando_cli(brain, resto, engine, ask) -> str:
             "No has aprobado ningún CLI. /cli aprobar <carpeta>"
 
     accion = partes[0].lower()
+
+    if accion in cli_generar.ACCIONES:          # los CLIs que genera Asia con su plantilla
+        return cli_generar.comando(brain, partes, engine, ask)
 
     if accion not in ("aprobar", "correr") or len(partes) < 2 or (accion == "aprobar" and len(partes) != 2):
         return USO
