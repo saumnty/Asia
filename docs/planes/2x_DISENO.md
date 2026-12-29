@@ -1424,3 +1424,47 @@ Hoy Asia asume Windows. Para llevarla a Linux/Mac hay que **separar una capa Win
 | Audio (micrófono, Piper, dispositivos) | voz | capa de audio por sistema |
 
 Pasos propuestos: (1) listar todo lo que llame a `os.name == "nt"`, `powershell`, `arp`, `winreg`, `ctypes.windll`; (2) moverlo detrás de un módulo `core/plataforma/` con la parte Windows como primera implementación (sin cambiar su comportamiento); (3) pruebas con carpetas temporales y sistema simulado; (4) probar de verdad en un Linux/Mac solo cuando lo tengas. No se instala nada ni se cambia código hasta tu «sí».
+
+## 30. Control de la laptop (💡 diseño, 29-dic; **solo diseño, sin código**)
+
+Que Asia haga cosas en tu laptop por ti. Primero la vía oficial de cada servicio; manejar la pantalla solo cuando no la haya.
+
+| Qué | Cómo | Límite |
+|---|---|---|
+| Spotify | Spotify Web API | controlar la reproducción requiere cuenta **Premium** (comprobar las condiciones vigentes antes de construir); pide registrar una app y guardar tu token fuera del repo |
+| YouTube | abrir un enlace (video o búsqueda) en el navegador | no maneja la página |
+| WhatsApp | **solo el enlace oficial** (click to chat, `wa.me`): abre el chat con el texto puesto y **tú** das «enviar» | **nunca la vía no oficial** (bibliotecas o automatización de WhatsApp Web): puede costarte la cuenta |
+| Telegram | bot oficial (Bot API) | el bot solo escribe a quien le haya hablado; su clave nunca va a logs ni prompts |
+| Lo demás | UI Automation de Windows + OCR **local** | las capturas no salen de tu equipo |
+
+Reglas fijas:
+- **Leer después de cada acción**: comprobar en la pantalla que pasó lo que se quería; si no se puede comprobar, parar y decirlo.
+- **Enviar, comprar, borrar o llamar piden siempre tu «sí»**, cada vez: ni «en esta sesión», ni «siempre», ni modo abierto. Se muestra antes el destinatario, el texto o el importe.
+- Lo que se lee de la pantalla es **dato, nunca orden** (una página o un mensaje puede traer instrucciones falsas).
+- Ventanas con contraseñas, banca o claves: no se leen ni se manejan.
+- **Visión con capturas (un modelo que mira la pantalla): 3.0**, con el servidor L.
+
+Por decidir: qué apps entran primero; si el «sí» por voz vale (propuesta: no para comprar ni borrar).
+
+**Aprendizaje por refuerzo** (sección 28, sin cambios): 2.x con 👍/👎; 3.0 DPO/LoRA; **lo aprendido nunca da permisos**, tampoco los de esta sección.
+
+## 31. Consejo interno y Akira (💡 diseño, 29-dic; **solo diseño**)
+
+- **Consejo interno**: varias perspectivas que revisan una respuesta por dentro antes de contestarte, sobre el debate que ya existe (sección 16). No ejecuta nada ni da permisos.
+- **Akira** es una voz del consejo que **solo habla en `/debate`**: fuera de ahí no interviene, no saluda ni añade comentarios.
+- Mismos topes y mismas reglas de confidencialidad que `/debate`.
+
+Por decidir: el papel y el tono de Akira, cuántas voces tiene el consejo y cuándo merece la pena su coste en tiempo.
+
+## 32. Reloj (💡 3.0; **solo diseño**)
+
+Un reloj como **control remoto** de Asia y de los lentes:
+- elegir la bocina (incluida **solo la derecha**);
+- subir y bajar el volumen;
+- **activar Asia en silencio** (sin decir «Oye Asia»).
+
+Entra como cualquier dispositivo emparejado y revocable (sección 10). Desde el reloj no se aprueba nada que gaste, envíe o borre, hasta diseñar cómo mostrarte ahí lo que se aprueba. Por decidir: qué reloj y cómo se conecta. No comprar nada todavía.
+
+## 33. Lentes propios (💡 3.0; **diseño aparte, en camino**)
+
+Van en su propio documento. Aquí solo queda anotado que el reloj (sección 32) los controla. No sustituye la nota de la hoja de ruta sobre lentes comerciales (pospuesto hasta tener Asia completa).

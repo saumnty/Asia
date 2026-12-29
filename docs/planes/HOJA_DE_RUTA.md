@@ -794,3 +794,13 @@ Detalle en `docs/planes/2x_DISENO.md` («Asia proactiva y confianza gradual»).
 - 🔄 Falta tu prueba real de lo marcado 🔄: ahora está en `docs/planes/PRUEBAS_2_1.md` (5 bloques con `scripts\pruebas\bloqueN.ps1`; el viejo `PRUEBAS_SEMANA.md` está en `docs/planes/archivo/`).
 - 🔄 `lote-b1` (arreglos de los fallos del bloque 1): hecho y probado en código; falta repetir tus filas L04 a L20 con el bloque 1.
 - 💡 Solo diseño (2x_DISENO.md, secciones 28 y 29): aprendizaje por refuerzo (2.x: 👍/👎 → elegir local vs Claude; 3.0 con servidor L: DPO/LoRA maestro-alumno; lo aprendido nunca da permisos) y multiplataforma Linux/Mac (separar la capa Windows).
+
+## Control de la laptop, aprendizaje, consejo, reloj y lentes (29-dic; 💡 **solo diseño, nada implementado ni instalado**)
+
+Detalle en `docs/planes/2x_DISENO.md`, secciones 30 a 33.
+
+- 💡 **Control de la laptop** (§30): Spotify por su API oficial (requiere Premium), YouTube por enlace, WhatsApp solo por el enlace oficial (**nunca la vía no oficial**), Telegram con bot, UI Automation + OCR local; Asia lee la pantalla después de cada acción. **Enviar, comprar, borrar o llamar piden siempre tu «sí».** Visión con capturas: 3.0.
+- 💡 **Aprendizaje por refuerzo** (§28): 2.x 👍/👎; 3.0 DPO/LoRA; lo aprendido nunca da permisos.
+- 💡 **Consejo interno + Akira** (§31): Akira solo habla en `/debate`.
+- 💡 **Reloj, 3.0** (§32): control remoto de Asia y de los lentes (bocina derecha, volumen, activar Asia en silencio).
+- 💡 **Lentes propios, 3.0** (§33): el diseño va aparte y está en camino.
