@@ -378,6 +378,7 @@ def x2_datos_en_tmp(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(paths, "SERVER_DEVICES_FILE", carpeta / "dispositivos.json")
     monkeypatch.setattr(paths, "SERVER_LOG_FILE", carpeta / "servidor.jsonl")
     monkeypatch.setattr(paths, "MCP_PC_LOG_FILE", carpeta / "mcp_pc" / "bitacora.jsonl")
+    monkeypatch.setattr(paths, "BOLSA_COUNTER_FILE", carpeta / "bolsa" / "contador.json")
 
 
 @pytest.fixture

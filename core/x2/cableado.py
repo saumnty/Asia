@@ -17,6 +17,7 @@ from core.x2 import animo
 from core.x2 import aparatos
 from core.x2 import auditoria_cli
 from core.x2 import avisos
+from core.x2 import bolsa
 from core.x2 import bots_reunion
 from core.x2 import escritorio
 from core.x2 import cifrado_cmd
@@ -187,7 +188,7 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar, "/animo": animo.comando_animo,
          "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar,
          "/cifra": cifrado_cmd.comando_cifra, "/descifra": cifrado_cmd.comando_descifra, "/llavero": cifrado_cmd.comando_llavero,
-         "/pc": mcp_pc.comando_pc}
+         "/pc": mcp_pc.comando_pc, "/bolsa": bolsa.comando_bolsa}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 
