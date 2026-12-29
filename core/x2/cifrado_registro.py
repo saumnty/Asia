@@ -172,6 +172,9 @@ def _con_espacios(texto, archivo=None, intentos=60) -> bool:
 
 def toca_confidencial(texto, archivo=None, tope=2000) -> bool:
     """El archivo es confidencial, o es una carpeta que contiene alguno (mira hasta `tope` archivos)."""
+    if not str(texto).strip():
+        return False
+
     if es_confidencial(texto, archivo):
         return True
 

@@ -12,6 +12,21 @@ from tools.project_file_selector import ProjectFileSelector
 from tools.dead_code_tool import DeadCodeTool
 
 
+# Parámetros que nombran un archivo, una carpeta o algo que buscar. Vacíos no significan «la carpeta actual»:
+# Path("") es «.», y con eso se recorría y se abría todo lo que hubiera donde estuviera Asia.
+NO_VACIOS = ("app_name", "file_path", "folder_path", "file_paths", "project_name", "project_path", "query", "question")
+
+
+def _vacio(valor) -> bool:
+    if isinstance(valor, str):
+        return not valor.strip()
+
+    if isinstance(valor, (list, tuple)):
+        return not valor or any(_vacio(v) for v in valor)
+
+    return False
+
+
 class ToolRegistry:
 
     def __init__(self, provider_router=None):
@@ -64,6 +79,11 @@ class ToolRegistry:
             inspect.signature(tool).bind(**kwargs)
         except TypeError as e:
             return f"Parámetros inválidos para {action}: {e}"
+
+        vacios = [nombre for nombre in NO_VACIOS if nombre in kwargs and _vacio(kwargs[nombre])]
+
+        if vacios:
+            return f"Parámetros inválidos para {action}: «{vacios[0]}» está vacío."
 
         # Un archivo que cifraste o descifraste con Asia (2.x) marca la petición como «cifrado»: nada de lo que se lea o se
         # pregunte en este turno sale a ningún proveedor.
