@@ -40,7 +40,7 @@ from core.commands import is_launcher_command, launcher_argument, looks_like_exi
 from core.recent_facts import is_affirmative
 from core.confidential import LOCAL_MODE, OPEN_MODE, current_mode
 from core.model_selection import model_for
-from core.provenance import ADJUNTO, CIFRADO, USUARIO, Fragment, request_sources
+from core.provenance import ADJUNTO, CIFRADO, IMAGEN, USUARIO, Fragment, request_sources
 from core.memory_review import find_proposals
 from core.reflection import DEFAULT_SUMMARY_IDLE, SessionLog, SessionSummarizer, close_session, local_model, opening_text
 from core.paths import PROJECT_ROOT
@@ -113,6 +113,10 @@ def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label
     if any(getattr(a, "path", None) and cifrado_registro.es_confidencial(a.path) for a in attachments) \
             or cifrado_registro.menciona_confidencial(text):
         sources.append(Fragment(CIFRADO, "adjunto cifrado con Asia"))
+
+    # 2.x: lo que sale de una imagen es confidencial; el turno entero no puede salir de este equipo.
+    if flag_2x.activo(brain.settings) and any(is_image(getattr(a, "path", None)) for a in attachments):
+        sources.append(Fragment(IMAGEN, "adjunto de imagen"))
 
     # Con --timing o "/tiempos", una línea de tiempos al final (por stderr,
     # para no mezclarla con la respuesta si la salida va a un archivo). Si

@@ -17,6 +17,7 @@ from core.x2 import animo
 from core.x2 import aparatos
 from core.x2 import auditoria_cli
 from core.x2 import avisos
+from core.x2 import bolsa
 from core.x2 import bots_reunion
 from core.x2 import escritorio
 from core.x2 import cifrado_cmd
@@ -26,15 +27,20 @@ from core.x2 import comandos
 from core.x2 import comun
 from core.x2 import debate
 from core.x2 import dispositivos
+from core.x2 import equipos
+from core.x2 import escritorio_aislado
 from core.x2 import imagen
 from core.x2 import modo_codigo
 from core.x2.lab import comando as laboratorio_estatico
 from core.x2 import maestro
+from core.x2 import mcp_catalogo
+from core.x2 import mcp_pc
 from core.x2 import modelos
 from core.x2 import niveles
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
 from core.x2 import tareas
+from core.x2 import voz_fondo
 from core.x2 import voz_manos
 
 CLAVE = "proveedores_2x"
@@ -185,7 +191,12 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/maestro": maestro.comando_maestro, "/transmitir": aparatos.comando_transmitir,
          "/tv": aparatos.comando_tv, "/despertar": aparatos.comando_despertar, "/animo": animo.comando_animo,
          "/conversacion": voz_manos.comando_conversacion, "/pulsar": voz_manos.comando_pulsar,
-         "/cifra": cifrado_cmd.comando_cifra, "/descifra": cifrado_cmd.comando_descifra, "/llavero": cifrado_cmd.comando_llavero}
+         "/cifra": cifrado_cmd.comando_cifra, "/descifra": cifrado_cmd.comando_descifra, "/llavero": cifrado_cmd.comando_llavero,
+         "/pc": mcp_pc.comando_pc, "/bolsa": bolsa.comando_bolsa,
+         "/catalogo": mcp_catalogo.comando_catalogo,
+         "/aislado": escritorio_aislado.comando_aislado,
+         "/equipos": equipos.comando_equipos,
+         "/fondo": voz_fondo.comando_fondo}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 

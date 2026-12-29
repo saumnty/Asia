@@ -60,6 +60,16 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/laboratorio binario C:\\ruta\\mi.exe"),
          ("/laboratorio dinamico", "PREPARA un paquete para analizar con Frida dentro de una VM sin red (no ejecuta nada); solo lo tuyo",
           "/laboratorio dinamico C:\\ruta\\mi.exe"),
+         ("/pc", "tus carpetas elegidas por MCP: leer es libre; escribir y correr programas de tu lista piden sí (sin pantalla)",
+          "/pc listar proyecto"),
+         ("/bolsa", "cotizaciones SIMULADAS y cifras de un símbolo; solo asesora, nunca compra ni vende; no es consejo financiero",
+          "/bolsa comparar AAPL MSFT"),
+         ("/catalogo", "servidores MCP oficiales o verificados (instalación SIMULADA en sandbox, con sí); los demás, con auditoría y sí",
+          "/catalogo listar"),
+         ("/aislado", "escritorio Linux aislado en contenedor (SIMULADO: no hay Docker ni se ejecuta nada)", "/aislado estado"),
+         ("/equipos", "tus otros equipos por un agente (SIMULADO): ver lo que ellos exponen; pedirles algo, siempre con sí",
+          "/equipos listar"),
+         ("/fondo", "voz en segundo plano con «oye Asia» (SIMULADA: sin micrófono); de fondo nunca se contesta un sí", "/fondo estado"),
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 

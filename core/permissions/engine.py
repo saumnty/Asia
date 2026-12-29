@@ -49,7 +49,7 @@ from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, 
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
                                     Request, Rule, glob, strongest,
                                     wikipedia_exacta)
-from core.provenance import CIFRADO, DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
+from core.provenance import CIFRADO, DESCONOCIDO, EMOCIONAL, IMAGEN, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
 # (motor, decisión) mientras authorize espera la respuesta: así core/permissions/sesion.py sabe quién pregunta.
@@ -80,8 +80,8 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    "config/permisos.json", "logs/permisos.jsonl", "logs/external_audit.jsonl", "logs/gastos.jsonl",
                    "data/programacion/programados.json",
                    # 2.x: lo que aprobaste (skills), autorizaste (servidores MCP) y diste de alta (vigía).
-                   "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/vigia/lista.json",
-                   "data/cli/aprobados.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
+                   "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/mcp/catalogo_si.json", "data/vigia/lista.json",
+                   "data/cli/aprobados.json", "data/mcp_pc/bitacora.jsonl", "data/bots/credenciales.json", "data/agentes/equipos.json", "data/agentes/bitacora.jsonl", "data/bolsa/contador.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
                    # Laboratorio ARTEX: la huella del runbook que autorizaste por adelantado, el pid de Ollama y la bitácora de lo
                    # que corrió. Solo los escribe core/x2/lab/banco_pruebas.py; uno escrito por otra herramienta falsificaría el permiso.
                    "data/laboratorio/artex_aprobado.json", "data/laboratorio/artex_estado.json", "logs/artex_lab.jsonl",
@@ -104,6 +104,7 @@ PROTECTED_READ_DIRS = ("data/afecto",)               # enteras: tampoco se leen 
 PROTECTED_MESSAGE = "No lo hago: {nombre} es un archivo protegido de Asia; se edita a mano, fuera de Asia."
 
 
+PREGUNTA_PROPIA = frozenset({"mcp-catalogo", "mcp-ajeno", "x2-equipos", "x2-aislado", "x2-cli"})
 RED_MESSAGE = "No lo hago: {nombre} es una ruta de red o de un dispositivo, y solo escribo en archivos locales."
 
 
@@ -841,6 +842,10 @@ class PermissionEngine:
                                              or request.accion == "delegar"):
             return "cifrado", "lo que cifraste nunca sale"
 
+        if IMAGEN in request.etiquetas and (level in (RED, DINERO) or request.herramienta.startswith("mcp:")
+                                            or request.accion == "delegar"):
+            return "imagen", "las imágenes no salen de este equipo"
+
         if level == DINERO and request.importe is None:
             return "sin-importe", "un pago sin importe no se aprueba"
 
@@ -1132,6 +1137,9 @@ class PermissionEngine:
         # Reemplazar un archivo con los escritores de 2.x: el sí es de ese contenido y de ninguno más.
         if request.herramienta == "x2-sobrescribir":
             return True
+        # Un cliente MCP que escribe (core/x2/mcp_pc.py): el permiso se guardaría por ruta, no por contenido.
+        if request.herramienta == "mcp:pc" and level == ESCRIBIR:
+            return True
         # Cifrar o descifrar un archivo: cada vez, ni «en esta sesión» ni «siempre».
         if self._es_cifrado(request):
             return True
@@ -1261,6 +1269,11 @@ class PermissionEngine:
         # no solo «¿Lo envío a openrouter?». Solo el texto: el aviso de «no se puede deshacer», la regla y la bitácora siguen igual.
         if request.herramienta.startswith("proveedor") and request.accion == "enviar" and request.objetivo in ("openrouter", "gemini-cli") \
                 and request.pregunta and request.origen == "asia" and decision.nivel == RED:
+            text = request.pregunta
+
+        # Los comandos nuevos de 2.x (catálogo de MCP, equipos, escritorio aislado): la frase es la de quien llama. Solo cambia el
+        # texto: la decisión, el aviso de «no se puede deshacer», el nivel y la bitácora siguen siendo los de siempre.
+        if request.pregunta and request.origen == "asia" and request.herramienta in PREGUNTA_PROPIA:
             text = request.pregunta
 
         if request.origen != "asia" and decision.nivel != LEER:

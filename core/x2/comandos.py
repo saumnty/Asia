@@ -11,11 +11,12 @@ from core.aprendizaje.verificacion import es_inyeccion
 from core.permissions import LEER, Request
 from core.session import Session
 from core.provenance import USUARIO, Fragment
-from core.x2 import auditoria_cli, busqueda_web, copia_archivo, reversa, skills, vigia
+from core.x2 import auditoria_cli, busqueda_web, copia_archivo, reversa, skills, skills_uso, vigia
 from core.x2.comun import puerta
 
 USO_SKILLS = ("Uso: /skills · /skills auditar <nombre> · /skills aprobar <nombre> · /skills ver <nombre> · "
-              "/skills correr <nombre> <script> [argumentos]. Los scripts solo corren en un sandbox.")
+              "/skills correr <nombre> <script> [argumentos]. "
+              "/skills usar <nombre> <pedido>: el modelo la usa solo con sus herramientas declaradas. Los scripts solo corren en un sandbox.")
 
 
 def limpio(texto) -> str:
@@ -40,7 +41,7 @@ def comando_skills(brain, resto, engine, ask) -> str:
     if accion == "listar" and len(partes) <= 1:
         return _listar(brain, raiz, aprobadas, engine, ask)
 
-    if accion == "correr":
+    if accion in ("correr", "usar"):
         if len(partes) < 3:
             return USO_SKILLS
     elif accion not in ("auditar", "aprobar", "ver") or len(partes) != 2:
@@ -71,6 +72,18 @@ def comando_skills(brain, resto, engine, ask) -> str:
             return limpio(skills.instrucciones(skill, aprobadas))
         except skills.ErrorSkill as error:
             return f"No la enseño: {limpio(error)}. /skills aprobar {nombre}"
+
+    if accion == "usar":
+        modelo = skills_uso.modelo_de(brain)
+        if modelo is None:
+            return "El modelo local de skills no está disponible."
+        ejecutor = skills_uso.Ejecutor(skill, aprobadas, brain.settings, engine, ask,
+                                       salida=getattr(brain, "skills_salida", None), runner=getattr(brain, "runner_skills", None))
+        pedido = resto.split(maxsplit=2)[2]
+        try:
+            return limpio(f"(modelo {getattr(modelo, 'nombre', 'propio')})\n" + skills_uso.usar(skill, pedido, ejecutor, modelo))
+        except skills.ErrorSkill as error:
+            return f"No la uso: {limpio(error)}. /skills aprobar {nombre}"
 
     if accion == "correr":
         hecho = skills.correr_script(skill, partes[2], partes[3:], aprobadas, brain.settings, engine, ask,
