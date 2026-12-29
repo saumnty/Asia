@@ -19,6 +19,7 @@ import copy
 import difflib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -32,7 +33,7 @@ from core.mcp import servidor_archivos as sa
 from core.mcp.client import MCPError, program_path
 from core.permissions import EJECUTAR, ESCRIBIR, LEER, Request
 from core.secrets_filter import redact
-from core.x2 import cli_capa, comun
+from core.x2 import cifrado_registro, cli_capa, comun
 from tools.sandbox import kill_tree, minimal_env
 
 PROTOCOLO = "2025-06-18"
@@ -48,6 +49,11 @@ USO = ("Uso: /pc [estado] | listar <carpeta> [ruta] | leer <carpeta> <ruta> | es
 
 class Negado(Exception):
     pass
+
+
+def _confidencial(ruta: Path) -> bool:
+    """Lo que cifraste o descifraste con Asia no se entrega a un cliente MCP (como en la biblioteca)."""
+    return ruta.name.lower().endswith(".asiacif") or ruta.is_file() and cifrado_registro.es_confidencial(ruta)
 
 
 def ajustes(settings) -> dict:
@@ -131,6 +137,8 @@ class ServidorPC:
         datos = Path(paths.DATA_DIR).resolve()
         if ruta == datos or datos in ruta.parents:
             raise Negado("data/ de Asia no se sirve")
+        if _confidencial(ruta):
+            raise Negado("eso está marcado como confidencial (cifrado con Asia)")
         return ruta
 
     # ------------------------------------------------------------ herramientas
@@ -142,14 +150,16 @@ class ServidorPC:
         carpeta = self._ruta(raiz, args.get("ruta") or ".")
         self._permiso(Request("mcp:pc", "leer", str(carpeta), nivel=LEER, origen="mcp-pc"))
         self._anotar("listar", carpeta, "permitido")
-        return redact(sa.listar(raiz, {"ruta": args.get("ruta") or "."}))[0]
+        lineas = sa.listar(raiz, {"ruta": args.get("ruta") or "."}).split("\n")
+        visibles = [x for x in lineas if x.endswith("/") or not _confidencial(carpeta / x.rsplit("  (", 1)[0])]
+        return redact("\n".join(visibles) or "(vacía)")[0]
 
     def leer(self, args) -> str:
         _, raiz = self._raiz(args)
         ruta = self._ruta(raiz, args.get("ruta") or "")
         self._permiso(Request("mcp:pc", "leer", str(ruta), nivel=LEER, origen="mcp-pc"))
         self._anotar("leer", ruta, "permitido")
-        return redact(sa.leer(raiz, {"ruta": args["ruta"]}))[0]
+        return redact(sa.leer(raiz, {"ruta": args.get("ruta") or ""}))[0]
 
     def escribir(self, args) -> str:
         _, raiz = self._raiz(args)
@@ -174,7 +184,7 @@ class ServidorPC:
         except Negado:
             self._anotar("escribir", ruta, "negado")
             raise
-        if (ruta.read_bytes() if ruta.is_file() else None) != antes or self._ruta(raiz, args["ruta"]) != ruta:
+        if (ruta.read_bytes() if ruta.is_file() else None) != antes or self._ruta(raiz, args.get("ruta") or "") != ruta:
             raise Negado("cambió mientras preguntaba: no escribí nada")
         if antes is not None:
             respaldos = Path(self.bitacora or paths.MCP_PC_LOG_FILE).parent / "respaldos"
@@ -187,6 +197,8 @@ class ServidorPC:
     def ejecutar(self, args) -> str:
         _, raiz = self._raiz(args)
         orden = args.get("orden")
+        if isinstance(orden, list) and any(isinstance(a, str) and not a.isprintable() for a in orden):
+            raise Negado("la orden no puede llevar caracteres de control")
         lista = {"cli_2x": {"binarios": ajustes(self.settings).get("binarios"), "carpeta": str(raiz)}}
         informe = cli_capa.auditar_orden(lista, orden)
         if informe.ok and ("/" in orden[0] or "\\" in orden[0] or ":" in orden[0]):
@@ -223,13 +235,15 @@ class ServidorPC:
             return comun.FLAG_APAGADO, True
         if comun.modo(self.settings) == "local" or self.motor.mode == "local":
             return APAGADO_LOCAL, True
-        if nombre not in _NOMBRES:
+        if not isinstance(nombre, str) or nombre not in _NOMBRES:
             return "herramienta desconocida", True
         try:
             return getattr(self, nombre)(args if isinstance(args, dict) else {}), False
         except (Negado, sa.Denied) as error:
             return f"No: {error}", True
         except OSError as error:                        # solo el tipo: el mensaje trae rutas
+            return f"No: {type(error).__name__}", True
+        except Exception as error:                      # un mensaje raro no tumba el servidor
             return f"No: {type(error).__name__}", True
 
     def handle(self, mensaje: dict):
@@ -281,8 +295,14 @@ def servir(servidor: ServidorPC, entrada, salida):
             salida.flush()
 
 
+ESCRIBIR_PC = re.compile(r'\s*escribir\s+("[^"]*"|\S+)\s+("[^"]*"|\S+)\s+(\S.*)', re.I | re.S)
+
+
 def comando_pc(brain, resto, engine, ask) -> str:
     """/pc: usar desde Asia las mismas herramientas que vería un cliente MCP (con tu «sí» donde toca)."""
+    escrito = ESCRIBIR_PC.match(resto)              # sin shlex: el texto va tal cual (apóstrofos, comillas)
+    if escrito:
+        resto = f"escribir {escrito[1]} {escrito[2]}"
     try:
         partes = [p[1:-1] if len(p) > 1 and p[0] == p[-1] == '"' else p for p in shlex.split(resto, posix=False)]
     except ValueError:
@@ -298,9 +318,8 @@ def comando_pc(brain, resto, engine, ask) -> str:
         return servidor.llamar("listar", {"carpeta": partes[1], "ruta": partes[2] if len(partes) == 3 else "."})[0]
     if accion == "leer" and len(partes) == 3:
         return servidor.llamar("leer", {"carpeta": partes[1], "ruta": partes[2]})[0]
-    if accion == "escribir" and len(partes) >= 4:
-        texto = resto.split(maxsplit=3)[3]
-        return servidor.llamar("escribir", {"carpeta": partes[1], "ruta": partes[2], "contenido": texto + "\n"})[0]
+    if accion == "escribir" and escrito:
+        return servidor.llamar("escribir", {"carpeta": partes[1], "ruta": partes[2], "contenido": escrito[3] + "\n"})[0]
     if accion == "correr" and len(partes) >= 3:
         return servidor.llamar("ejecutar", {"carpeta": partes[1], "orden": partes[2:]})[0]
     return USO

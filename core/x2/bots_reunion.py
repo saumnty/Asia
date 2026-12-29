@@ -678,7 +678,10 @@ def comando_bots(brain, resto, engine, ask) -> str:
             if not paso:
                 return paso.motivo or "Sigue revocado."
 
-        estado.revocar(bot.nombre, verbo == "revocar")
+        try:
+            estado.revocar(bot.nombre, verbo == "revocar")
+        except bt.ErrorBot as error:
+            return f"No cambié nada: {error}."
         return f"«{bot.nombre}»: credenciales {'revocadas' if verbo == 'revocar' else 'permitidas otra vez'}."
 
     if verbo == "nube":

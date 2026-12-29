@@ -10,7 +10,7 @@ from core.permissions import PermissionEngine, Request, Rule
 from core.permissions.answers import CARPETA, SESION, SIEMPRE
 from core.permissions.engine import MODES, Grant
 from core.permissions.rules import DINERO, LEVELS, LIBRE, PREGUNTAR, PROHIBIDO, RED
-from core.provenance import EMOCIONAL, HERRAMIENTA, MEMORIA, RESTRICTIVENESS, REUNION, WEB
+from core.provenance import EMOCIONAL, HERRAMIENTA, IMAGEN, MEMORIA, RESTRICTIVENESS, REUNION, WEB
 
 ETIQUETAS = list(RESTRICTIVENESS)                 # de la más a la menos restrictiva; incluye web y herramienta
 PERMISIVIDAD = {PROHIBIDO: 0, PREGUNTAR: 1, LIBRE: 2}
@@ -44,7 +44,7 @@ def bitacora():
 
 def test_la_matriz_cubre_todo():
     assert set(LEVELS) == {"leer", "escribir", "ejecutar", "red", "dinero"} and len(LEVELS) == 5
-    assert {WEB, HERRAMIENTA, EMOCIONAL, MEMORIA, REUNION} <= set(ETIQUETAS) and len(ETIQUETAS) == 13
+    assert {WEB, HERRAMIENTA, EMOCIONAL, MEMORIA, REUNION, IMAGEN} <= set(ETIQUETAS) and len(ETIQUETAS) == 14
     assert set(MODES) == {"local", "normal", "abierto"}
 
 
@@ -60,6 +60,10 @@ def test_invariantes_de_la_matriz(tmp_path, nivel, etiqueta, modo, presente, reg
     # Lo emocional nunca sale, ni con una regla libre, ni en modo abierto.
     if etiqueta == EMOCIONAL and nivel in (RED, DINERO):
         assert efecto == PROHIBIDO and decision.regla == "emocional"
+
+    # Las imágenes tampoco salen nunca.
+    if etiqueta == IMAGEN and nivel in (RED, DINERO):
+        assert efecto == PROHIBIDO
 
     # En modo local, todo lo de red se prohíbe (también lo que además cuesta dinero).
     if modo == "local" and nivel in (RED, DINERO):

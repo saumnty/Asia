@@ -108,6 +108,9 @@ class EscritorioAislado:
             ordenes = ordenes_de_arranque(imagen, relevo, puerto, self.trabajo, "/run/secretos/vnc")
         except ValueError as error:
             return f"No lo arranco: {error}."
+        if not getattr(self.backend, "simulado", False):
+            # Nada crea ni monta todavía el archivo de la contraseña de VNC (docs/planes/ESCRITORIO_AISLADO.md).
+            return "No lo arranco: falta resolver la contraseña de VNC; hoy solo funciona simulado."
         if motivo := self._permiso("arrancar", "¿Arranco el escritorio aislado (sin salida a internet)?",
                                    "\n".join(" ".join(o) for o in ordenes), ask):
             return motivo

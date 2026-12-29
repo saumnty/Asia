@@ -19,6 +19,7 @@ import json
 import re
 import secrets
 import shlex
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -37,8 +38,10 @@ MAX_CUERPO = 1_200_000
 MAX_PENDIENTES = 20
 MAX_RESULTADO = 8_000
 MAX_FALLOS = 5
+VENTANA_FALLOS_S = 300
+CADUCA_S = 120                       # una orden aprobada no se ejecuta horas después
 USO = ("Uso: /equipos [listar] | alta <alias> | baja <alias> | ver <alias> carpetas|listar|leer [carpeta] [ruta] | "
-       "escribir <alias> <carpeta> <ruta> <texto> | correr <alias> <carpeta> <programa> [args] | despertar <alias>")
+       "escribir <alias> <carpeta> <ruta> <texto> | correr <alias> <carpeta> <programa> [args] | despertar <alias> | resultados")
 SIN_AGENTE = "Anotado, pero ese equipo no está conectado (hoy no hay agentes reales): la orden queda pendiente."
 
 
@@ -47,11 +50,11 @@ def _hash(token: str) -> str:
 
 
 class Central:
-    def __init__(self, settings, engine, archivo=None, bitacora=None):
-        self.settings, self.engine = settings, engine
+    def __init__(self, settings, engine, archivo=None, bitacora=None, reloj=time.monotonic):
+        self.settings, self.engine, self.reloj = settings, engine, reloj
         self.archivo = Path(archivo or paths.AGENTS_FILE)
         self.log = Path(bitacora or paths.AGENTS_FILE.parent / "bitacora.jsonl")
-        self.pendientes, self.resultados, self.fallos = {}, {}, 0
+        self.pendientes, self.resultados, self.fallos = {}, {}, []
         self._n = 0
 
     # ------------------------------------------------------------ registro (solo el hash de cada token)
@@ -121,13 +124,18 @@ class Central:
             return None, "Orden desconocida."
         if not paso:
             return None, paso.motivo or "No se pidió nada."
-        cola = self.pendientes.setdefault(alias, [])
+        cola = self._vigentes(alias)
         if len(cola) >= MAX_PENDIENTES:
             return None, "Ese equipo ya tiene demasiadas órdenes pendientes."
         self._n += 1
-        cola.append({"id": self._n, "herramienta": herramienta, "args": args})
+        cola.append({"id": self._n, "herramienta": herramienta, "args": args, "hasta": self.reloj() + CADUCA_S})
         self._anotar("orden", alias, herramienta)
         return self._n, ""
+
+    def _vigentes(self, alias) -> list:
+        cola = self.pendientes.setdefault(alias, [])
+        cola[:] = [o for o in cola if o["hasta"] > self.reloj()]
+        return cola
 
     # ------------------------------------------------------------ lo que llega de un agente
     def _quien(self, cabeceras) -> str:
@@ -141,20 +149,25 @@ class Central:
 
     def atender(self, p: Peticion) -> Respuesta:
         if not comun.flag_2x.activo(self.settings) or comun.modo(self.settings) == "local" or self.engine.mode == "local":
+            self.pendientes.clear()                 # al volver, lo aprobado antes ya no vale
             return Respuesta(503, {"error": "no disponible"})
-        if self.fallos >= MAX_FALLOS:
-            return Respuesta(429, {"error": "demasiados intentos; reinicia /equipos"})
         cab = {str(k).lower(): str(v) for k, v in p.cabeceras.items()}
         if "origin" in cab:
             return Respuesta(403, {"error": "no se atiende a navegadores"})
         alias = self._quien(cab)
         if not alias:
-            self.fallos += 1
+            # El bloqueo es para quien no tiene token: el agente legítimo sigue entrando.
+            self.fallos = [t for t in self.fallos if self.reloj() - t < VENTANA_FALLOS_S]
+            if len(self.fallos) >= MAX_FALLOS:
+                return Respuesta(429, {"error": "demasiados intentos; espera unos minutos"})
+            self.fallos.append(self.reloj())
             return Respuesta(401, {"error": "sin autorización"})
         if len(p.cuerpo) > MAX_CUERPO:
             return Respuesta(413, {"error": "demasiado grande"})
         if (p.metodo, p.ruta) == ("POST", "/agente/sondear"):
-            return Respuesta(200, {"ordenes": self.pendientes.pop(alias, [])})
+            ordenes = [{k: v for k, v in o.items() if k != "hasta"} for o in self._vigentes(alias)]
+            self.pendientes.pop(alias, None)
+            return Respuesta(200, {"ordenes": ordenes})
         if (p.metodo, p.ruta) == ("POST", "/agente/resultado"):
             try:
                 datos = json.loads(p.cuerpo.decode("utf-8"))
@@ -208,13 +221,25 @@ def _entregar(brain, central, alias, herramienta, args, ask) -> str:
     return central.resultados.pop((alias, ident), SIN_AGENTE)
 
 
+ESCRIBIR_EQUIPO = re.compile(r'\s*escribir\s+(\S+)\s+("[^"]*"|\S+)\s+("[^"]*"|\S+)\s+(\S.*)', re.I | re.S)
+
+
 def comando_equipos(brain, resto, engine, ask) -> str:
+    escrito = ESCRIBIR_EQUIPO.match(resto)          # sin shlex: el texto va tal cual
+    if escrito:
+        resto = f"escribir {escrito[1]} {escrito[2]} {escrito[3]}"
     try:
         partes = [p[1:-1] if len(p) > 1 and p[0] == p[-1] == '"' else p for p in shlex.split(resto, posix=False)]
     except ValueError:
         return USO
     accion = partes[0].lower() if partes else "listar"
     central = _central(brain, engine)
+    if comun.modo(brain.settings) == "local" or engine.mode == "local":
+        central.pendientes.clear()
+    if accion == "resultados" and len(partes) == 1:
+        listos = [f"{a} #{n}:\n{t}" for (a, n), t in central.resultados.items()]
+        central.resultados.clear()
+        return "\n\n".join(listos) or "No hay resultados pendientes de ver."
     if accion == "listar" and len(partes) <= 1:
         nombres = sorted(central.equipos())
         return "Equipos (agentes SIMULADOS): " + (", ".join(nombres) or "ninguno. /equipos alta <alias>")
@@ -232,8 +257,8 @@ def comando_equipos(brain, resto, engine, ask) -> str:
     if accion == "ver" and len(partes) >= 3 and partes[2].lower() in VER:
         args = dict(zip(("carpeta", "ruta"), partes[3:5]))
         return _entregar(brain, central, alias, partes[2].lower(), args, ask)
-    if accion == "escribir" and len(partes) >= 5:
-        texto = resto.split(maxsplit=4)[4]
+    if accion == "escribir" and escrito:
+        texto = escrito[4]
         return _entregar(brain, central, alias, "escribir", {"carpeta": partes[2], "ruta": partes[3], "contenido": texto}, ask)
     if accion == "correr" and len(partes) >= 4:
         return _entregar(brain, central, alias, "ejecutar", {"carpeta": partes[2], "orden": partes[3:]}, ask)

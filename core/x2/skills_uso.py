@@ -128,8 +128,10 @@ class Ejecutor:
         destino = self.salida / nombre
         if destino.exists():
             raise Rechazo(f"«{nombre}» ya existe: no lo piso")
+        if len(detalle) > 2000:
+            detalle = detalle[:2000] + f"\n(… faltan {len(detalle) - 2000} caracteres que aquí no se ven)"
         self._permiso(Request("archivo", "escribir", str(destino), nivel=ESCRIBIR, origen="skill", existe=False,
-                              detalle=detalle[:2000], sha256=huella))
+                              detalle=detalle, sha256=huella))
         self.salida.mkdir(parents=True, exist_ok=True)
         if destino.exists():
             raise Rechazo(f"«{nombre}» apareció mientras preguntaba")

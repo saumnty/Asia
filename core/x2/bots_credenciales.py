@@ -31,7 +31,7 @@ class Estado:
         except FileNotFoundError:
             return {"revocados": [], "usos": {}}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return {"revocados": ["*"], "usos": {}}          # roto: nadie usa nada hasta que lo mires
+            return {"revocados": ["*"], "usos": {}, "roto": True}     # roto: nadie usa nada hasta que lo mires
 
     def guardar(self, d: dict):
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -39,6 +39,8 @@ class Estado:
 
     def revocar(self, nombre: str, si: bool = True):
         d = self.leer()
+        if d.get("roto"):                       # guardar encima dejaría a todos revocados para siempre
+            raise bt.ErrorBot(f"no puedo leer {self.ruta}: revísalo o bórralo; mientras, ningún bot usa credenciales")
         d["revocados"] = sorted(set(d["revocados"]) - {nombre} | ({nombre} if si else set()))
         self.guardar(d)
 
@@ -81,6 +83,8 @@ def ejecutar(settings, engine, bot: bt.Bot, accion: str, parametros, ask, ejecut
 
     def con_caja(definida, datos):
         d = estado.leer()                     # se cuenta al intentarlo: un fallo también
+        if d.get("roto"):
+            raise bt.ErrorBot("estado de credenciales ilegible")
         d["usos"][bot.nombre] = [*recientes, reloj()]
         estado.guardar(d)
         return caja.tapar(str(ejecutor(definida, datos, caja)))

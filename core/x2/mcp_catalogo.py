@@ -16,7 +16,7 @@ from pathlib import Path
 from core import paths
 from core.permissions import EJECUTAR, RED, Request
 from core.session import Session
-from core.x2 import auditoria_cli, comun, mcp_politica
+from core.x2 import auditoria_cli, comun, mcp_politica, skills
 
 USO = "Uso: /catalogo [listar] | instalar <nombre> | auditar <carpeta>"
 SIN_SANDBOX = "No instalé nada: solo instalo dentro de un sandbox."
@@ -94,19 +94,28 @@ def instalar_ajeno(settings, engine, carpeta, instalador, ask=None) -> str:
         return SIN_SANDBOX
     ruta = Path(carpeta).expanduser()
     ruta = ruta if ruta.is_absolute() else Session.get_user_cwd() / ruta
-    informe = auditoria_cli.auditar(ruta, settings, engine, ask)
     nombre = "".join(c for c in ruta.name if c.isprintable())[:80]
+    if not ruta.is_dir() or skills.tiene_enlaces(ruta):
+        return f"No instalé «{nombre}»: no es una carpeta, o tiene enlaces."
+    contenido = skills.hash_de(ruta)                # antes de auditar: se instala exactamente lo auditado
+    informe = auditoria_cli.auditar(ruta, settings, engine, ask)
     if informe.motivo:
         return f"No instalé «{nombre}»: {informe.motivo}."
     texto = "".join(c for c in auditoria_cli.texto_informe(informe) if c == "\n" or c.isprintable())
-    huella = comun.sha256(texto)[:16]
+    visto = texto if len(texto) <= 3000 else (
+        texto[:3000] + f"\n(… el informe sigue: faltan {len(texto) - 3000} caracteres que aquí no se ven)")
     paso = comun.puerta(settings, engine, Request(
-        "mcp-ajeno", "instalar", f"{nombre}@{huella}#{id(informe)}", nivel=EJECUTAR,
+        "mcp-ajeno", "instalar", f"{nombre}@{contenido[:16]}#{id(informe)}", nivel=EJECUTAR,
         pregunta=f"«{nombre}» no es oficial ni está verificado. ¿Lo instalo en el sandbox de todos modos?",
-        detalle=texto[:3000]), ask)
+        detalle=visto), ask)
     if not paso:
         return f"No instalé «{nombre}».\n{texto}"
-    return _entregar(instalador, {"nombre": nombre, "origen": "carpeta", "ruta": str(ruta)}) + f"\n{texto}"
+    try:
+        with skills.copia_aprobada(ruta, contenido) as copia:
+            hecho = _entregar(instalador, {"nombre": nombre, "origen": "carpeta", "ruta": str(copia)})
+    except (skills.ErrorSkill, OSError):
+        return f"No instalé «{nombre}»: cambió mientras preguntaba."
+    return hecho + f"\n{texto}"
 
 
 def comando_catalogo(brain, resto, engine, ask) -> str:

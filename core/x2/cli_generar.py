@@ -14,6 +14,7 @@ desechable, entorno mínimo, tope de tiempo). **F2 no aísla el sistema**: con "
 """
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from core import paths
@@ -28,6 +29,8 @@ ACCIONES = ("generar", "informe", "registrar", "ejecutar")
 NOMBRE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 HUECO = re.compile(r"\{([a-z_]{1,20})\}")
 MAX_SPEC, MAX_COMANDOS, MAX_ARGS, MAX_VALOR = 20_000, 12, 12, 200
+MAX_DETALLE = 6_000                 # lo que se aprueba se ve entero o no se hace
+LANZADORES = frozenset({"conhost", "wt", "wsl", "bash", "hh", "pcalua", "scriptrunner", "wsreset"})
 TIEMPO_S = 30
 USO = "Uso: /cli generar <spec.json> | informe <app> | registrar <app> | ejecutar <app> <comando> [clave=valor ...]"
 
@@ -100,11 +103,12 @@ def validar(spec) -> dict:
     if not isinstance(programa, str) or not programa or len(programa) > 260 or not programa.isprintable() \
             or programa.startswith(("\\\\", "//")) or not Path(programa).is_absolute():
         raise ErrorSpec("«programa» debe ser la ruta completa de un programa local")
+    programa = str(Path(programa).resolve())        # se veta y se guarda la ruta real («cmd.exe\\.» es cmd.exe)
     base = cli_capa.nombre_binario(programa)
-    if base in cli_capa.VETADOS or cli_capa.PATRON_VETADO.match(base):
+    if not base or base in LANZADORES or base in cli_capa.VETADOS or cli_capa.PATRON_VETADO.match(base):
         raise ErrorSpec(f"«{base}» instala, descarga, borra o abre otro intérprete: vetado")
-    if Path(programa).suffix.lower() in (".bat", ".cmd", ".ps1", ".vbs", ".js", ".py"):
-        raise ErrorSpec("el programa no puede ser un script")
+    if Path(programa).suffix.lower() != ".exe":
+        raise ErrorSpec("el programa tiene que ser un .exe (no un script)")
     comandos = spec.get("comandos")
     if not isinstance(comandos, list) or not 1 <= len(comandos) <= MAX_COMANDOS:
         raise ErrorSpec(f"«comandos» es una lista de 1 a {MAX_COMANDOS}")
@@ -157,10 +161,13 @@ def generar(brain, archivo, engine, ask) -> str:
         return f"No pude leer la especificación ({type(error).__name__})."
     carpeta = _raiz(brain) / spec["app"]
     codigo = codigo_de(spec)
+    entera = redact(json.dumps(spec, ensure_ascii=False, indent=1))[0]
+    if len(entera) > MAX_DETALLE:
+        return f"No generé nada: la especificación no cabe en la pregunta ({len(entera)} caracteres): pártela."
     paso = comun.puerta(brain.settings, engine, Request(
         "x2-cli", "crear", str(carpeta / "cli.py"), nivel=ESCRIBIR, existe=(carpeta / "cli.py").exists(),
         sha256=comun.sha256(codigo), pregunta=f"¿Genero el CLI de «{spec['app']}»?",
-        detalle=redact(json.dumps(spec, ensure_ascii=False, indent=1))[0][:2000]), ask)
+        detalle=entera), ask)
     if not paso:
         return paso.motivo or "No generé nada."
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -199,7 +206,8 @@ def informe(brain, app, engine, ask) -> str:
     return "\n".join([
         f"Informe de instalación de «{spec['app']}»",
         f"- Programa que llama: {spec['programa']} ({'SIMULADO: no se llama' if spec['simulado'] else 'REAL: se llama'})",
-        "- Comandos: " + ", ".join(c["nombre"] for c in spec["comandos"]),
+        "- Comandos (con sus argumentos):",
+        *(f"    {c['nombre']}: {redact(subprocess.list2cmdline(c['args']))[0]}" for c in spec["comandos"]),
         f"- Archivos: {', '.join(sorted(p.name for p in carpeta.iterdir()))} en {carpeta}",
         "- Se instala en el sistema: nada (ni PATH, ni paquetes, ni red)",
         f"- Estado: {'instalado (aprobado con este contenido)' if instalado else 'sin instalar'}",
@@ -212,10 +220,13 @@ def instalar(brain, app, engine, ask) -> str:
     except ErrorSpec as error:
         return f"«{_linea(app, 40)}»: {error}."
     generado = _Generado(carpeta)
+    detalle = informe(brain, app, engine, ask)
+    if len(detalle) > MAX_DETALLE:
+        return f"No instalé «{spec['app']}»: el informe no cabe en la pregunta. Haz menos comandos."
     paso = comun.puerta(brain.settings, engine, Request(
         "x2-cli", "aprobar", f"{spec['app']}@{generado.hash[:16]}", nivel=EJECUTAR,
         pregunta=f"¿Instalo (apruebo) el CLI «{spec['app']}» tal como está?",
-        detalle=informe(brain, app, engine, ask)[:2500]), ask)
+        detalle=detalle), ask)
     if not paso:
         return f"No instalé «{spec['app']}»."
     if skills.hash_de(carpeta) != generado.hash:
@@ -237,10 +248,19 @@ def ejecutar(brain, app, args, engine, ask) -> str:
         return "Orden demasiado larga o con caracteres raros."
     codigo = codigo_de(spec)
     lanzador = f"import sys\nsys.argv = {['cli.py', *args]!r}\n"
+    plantilla = {"__name__": "cli_generado"}
+    exec(codigo, plantilla)                             # la plantilla de Asia; la especificación entra como datos
+    try:
+        final = redact(subprocess.list2cmdline(plantilla["armar"](list(args))))[0]
+    except SystemExit as error:
+        return f"No lo corrí: {_linea(error)}."
+    if len(final) > MAX_DETALLE:
+        return "No lo corrí: la orden final no cabe en la pregunta."
     paso = comun.puerta(brain.settings, engine, Request(
         "x2-cli", "ejecutar", f"{visible} @{comun.sha256(lanzador + codigo)[:12]}", nivel=EJECUTAR,
         pregunta=f"¿Ejecuto «{visible[:150]}»?",
-        detalle=f"{'Modo simulado.' if spec['simulado'] else 'Llama a ' + spec['programa'] + ' con tus permisos.'} "
+        detalle=f"Orden: {final}\n"
+                f"{'Modo simulado.' if spec['simulado'] else 'Llama a ' + spec['programa'] + ' con tus permisos.'} "
                 "F2: venv desechable y tope de tiempo; no es un sandbox del sistema."), ask)
     if not paso:
         return paso.motivo or "No lo corrí."

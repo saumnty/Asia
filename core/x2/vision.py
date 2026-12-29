@@ -87,7 +87,7 @@ def modelo_de(settings, dado=None):
     host = str(settings.get("ollama_host") or "http://127.0.0.1:11434")
     import ollama
 
-    return VisionOllama(nombre, host, ollama.Client(host=host))
+    return VisionOllama(nombre, host, ollama.Client(host=host, trust_env=False))   # sin proxys del entorno
 
 
 def _png(datos: bytes) -> bytes:

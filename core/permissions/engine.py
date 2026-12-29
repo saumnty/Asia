@@ -1137,6 +1137,9 @@ class PermissionEngine:
         # Reemplazar un archivo con los escritores de 2.x: el sí es de ese contenido y de ninguno más.
         if request.herramienta == "x2-sobrescribir":
             return True
+        # Un cliente MCP que escribe (core/x2/mcp_pc.py): el permiso se guardaría por ruta, no por contenido.
+        if request.herramienta == "mcp:pc" and level == ESCRIBIR:
+            return True
         # Cifrar o descifrar un archivo: cada vez, ni «en esta sesión» ni «siempre».
         if self._es_cifrado(request):
             return True

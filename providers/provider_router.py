@@ -27,7 +27,9 @@ from core.interruptible import call as interruptible_call
 from core.timing import timed
 from core.secrets_filter import describe as describe_secrets, redact_messages, safe_error
 from core.provenance import (
+    CIFRADO,
     DESCONOCIDO,
+    IMAGEN,
     EMOCIONAL,
     MEMORIA,
     NEVER_EXPORT,
@@ -338,8 +340,9 @@ Contexto del proyecto:
         # El turno (pregunta y respuesta) hereda la etiqueta más restrictiva
         # de lo que lo originó: una respuesta sobre un adjunto queda local.
         label = most_restrictive(labels_of(turn) | labels_of(ambient))
-        # Si la respuesta la dio el modelo local viendo turnos de reunión, puede repetirlos: queda como ellos.
-        heard = set(history_labels) & ONE_SEND_ONLY
+        # Si la respuesta la dio el modelo local viendo turnos de reunión, de una imagen o de algo cifrado, puede
+        # repetirlos: queda como ellos.
+        heard = set(history_labels) & (ONE_SEND_ONLY | {CIFRADO, IMAGEN})
         answer_label = most_restrictive({label} | heard) if heard and not request.sent_outside else label
 
         self.history.append(user_message)
