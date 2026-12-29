@@ -68,6 +68,7 @@ class Informe:
     busqueda: object = None
     descargas: object = None
     diagnostico: list = field(default_factory=list)      # por página: propuestas del modelo y descartes del filtro
+    homonimos: list = field(default_factory=list)        # [elegido, apartados…] si las páginas eran de varias personas
     segundos: float = 0.0
 
 
@@ -275,12 +276,12 @@ class Aprendiz:
                            busqueda=busqueda, segundos=time.monotonic() - inicio, **base)
 
         descargas = self.descargador.descargar(busqueda.resultados, ask=ask)
-        diagnostico = []
+        diagnostico, homonimos = [], []
         hechos = verificar(descargas.paginas, consulta.texto, self.modelo_extraccion, self.config,
-                           diagnostico=diagnostico) if self.modelo_extraccion and descargas.paginas else []
+                           diagnostico=diagnostico, homonimos=homonimos) if self.modelo_extraccion and descargas.paginas else []
         hechos = self.filtrar(hechos, ask)
         informe = Informe(ok=True, estado="hecho", hechos=hechos, busqueda=busqueda, descargas=descargas,
-                          diagnostico=diagnostico, **base)
+                          diagnostico=diagnostico, homonimos=homonimos, **base)
 
         for hecho in hechos:
             id_ = self.guardar_hecho(hecho, consulta.texto, modo, ask) if hecho.aprendible else None
@@ -314,7 +315,14 @@ class Aprendiz:
             lineas += [f"- {h.afirmacion} ({h.confianza}{', ' + SIN_CONTRASTAR if h.fuentes < 2 else ''}) — {h.url}"
                        for h in informe.sin_verificar]
 
-        return "\n".join(lineas) or "No encontré nada que pueda citar literalmente."
+        texto = "\n".join(lineas) or "No encontré nada que pueda citar literalmente."
+
+        if informe.homonimos:
+            elegido, apartados = informe.homonimos[0], ", ".join(informe.homonimos[1:4])
+            texto += (f"\nHay varias personas con ese nombre: me quedé con «{elegido}» y no mezclé {apartados}. "
+                      "Si era otra, pregunta con el nombre completo.")
+
+        return texto
 
 
 def hash_consulta(texto: str) -> str:

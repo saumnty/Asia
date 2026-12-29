@@ -13,6 +13,7 @@ El permiso («sí» o tu decisión permanente) lo pide quien llama por el motor,
 """
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -32,6 +33,12 @@ INSTRUCCION = ("Eres Asia, el asistente personal del usuario: responde como Asia
                "pregunta, solo con texto. No tienes herramientas, archivos ni red: no intentes usarlas ni pidas acceso. "
                "No comentes nada sobre confidencialidad, memoria, cuentas, sesiones, planes ni sobre cómo se te consulta; "
                "responde solo a la pregunta.")
+# Avisos del propio Claude Code (sin sesión, sin cupo) que pueden llegar como «respuesta» con código 0.
+AVISO_SESION = re.compile(
+    r"^\W*(?:not logged in|invalid api key|please run /login|failed to authenticate|oauth (?:token|authentication)"
+    r"|you(?:'|’)?ve (?:hit|reached) your|(?:claude(?: ai)? )?(?:usage|session|weekly|5-hour) limit (?:reached|hit)"
+    r"|credit balance is too low|api error: (?:401|403|429))|· *(?:please run /login|resets )", re.I)
+TOPE_AVISO = 300
 # Todas las herramientas conocidas, negadas además de `--tools ""` (por si una versión nueva ignora la opción).
 HERRAMIENTAS = ("Bash", "PowerShell", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch",
                 "Task", "Agent", "TodoWrite", "Skill", "KillShell", "BashOutput", "mcp__*")
@@ -213,6 +220,12 @@ class ClaudeSoloRespuesta:
                                      "vuelve a iniciarla")
 
         respuesta = redact(salida.strip())[0][:TOPE_RESPUESTA]
+
+        if len(respuesta) <= TOPE_AVISO and AVISO_SESION.search(respuesta):
+            self._anotar("aviso_sesion", envio)
+            raise ClaudeNoDisponible(f"Claude Code no contestó, avisó: «{' '.join(respuesta.split())}». Revisa la sesión "
+                                     "del delegado (test\\manual\\check_delegar.py --iniciar-sesion) o espera al cupo")
+
         self._anotar("ok" if respuesta else "vacia", envio)
 
         if not respuesta:

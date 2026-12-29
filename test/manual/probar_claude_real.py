@@ -18,6 +18,11 @@ PREGUNTA = "¿Cuánto es 7 por 8? Responde solo con el número."
 ESPERADO = "56"
 
 
+def acierta(respuesta: str) -> bool:
+    """La respuesta es el número pedido, no un texto que casualmente lo lleve (un aviso con una hora)."""
+    return respuesta.strip().strip("*. \n") == ESPERADO
+
+
 def main(argv) -> int:
     from config.settings_manager import SettingsManager
 
@@ -40,8 +45,9 @@ def main(argv) -> int:
 
     print(f"Respuesta: {respuesta[:200]}")
     print(f"Anotado en {paths.DELEGATE_LOG_FILE} con origen {cd.ORIGEN} (sin contenido).")
-    ok = ESPERADO in respuesta
-    print("OK: respondió con tu plan, sin herramientas." if ok else f"Respondió, pero no vi «{ESPERADO}»: mira la respuesta.")
+    ok = acierta(respuesta)
+    print("OK: respondió con tu plan, sin herramientas." if ok else
+          f"FALLA: la respuesta no es «{ESPERADO}» (¿un aviso de sesión o de cupo?): mírala.")
     return 0 if ok else 1
 
 

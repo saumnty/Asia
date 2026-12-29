@@ -11,8 +11,29 @@ demás modelos cargados (keep_alive=0). Cambiar de modelo cuesta una recarga
 import re
 import threading
 import time
+from contextlib import contextmanager
 
+from core.timing import step as stage
 from providers import reservados
+
+
+# Un solo cargador a la vez en todo el proceso: si el calentamiento del arranque aún cargaba el modelo de charla,
+# Ollama no lo listaba en ps, nadie lo descargaba y el de código se cargaba a su lado (no caben en 4 GB).
+_carga = threading.RLock()
+ESPERA_CARGA = 120
+
+
+@contextmanager
+def turno_de_carga():
+    """Espera a que termine la carga en curso. Pasado ESPERA_CARGA se sigue igualmente (nunca se queda colgado)."""
+    with stage("espera de otra carga", minimo=0.1):
+        mio = _carga.acquire(timeout=ESPERA_CARGA)
+
+    try:
+        yield
+    finally:
+        if mio:
+            _carga.release()
 
 
 def full_name(model: str) -> str:

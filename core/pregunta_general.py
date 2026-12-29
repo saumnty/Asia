@@ -39,7 +39,7 @@ OFFER = "No lo sé. ¿Lo busco en internet? {mensaje} Responde «sí» para busc
 UNVERIFIED = "Esto encontré en internet (sin verificar):"
 # Verbos y muletillas de la pregunta, que no dicen de qué trata.
 FILLER = frozenset("como que cual puedo puede hago hacer quitar quitarle poner ponerle cambiar saber sabes dime "
-                   "explica explicame funciona sirve tiene mejor".split())
+                   "explica explicame funciona sirve tiene mejor quien quienes cuando donde".split())
 RESULTS = 3
 
 
@@ -90,10 +90,16 @@ def offer(brain, question: str) -> str:
     if puente.modo(getattr(brain, "settings", None)) == "local":
         return DONT_KNOW
 
+    brain.pending_investigation = None
+
     try:
-        names = searcher(brain).nombres_previstos()
+        # Con el aprendizaje activo (2.x), el «sí» investiga con las dos fuentes y propone (comandos_2_0.py).
+        opener = getattr(brain, "learning_offer_engine", None)
+        engine = opener() if opener else None
+        names = (brain.learner(engine).buscador if engine else searcher(brain)).nombres_previstos()
+        sources = list(current_fragments())
         # La procedencia es la del mensaje que trae la duda, no la del "sí" del turno siguiente.
-        outgoing = preparar_consulta(question, current_fragments(), None, brain.personal_data(), motores=names)
+        outgoing = preparar_consulta(question, sources, None, brain.personal_data(), motores=names)
     except Exception:
         return DONT_KNOW
 
@@ -101,19 +107,67 @@ def offer(brain, question: str) -> str:
         return DONT_KNOW
 
     brain.pending_web = outgoing.consulta
+
+    if engine:
+        brain.pending_investigation = (outgoing.consulta.sha256, question, sources)
     shown = outgoing.mensaje.removesuffix(" ¿Lo investigo?")
     return OFFER.format(mensaje=shown)
 
 
+def proper_names(question: str) -> list:
+    """Los nombres propios de la pregunta (con mayúscula y sin abrirla), sin tildes."""
+    words = re.findall(r"[^\W_]+", CALLED.sub("", question))[1:]
+    found = con_contenido(" ".join(word for word in words if word[0].isupper()))
+    return [word for word in found if word not in FILLER]
+
+
+def names_in(names: list, text: str) -> bool:
+    """Cada nombre está en text, perdonando una errata («Jeffry» → «Jeffrey»)."""
+    from core.quien_es import allowed_edits, edits
+
+    have = set(con_contenido(text))
+    return all(any(word == other or (word[:1] == other[:1] and edits(word, other) <= allowed_edits(word))
+                   for other in have) for word in names)
+
+
+def about_who(question: str, result) -> bool:
+    """El artículo corresponde a quien se pregunta. De una persona («quién es X», «cuándo nació X») el título tiene
+    que llevar su nombre; con otros nombres propios, al menos el título o el resumen. Que una página solo lo mencione
+    («Derecho de propiedad» cita a un Epstein) no la hace suya."""
+    from core.aprendizaje.verificacion import PREGUNTA_PERSONA
+    from core.quien_es import asked_name
+
+    def titled(names):
+        """El título lleva el nombre, o es una parte de él (el artículo del apellido)."""
+        title = con_contenido(result.titulo)
+        return names_in(names, result.titulo) or bool(title) and names_in(title, " ".join(names))
+
+    asked = asked_name(CALLED.sub("", question))
+
+    if asked:
+        return titled(con_contenido(asked))
+
+    names = proper_names(question)
+
+    if not names:
+        return True
+
+    if PREGUNTA_PERSONA.search(without_accents(question.lower())):
+        return titled(names)
+
+    return names_in(names, f"{result.titulo} {result.resumen}")
+
+
 def relevant_results(question: str, results: list) -> list:
-    """Los que dicen al menos la mitad de las palabras que dan el tema de la pregunta."""
+    """Los que dicen al menos la mitad de las palabras que dan el tema y corresponden a quien se nombra."""
     wanted = {word for word in con_contenido(question) if word not in FILLER}
 
     if not wanted:
         return []
 
     return [result for result in results
-            if 2 * len(wanted & set(con_contenido(f"{result.titulo} {result.resumen}"))) >= len(wanted)]
+            if 2 * len(wanted & set(con_contenido(f"{result.titulo} {result.resumen}"))) >= len(wanted)
+            and about_who(question, result)]
 
 
 def covers(question: str, result) -> bool:
@@ -127,6 +181,11 @@ def search(brain, query) -> str:
     que trate de ella, "No lo sé"; sin internet, lo dice."""
     # Lo que viene de la web no entra en el historial de la charla.
     brain.last_action = None
+
+    pending, brain.pending_investigation = getattr(brain, "pending_investigation", None), None
+
+    if pending and pending[0] == query.sha256:
+        return brain.investigate_question(pending[1], pending[2])
 
     local = wikipedia_dual.local_results(brain, query.texto)
     enough = [result for result in local if covers(query.texto, result)]

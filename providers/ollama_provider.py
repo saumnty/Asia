@@ -2,8 +2,9 @@ import re
 import sys
 
 from config.settings_manager import SettingsManager
-from core.timing import ollama_metrics
-from providers.ollama_models import ThinkFilter, drop_client, strip_think, think_kwargs, unload_others
+from core.timing import ollama_metrics, step
+from providers.ollama_models import (ThinkFilter, drop_client, strip_think, think_kwargs, turno_de_carga,
+                                     unload_others)
 
 
 # Medido en prompts reales de Asia: entre 3,3 y 4,1 caracteres por token.
@@ -156,7 +157,9 @@ class OllamaProvider:
         # Se lee en cada llamada para que un cambio en settings.json se
         # aplique sin reiniciar Asia.
         model = model or self.settings.get("ollama_model")
-        unload_others(self.client, model, self.settings)
+        with turno_de_carga(), step("descargar otros modelos", minimo=0.1):
+            unload_others(self.client, model, self.settings)
+
         extra = review_options(self.settings) if review else {}
 
         # Tope de la respuesta: num_predict no recarga el modelo (num_ctx sí).

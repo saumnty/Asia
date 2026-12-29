@@ -48,6 +48,8 @@ class Timings:
     restore_wait: float | None = None
     # Métricas de Ollama de la llamada en curso (las recoge timed).
     pending: dict | None = None
+    # Etapas con nombre de una acción (en /buscar: preparar, buscar, citas…), en segundos y en orden.
+    stages: dict = field(default_factory=dict)
     # Modo voz: (segundos de proceso, segundos de audio) de voz a texto y de
     # texto a voz. answered: cuándo estuvo la respuesta en pantalla (el
     # total no incluye lo que dura la lectura en voz alta).
@@ -98,6 +100,36 @@ def stage(name):
         yield
     finally:
         add(name, time.perf_counter() - start)
+
+
+@contextmanager
+def step(name, minimo=0.0):
+    """Suma a la etapa `name` de la medición abierta; por debajo de `minimo` no se anota."""
+    start = time.perf_counter()
+
+    try:
+        yield
+    finally:
+        timings = current()
+        seconds = time.perf_counter() - start
+
+        if timings is not None and seconds >= minimo:
+            timings.stages[name] = timings.stages.get(name, 0) + seconds
+
+
+def breakdown(timings: Timings) -> list:
+    """Las etapas y, si hubo varias llamadas, lo que costó cada una."""
+    parts = []
+
+    if timings.stages:
+        parts.append("etapas: " + ", ".join(f"{name} {number(value)} s" for name, value in timings.stages.items()))
+
+    if len({call.model for call in timings.calls}) > 1:          # con un solo modelo ya lo dice el total
+        parts.append("llamadas: " + ", ".join(
+            f"{call.model or call.provider} {number(call.seconds)} s"
+            + (f" (carga {number(call.load)} s)" if call.load and call.load >= 0.5 else "") for call in timings.calls))
+
+    return parts
 
 
 @contextmanager
@@ -277,5 +309,7 @@ def summary(timings: Timings, now=None) -> str:
         parts.append(", ".join(used) + count)
     else:
         parts.append("sin modelo")
+
+    parts += breakdown(timings)
 
     return "[tiempos] " + " · ".join(parts)

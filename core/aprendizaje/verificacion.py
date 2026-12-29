@@ -279,21 +279,149 @@ def son_espejo(uno: str, otro: str) -> bool:
     return bool(a and b) and len(a & b) / len(a | b) >= ESPEJO
 
 
+CLAVES_AFIRMACION = ("afirmacion", "afirmaciones", "hecho", "claim", "statement", "fact")
+CLAVES_CITA = ("cita", "cita_textual", "citation", "quote", "frase", "evidencia")
+ETIQUETADO = re.compile(r"^[\s\-*\d.)]*\**(afirmaci[oó]n|hecho|claim|cita(?: textual)?|quote)\**\s*\d*\s*[:=]\**\s*(.*)$", re.I)
+AVISO_RECORTE = re.compile(r"\n*\[Respuesta recortada[^\]]*\]\s*$")
+
+
+def _objetos(texto: str):
+    """Cada {…} legible del texto, aunque la lista esté cortada, suelta o envuelta en otra cosa."""
+    decodificador = json.JSONDecoder(strict=False)
+    inicio = texto.find("{")
+
+    while inicio != -1:
+        siguiente = inicio + 1
+
+        for candidato in (texto[inicio:], re.sub(r",\s*([}\]])", r"\1", texto[inicio:])):     # coma sobrante
+            try:
+                objeto, fin = decodificador.raw_decode(candidato)
+            except ValueError:
+                continue
+
+            yield objeto
+            siguiente = inicio + fin
+            break
+
+        inicio = texto.find("{", siguiente)
+
+
+def _campo(fila: dict, claves) -> str:
+    plano = {without_accents(str(k).strip().lower()).replace(" ", "_"): v for k, v in fila.items()}
+    return next((str(plano[c]).strip() for c in claves if isinstance(plano.get(c), str) and plano[c].strip()), "")
+
+
+def _filas(objeto):
+    """Los pares de un objeto, también si vienen dentro de {"afirmaciones": [...]}."""
+    if isinstance(objeto, list):
+        for elemento in objeto:
+            yield from _filas(elemento)
+    elif isinstance(objeto, dict):
+        anidados = [v for v in objeto.values() if isinstance(v, (list, dict))]
+
+        if anidados:
+            for valor in anidados:
+                yield from _filas(valor)
+        else:
+            par = (_campo(objeto, CLAVES_AFIRMACION), _campo(objeto, CLAVES_CITA))
+
+            if any(par):
+                yield par
+
+
+def _etiquetadas(texto: str) -> list:
+    """«Afirmación: …» seguida de «Cita: …», en líneas."""
+    pares, afirmacion = [], ""
+
+    for linea in texto.splitlines():
+        hallado = ETIQUETADO.match(linea)
+
+        if not hallado:
+            continue
+
+        clase, valor = without_accents(hallado.group(1).lower()), hallado.group(2).strip().strip("\"«»*").strip()
+
+        if clase.startswith(("cita", "quote")):
+            if afirmacion and valor:
+                pares.append((afirmacion, valor))
+            afirmacion = ""
+        else:
+            afirmacion = valor
+
+    return pares
+
+
 def leer_respuesta(respuesta: str) -> list:
-    """[(afirmación, cita)] de lo que devolvió el modelo: JSON o líneas "afirmación || cita"."""
-    texto = str(respuesta or "")
-    hallado = re.search(r"\[.*\]", texto, re.DOTALL)
+    """[(afirmación, cita)] de lo que devolvió el modelo. Admite JSON (lista, objeto suelto, envuelto, cortado por el
+    tope o con comas de más), líneas "afirmación || cita" y pares «Afirmación: / Cita:». Es solo leer el formato: cada
+    cita se sigue comprobando contra la página."""
+    texto = AVISO_RECORTE.sub("", str(respuesta or ""))
+    pares = [par for objeto in _objetos(texto) for par in _filas(objeto)]
 
-    if hallado:
-        try:
-            filas = json.loads(hallado.group(0))
-            return [(str(f.get("afirmacion", "")).strip(), str(f.get("cita", "")).strip())
-                    for f in filas if isinstance(f, dict)]
-        except ValueError:
-            pass
+    if pares:
+        return pares
 
-    pares = (linea.split("||", 1) for linea in texto.splitlines() if "||" in linea)
-    return [(a.strip(" -*\t"), c.strip()) for a, c in pares]
+    lineas = (linea.split("||", 1) for linea in texto.splitlines() if "||" in linea)
+    return [(a.strip(" -*\t"), c.strip()) for a, c in lineas] or _etiquetadas(texto)
+
+
+PREGUNTA_PERSONA = re.compile(r"\b(nacio|nacimiento|murio|muerte|fallecio|quien|biografia|born|died)\b")
+NO_ES_NOMBRE = {"biografia", "biography", "historia", "history", "vida", "obra", "wikipedia", "matematico", "matematica",
+                "doctor", "professor", "profesor", "sir", "san", "saint", "don", "the", "about", "sobre", "quien"}
+
+
+def nombres_de_pila(titulo: str, sujeto: set) -> frozenset:
+    """Lo que en el título acompaña al apellido preguntado: «Charles Hermite - MacTutor» y «Hermite, Charles» →
+    {charles}. Vacío si el título no dice de quién es."""
+    cabeza = re.split(r"\s[-–—|·]\s|\(|:", str(titulo or ""))[0]
+    fichas = re.findall(r"[^\W\d_]+|,", cabeza)
+    donde = [i for i, f in enumerate(fichas) if normal(f)[:RAIZ] in sujeto]
+
+    if not donde:
+        return frozenset()
+
+    nombres, i = [], donde[0] - 1
+
+    while i >= 0 and fichas[i][0].isupper() and normal(fichas[i]) not in STOPWORDS | NO_ES_NOMBRE:
+        nombres.append(normal(fichas[i]))
+        i -= 1
+
+    j = donde[-1] + 1
+
+    if not nombres and fichas[j:j + 1] == [","]:
+        nombres = [normal(f) for f in fichas[j + 1:] if f != ","]
+
+    return frozenset(nombres)
+
+
+def _misma_persona(uno: frozenset, otro: frozenset) -> bool:
+    """Sin nombre no se sabe; con nombre, comparten uno (o su inicial: «C. Hermite»)."""
+    return not uno or not otro or any(a == b or (min(len(a), len(b)) == 1 and a[0] == b[0]) for a in uno for b in otro)
+
+
+def una_sola_persona(paginas: list, consulta: str, otras=None) -> list:
+    """Si se pregunta por una persona solo por parte de su nombre y las páginas son de homónimos distintos, se queda
+    con una (la más repetida entre las páginas; a igualdad, la primera) y aparta las demás: no se mezclan. otras (una
+    lista) recibe los títulos apartados y, el primero, el elegido."""
+    sujeto = entidades(consulta)
+
+    if not sujeto or not PREGUNTA_PERSONA.search(normal(consulta)):
+        return paginas
+
+    nombres = [nombres_de_pila(p.titulo, sujeto) for p in paginas]
+    con_nombre = [n for n in nombres if n]
+
+    if not con_nombre:
+        return paginas
+
+    elegida = max(con_nombre, key=lambda n: sum(bool(o) and _misma_persona(n, o) for o in nombres))
+    fuera = [p for p, n in zip(paginas, nombres) if not _misma_persona(elegida, n)]
+
+    if fuera and otras is not None:
+        otras.append(paginas[nombres.index(elegida)].titulo)
+        otras.extend(p.titulo for p in fuera)
+
+    return [p for p in paginas if p not in fuera]
 
 
 def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list:
@@ -395,10 +523,11 @@ def coinciden(uno: str, otro: str) -> bool:
     return mismo_tema(uno, otro) and numeros(uno) == numeros(otro) and niega(uno) == niega(otro)
 
 
-def verificar(paginas, consulta: str, modelo, config=None, agrupar=None, diagnostico=None) -> list:
-    """Los Hecho que salen de paginas para la consulta, cada uno con su confianza. diagnostico: ver extraer()."""
+def verificar(paginas, consulta: str, modelo, config=None, agrupar=None, diagnostico=None, homonimos=None) -> list:
+    """Los Hecho que salen de paginas para la consulta, cada uno con su confianza. diagnostico: ver extraer().
+    homonimos: ver una_sola_persona()."""
     pesos = (config or {}).get("dominios", {})
-    paginas = list(paginas)
+    paginas = una_sola_persona(list(paginas), consulta, homonimos)
     fuente = fuentes_de(paginas)
     grupos = []      # cada grupo: afirmaciones del mismo tema
 

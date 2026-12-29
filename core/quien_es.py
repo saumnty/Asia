@@ -11,7 +11,7 @@ from pathlib import Path
 
 from core import wikipedia_dual
 from core.permissions import puente
-from core.pregunta_general import about_project
+from core.pregunta_general import about_project, names_in
 from core.provenance import WEB, Fragment, current_fragments, record
 from core.rag.library import Library
 from core.rag.tokens import without_accents
@@ -325,7 +325,8 @@ def answer(brain, text: str):
     brain.last_action = None      # lo de la web no entra en el historial de la charla
     wanted = set(con_contenido(name))
     results = [r for r in found.resultados
-               if r.motor == "wikipedia" and wanted <= set(con_contenido(f"{r.titulo} {r.resumen}"))]
+               if r.motor == "wikipedia" and wanted <= set(con_contenido(f"{r.titulo} {r.resumen}"))
+               and names_in(list(wanted), r.titulo)]
 
     if results:
         reply = _from_web(results[:2], WEB_ONLY if local is UNAVAILABLE else wikipedia_dual.FROM_WEB)

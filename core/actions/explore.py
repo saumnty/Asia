@@ -1,10 +1,12 @@
 """Lectura y explicación de archivos y proyectos, y búsqueda con RAG."""
 from core.voice.notices import announce
 import threading
+from contextvars import copy_context
 from pathlib import Path
 
 from core import flag_2x
 from core import prompts
+from core import timing
 from core import wikipedia_dual
 from core.permissions import puente
 from core.provenance import current_fragments
@@ -190,19 +192,21 @@ class ExploreActions:
 
         # La regla de la entidad mira la pregunta tal cual, sin los equivalentes del glosario.
         asked = question
-        question, translated, keywords = self.zim_search_inputs(question)
+        with timing.step("preparar la pregunta"):
+            question, translated, keywords = self.zim_search_inputs(question)
         # Con voz: el 7B (citas y respuesta) carga mientras se buscan los fragmentos.
         self.preload_answer_model()
 
-        rag_context = self.tool_registry.execute(
-            "search_project_rag",
-            question=question,
-            project_name=project_name,
-            # Con voz, uno menos: el prompt de las citas es lo que más tarda en el 7B.
-            n_results=VOICE_RAG_FRAGMENTS if self.voice_brief(text) else RAG_FRAGMENTS,
-            translated=translated,
-            keywords=keywords
-        )
+        with timing.step("buscar en la biblioteca"):
+            rag_context = self.tool_registry.execute(
+                "search_project_rag",
+                question=question,
+                project_name=project_name,
+                # Con voz, uno menos: el prompt de las citas es lo que más tarda en el 7B.
+                n_results=VOICE_RAG_FRAGMENTS if self.voice_brief(text) else RAG_FRAGMENTS,
+                translated=translated,
+                keywords=keywords
+            )
 
         # Sin nada relevante, ni se llama al modelo: no hay de dónde responder.
         if rag_context in prompts.NOTHING_TO_ANSWER or rag_context.startswith(prompts.NO_DIRECT_ANSWER):
@@ -222,11 +226,12 @@ class ExploreActions:
         # Con voz, números de línea: el modelo escribe "41, 43-45" y el código copia el texto
         # exacto (más rápido). Por texto, el modelo copia las líneas, como siempre.
         numbers = self.voice_brief(text)
-        extracted = self.provider_router.ask(
-            prompts.extract_quotes(question, numbered_context(rag_context) if numbers else rag_context, translated,
-                                   source_notes(rag_context, Library().all()), numbers=numbers),
-            max_tokens=self.answer_limits("search_quotes")["tokens"],
-        )
+        with timing.step("sacar citas"):
+            extracted = self.provider_router.ask(
+                prompts.extract_quotes(question, numbered_context(rag_context) if numbers else rag_context, translated,
+                                       source_notes(rag_context, Library().all()), numbers=numbers),
+                max_tokens=self.answer_limits("search_quotes")["tokens"],
+            )
         quotes = verify_quotes(without_cut_notice(extracted)[0], rag_context)
 
         # Si la pregunta nombra un lugar, una persona o una obra, la línea o su artículo tiene que
@@ -244,10 +249,11 @@ class ExploreActions:
         brief = self.short_answer(text)
         limits = self.answer_limits("search_answer")
         short_tokens = self.short_tokens(limits)
-        answer, cut = without_cut_notice(self.provider_router.ask(
-            prompts.answer_from_quotes(question, quotes_text(quotes), brief=brief),
-            max_tokens=short_tokens if brief else limits["tokens"]
-        ))
+        with timing.step("responder"):
+            answer, cut = without_cut_notice(self.provider_router.ask(
+                prompts.answer_from_quotes(question, quotes_text(quotes), brief=brief),
+                max_tokens=short_tokens if brief else limits["tokens"]
+            ))
 
         if is_refusal(answer) or is_thin(answer):
             return best_fragments(rag_context)
@@ -279,8 +285,14 @@ class ExploreActions:
 
         # Sin descargar nomic: si no, el embedding de la pregunta esperaba a que cargara el 7B.
         keep = [self.settings.get("embedding_model")] if self.settings.get("embedding_model") else []
-        thread = threading.Thread(target=engine.preload, kwargs={"model": model_for(self.settings, "code"), "keep": keep},
-                                  name="asia-precarga-citas", daemon=True)
+        model = model_for(self.settings, "code")
+        context = copy_context()                  # el hilo anota en la medición de este mensaje
+
+        def load():
+            with timing.step("precargar el modelo de citas"):
+                engine.preload(model=model, keep=keep)
+
+        thread = threading.Thread(target=context.run, args=(load,), name="asia-precarga-citas", daemon=True)
         thread.start()
         self.answer_preload = thread
         return thread

@@ -10,7 +10,7 @@ from core.interruptible import call as interruptible_call
 from core.provenance import NEVER_EXPORT, ONE_SEND_ONLY, current_fragments, labels_of, local_labels
 from core.audit import log_external_send
 from core.secrets_filter import redact_messages
-from providers.ollama_models import drop_client, strip_think, think_kwargs, unload_others
+from providers.ollama_models import drop_client, strip_think, think_kwargs, turno_de_carga, unload_others
 from providers.ollama_provider import model_options, ollama_options
 
 
@@ -280,11 +280,13 @@ class IntentEngine:
         import httpx
 
         try:
-            unload_others(self.client, model, self.settings, keep)
-            # Una llamada sin prompt solo carga el modelo (keep_alive no se toca).
-            # Con el mismo num_ctx (y num_gpu) que las llamadas reales: sin él Ollama
-            # lo carga con 4096 y la primera llamada lo vuelve a cargar (~20 s).
-            self.client.generate(model=model, options=model_options(self.settings, model))
+            # Con turno: ni se carga encima de otra carga en curso ni otra empieza antes de que esta acabe.
+            with turno_de_carga():
+                unload_others(self.client, model, self.settings, keep)
+                # Una llamada sin prompt solo carga el modelo (keep_alive no se toca).
+                # Con el mismo num_ctx (y num_gpu) que las llamadas reales: sin él Ollama
+                # lo carga con 4096 y la primera llamada lo vuelve a cargar (~20 s).
+                self.client.generate(model=model, options=model_options(self.settings, model))
         except (ConnectionError, httpx.HTTPError):
             return
         except Exception as e:
@@ -298,6 +300,12 @@ class IntentEngine:
         prompt en su caché. Va en un hilo (Brain.preload_in_background); si el primer mensaje
         llega antes, espera a que termine. No sale nada del equipo ni lleva datos del usuario.
         """
+        # Todo el calentamiento es una sola carga: un /buscar en frío espera a que acabe y luego descarga este
+        # modelo, en vez de cargar el de código a su lado.
+        with turno_de_carga():
+            self._warm()
+
+    def _warm(self):
         self.preload()
 
         if ollama_is_external(self.settings):
@@ -354,7 +362,8 @@ class IntentEngine:
 
             def ask_model(emit):
                 start = time.perf_counter()
-                unload_others(self.client, model, self.settings)
+                with turno_de_carga():
+                    unload_others(self.client, model, self.settings)
                 spent["intent_unload"] = time.perf_counter() - start
 
                 # Sin razonamiento: con think el modelo tarda más y escribe antes

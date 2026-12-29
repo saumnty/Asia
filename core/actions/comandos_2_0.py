@@ -367,10 +367,35 @@ class Comandos2Actions:
             if not allowed.permitido:
                 return allowed.mensaje
 
-            with self.learning(engine) as active:
-                report = active.investigar(question, sources, confirmado=True, ask=ask)
-
-            notice = "" if active.modelo_extraccion else f"\n{NO_EXTRACTOR}"
-            return report.mensaje + notice
+            return self._investigate(engine, question, sources, ask)
 
         return f"{answer}\n\n{self.correr_con_permisos('aprender', investigate)}"
+
+    def _investigate(self, engine, question, sources, ask) -> str:
+        with self.learning(engine) as active:
+            report = active.investigar(question, sources, confirmado=True, ask=ask)
+
+        notice = "" if active.modelo_extraccion else f"\n{NO_EXTRACTOR}"
+
+        if flag_2x.activo(self.settings) and report.estado in ("hecho", "sin-resultados") \
+                and "Brave" not in active.buscador.nombres_previstos():
+            notice += ("\nBrave no está disponible (falta BRAVE_API_KEY): con una sola fuente independiente no "
+                       "propongo guardar nada.")
+
+        return report.mensaje + notice
+
+    def learning_offer_engine(self):
+        """El motor con el que un «No lo sé» se investiga con el Aprendiz de 2.x (dos fuentes, verificador y tu sí/no
+        por hecho) en vez de con la búsqueda suelta; None si el aprendizaje no está activo o no hay a quién preguntar."""
+        settings = getattr(self, "settings", None)
+
+        if not (flag_2x.activo(settings) and (settings.get("aprendizaje") or {}).get("activo")
+                and getattr(self, "permisos_interactivos", False)) or puente.modo(settings) == "local":
+            return None
+
+        return self.sesion_permisos().motor()
+
+    def investigate_question(self, question, sources) -> str:
+        """Tras el «sí» a «¿Lo busco en internet?». Cada salida a la red sigue preguntando aparte."""
+        engine = self.sesion_permisos().motor()
+        return self.correr_con_permisos("aprender", lambda ask: self._investigate(engine, question, sources, ask))
