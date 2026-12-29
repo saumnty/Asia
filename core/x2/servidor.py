@@ -262,18 +262,18 @@ class Servicio:
             return self._preguntar(peticion.cuerpo, dispositivo)
 
         if pantalla is not None:
-            return self._panel(metodo, pantalla, peticion.cuerpo)
+            return self._panel(metodo, pantalla, peticion.cuerpo, dispositivo)
 
         return Respuesta(404, {"error": "no existe"})
 
-    def _panel(self, metodo: str, pantalla: str, cuerpo: bytes) -> Respuesta:
-        actual = self.panel.leer(pantalla)
+    def _panel(self, metodo: str, pantalla: str, cuerpo: bytes, dispositivo: dict) -> Respuesta:
+        actual = self.panel.leer(pantalla, dispositivo["id"])
 
         if actual is None:
             return Respuesta(404, {"error": "no existe"})
 
         if metodo == "GET":
-            return Respuesta(200, actual)
+            return Respuesta(500 if "error" in actual else 200, actual)
 
         if metodo != "POST":
             return Respuesta(404, {"error": "no existe"})
@@ -284,11 +284,16 @@ class Servicio:
         try:
             datos = json.loads(cuerpo.decode("utf-8"))
             accion, ident, valor = datos["accion"], datos.get("id", ""), datos.get("valor")
+            confirmar = datos.get("confirmar")
         except (ValueError, KeyError, TypeError, RecursionError, AttributeError):
             return Respuesta(400, {"error": 'se espera {"accion": "...", "id": "...", "valor": ...}'})
 
-        hecho, resultado = self.panel.accion(pantalla, accion, ident, valor)
-        return Respuesta(200, resultado) if hecho else Respuesta(400, {"error": resultado})
+        hecho, resultado = self.panel.accion(pantalla, accion, ident, valor, dispositivo["id"], confirmar)
+
+        if not hecho:
+            return Respuesta(400 if confirmar is None else 409, {"error": resultado})
+
+        return Respuesta(202 if "confirmar" in resultado else 200, resultado)
 
     def _autenticar(self, cabeceras, local, ip):
         """{"id", "nombre"} del dispositivo o del token maestro (solo desde este equipo); None y un fallo contado si no."""

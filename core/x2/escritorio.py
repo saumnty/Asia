@@ -12,8 +12,10 @@ from pathlib import Path
 
 from core import atomic_write, paths
 from core.x2 import equipos
+from core.x2 import panel_real
 from core.x2 import servidor as sv
 from core.x2 import ventana_app
+from core.x2.confirmar_app import Confirmador
 from core.x2.panel import Panel
 from core.x2.emparejar import Emparejador
 
@@ -82,7 +84,9 @@ def encender(brain, engine, ask, pregunta=None) -> str:
         fabrica=getattr(brain, "fabrica_servidor_2x", sv._Local), emparejador=emparejador, bus=bus, estatico=WEB,
         forma=leer_forma(ruta / "forma.json" if ruta else None),
         guardar_forma=lambda f: guardar_forma(f, ruta / "forma.json" if ruta else None),
-        log=ruta / "servidor.jsonl" if ruta else None, pregunta=pregunta, panel=Panel(),
+        log=ruta / "servidor.jsonl" if ruta else None, pregunta=pregunta,
+        panel=Panel(panel_real.fuentes(brain, emparejador),
+                    Confirmador(brain.settings, engine, log=ruta / "servidor.jsonl" if ruta else None)),
         agentes=lambda peticion: equipos.central_de(brain, engine).atender(peticion))
 
     if servidor is None:

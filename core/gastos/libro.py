@@ -143,6 +143,27 @@ class LibroGastos:
 
         return total
 
+    def por_proveedor(self, ahora=None) -> list:
+        """Lo de este mes por proveedor (o por lo que va antes de «:» en el concepto): [{"nombre", "usd", "llamadas"}]."""
+        mes = (ahora or self.reloj()).strftime("%Y-%m")
+        suma: dict = {}
+
+        for dato in self._lineas():
+            usd = _numero(dato.get("usd"))
+
+            if usd is None or not str(dato.get("fecha", "")).startswith(mes):
+                continue
+
+            nombre = str(dato.get("proveedor") or str(dato.get("concepto", "")).partition(":")[0] or "otros")[:40]
+            fila = suma.setdefault(nombre, {"nombre": nombre, "usd": 0.0, "llamadas": 0})
+            fila["usd"] += usd
+            fila["llamadas"] += 1
+
+        return [{**f, "usd": round(f["usd"], 4)} for _, f in sorted(suma.items())]
+
+    def tope_mes(self) -> float | None:
+        return self._topes().get("usd_mes")
+
     def gastado(self) -> dict:
         total = self.totales()
         return {k: total[k] for k in CLAVES_TOPE}

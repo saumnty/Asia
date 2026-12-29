@@ -113,6 +113,16 @@ async function entrar() {
 }
 
 // ---------------------------------------------------------------- pantallas
+function preguntarSi(pedido) {
+  const d = $("confirmar");
+  $("c-pregunta").textContent = pedido.pregunta; $("c-detalle").textContent = pedido.detalle;
+  d.returnValue = "";                              // cerrar con Esc es «no»
+  d.showModal(); $("c-no").focus();
+  return new Promise(listo => d.addEventListener("close", () => listo(d.returnValue === "si"), { once: true }));
+}
+$("c-no").addEventListener("click", () => $("confirmar").close("no"));
+$("c-si").addEventListener("click", () => $("confirmar").close("si"));
+
 const app = {
   vivos,
   local: {
@@ -127,6 +137,14 @@ const app = {
     try { r = await api("/panel/" + pantalla, { accion, id, valor }); } catch {
       if (vista === pantalla && ultima) { mostrar(pantalla, ultima); $("nota").textContent = "No pude hablar con Asia: no se cambió nada."; }
       return false;
+    }
+    if (r.ok && r.datos.confirmar) {                 // falta tu «sí»: se muestra lo que va a pasar
+      const pedido = r.datos.confirmar;
+      if (vista !== pantalla || !await preguntarSi(pedido) || vista !== pantalla) return false;
+      try { r = await api("/panel/" + pantalla, { accion, id, valor, confirmar: pedido.id }); } catch {
+        $("nota").textContent = "No pude hablar con Asia: mira la pantalla otra vez antes de repetirlo.";
+        return false;
+      }
     }
     if (vista !== pantalla) return r.ok;
     if (r.ok) { mostrar(pantalla, r.datos); return true; }
@@ -152,6 +170,7 @@ async function abrirPantalla(nombre) {
   $("nota").textContent = r.datos.error || "Esta pantalla no está disponible.";
 }
 function navegar() {
+  if ($("confirmar").open) $("confirmar").close("no");
   const pedida = location.hash.slice(1);
   vista = Object.hasOwn(TITULOS, pedida) ? pedida : "conversacion";
   document.querySelectorAll(".menu a").forEach(a => {

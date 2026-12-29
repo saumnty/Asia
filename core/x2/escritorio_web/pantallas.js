@@ -90,24 +90,37 @@ const PANTALLAS = {
   modelos(d, app) {
     const gastado = d.gasto.reduce((s, g) => s + g.usd, 0);
     const tope = e("input", { type: "number", min: 0, max: 1000, step: "0.5", value: d.tope, "aria-label": "Tope de gasto del mes en dólares" });
+    const hayTope = typeof d.tope === "number";
     return [
       tarjeta("Modelos", lista(d.modelos, x => [doble(x.nombre, x.donde + " · " + x.nota),
-        x.activo ? e("span", { class: "etiqueta" }, "En uso") : boton("Usar", () => app.actuar("modelos", "usar", x.id))], "No hay modelos.")),
+        x.activo ? e("span", { class: "etiqueta" }, "En uso") : d.solo_lectura ? null : boton("Usar", () => app.actuar("modelos", "usar", x.id))], "No hay modelos.")),
       tarjeta("Gasto del mes",
-        e("p", { class: "cifra" }, "US$" + gastado.toFixed(2) + " de US$" + d.tope.toFixed(2)),
-        e("progress", { max: d.tope || 1, value: d.tope ? Math.min(gastado, d.tope) : 1, "aria-label": "Parte del tope ya gastada" }),
+        e("p", { class: "cifra" }, "US$" + gastado.toFixed(2) + (hayTope ? " de US$" + d.tope.toFixed(2) : " (sin tope configurado)")),
+        hayTope ? e("progress", { max: d.tope || 1, value: d.tope ? Math.min(gastado, d.tope) : 1, "aria-label": "Parte del tope ya gastada" }) : null,
         e("table", {}, e("thead", {}, e("tr", {}, ...["Proveedor", "Llamadas", "Gasto"].map(t => e("th", {}, t)))),
           e("tbody", {}, ...d.gasto.map(g => e("tr", {}, e("td", {}, g.nombre), e("td", {}, String(g.llamadas)), e("td", {}, "US$" + g.usd.toFixed(2)))))),
-        e("form", { onsubmit: ev => { ev.preventDefault(); if (tope.value !== "") app.actuar("modelos", "tope", "", Number(tope.value)); } },
-          tope, e("button", { type: "submit" }, "Cambiar tope"))),
+        ...(d.notas || []).map(vacio),
+        d.solo_lectura ? vacio("El modelo y el tope se cambian en tu settings.json: desde aquí solo se ven.")
+          : e("form", { onsubmit: ev => { ev.preventDefault(); if (tope.value !== "") app.actuar("modelos", "tope", "", Number(tope.value)); } },
+              tope, e("button", { type: "submit" }, "Cambiar tope"))),
     ];
   },
 
   dispositivos(d, app) {
+    // Con datos reales pregunta Asia (el diálogo del «sí»); en el ejemplo basta la pregunta del navegador.
+    const seguro = x => !app.ejemplo || confirm("(Ejemplo) ¿Quito " + x.nombre + "?");
+    const quitar = x => x.accion === "olvidar"
+      ? boton("Olvidar", () => { if (seguro(x)) app.actuar("dispositivos", "olvidar", x.id); })
+      : boton(app.ejemplo ? "Quitar" : "Revocar", () => { if (seguro(x)) app.actuar("dispositivos", "revocar", x.id); });
     return [
+      d.aviso ? e("p", { class: "tenue" }, "Aviso: " + d.aviso) : null,
       tarjeta("Tus aparatos", lista(d.dispositivos, x => [doble(x.nombre, x.tipo + " · " + x.estado + " · " + x.ultimo),
-        x.propio ? null : boton("Quitar", () => { if (confirm((app.ejemplo ? "(Ejemplo) " : "") + "¿Quito " + x.nombre + "?")) app.actuar("dispositivos", "revocar", x.id); })], "No hay aparatos.")),
-      tarjeta("Emparejar otro", e("p", { class: "tenue" }, "Se hace en la terminal de Asia con /servidor codigo. Desde aquí no se empareja ni se revoca de verdad.")),
+        x.propio ? null : quitar(x)], "No hay aparatos.")),
+      d.pc ? tarjeta("Control de esta PC (/pc)",
+        doble("Carpetas elegidas", d.pc.carpetas.join(", ") || "ninguna"), doble("Programas permitidos", d.pc.programas.join(", ") || "ninguno"),
+        vacio("Se eligen en tu settings.json; desde aquí solo se ven.")) : null,
+      tarjeta("Emparejar otro", vacio(app.ejemplo ? "Se hace en la terminal de Asia con /servidor codigo. Desde aquí no se empareja ni se revoca de verdad."
+        : "Emparejar y autorizar se hacen en la terminal (/servidor codigo, /dispositivos autorizar). Desde aquí solo se quita acceso.")),
     ];
   },
 

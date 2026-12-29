@@ -1,4 +1,5 @@
-"""Los datos de las pantallas de la app de Asia (2.x, solo con asia_2_x). **Todo lo de aquí es de ejemplo.**
+"""Las pantallas de la app de Asia (2.x, solo con asia_2_x). Las de este archivo son **datos de ejemplo**; las conectadas
+(Dispositivos, Modelos y gasto) viven en core/x2/panel_real.py y llegan como `reales`.
 
 El contrato para conectarlas de verdad es este y la interfaz no tiene que cambiar:
 - `leer(pantalla)` -> {"pantalla", "ejemplo": bool, "datos": {...}} (GET /panel/<pantalla>).
@@ -7,16 +8,26 @@ Para conectar una pantalla se registra en REALES la función que da sus datos de
 «Datos de ejemplo», y sus acciones quedan cerradas hasta que se escriban las reales. **Antes de conectar un POST**: el veto
 de hoy lo trata como lectura (motor_autorizar); olvidar, revocar, aprobar o cambiar ajustes piden su nivel y tu «sí».
 
-Hoy las acciones solo cambian una copia en memoria: no leen ni escriben archivos, no tocan tus ajustes, tu memoria ni
-tus permisos, y no sale nada a la red. Al apagar el servicio se pierden.
+Las acciones de ejemplo solo cambian una copia en memoria: no leen ni escriben archivos y se pierden al apagar. Las de
+una pantalla conectada piden tu «sí» en dos pasos (core/x2/confirmar_app.py).
 """
 import copy
 import threading
+from dataclasses import dataclass, field
+from typing import Callable
 
 MAX_TEXTO = 300
 MAX_ELEMENTOS = 100
 DECISIONES = ("permitir", "preguntar", "negar")
-REALES: dict = {}       # pantalla -> función que da sus datos reales (ninguna todavía)
+REALES: dict = {}       # respaldo: pantalla -> función sin argumentos que da sus datos reales
+
+
+@dataclass(frozen=True)
+class Fuente:
+    """Una pantalla conectada: `leer(dispositivo)` da sus datos; `acciones` = {nombre: planear(ident, valor, dispositivo)},
+    que devuelve (confirmar_app.Plan, "") o (None, motivo) sin cambiar nada."""
+    leer: Callable
+    acciones: dict = field(default_factory=dict)
 
 EJEMPLOS = {
     "agenda": {
@@ -105,34 +116,76 @@ EJEMPLOS = {
 
 
 class Panel:
-    def __init__(self):
+    def __init__(self, reales=None, confirmador=None):
+        self.reales = dict(reales or {})
+        self.confirmador = confirmador
         self._datos = copy.deepcopy(EJEMPLOS)
         self._candado = threading.Lock()
         self._n = 0
 
-    def leer(self, pantalla: str) -> dict | None:
-        with self._candado:
-            if pantalla not in self._datos:
-                return None
+    def leer(self, pantalla: str, dispositivo: str = "") -> dict | None:
+        """None si no existe; {"error": …} si su fuente real falló (nunca se enseña el ejemplo en su lugar)."""
+        if pantalla not in self._datos:
+            return None
 
-            fuente = REALES.get(pantalla)
-            datos = fuente() if fuente else copy.deepcopy(self._datos[pantalla])
-            return {"pantalla": pantalla, "ejemplo": fuente is None, "datos": datos}
+        fuente = self.reales.get(pantalla)
+        respaldo = REALES.get(pantalla)
 
-    def accion(self, pantalla, accion, ident="", valor=None):
-        """(True, lo que devuelve leer) o (False, motivo). Solo cambia la copia de ejemplo en memoria."""
+        if fuente is None and respaldo is None:
+            with self._candado:
+                return {"pantalla": pantalla, "ejemplo": True, "datos": copy.deepcopy(self._datos[pantalla])}
+
+        try:
+            datos = fuente.leer(dispositivo) if fuente else respaldo()       # fuera del candado
+        except Exception:
+            return {"error": "no pude leer esta pantalla"}
+
+        return {"pantalla": pantalla, "ejemplo": False, "datos": datos}
+
+    def accion(self, pantalla, accion, ident="", valor=None, dispositivo="", confirmar=None):
+        """(True, lo que devuelve leer, o {"confirmar": …} si falta tu «sí») o (False, motivo)."""
+        fuente = self.reales.get(pantalla)
+
+        if fuente is not None or pantalla in REALES:
+            planear = fuente.acciones.get(accion) if fuente and isinstance(accion, str) else None
+
+            if planear is None or self.confirmador is None:
+                return False, "esto todavía no se puede cambiar desde la app"
+
+            return self._accion_real(planear, pantalla, accion, ident, valor, dispositivo, confirmar)
+
         funcion = ACCIONES.get((pantalla, accion)) if isinstance(accion, str) else None
 
         if funcion is None:
             return False, "esa acción no existe"
 
-        if pantalla in REALES:
-            return False, "esto todavía no se puede cambiar desde la app"
-
         with self._candado:
             motivo = funcion(self, self._datos[pantalla], ident, valor)
 
         return (False, motivo) if motivo else (True, self.leer(pantalla))
+
+    def _accion_real(self, planear, pantalla, accion, ident, valor, dispositivo, confirmar):
+        def plan():
+            try:
+                return planear(ident, valor, dispositivo)
+            except Exception:
+                return None, "no pude comprobarlo: no se hizo nada"
+
+        if confirmar is None:
+            previsto, motivo = plan()
+
+            if previsto is None:
+                return False, motivo
+
+            pedido, motivo = self.confirmador.pedir(dispositivo, pantalla, accion, ident, valor, previsto)
+            return (False, motivo) if pedido is None else (True, {"confirmar": pedido})
+
+        try:
+            hecho, motivo = self.confirmador.confirmar(dispositivo, pantalla, accion, ident, valor, confirmar, plan)
+        except Exception:
+            return False, "falló al hacerlo: revisa en la terminal cómo quedó"
+
+        return (True, self.leer(pantalla, dispositivo)) if hecho else (False, motivo)
 
     def _nuevo_id(self, prefijo):
         self._n += 1
@@ -275,5 +328,6 @@ ACCIONES = {
     ("modelos", "usar"): _usar_modelo,
     ("modelos", "tope"): _tope,
     ("dispositivos", "revocar"): _revocar,
+    ("dispositivos", "olvidar"): _revocar,
     ("ajustes", "cambiar"): _cambiar,
 }
