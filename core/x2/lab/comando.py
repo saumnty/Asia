@@ -104,6 +104,12 @@ def resumen(analisis, destino) -> str:
     L = [f"Análisis estático de {informe.seguro(Path(analisis.ruta).name, 60)} ({analisis.tipo}, {analisis.tamano} bytes)",
          f"sha256: {analisis.sha256 or '—'}", f"Riesgo estimado por las señales: {informe.riesgo(analisis)}"]
     L += [f"No se pudo leer: {informe.seguro(e)}" for e in analisis.errores]
+    if analisis.tipo == "apk" and "librerias_nativas" in analisis.datos:      # se ve aquí, no solo en el informe
+        d = analisis.datos
+        nativas = [informe.seguro(n.rsplit("/", 1)[-1], 60) for n in d["librerias_nativas"]]
+        nombres = list(dict.fromkeys(nativas))
+        L.append(("Flutter: sí · " if d.get("flutter") else "Flutter: no lo veo · ") + f"Librerías nativas (.so): {len(nativas)}"
+                 + (f" ({', '.join(d['abis'])}): {', '.join(nombres[:6])}{'…' if len(nombres) > 6 else ''}" if nativas else ""))
     for h in analisis.ordenados()[:8]:
         L.append(f"  · [{h.nivel}] {informe.seguro(h.texto, 200)}")
     if len(analisis.hallazgos) > 8:

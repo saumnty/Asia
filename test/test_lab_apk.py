@@ -104,3 +104,62 @@ def test_manifiesto_mutado_nunca_lanza(tmp_path):
             b[azar.randrange(len(b))] = azar.randrange(256)
         a = apk.Analisis("apk", "x")
         apk.analizar_manifiesto(bytes(b), a)
+
+
+# ------------------------------------------------------------------ Flutter y .so en cualquier disposición
+
+def _zip(ruta, entradas):
+    with zipfile.ZipFile(ruta, "w") as z:
+        for nombre, datos in entradas.items():
+            z.writestr(nombre, datos)
+    return ruta
+
+
+def _flutter_manifiesto(**aplicacion):
+    return construir_axml([("manifest", {"package": "x.y"}), ("application", aplicacion),
+                           ("meta-data", {"android:name": "flutterEmbedding", "android:value": "2"}), ("/meta-data", {}),
+                           ("/application", {}), ("/manifest", {})])
+
+
+def test_app_bundle_aab(tmp_path):
+    ruta = _zip(tmp_path / "a.aab", {"BundleConfig.pb": b"x", "base/manifest/AndroidManifest.xml": b"proto",
+                                     "base/dex/classes.dex": b"dex\n035\0" + b"\0" * 8, "base/lib/arm64-v8a/libflutter.so": b"x",
+                                     "base/lib/arm64-v8a/libapp.so": b"y", "base/assets/flutter_assets/AssetManifest.json": b"{}"})
+    a = apk.analizar_archivo(ruta)
+    assert not a.errores and a.datos["flutter"] is True and a.datos["abis"] == ["arm64-v8a"]
+    assert a.datos["librerias_nativas"] == ["base/lib/arm64-v8a/libapp.so", "base/lib/arm64-v8a/libflutter.so"]
+    assert not textos(a, "alta") and not any("ejecutables" in t for t in textos(a))
+    assert any("App Bundle" in t for t in textos(a))
+
+
+def test_apk_partido_empaquetado_junta_las_librerias(tmp_path):
+    base = construir_apk(tmp_path / "base.apk", manifiesto=_flutter_manifiesto())
+    split = _zip(tmp_path / "s.apk", {"AndroidManifest.xml": construir_axml([("manifest", {"package": "x.y"}), ("/manifest", {})]),
+                                      "lib/arm64-v8a/libflutter.so": b"x", "lib/arm64-v8a/libapp.so": b"y"})
+    ruta = _zip(tmp_path / "todo.apks", {"base.apk": base.read_bytes(), "split_config.arm64_v8a.apk": split.read_bytes()})
+    antes = set(tmp_path.iterdir())
+    a = apk.analizar_archivo(ruta)
+    assert not a.errores and a.datos["paquete"] == "x.y" and a.datos["flutter"] is True and a.datos["abis"] == ["arm64-v8a"]
+    assert a.datos["librerias_nativas"] == ["split_config.arm64_v8a.apk!lib/arm64-v8a/libapp.so",
+                                            "split_config.arm64_v8a.apk!lib/arm64-v8a/libflutter.so"]
+    assert not textos(a, "alta") and set(tmp_path.iterdir()) == antes
+
+
+def test_parte_base_sin_so_dice_flutter_y_donde_estan(tmp_path):
+    a = apk.analizar_archivo(construir_apk(tmp_path / "base.apk", manifiesto=_flutter_manifiesto(**{"android:isSplitRequired": ("bool", True)})))
+    assert a.datos["flutter"] is True and a.datos["librerias_nativas"] == []
+    assert any("split_config" in t for t in textos(a))
+
+
+def test_librerias_mas_alla_del_tope_de_entradas(tmp_path, monkeypatch):
+    monkeypatch.setattr(apk, "MAX_ENTRADAS", 2)
+    a = apk.analizar_archivo(construir_apk(tmp_path / "g.apk", extra={"res/a": b"1", "res/b": b"2", "lib/x86/libapp.so": b"y"}))
+    assert a.datos["flutter"] is True and a.datos["librerias_nativas"] == ["lib/x86/libapp.so"]
+
+
+def test_el_resumen_de_la_terminal_dice_flutter_y_las_so(tmp_path):
+    from core.x2.lab import comando
+
+    a = apk.analizar_archivo(construir_apk(tmp_path / "f.apk", extra={"lib/arm64-v8a/libflutter.so": b"x", "lib/x86/libflutter.so": b"x"}))
+    texto = comando.resumen(a, None)
+    assert "Flutter: sí · Librerías nativas (.so): 2 (arm64-v8a, x86): libflutter.so" in texto

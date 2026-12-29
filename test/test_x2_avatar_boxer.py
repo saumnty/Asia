@@ -34,7 +34,11 @@ class FalsoBpy:
         def material(nombre):
             nodo = Nodo()
             mat = SimpleNamespace(name=nombre, use_nodes=False,
-                                  node_tree=SimpleNamespace(nodes={"Principled BSDF": SimpleNamespace(inputs={"Base Color": nodo})}), nodo=nodo)
+                                  # Como en Blender en español: el nombre del nodo cambia, el tipo no. Se recorre la colección.
+                                  node_tree=SimpleNamespace(nodes=[
+                                      SimpleNamespace(name="Salida de material", type="OUTPUT_MATERIAL", inputs={}),
+                                      SimpleNamespace(name="BSDF guiado por principios", type="BSDF_PRINCIPLED",
+                                                      inputs={"Base Color": nodo})]), nodo=nodo)
             falso.materiales.append(mat)
             return mat
 

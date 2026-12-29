@@ -102,7 +102,15 @@ def medidas(parametros=None):
 def _material(nombre, hex_color):
     mat = bpy.data.materials.new(PREFIJO + nombre)
     mat.use_nodes = True
-    mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = hex_a_rgba(hex_color)
+    color = hex_a_rgba(hex_color)
+    # Por tipo y no por nombre: Blender en otro idioma llama distinto al nodo («BSDF guiado por principios»…).
+    nodo = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+
+    if nodo is None:
+        mat.diffuse_color = color
+    else:
+        nodo.inputs["Base Color"].default_value = color
+
     return mat
 
 

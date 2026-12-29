@@ -1,10 +1,16 @@
 """Lector de APK (Python estándar): el zip, el AndroidManifest binario (AXML) y la lista de .dex. Sin ejecutar nada.
 
-No se extrae ningún archivo a disco: solo se lee en memoria el manifiesto (con tope) y las primeras bytes de cada .dex. Un zip
+Vale también para un App Bundle (.aab: todo va bajo <módulo>/) y para un APK partido empaquetado (.apks, .xapk, .apkm: un zip
+con base.apk y split_config.*.apk dentro, donde las .so van aparte).
+
+No se extrae ningún archivo a disco: solo se lee en memoria el manifiesto (con tope) y las primeras bytes de cada .dex (y, en un
+paquete partido, cada APK de dentro, con tope). Un zip
 puede mentir (tamaños, nombres con «..», bombas de compresión): se mira el tamaño declarado y la proporción antes de leer.
 No se decompila el código: lo que hace el .dex no se ve aquí.
 """
 import hashlib
+import io
+import re
 import struct
 import zipfile
 import zlib
@@ -18,6 +24,11 @@ MAX_MANIFIESTO = 8 * 1024 * 1024
 MAX_PROPORCION = 200                 # más comprimido que esto, se avisa y no se lee
 MAX_ELEMENTOS = 20_000
 MAX_CADENAS = 100_000
+MAX_PARTES = 40                          # APK dentro de un paquete partido que se miran
+MAX_PARTE = 200 * 1024 * 1024            # y lo más que se descomprime en memoria, entre todos
+LIB_APK = re.compile(r"lib/([^/]+)/[^/]+\.so")
+LIB_AAB = re.compile(r"[^/]+/lib/([^/]+)/[^/]+\.so")          # <módulo>/lib/<abi>/x.so
+MOTOR_FLUTTER = ("libflutter.so", "libapp.so")
 BLOQUE_FIRMA_V2 = b"APK Sig Block 42"
 
 # Permisos de Android que merecen verse (pistas; muchos programas legítimos los piden).
@@ -123,6 +134,7 @@ def analizar_manifiesto(datos, a):
         return
     pila, permisos, declarados, comp, sdk = [], [], [], {k: [] for k in COMPONENTES}, {}
     app, actual = {}, None
+    flutter = partido = False
     for ev in eventos:
         if ev[0] == "fin":
             if pila:
@@ -132,6 +144,11 @@ def analizar_manifiesto(datos, a):
             continue
         _, etiqueta, at = ev
         pila.append(etiqueta)
+        nombre = str(at.get("name", ""))
+        # La marca de Flutter en el manifiesto se ve aunque las .so vayan en otro APK; las de partido, que falta ese APK.
+        flutter = flutter or nombre == "flutterEmbedding" or nombre.startswith("io.flutter.")
+        partido = partido or at.get("isSplitRequired") is True or bool(at.get("requiredSplitTypes")) \
+            or (nombre == "com.android.vending.splits.required" and at.get("value") not in (False, "false"))
         if etiqueta == "manifest":
             d["paquete"] = str(at.get("package", ""))[:200]
             d["version_codigo"] = at.get("versionCode")
@@ -150,6 +167,8 @@ def analizar_manifiesto(datos, a):
             comp[etiqueta].append(actual)
         elif etiqueta == "intent-filter" and actual is not None:
             actual["filtro"] = True
+    d["flutter"] = d.get("flutter") or flutter
+    d["partido"] = partido
     d["permisos"] = permisos
     d["permisos_declarados"] = declarados
     d["sdk"] = sdk
@@ -219,8 +238,70 @@ def analizar_archivo(ruta) -> Analisis:
     return a
 
 
+def _es_lib(nombre, aab) -> str:
+    """La ABI si esa entrada es una librería nativa; si no, ""."""
+    hallado = (LIB_AAB if aab else LIB_APK).fullmatch(nombre)
+    return hallado.group(1) if hallado else ""
+
+
+def _nativas(d, entradas):
+    """entradas: (nombre a enseñar, nombre dentro de su zip, ¿es de un .aab?). Se miran TODAS, no solo las primeras MAX_ENTRADAS."""
+    libs = [(mostrar, dentro, _es_lib(dentro, aab)) for mostrar, dentro, aab in entradas]
+    d["librerias_nativas"] = sorted({mostrar for mostrar, _, abi in libs if abi})[:60]
+    d["abis"] = sorted({abi for _, _, abi in libs if abi})
+    # Flutter: su motor (libflutter.so) y el código del dueño compilado (libapp.so) van como librerías nativas, no en el .dex; sin esto el
+    # informe parecía el de una app casi vacía.
+    d["flutter"] = bool(d.get("flutter")) or any(
+        (abi and dentro.rsplit("/", 1)[-1] in MOTOR_FLUTTER) or "assets/flutter_assets/" in dentro for _, dentro, abi in libs)
+
+
+def _abrir_partes(z, a):
+    """[(nombre, zip en memoria)] de los .apk que van dentro, con tope de número y de tamaño."""
+    partes, total = [], 0
+    dentro = [i for i in z.infolist() if i.filename.lower().endswith(".apk")]
+    for info in dentro[:MAX_PARTES]:
+        total += info.file_size
+        if total > MAX_PARTE or (info.compress_size and info.file_size / info.compress_size > MAX_PROPORCION):
+            a.no_visto.append(f"{info.filename[:60]} y siguientes: demasiado grandes (o compresión sospechosa) para abrirlos")
+            break
+        try:
+            with z.open(info) as f:
+                datos = f.read(info.file_size + 1)
+            partes.append((info.filename, zipfile.ZipFile(io.BytesIO(datos))))
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error, ValueError):
+            a.no_visto.append(f"{info.filename[:60]}: no se pudo abrir")
+    return partes
+
+
+def _analizar_partido(z, a) -> bool:
+    """Un paquete de APK partidos: se analiza el base y se juntan las librerías de todos. False si no es uno."""
+    nombres = z.namelist()
+    if "AndroidManifest.xml" in nombres or not any(n.lower().endswith(".apk") for n in nombres):
+        return False
+    partes = _abrir_partes(z, a)
+    con_manifiesto = [(n, p) for n, p in partes if "AndroidManifest.xml" in p.namelist()]
+    if not con_manifiesto:
+        return False
+
+    def orden(parte):
+        nombre = parte[0].rsplit("/", 1)[-1].lower()
+        es_split = nombre.startswith(("split_", "config."))
+        return (nombre != "base.apk", es_split, -len(parte[1].namelist()))
+
+    base, zbase = min(con_manifiesto, key=orden)
+    _analizar_zip(zbase, None, a)
+    d = a.datos
+    d["partes"] = [n for n, _ in partes]
+    d["partido"] = False                    # las partes están aquí
+    _nativas(d, [(f"{n}!{dentro}", dentro, False) for n, p in partes for dentro in p.namelist()])
+    a.hallazgo(INFO, f"paquete partido: {len(partes)} APK dentro; el manifiesto y el .dex son los de {base[:60]}")
+    return True
+
+
 def _analizar_zip(z, ruta, a):
     d = a.datos
+    if _analizar_partido(z, a):
+        return
     if True:
         infos = z.infolist()
         if len(infos) > MAX_ENTRADAS:
@@ -235,6 +316,8 @@ def _analizar_zip(z, ruta, a):
         if repetidas:
             a.hallazgo(MEDIA, f"entradas repetidas en el zip (truco para que dos lectores vean cosas distintas): {sorted(repetidas)[0][:60]}")
 
+        todos = z.namelist()
+        aab = "AndroidManifest.xml" not in todos and ("BundleConfig.pb" in todos or "base/manifest/AndroidManifest.xml" in todos)
         dex = []
         for info in infos:
             n = info.filename
@@ -251,18 +334,14 @@ def _analizar_zip(z, ruta, a):
         d["dex"] = dex
         if not dex:
             a.hallazgo(INFO, "no hay .dex (puede ser un paquete sin código Java/Kotlin o uno con el código en otro sitio)")
-        d["librerias_nativas"] = sorted({n for n in nombres if n.startswith("lib/") and n.endswith(".so")})[:60]
-        # Flutter: su motor (libflutter.so) y el código del dueño compilado (libapp.so) van como librerías nativas, no en el .dex; sin esto el
-        # informe parecía el de una app casi vacía.
-        d["flutter"] = any(n.endswith(("/libflutter.so", "/libapp.so")) for n in nombres) or any(n.startswith("assets/flutter_assets/") for n in nombres)
-        d["abis"] = sorted({n.split("/")[1] for n in nombres if n.startswith("lib/") and n.count("/") >= 2})
-        incrustados = [n for n in nombres if n.lower().endswith((".apk", ".jar", ".dex", ".elf", ".exe", ".dll")) and not n.startswith("classes")]
+        incrustados = [n for n in nombres if n.lower().endswith((".apk", ".jar", ".dex", ".elf", ".exe", ".dll")) and not n.startswith("classes")
+                       and not (aab and re.fullmatch(r"[^/]+/dex/classes\d*\.dex", n))]
         if incrustados:
             a.hallazgo(MEDIA, f"lleva ejecutables o paquetes dentro ({', '.join(incrustados[:4])}): puede cargar código que el .dex principal no muestra")
         firmas = [n for n in nombres if n.upper().startswith("META-INF/") and n.upper().endswith((".RSA", ".DSA", ".EC", ".SF"))]
         d["firma"] = {"v1": bool(firmas), "v2_o_mas": False, "verificada": False}
         try:
-            if z.start_dir >= 16:
+            if ruta is not None and z.start_dir >= 16:
                 with open(ruta, "rb") as f:
                     f.seek(z.start_dir - 16)
                     d["firma"]["v2_o_mas"] = f.read(16) == BLOQUE_FIRMA_V2
@@ -272,6 +351,12 @@ def _analizar_zip(z, ruta, a):
             a.hallazgo(MEDIA, "sin firma visible (ni v1 en META-INF ni bloque v2): Android no la instalaría tal cual")
         else:
             a.hallazgo(INFO, "trae firma; NO la verifiqué ni sé de quién es el certificado")
+        if aab:
+            d["app_bundle"] = True
+            a.hallazgo(INFO, "es un App Bundle (.aab): para permisos y componentes analiza el APK que sale de él")
+            a.no_visto.append("manifiesto del App Bundle (va en protobuf): sin permisos ni componentes")
+            _nativas(d, [(n, n, True) for n in todos])
+            return
         info_m = next((i for i in infos if i.filename == "AndroidManifest.xml"), None)
         if info_m is None:
             a.hallazgo(ALTA, "no tiene AndroidManifest.xml: no es un APK normal")
@@ -285,3 +370,7 @@ def _analizar_zip(z, ruta, a):
                 a.hallazgo(ALTA, "el manifiesto real pesa más de lo que declaraba: no lo leo")
             else:
                 analizar_manifiesto(crudo, a)
+        _nativas(d, [(n, n, False) for n in todos])
+        if d.get("partido") and not d["librerias_nativas"]:
+            a.hallazgo(INFO, "es la parte base de un APK partido: sus .so van en split_config.<abi>.apk; analiza ese APK o el paquete "
+                             "completo (.apks, .xapk, .apkm)")
