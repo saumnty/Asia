@@ -282,6 +282,26 @@ def avisos_tick(brain) -> list:
     return avisos_nuevos
 
 
+def charla_bot(brain, text) -> str | None:
+    """Con una charla abierta por «/bots hablar», lo que escribes sin «/» le llega a ese bot; None si no aplica. Cualquier
+    otro comando «/» (o «fin») la cierra."""
+    texto = str(text or "").strip()
+
+    if not texto or not flag_2x.activo(getattr(brain, "settings", None)) or bots_reunion.charla_abierta(brain) is None:
+        return None
+
+    if texto.startswith("/"):
+        if texto.split()[0].lower() != "/bots":
+            brain.charla_bot_2x = None
+
+        return None
+
+    if bots_reunion.SALIR_CHARLA.match(texto):
+        return bots_reunion.cerrar_charla(brain)
+
+    return _con_motor(brain, "bots", lambda engine, ask: bots_reunion.seguir(brain, texto, engine, ask))
+
+
 def documento(brain, text) -> str | None:
     """«Crea un Excel con…»: un archivo nuevo en data/documentos/ con los escritores de 2.x (core/x2/documentos.py).
     None si el mensaje no lo pide o el flag está apagado."""
@@ -293,6 +313,32 @@ def documento(brain, text) -> str | None:
         return None
 
     return _con_motor(brain, "documento", lambda engine, ask: documentos.crear(brain, pedido, engine, ask))
+
+
+def crear_preguntando(brain, params) -> str | None:
+    """create_file pedido en la charla: «¿Creo el archivo…?» antes de escribir. None si no toca preguntar aquí (la ruta ya
+    existe o sale de tu carpeta: la herramienta lo deja como cambio pendiente de «confirmar cambio», que ya pregunta)."""
+    dicho = params.get("file_path") if isinstance(params, dict) else None
+
+    if not isinstance(dicho, str) or not dicho.strip():
+        return None
+
+    base = Session.get_user_cwd()
+    ruta = Path(dicho) if Path(dicho).is_absolute() else base / dicho
+
+    if ruta.exists() or not ruta.resolve().is_relative_to(Path(base).resolve()):
+        return None
+
+    def preguntar(engine, ask):
+        paso = comun.confirmar(brain.settings, engine, "documento", "crear", str(dicho),
+                               f"¿Creo el archivo {dicho}?", "Un archivo nuevo en tu carpeta: no pisa ninguno.", ask)
+
+        if not paso:
+            return "No: " + (paso.motivo or "sin tu «sí»") + ". No creé ningún archivo."
+
+        return brain.tool_registry.execute("create_file", **params)
+
+    return _con_motor(brain, "documento", preguntar)
 
 
 def codigo(brain, text) -> str | None:

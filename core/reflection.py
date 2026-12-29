@@ -211,13 +211,30 @@ FILE_CLAIM = re.compile(r"\b(?:cre[óo]|cre[aá]mos|crearon|guard[óo]|guardamos
 FILE_DONE = re.compile(r"\b(?:cre[ée]|guard[ée]|escrib[ií])\b", re.IGNORECASE)          # lo que Asia dice cuando de verdad lo hizo
 
 
+# Lo que nombra cada tipo de archivo: el que el resumen afirme haber creado tiene que salir también en un turno que lo creó.
+FILE_KINDS = (re.compile(r"\byaml\b|\byml\b|\.ya?ml\b", re.IGNORECASE), re.compile(r"\bexcel\b|\.xlsx\b", re.IGNORECASE),
+              re.compile(r"\bword\b|\.docx\b", re.IGNORECASE), re.compile(r"\bcsv\b", re.IGNORECASE),
+              re.compile(r"\bmarkdown\b|\.md\b", re.IGNORECASE), re.compile(r"\bjson\b", re.IGNORECASE))
+WRITING_ACTIONS = frozenset({"create_file", "append_file", "apply_change"})
+
+
 def claims_unmade_files(summary: str, log) -> bool:
-    """El resumen dice que se creó o guardó un archivo, pero ningún turno lo hizo (solo hubo texto en el chat): un YAML escrito en la
-    respuesta no es un archivo creado. Cuenta como hecho un turno con una acción (no chat) o una respuesta de Asia que lo dice."""
-    if not FILE_CLAIM.search(summary or ""):
+    """El resumen dice que se creó o guardó un archivo que ningún turno creó (un YAML escrito en la respuesta no es un archivo
+    creado, y haber creado un Excel no respalda «creó un YAML»). Cuenta como creado un turno en que Asia lo dice («Listo: creé…»)
+    o una acción que escribe archivos."""
+    claims = [m[0] for m in FILE_CLAIM.finditer(summary or "")]
+
+    if not claims:
         return False
 
-    return not any(t["accion"] != CHAT or FILE_DONE.search(str(t.get("respuesta", ""))) for t in log.turns)
+    made = [f"{t.get('texto', '')} {t.get('respuesta', '')}" for t in log.turns
+            if not str(t.get("respuesta", "")).startswith("No")                # «No creé ningún…» no cuenta
+            and (t["accion"] in WRITING_ACTIONS or FILE_DONE.search(str(t.get("respuesta", ""))))]
+
+    if not made:
+        return True
+
+    return any(kind.search(claim) and not any(kind.search(m) for m in made) for claim in claims for kind in FILE_KINDS)
 
 
 def within_timeout(call, timeout: float):

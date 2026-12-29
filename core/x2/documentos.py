@@ -24,8 +24,15 @@ MAX_INTENTOS_NOMBRE = 99
 MAX_PEDIDO = 600
 TOKENS = 1500
 
-VERBO = re.compile(r"\b(?:cre[ao]r?|haz(?:me)?|genera(?:me|r)?|prepara(?:me|r)?|arma(?:me|r)?|escribe(?:me)?|"
-                   r"redacta(?:me|r)?|elabora(?:me|r)?)\b", re.IGNORECASE)
+VERBO = re.compile(r"\b(?:cr[eé]ame|cre[ao]r?|creas|crees|haz(?:me)?|haces|hacer|hagas|genera(?:me|r|s)?|gen[eé]rame|"
+                   r"prepara(?:me|r|s)?|prep[aá]rame|arma(?:me|r|s)?|[aá]rmame|escr[ií]be(?:me)?|redacta(?:me|r|s)?|red[aá]ctame|"
+                   r"elabora(?:me|r|s)?|elab[oó]rame)(?!\w)", re.IGNORECASE)
+# «quiero un YAML», «necesito un archivo de Excel»: pide uno, pegado al formato («necesito ayuda con un Excel» no).
+DESEO = (r"\b(?:quiero|quisiera|necesito)\s+(?:que\s+me\s+(?:hagas|crees|generes)\s+)?(?:un|una)\s+"
+         r"(?:(?:archivo|fichero|documento|hoja)\s+)?(?:nuevo\s+)?(?:(?:de|en)\s+)?")
+# «¿Puedes crear un Excel…?», «¿me haces un Word?»: es un pedido aunque lleve signos de pregunta.
+CORTESIA = re.compile(r"^\W*(?:oye\s+|asia\W+)?(?:(?:me\s+)?(?:puedes|podr[ií]as)\b|me\s+(?:creas|haces|generas|preparas|armas)\b)",
+                      re.IGNORECASE)
 # «haz un resumen del Word», «corrige el Word»: se habla de un archivo que ya existe, no se pide uno nuevo.
 BLOQUEA = re.compile(r"\b(?:resum\w*|del|desde|sobre|traduc\w*|corrig\w*|revis\w*|lee|abre|abrir|explic\w*|"
                      r"cuenta|dime|que|en\s+(?:el|la|mi|tu))\b", re.IGNORECASE)
@@ -65,20 +72,38 @@ class Pedido:
     nombre: str = ""          # sacado del pedido, no del modelo (un modelo pequeño copia el nombre del ejemplo)
 
 
+# «crea un archivo config.yaml»: el formato va en el nombre (sin carpetas: una ruta la atiende la herramienta de archivos).
+ARCHIVO = re.compile(r"(?<![\w\\/.])([\w-]{1,40})?\.(xlsx|docx|csv|md|markdown|yaml|yml)(?![\w.])", re.IGNORECASE)
+POR_EXTENSION = {"xlsx": "xlsx", "docx": "docx", "csv": "csv", "md": "markdown", "markdown": "markdown", "yaml": "yaml", "yml": "yaml"}
+
+
 def entender(texto) -> Pedido | None:
     """El formato pedido si el mensaje es «crea/haz/genera… un Excel/Word/CSV/Markdown …»; si no, None. «Abre el
     Excel» o «¿qué es un CSV?» no cuentan: hace falta el verbo de crear."""
     plano = " ".join(str(texto or "").split())
 
-    if not plano or len(plano) > MAX_PEDIDO or plano.startswith("/") or not VERBO.search(plano) or PREGUNTA.search(plano):
+    if not plano or len(plano) > MAX_PEDIDO or plano.startswith("/"):
+        return None
+
+    if CORTESIA.search(plano):
+        limpio = plano.strip("¿? ")
+    else:
+        limpio = plano
+
+    if PREGUNTA.search(limpio) or not (VERBO.search(limpio) or re.search(DESEO, limpio, re.IGNORECASE)):
         return None
 
     for formato, patron in FORMATOS:
         # El verbo y el formato, con a lo sumo cuatro palabras entre ellos («crea un archivo nuevo de Excel»).
-        union = re.search(VERBO.pattern + r"((?:\s+[\wáéíóúñü]+){0,4}?)\s+" + patron.pattern, plano, re.IGNORECASE)
+        for union in (re.search(VERBO.pattern + r"((?:\s+[\wáéíóúñü]+){0,4}?)\s+(?:\.)?" + patron.pattern, limpio, re.IGNORECASE),
+                      re.search(DESEO + "()" + patron.pattern, limpio, re.IGNORECASE)):
+            if union and not BLOQUEA.search(union[1]):
+                return Pedido(formato, plano, nombre_del_pedido(limpio[union.end():]))
 
-        if union and not BLOQUEA.search(union[1]):
-            return Pedido(formato, plano, nombre_del_pedido(plano[union.end():]))
+    union = re.search(r"(?:" + VERBO.pattern + "|" + DESEO + r")((?:\s+[\wáéíóúñü]+){0,4}?)\s*" + ARCHIVO.pattern, limpio, re.IGNORECASE)
+
+    if union and not BLOQUEA.search(union[1]):
+        return Pedido(POR_EXTENSION[union[3].lower()], plano, nombre_seguro(union[2], ""))
 
     return None
 

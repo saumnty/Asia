@@ -499,6 +499,11 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if mejoras:
             from core.x2 import cableado
 
+            # Charla abierta con un bot (/bots hablar): el mensaje siguiente es para él.
+            if (respuesta := cableado.charla_bot(self, text)) is not None:
+                self.offered_search = None
+                return respuesta
+
             if (respuesta := cableado.comando(self, text)) is not None:
                 self.offered_search = None
                 return respuesta
@@ -780,6 +785,13 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
 
         if refused:
             return refused
+
+        # 2.x: un archivo nuevo que el modelo decide crear (sea cual sea la redacción del pedido) se pregunta antes.
+        if action == "create_file" and flag_2x.activo(getattr(self, "settings", None)):
+            from core.x2 import cableado
+
+            if (respuesta := cableado.crear_preguntando(self, params)) is not None:
+                return respuesta
 
         handler = self.HANDLERS.get(action)
 

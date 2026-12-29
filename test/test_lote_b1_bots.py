@@ -86,9 +86,9 @@ def test_con_openrouter_pedido_se_sigue_intentando(tmp_path, monkeypatch):
     assert llamadas
 
 
-def test_hablar_con_un_bot_dice_como_seguir_y_que_lo_siguiente_sin_barra_es_de_asia(tmp_path):
+def test_hablar_con_un_bot_dice_como_seguir_y_como_salir(tmp_path):
     lineas = []
     b = _brain(dict(ON))
     b.salida_2x = lineas.append
     r = br.comando_bots(b, "hablar critico ¿qué riesgo ves en guardar copias?", PermissionEngine(folders=[tmp_path]), si)
-    assert r.startswith("critico: ") and "/bots hablar critico <tu mensaje>" in r and "sin «/» le llega a Asia" in r
+    assert r.startswith("critico: ") and "Sigues hablando con «critico»" in r and "/bots fin" in r
