@@ -25,6 +25,7 @@ Reglas (14.4 y 15.4):
 import ipaddress
 import json
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -230,6 +231,9 @@ def unir(arp: list, servicios: list) -> list:
 
 # ---------------------------------------------------------------- la lista de autorizados (fuera del repo)
 
+CANDADO = threading.RLock()     # la terminal y la app no se pisan al releer y guardar la lista
+
+
 class Autorizados:
     """El archivo de autorizados, atómico. Un archivo roto no se pisa: se aparta a .roto y se sigue vacío."""
 
@@ -237,7 +241,8 @@ class Autorizados:
         self.ruta = Path(ruta or paths.DISPOSITIVOS_FILE)
         self.error = ""
 
-    def cargar(self) -> list:
+    def cargar(self, apartar=True) -> list:
+        """apartar=False (la app, al solo mirar): un archivo roto se avisa pero no se mueve."""
         if not self.ruta.exists():
             return []
 
@@ -254,6 +259,10 @@ class Autorizados:
 
             return lista[:MAX_AUTORIZADOS]
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as error:
+            if not apartar:
+                self.error = f"{self.ruta.name} está roto ({type(error).__name__}): míralo desde la terminal"
+                return []
+
             destino, n = self.ruta.with_name(self.ruta.name + ".roto"), 1
 
             while destino.exists():
@@ -267,6 +276,29 @@ class Autorizados:
                 self.error = f"{self.ruta.name} está roto ({type(error).__name__}) y no pude apartarlo: ciérralo y revísalo"
 
             return []
+
+    def olvidar(self, alias: str, mac: str) -> bool:
+        """Quita ese aparato si sigue siendo el mismo."""
+        with CANDADO:
+            lista = self.cargar()
+            queda = [a for a in lista if not (a["alias"] == alias and a["mac"] == mac)]
+
+            if len(queda) == len(lista):
+                return False
+
+            self.guardar(queda)
+            return True
+
+    def agregar(self, nuevo: dict) -> bool:
+        """Añade releyendo: entre tu «sí» y ahora la app pudo quitar otro. False si ya está su alias o su MAC."""
+        with CANDADO:
+            lista = self.cargar()
+
+            if len(lista) >= MAX_AUTORIZADOS or any(a["alias"] == nuevo["alias"] or a["mac"] == nuevo["mac"] for a in lista):
+                return False
+
+            self.guardar(lista + [nuevo])
+            return True
 
     def guardar(self, lista: list):
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -479,8 +511,10 @@ def _autorizar(cual, alias, dispositivos, lista, almacen, engine, ask, bitacora)
         registrar("autorizar_no", alias, ruta=bitacora)
         return permiso.mensaje or "No lo autorizo sin tu sí."
 
-    almacen.guardar(lista + [{"alias": alias, "mac": destino.mac, "instancia": destino.instancia,
-                              "desde": datetime.now().isoformat(timespec="seconds")}])
+    if not almacen.agregar({"alias": alias, "mac": destino.mac, "instancia": destino.instancia,
+                            "desde": datetime.now().isoformat(timespec="seconds")}):
+        return "La lista cambió mientras preguntaba: no autoricé nada."
+
     registrar("autorizar", alias, ruta=bitacora)
     return f"Autorizado como {alias}. La lista vive fuera del repo; solo cuenta mientras coincidan la MAC y el nombre."
 
@@ -495,6 +529,8 @@ def _olvidar(alias, lista, almacen, engine, ask, bitacora) -> str:
     if not permiso.permitido:
         return permiso.mensaje or "No lo olvido sin tu sí."
 
-    almacen.guardar([a for a in lista if a["alias"] != alias])
+    if not almacen.olvidar(alias, next(a["mac"] for a in lista if a["alias"] == alias)):
+        return f"{alias} ya no estaba en la lista."
+
     registrar("olvidar", alias, ruta=bitacora)
     return f"Olvidé {alias}."

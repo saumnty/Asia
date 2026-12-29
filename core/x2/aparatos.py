@@ -257,7 +257,9 @@ def _anotar(alias, mac, lista, almacen, engine, ask, bitacora) -> str:
                         f"{dv.enmascara(mac)}, termina en {mac[-2:]}", bitacora):
         return motivo
 
-    almacen.guardar(lista + [{"alias": alias, "mac": mac, "instancia": "",
-                              "desde": datetime.now().isoformat(timespec="seconds")}])
+    if not almacen.agregar({"alias": alias, "mac": mac, "instancia": "",
+                            "desde": datetime.now().isoformat(timespec="seconds")}):
+        return "La lista cambió mientras preguntaba: no anoté nada."
+
     dv.registrar("anotar", alias, ruta=bitacora)
     return f"Anotado {alias}: solo para /despertar (no sirve para transmitir ni para la TV)."
