@@ -27,6 +27,7 @@ from core.x2 import comandos
 from core.x2 import comun
 from core.x2 import debate
 from core.x2 import dispositivos
+from core.x2 import equipos
 from core.x2 import escritorio_aislado
 from core.x2 import imagen
 from core.x2 import modo_codigo
@@ -192,7 +193,8 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/cifra": cifrado_cmd.comando_cifra, "/descifra": cifrado_cmd.comando_descifra, "/llavero": cifrado_cmd.comando_llavero,
          "/pc": mcp_pc.comando_pc, "/bolsa": bolsa.comando_bolsa,
          "/catalogo": mcp_catalogo.comando_catalogo,
-         "/aislado": escritorio_aislado.comando_aislado}
+         "/aislado": escritorio_aislado.comando_aislado,
+         "/equipos": equipos.comando_equipos}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 
