@@ -32,7 +32,7 @@ def limpio():
 def test_la_pregunta_de_escritorio_es_clara_y_sin_el_aviso_de_codigo_ajeno(tmp_path):
     vistas = []
     es.comando_escritorio(Brain(tmp_path), "", PermissionEngine(folders=[tmp_path]), lambda p, d: vistas.append(p) or ("sí", "texto"))
-    assert vistas == ["¿Abro la app de Asia en tu navegador (solo este equipo)?"]
+    assert vistas == ["¿Abro la app de Asia (solo este equipo)?"]
     assert not any("deshacer" in p or "Corre el código" in p or "servidor" in p for p in vistas)
 
 
@@ -40,7 +40,7 @@ def test_con_red_local_la_primera_no_dice_solo_este_equipo_y_la_segunda_conserva
     vistas = []
     ajustes = {**ON, "servidor_2x": {"red_local": True}}
     es.comando_escritorio(Brain(tmp_path, ajustes), "", PermissionEngine(folders=[tmp_path]), lambda p, d: vistas.append(p) or ("sí", "texto"))
-    assert vistas[0] == "¿Abro la app de Asia en tu navegador?" and len(vistas) == 2 and "red local" in vistas[1]
+    assert vistas[0] == "¿Abro la app de Asia?" and len(vistas) == 2 and "red local" in vistas[1]
 
 
 def test_servidor_encender_tambien_dice_su_frase(tmp_path):
