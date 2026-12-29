@@ -49,7 +49,7 @@ from core.permissions.answers import CARPETA, SESION, SIEMPRE, UNA_VEZ, Answer, 
 from core.permissions.rules import (DINERO, EJECUTAR, ESCRIBIR, LEER, LIBRE, PREGUNTAR, PROHIBIDO, RED, URL,
                                     Request, Rule, glob, strongest,
                                     wikipedia_exacta)
-from core.provenance import CIFRADO, DESCONOCIDO, EMOCIONAL, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
+from core.provenance import CIFRADO, DESCONOCIDO, EMOCIONAL, IMAGEN, LOCAL_LABELS, MEMORIA, ONE_SEND_ONLY
 
 BS = chr(92)
 # (motor, decisión) mientras authorize espera la respuesta: así core/permissions/sesion.py sabe quién pregunta.
@@ -841,6 +841,10 @@ class PermissionEngine:
         if CIFRADO in request.etiquetas and (level in (RED, DINERO) or request.herramienta.startswith("mcp:")
                                              or request.accion == "delegar"):
             return "cifrado", "lo que cifraste nunca sale"
+
+        if IMAGEN in request.etiquetas and (level in (RED, DINERO) or request.herramienta.startswith("mcp:")
+                                            or request.accion == "delegar"):
+            return "imagen", "las imágenes no salen de este equipo"
 
         if level == DINERO and request.importe is None:
             return "sin-importe", "un pago sin importe no se aprueba"

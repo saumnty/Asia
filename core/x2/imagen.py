@@ -27,6 +27,7 @@ from pathlib import Path
 
 from core import flag_2x, paths
 from core.permissions import Request
+from core.x2 import vision
 
 MAX_BYTES = 25 * 1024 * 1024               # punto de partida a medir (2x_DISENO.md, 15.1)
 MAX_PIXELES_ENTRADA = 40_000_000
@@ -400,6 +401,10 @@ def comando_imagen(brain, resto, engine, ask, salida=None, bitacora=None) -> str
     """/imagen … (solo con asia_2_x; cableado.comando ya miró el flag)."""
     if not flag_2x.activo(getattr(brain, "settings", None)):
         return FLAG_APAGADO
+
+    partes = str(resto or "").strip().rsplit(maxsplit=1)
+    if len(partes) == 2 and partes[1].lower() in vision.OPERACIONES:          # leer lo que dice o lo que se ve
+        return vision.comando(brain, partes[0].strip().strip('"'), partes[1].lower(), engine, ask)
 
     pedido = analizar(resto)
 

@@ -145,6 +145,13 @@ def is_image(path) -> bool:
 def read_image(path: Path, max_chars: int) -> Attachment | str:
     """El texto de la imagen con OCR (core/ocr.py); un aviso si no tiene texto o no se puede leer."""
     from core.ocr import OcrError, image_text
+    from core.x2 import vision
+
+    # 2.x con un modelo de visión configurado (vision_2x.modelo): lo usa; si no, el OCR de siempre.
+    text = vision.texto_de_adjunto(path)
+
+    if text:
+        return make_attachment(f"{path} (texto de la imagen, leído con tu modelo de visión)", text, max_chars, path=path)
 
     try:
         text = image_text(path)

@@ -20,6 +20,7 @@ Cada fragmento lleva una etiqueta:
   viéndolo (ONE_SEND_ONLY).
 - "emocional": nunca sale, ni con autorización. Reservada para uso futuro.
 - "cifrado": lo que cifraste o descifraste con Asia (2.x): nunca sale, ni con autorización.
+- "imagen": lo que sale de una imagen tuya (2.x, core/x2/vision.py): nunca sale, ni con autorización.
 
 Las herramientas que leen contenido lo anotan en el registro de la
 petición en curso (una ContextVar que abre Brain.process o el launcher);
@@ -43,6 +44,8 @@ EMOCIONAL = "emocional"
 REUNION = "reunion"
 # Lo que cifraste o descifraste con Asia (2.x, core/x2/cifrado_cmd.py): nunca sale, ni con autorización.
 CIFRADO = "cifrado"
+# Lo que sale de una imagen (2.x, core/x2/vision.py y los @imagen con asia_2_x): confidencial, nunca sale.
+IMAGEN = "imagen"
 # Contenido que llegó al router sin registro de procedencia.
 DESCONOCIDO = "desconocido"
 
@@ -50,13 +53,14 @@ DESCONOCIDO = "desconocido"
 WEB = "web"
 HERRAMIENTA = "herramienta"
 
-LOCAL_LABELS = {ARCHIVO, ADJUNTO, RAG, PROYECTO, DESCONOCIDO, WEB, HERRAMIENTA, REUNION, CIFRADO}
-NEVER_EXPORT = {EMOCIONAL, CIFRADO}
+LOCAL_LABELS = {ARCHIVO, ADJUNTO, RAG, PROYECTO, DESCONOCIDO, WEB, HERRAMIENTA, REUNION, CIFRADO,
+                IMAGEN}
+NEVER_EXPORT = {EMOCIONAL, CIFRADO, IMAGEN}
 # Salen solo con una autorización para ese envío (también en modo abierto) y nunca desde el historial.
 ONE_SEND_ONLY = {REUNION}
 
 # Orden de más a menos restrictiva, para heredar la más restrictiva.
-RESTRICTIVENESS = [EMOCIONAL, CIFRADO, REUNION, DESCONOCIDO, HERRAMIENTA, ADJUNTO, ARCHIVO, RAG, PROYECTO, WEB, MEMORIA, PUBLICA,
+RESTRICTIVENESS = [EMOCIONAL, CIFRADO, IMAGEN, REUNION, DESCONOCIDO, HERRAMIENTA, ADJUNTO, ARCHIVO, RAG, PROYECTO, WEB, MEMORIA, PUBLICA,
                    USUARIO]
 
 # Herramientas que devuelven contenido de archivos o del índice RAG.
