@@ -30,8 +30,8 @@ export class Orbe {
     this.ancho = r.width; this.alto = r.height; this.lienzo.width = Math.round(r.width * k); this.lienzo.height = Math.round(r.height * k);
     this.ctx.setTransform(k, 0, 0, k, 0, 0); this.escala = Math.min(r.width, r.height) * 0.16;
   }
-  empezar() { this.activo = true; this.tamano(); this.ultimo = performance.now() / 1000; requestAnimationFrame(t => this.cuadro(t)); }
-  parar() { this.activo = false; }
+  empezar() { this.activo = true; this.tamano(); this.ultimo = performance.now() / 1000; this.pedido = requestAnimationFrame(t => this.cuadro(t)); }
+  parar() { this.activo = false; cancelAnimationFrame(this.pedido); }
   voz(ahora) {
     if (ahora > this.silabaFin) { const pausa = this.azar() < 0.18; this.silaba = pausa ? 0 : 0.45 + this.azar() * 0.55;
       this.silabaFin = ahora + (pausa ? 0.25 + this.azar() * 0.3 : 0.12 + this.azar() * 0.14); }
@@ -51,7 +51,7 @@ export class Orbe {
     s.junta = acerca(s.junta, e.junta && !quieto ? 0.5 - 0.5 * Math.cos(t * Math.PI * 2 / 1.8) : 0, 5, dt);
     if (e.apaga && t > 2.2) this.poner("libre");
     this.dibujar(ahora, e, quieto);
-    requestAnimationFrame(x => this.cuadro(x));
+    this.pedido = requestAnimationFrame(x => this.cuadro(x));
   }
   dibujar(ahora, e, quieto) {
     const { ctx, s } = this, cx = this.ancho / 2, cy = this.alto / 2 - 14;

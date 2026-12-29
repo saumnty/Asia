@@ -1,35 +1,60 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-MX">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Asia</title>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<main>
-  <section class="escena" aria-label="Asia">
-    <canvas id="lienzo" role="img" aria-label="Asia"></canvas>
-    <div id="estado" class="estado" aria-live="polite">Conectando…</div>
-    <div class="forma" role="group" aria-label="Forma de Asia">
-      <button id="f-orbe" aria-pressed="true">Orbe</button>
-      <button id="f-boxer" aria-pressed="false">Bóxer</button>
-    </div>
-  </section>
-  <section class="panel">
-    <div id="avisos" class="avisos" aria-live="polite"></div>
-    <div id="chat" class="chat" role="log" aria-label="Conversación"></div>
-    <form id="formulario" autocomplete="off">
-      <input id="texto" maxlength="2000" placeholder="Pregúntale a Asia (sin herramientas: solo respuesta)" aria-label="Mensaje">
-      <button type="submit">Enviar</button>
-    </form>
+<div class="app">
+  <nav class="menu" aria-label="Pantallas">
+    <div class="marca"><span class="punto" aria-hidden="true"></span>Asia</div>
+    <a href="#conversacion">Conversación</a>
+    <a href="#agenda">Agenda y avisos</a>
+    <a href="#permisos">Permisos</a>
+    <a href="#codigo">Modo código</a>
+    <a href="#memoria">Memoria</a>
+    <a href="#modelos">Modelos y gasto</a>
+    <a href="#dispositivos">Dispositivos</a>
+    <a href="#ajustes">Ajustes</a>
+    <div id="conexion" class="conexion" aria-live="polite">Conectando…</div>
+  </nav>
+  <main>
     <p id="emparejar" class="aviso-emparejar" hidden>
-      Este navegador no está emparejado. En la terminal de Asia escribe <b>/servidor codigo</b> y teclea el código aquí:
+      Esta ventana no está emparejada. En la terminal de Asia escribe <b>/servidor codigo</b> y teclea el código aquí:
       <input id="codigo" maxlength="12" aria-label="Código de emparejado" autocomplete="off">
       <button id="canjear" type="button">Emparejar</button>
     </p>
-  </section>
-</main>
+    <div id="v-conversacion" class="conversacion">
+      <section class="escena" aria-label="Asia">
+        <canvas id="lienzo" role="img" aria-label="Asia"></canvas>
+        <div id="estado" class="estado" aria-live="polite">Conectando…</div>
+        <div class="forma" role="group" aria-label="Forma de Asia">
+          <button id="f-orbe" type="button" aria-pressed="true">Orbe</button>
+          <button id="f-boxer" type="button" aria-pressed="false">Bóxer</button>
+        </div>
+      </section>
+      <section class="panel">
+        <div id="avisos" class="avisos" aria-live="polite"></div>
+        <div id="chat" class="chat" role="log" aria-label="Conversación"></div>
+        <form id="formulario" autocomplete="off">
+          <input id="texto" maxlength="2000" placeholder="Pregúntale (solo responde, sin acciones)" aria-label="Mensaje">
+          <button type="submit">Enviar</button>
+        </form>
+      </section>
+    </div>
+    <div id="v-pantalla" class="pantalla" hidden>
+      <header>
+        <h1 id="titulo"></h1>
+        <span id="ejemplo" class="etiqueta" hidden>Datos de ejemplo</span>
+      </header>
+      <p id="nota" class="nota" role="status" aria-live="polite"></p>
+      <div id="contenido"></div>
+    </div>
+  </main>
+</div>
 <script type="module" src="/static/app.js"></script>
 </body>
 </html>

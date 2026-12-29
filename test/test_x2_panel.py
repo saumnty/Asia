@@ -129,3 +129,29 @@ def test_el_escritorio_enciende_con_las_pantallas_y_el_flag_apagado_las_corta(tm
     assert pedir(s, "GET", "/panel/agenda", token=token).codigo == 200
     b.settings["asia_2_x"] = False
     assert pedir(s, "GET", "/panel/agenda", token=token).codigo == 403
+
+
+def test_la_app_tiene_las_ocho_pantallas_y_cada_boton_llama_a_una_accion_que_existe():
+    import re
+
+    html = (es.WEB / "index.html").read_text(encoding="utf-8")
+    js = (es.WEB / "pantallas.js").read_text(encoding="utf-8")
+    assert set(re.findall(r'href="#(\w+)"', html)) == {"conversacion", *PANTALLAS}
+    assert "Datos de ejemplo" in html
+
+    for pantalla in PANTALLAS:
+        assert re.search(rf"^  {pantalla}\(d, app\)", js, re.M), pantalla
+
+    usadas = set()
+
+    for pantalla in PANTALLAS:
+        bloque = re.split(r"^  (?=\w+\(d, app\))", js, flags=re.M)
+        cuerpo = next(b for b in bloque if b.startswith(pantalla + "("))
+        usadas |= {(pantalla, a) for a in re.findall(rf'(?:hacer\(|actuar\("{pantalla}", )"(\w+)"', cuerpo)}
+
+    assert usadas == set(pn.ACCIONES)
+
+
+def test_el_servicio_entrega_las_pantallas():
+    r = servicio(estatico=es.WEB).atender(sv.Peticion("GET", "/static/pantallas.js", {"Host": "127.0.0.1:8765"}))
+    assert r.codigo == 200 and r.tipo.startswith("text/javascript")
