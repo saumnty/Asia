@@ -52,7 +52,7 @@ def test_pregunta_antes_de_crear_y_con_tu_si_lo_crea(tmp_path, pedido, respuesta
 
     texto = cableado.documento(cerebro(tmp_path, modelo, ask), pedido)
     assert len(preguntas) == 1 and preguntas[0].startswith(f"¿Creo un archivo {pregunta} nuevo con")
-    assert texto.startswith("Listo: creé") and list((tmp_path / "documentos").glob("*" + extension))
+    assert texto.startswith("Lista: creé") and list((tmp_path / "documentos").glob("*" + extension))
 
 
 def test_sin_tu_si_no_se_llama_al_modelo_ni_se_crea_nada(tmp_path):

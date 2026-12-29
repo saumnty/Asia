@@ -28,9 +28,14 @@ def fraction(match) -> str:
     return f"{top} sobre {bottom}"
 
 
+# «2.026» es un año con punto de millar: se leía «dos punto cero veintiséis». Sin el punto suena igual si era una cantidad.
+DOTTED_YEAR = re.compile(r"(?<![\d.,])(1|2)\.(?=(?:(?<=1\.)9\d\d|(?<=2\.)0\d\d)(?!\d|[.,]\d))")
+
+
 def speak_numbers(text: str) -> str:
     """"3/4" es "3 cuartos", "04/12/2026" es "04 del 12 del 2026" (no son rutas) y "1,200" es "1200"."""
     text = THOUSANDS.sub(lambda m: m.group().replace(",", ""), text)
+    text = DOTTED_YEAR.sub(r"\1", text)
     return FRACTION.sub(fraction, DATE.sub(r"\1 del \2 del \3", text))
 
 

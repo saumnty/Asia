@@ -202,7 +202,7 @@ def crear(settings, nombre, rol, instrucciones, archivo=None) -> str:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(json.dumps(fichas, ensure_ascii=False, indent=1), encoding="utf-8")
     anotar(nuevo.nombre, "creado", "tú", "", ruta.parent if archivo else None)
-    return f"Listo: bot «{nuevo.nombre}» ({nuevo.rol}). Solo conversa con tu modelo local: sin credenciales ni herramientas."
+    return f"Lista: bot «{nuevo.nombre}» ({nuevo.rol}). Solo conversa con tu modelo local: sin credenciales ni herramientas."
 
 
 def anotar(bot, evento, con, texto, carpeta=None, ahora=datetime.now):

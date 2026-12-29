@@ -35,6 +35,17 @@ class Remuestreador:
         return salida
 
 
+def nombre_microfono(sd=None) -> str:
+    """El dispositivo de entrada predeterminado, el que abre Asia; no abre el micrófono. Nunca lanza."""
+    try:
+        if sd is None:
+            import sounddevice as sd
+
+        return str((sd.query_devices(kind="input") or {}).get("name") or "").strip() or "no detectado"
+    except Exception:
+        return "no detectado"
+
+
 class Microphone:
     """Tramos de FRAME muestras float32 (mono, 16 kHz) mientras está abierto.
 

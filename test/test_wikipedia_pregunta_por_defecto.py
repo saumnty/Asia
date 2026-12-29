@@ -75,7 +75,7 @@ def comando(texto, respuesta, tmp_path):
 
 def test_wikipedia_sesion_pide_un_si_y_luego_no_vuelve_a_preguntar(tmp_path):
     texto, ask = comando("/wikipedia sesion", "sí", tmp_path)
-    assert "Listo" in texto and len(ask.hechas) == 1 and ask.hechas[0] == "¿Dejo que Asia consulte Wikipedia (es y en) esta sesión sin volver a preguntar?"
+    assert "Lista" in texto and len(ask.hechas) == 1 and ask.hechas[0] == "¿Dejo que Asia consulte Wikipedia (es y en) esta sesión sin volver a preguntar?"
     t = TransporteGrabado({ES: wiki(), EN: wiki()})
     sin_preguntar = Preguntas("no")
     assert buscar(puente.motor(por_defecto()), sin_preguntar, t).usados == ["wikipedia"] and sin_preguntar.hechas == []   # el sí por sesión vale

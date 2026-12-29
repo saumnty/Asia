@@ -85,7 +85,10 @@ class VoiceActions:
 
         if name == "on":
             set_session(**{VOICE_SETTING: True})
+            from core.voice.audio import nombre_microfono
+
             return (
+                f"Micrófono: {nombre_microfono()} (el predeterminado de Windows).\n"
                 "Voz activada: pulsa Enter en una línea vacía y habla; termino de escuchar con un "
                 "silencio o con otro Enter. Leo en voz alta el texto de cada respuesta (Ctrl+C la "
                 'corta). "/sin voz" la quita.'

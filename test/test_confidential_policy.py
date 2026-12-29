@@ -468,14 +468,14 @@ def test_los_comandos_piden_confirmacion_y_se_pueden_quitar(sin_sesion):
     assert confidential_command("Permitir envíos esta sesión") == "session"
     assert not exportable_en_sesion()
     assert "confirmar envíos de esta sesión" in brain.process("permitir envíos esta sesión") and not exportable_en_sesion()
-    assert brain.process("confirmar envíos de esta sesión").startswith("Listo") and exportable_en_sesion()
+    assert brain.process("confirmar envíos de esta sesión").startswith("Lista") and exportable_en_sesion()
     assert brain.process("confirmar envíos de esta sesión").startswith("No hay nada por confirmar") and exportable_en_sesion()   # sin pedir antes, nada nuevo
 
     with request_sources(Fragment(USUARIO, "hola")):
         router.ask("hola")
 
     assert len(router.providers["gemini"].received) == 1
-    assert brain.process("no permitir envíos").startswith("Listo") and not exportable_en_sesion()
+    assert brain.process("no permitir envíos").startswith("Lista") and not exportable_en_sesion()
 
     with request_sources(Fragment(USUARIO, "hola otra vez")):
         router.ask("hola otra vez")

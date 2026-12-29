@@ -138,7 +138,7 @@ class MemoryActions:
                 forgotten = self.memory.forget(key)
 
             if forgotten:
-                return f"Listo. Olvidé el dato: {key}."
+                return f"Lista. Olvidé el dato: {key}."
 
             return f"No tenía guardado ningún dato para: {key}."
 

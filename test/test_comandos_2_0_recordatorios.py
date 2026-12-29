@@ -169,7 +169,7 @@ def test_otro_fallo_distinto_o_uno_que_vuelve_tras_ir_bien_se_avisan_otra_vez():
 
 
 def test_en_silencio_el_aviso_del_fallo_espera():
-    falso = Roto(TypeError(), TypeError())
+    falso = Roto(TypeError(), TypeError(), TypeError())       # al salir del silencio se mira otra vez
     falso.quiet = True
     watcher, shown = vigilar(falso, 2)
     assert shown == []

@@ -1,9 +1,9 @@
-"""2.x: pulsar-y-hablar y conversación seguida sobre una VoiceSession. Comandos: /pulsar y /conversacion (on|off).
+"""2.x: pulsar-y-hablar y conversación seguida sobre una VoiceSession. Comandos: /pulsar (on|off) y /conversacion [on|off].
 
 Cableado al launcher detrás de asia_2_x; **simulado, sin probar con micrófono ni teclado reales**. Encender cualquiera
-de las dos pasa por el motor de permisos y vale solo para la sesión. Sin tecla por defecto: la de pulsar-y-hablar la
-por defecto es Ctrl+Espacio (15-dic) y la puedes cambiar en settings.json («tecla_hablar_2x»: "F8", de F1 a F12, o
-"ctrl+espacio", "ctrl+f8"…); solo se consulta, sin gancho de teclado.
+de las dos pasa por el motor de permisos y vale solo para la sesión. La tecla de pulsar-y-hablar es Ctrl+F8 por defecto
+(Windows Terminal se queda Ctrl con la barra espaciadora) y la puedes cambiar en settings.json («tecla_hablar_2x»: "F8",
+de F1 a F12, o "ctrl+f8"…); solo se consulta, sin gancho de teclado.
 
 La conversación seguida no escucha mientras haya una confirmación pendiente: un "sí" que se cuele de la sala no puede
 aprobar nada.
@@ -19,7 +19,8 @@ from dataclasses import dataclass
 from core.permissions import EJECUTAR, Request
 from core.x2.comun import puerta
 
-ESPERA_S = 8                # lo que espera a que sigas hablando
+ESPERA_S = 15               # lo que espera a que sigas hablando
+ESPERA = "conversacion_espera_2x"            # de tu settings.json: segundos de esa ventana (entre 3 y 60)
 MAX_TURNOS = 10             # una sala con ruido no deja el micrófono abierto para siempre
 SIN_FIN_MS = 10 ** 9        # con la tecla pulsada, una pausa no corta la frase
 DESPEDIDAS = frozenset({"ya", "gracias", "nada mas", "nada más", "para", "silencio", "adios", "adiós"})
@@ -28,10 +29,11 @@ PULSAR = "pulsar_hablar_2x"
 PRUEBA = "pulsar_prueba_2x"                   # valor de sesión: cada pulsación muestra el diagnóstico en vez de enviar
 NATIVO = "pulsar_nativo_2x"                   # valor de sesión: el micrófono se abre a su frecuencia propia y se remuestrea
 TECLA = "tecla_hablar_2x"                     # de tu settings.json
-TECLA_DEFECTO = "ctrl+espacio"
+TECLA_DEFECTO = "ctrl+f8"
 VENTANA = "ventana_hablar_2x"                 # valor de sesión: la ventana donde encendiste /pulsar
 CADA_S = 0.05
-SIN_TECLA = f'La tecla de "{TECLA}" no vale: usa "ctrl+espacio", "F8" (de F1 a F12) o "ctrl+f8".'
+SIN_TECLA = f'La tecla de "{TECLA}" no vale: usa "ctrl+f8", "F8" (de F1 a F12) o "ctrl+espacio".'
+SIN_VER_TRAS = 5      # líneas enviadas con /pulsar encendido y sin ver la tecla antes de avisar
 
 
 PREGUNTAS = {"pulsar-y-hablar": "¿Enciendo la tecla para hablar en esta sesión?",
@@ -107,9 +109,10 @@ def ruta_micro(session) -> str:
             " · el mismo session.listen que Enter")
 
 
-def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=time.sleep, nativo: bool = False):
+def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=time.sleep, nativo: bool = False,
+                    al_abrir=None):
     """Escucha mientras la tecla siga pulsada. Devuelve lo oído, o None si la tecla no se ve en `espera` segundos
-    (una pulsación vieja o ajena no abre el micrófono)."""
+    (una pulsación vieja o ajena no abre el micrófono). al_abrir() se llama justo antes de abrirlo."""
     limite = time.monotonic() + espera
 
     while not pulsada():
@@ -117,6 +120,9 @@ def pulsar_y_hablar(session, pulsada, espera: float = ESPERA_TECLA_S, dormir=tim
             return None
 
         dormir(CADA_S / 2)
+
+    if al_abrir:
+        al_abrir()
 
     with _config(session, silence_ms=SIN_FIN_MS), microfono_modo(session, nativo):
         return session.listen(stop_requested=soltada(pulsada))
@@ -228,6 +234,10 @@ def prueba_pulsar(session, pulsada, bajada=None, foco=None, espera: float = ESPE
     except Exception as error:
         datos.error = f"{type(error).__name__}: {error}"
 
+    # session.listen llama «enter» a cualquier corte pedido desde fuera: aquí quien corta es la tecla.
+    if datos.motivo == "enter" and datos.primer_suelta:
+        datos.motivo = "se soltó la tecla"
+
     instantanea()
     return datos
 
@@ -264,7 +274,7 @@ def _si_no(valor) -> str:
 
 def vaciar_teclado():
     """Tira las pulsaciones que se acumularon en la consola mientras se mantenía la tecla (la repetición automática de
-    Ctrl+Espacio): sin esto llegarían todas al siguiente mensaje. Devuelve cuántas tiró."""
+    la tecla de hablar): sin esto llegarían todas al siguiente mensaje. Devuelve cuántas tiró."""
     try:
         import msvcrt
     except ImportError:
@@ -360,7 +370,7 @@ def _procesos() -> dict:
 
 
 # Solo estos cuentan como «Asia»: intérpretes y terminales. Un programa con muchas ventanas (VS Code, el Explorador,
-# un gestor de archivos) que lanzó a Asia corta la cadena: Ctrl+Espacio es el IntelliSense de VS Code, por ejemplo.
+# un gestor de archivos) que lanzó a Asia corta la cadena: sus atajos son suyos.
 # Para esos vale solo la ventana donde encendiste /pulsar.
 PERMITIDOS = frozenset({"python.exe", "pythonw.exe", "py.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe",
                         "sh.exe", "conhost.exe", "openconsole.exe", "windowsterminal.exe", "wt.exe"})
@@ -439,7 +449,7 @@ VK_CTRL, VK_ESPACIO, VK_F1 = 0x11, 0x20, 0x70
 
 
 def codigos_de(nombre) -> tuple:
-    """Los códigos de tecla de «ctrl+espacio», «F8» o «ctrl+f8»; () si no vale. Sin nombre: la de por defecto."""
+    """Los códigos de tecla de «ctrl+f8», «F8» o «ctrl+espacio»; () si no vale. Sin nombre: la de por defecto."""
     partes = [p.strip().lower() for p in str(nombre or TECLA_DEFECTO).split("+")]
     teclas = {"ctrl": VK_CTRL, "control": VK_CTRL, "espacio": VK_ESPACIO, "space": VK_ESPACIO}
     codigos = []
@@ -468,7 +478,7 @@ def _abajo(codigo) -> bool:
 
 def tecla_pulsada(nombre, ventana=None):
     """Una función pulsada() para la tecla (Windows), o None si no vale. La tecla es global, así que solo cuenta con
-    la ventana de Asia delante: Ctrl+Espacio en otro programa no abre el micrófono."""
+    la ventana de Asia delante: la tecla en otro programa no abre el micrófono."""
     codigos = codigos_de(nombre)
 
     if not codigos or sys.platform != "win32":
@@ -550,14 +560,33 @@ def conversacion_seguida(session, responder, hay_pendiente, max_turnos: int = MA
     return turnos
 
 
-def escuchar_seguido(session, hay_pendiente, parar=lambda: False):
+def espera_seguida(settings) -> float:
+    """Los segundos de la ventana de la conversación seguida: ESPERA_S, o tu «conversacion_espera_2x»."""
+    try:
+        return min(60.0, max(3.0, float(settings.get(ESPERA) or ESPERA_S)))
+    except (TypeError, ValueError):
+        return ESPERA_S
+
+
+def nombre_tecla(nombre=None) -> str:
+    """«ctrl+f8» → «Ctrl+F8», para los mensajes."""
+    return "+".join(parte.strip().capitalize() for parte in str(nombre or TECLA_DEFECTO).split("+"))
+
+
+def aviso_sin_tecla(nombre=None) -> str:
+    return (f"(Desde que encendiste /pulsar no he recibido {nombre_tecla(nombre)}. Si la mantuviste y no salió "
+            "«Escuchando…», tu terminal u otro programa se la queda: cambia «tecla_hablar_2x» en settings.json, "
+            "o usa Enter en una línea vacía.)")
+
+
+def escuchar_seguido(session, hay_pendiente, parar=lambda: False, espera: float = ESPERA_S):
     """Una frase de seguimiento, o None: con algo pendiente, silencio o una despedida no hay más."""
     if hay_pendiente():
         return None
 
     session.wait_reading()                          # que no se oiga a sí misma
 
-    with _config(session, start_timeout_s=ESPERA_S):
+    with _config(session, start_timeout_s=espera):
         oido = session.listen(parar)
 
     # Otra vez: la pregunta pudo salir mientras escuchaba.
@@ -592,11 +621,19 @@ def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> s
         _propios()                                                  # la cadena de procesos, ahora y no en la 1.ª pulsación
 
     set_session(**{clave: True})
-    return f"Activado para esta sesión: {que}. Necesita el modo voz (/voz) y no funciona en /silencio."
+    texto = f"Activado para esta sesión: {que}. Necesita el modo voz (/voz) y no funciona en /silencio."
+
+    if clave != PULSAR:
+        return texto
+
+    tecla = nombre_tecla(brain.settings.get(TECLA))
+    return (f"{texto} Mantén {tecla} mientras hablas; si no sale «Escuchando…», Asia no está recibiendo la tecla "
+            "(tu terminal u otro programa se la queda).")
 
 
 def comando_conversacion(brain, resto, engine, ask) -> str:
-    return _interruptor(brain, resto, engine, ask, "conversación seguida", CONVERSACION, "Uso: /conversacion on|off")
+    return _interruptor(brain, str(resto or "").strip() or "on", engine, ask, "conversación seguida", CONVERSACION,
+                        "Uso: /conversacion [on|off]")
 
 
 PRUEBA_TEXTO = ("Modo prueba: con /voz, mantén la tecla, habla y suéltala. En vez de enviar lo que digas, te muestro el micrófono, "

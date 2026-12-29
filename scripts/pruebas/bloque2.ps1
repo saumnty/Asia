@@ -21,7 +21,7 @@ $antes = {
 }
 $voz = { Start-Asia @("--voz") }
 $pasos = @(
-    @{ Id = "2.A"; Titulo = "Diagnóstico del micrófono y /pulsar"; Texto = @("Filas V01 a V04. Mantén Ctrl+Espacio (o tu -Tecla), habla y suelta; repite en silencio.", "Pega aquí la salida de /pulsar prueba si algo sale en 0 dBFS.") ; Accion = $voz }
+    @{ Id = "2.A"; Titulo = "Diagnóstico del micrófono y /pulsar"; Texto = @("Filas V01 a V04. Mantén Ctrl+F8 (o tu -Tecla), habla y suelta; repite en silencio.", "Pega aquí la salida de /pulsar prueba si algo sale en 0 dBFS.") ; Accion = $voz }
     @{ Id = "2.B"; Titulo = "Conversación seguida"; Texto = @("Filas V05 y V06.") ; Accion = $voz }
     @{ Id = "2.C"; Titulo = "Recordatorios que suenan"; Texto = @("Filas V07 a V09.") ; Accion = $voz }
     @{ Id = "2.D"; Titulo = "Reunión: texto en vivo y traducción (Z3/Z5)"; Texto = @("Filas V10 a V15. Pon el video en inglés ANTES de /silencio.", "El script de simulación H1 es: scripts\x2\probar_traduccion_vivo.ps1 --timing (local).") ; Accion = $voz }

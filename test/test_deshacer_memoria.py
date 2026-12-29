@@ -50,7 +50,7 @@ def test_deshaz_eso_restaura_la_memoria_tras_remember(brain, frase):
 
 
 def test_deshacer_un_forget_confirmado_devuelve_el_dato(brain):
-    assert brain.forget_confirmation("sí", "color") == "Listo. Olvidé el dato: color."
+    assert brain.forget_confirmation("sí", "color") == "Lista. Olvidé el dato: color."
     assert memoria(brain) == {}
 
     assert brain.process("deshaz eso") == "Deshecho: memory.json."

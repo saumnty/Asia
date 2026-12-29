@@ -89,9 +89,10 @@ def test_solo_teclas_validas():
         assert voz_manos.codigos_de(mala) == () and voz_manos.tecla_pulsada(mala) is None, mala
 
 
-def test_la_tecla_por_defecto_es_ctrl_espacio():
-    assert voz_manos.codigos_de(None) == voz_manos.codigos_de("") == voz_manos.codigos_de("Ctrl+Espacio") \
-        == (voz_manos.VK_CTRL, voz_manos.VK_ESPACIO) == voz_manos.codigos_de("control+space")
+def test_la_tecla_por_defecto_es_ctrl_f8_y_ctrl_espacio_sigue_valiendo():
+    assert voz_manos.codigos_de(None) == voz_manos.codigos_de("") == (voz_manos.VK_CTRL, 0x77)
+    assert voz_manos.codigos_de("Ctrl+Espacio") == (voz_manos.VK_CTRL, voz_manos.VK_ESPACIO) \
+        == voz_manos.codigos_de("control+space")
     assert voz_manos.codigos_de("F8") == (0x77,) and voz_manos.codigos_de("ctrl+f8") == (voz_manos.VK_CTRL, 0x77)
 
 
@@ -100,7 +101,7 @@ def test_ctrl_espacio_pide_las_dos_teclas_y_a_asia_delante(monkeypatch):
     monkeypatch.setattr(voz_manos, "_abajo", lambda c: c in abajo)
     monkeypatch.setattr(voz_manos, "en_foco", lambda ventana: delante[0])
     monkeypatch.setattr(voz_manos.sys, "platform", "win32")
-    pulsada = voz_manos.tecla_pulsada(None)
+    pulsada = voz_manos.tecla_pulsada("ctrl+espacio")
     assert not pulsada()
     abajo.add(voz_manos.VK_ESPACIO)
     assert not pulsada()                                        # espacio solo no vale
@@ -119,7 +120,7 @@ def test_los_comandos_piden_tu_si_y_la_tecla_la_pones_tu(tmp_path):
     SettingsManager.set_overrides({"asia_2_x": True, voz_manos.TECLA: "F13"})
     assert cableado.comando(brain, "/pulsar on") == voz_manos.SIN_TECLA
     SettingsManager.set_overrides({"asia_2_x": True})
-    assert "Activado" in cableado.comando(brain, "/pulsar on")              # sin tecla en settings: Ctrl+Espacio
+    assert "Activado" in cableado.comando(brain, "/pulsar on")              # sin tecla en settings: Ctrl+F8
     assert "Activado" in cableado.comando(brain, "/conversacion on")
     assert brain.settings.get(voz_manos.CONVERSACION) is True
     assert "Apagado" in cableado.comando(brain, "/conversacion off")

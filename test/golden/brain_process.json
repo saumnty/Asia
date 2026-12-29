@@ -73,7 +73,7 @@
  "forget_confirmado": {
   "results": [
    "¿Borro «color»? s/N\n\n[Se borraría: color = azul]",
-   "Listo. Olvidé el dato: color."
+   "Lista. Olvidé el dato: color."
   ],
   "events": [
    [

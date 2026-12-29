@@ -108,7 +108,7 @@ class ConfidentialActions:
         if name == "session_off":
             router.pending_session = False
             exportable_en_sesion(False)
-            return "Listo: nada de lo que tecleas sale a un proveedor externo sin tu sí en cada envío."
+            return "Lista: nada de lo que tecleas sale a un proveedor externo sin tu sí en cada envío."
 
         if name == "local":
             set_session(confidential_mode=LOCAL_MODE)
@@ -166,7 +166,7 @@ class ConfidentialActions:
 
         exportable_en_sesion(True)
         puente.resuelto("enviar", "sesion", True, etiquetas=frozenset({"usuario"}), settings=getattr(self, "settings", None))
-        return 'Listo: lo que tecleas puede salir a un proveedor externo hasta que cierres Asia. "no permitir envíos" lo quita.'
+        return 'Lista: lo que tecleas puede salir a un proveedor externo hasta que cierres Asia. "no permitir envíos" lo quita.'
 
     def prepare_send(self, router):
         """"envía esto a Gemini". Con el flag asia_2_0, una regla prohibido o el modo local lo paran ya al

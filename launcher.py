@@ -719,6 +719,19 @@ def start_talk_key(voice, read, brain):
     return voz_manos.VigiaTecla(pulsada, lambda: read.interrupt(TALK_LINE)).start() if pulsada else None
 
 
+def note_talk_key(brain, line):
+    """Con /pulsar encendido: si tras varias líneas escritas la tecla no se vio nunca, se avisa una vez."""
+    from core.x2 import voz_manos
+
+    if line == TALK_LINE:
+        brain.talk_key_seen = True
+    elif line and line.strip() and line not in (WAKE_LINE, WINDOW_LINE) and not getattr(brain, "talk_key_seen", False):
+        brain.lines_without_talk_key = getattr(brain, "lines_without_talk_key", 0) + 1
+
+        if brain.lines_without_talk_key == voz_manos.SIN_VER_TRAS:
+            print(voz_manos.aviso_sin_tecla(brain.settings.get(voz_manos.TECLA)), file=sys.stderr)
+
+
 def awaiting_confirmation(brain) -> bool:
     """Si algo espera un «sí»: entonces no se escucha solo (una voz de la sala no puede aprobar nada)."""
     from core import paths
@@ -743,7 +756,7 @@ def follow_up(brain, voice, turns, correction, quiet=False):
 
     try:
         heard = voz_manos.escuchar_seguido(voice, lambda: bool(correction) or awaiting_confirmation(brain),
-                                           enter_pressed)
+                                           enter_pressed, espera=voz_manos.espera_seguida(brain.settings))
     except KeyboardInterrupt:
         stop_speaking(voice)
         return None
@@ -1325,8 +1338,11 @@ class ReminderWatcher:
     """B2: cada 30 s, los recordatorios que toquen (brain.reminder_tick, solo con el flag asia_2_0). Si se está
     esperando a que escribas, se muestran al momento; si no, al volver al prompt."""
 
-    def __init__(self, brain, interval, show=print, reloj=None):
+    def __init__(self, brain, interval, show=print, reloj=None, voice=None):
         self.brain, self.interval, self.show = brain, interval, show
+        # voice() -> la sesión de voz si los avisos se dicen en voz alta ahora; None, solo se escriben.
+        self.voice, self.to_say, self.speaker_thread = voice, [], None
+        self.held = False                   # el modo silencioso retuvo algo: al salir se mira enseguida
         self.reloj = reloj                  # un reloj simulado en las pruebas; sin él, la hora real
         self.notices, self.lock = [], threading.Lock()
         self.waiting = False
@@ -1366,15 +1382,62 @@ class ReminderWatcher:
             self.flush()
 
     def flush(self):
-        """Muestra lo pendiente. En modo silencioso se guarda: la terminal puede estar compartida."""
+        """Muestra lo pendiente (y lo dice, con la voz activada). En modo silencioso se guarda: la terminal puede
+        estar compartida; al salir de él se mira en el momento lo que venció mientras tanto."""
         if getattr(self.brain, "silent", lambda: False)():
+            self.held = True
             return
+
+        if self.held:
+            self.held = False
+            self.once()
 
         with self.lock:
             notices, self.notices = self.notices, []
 
         for notice in notices:
             self.show(f"\n{notice}")
+
+        if notices and self.voice is not None:
+            self.say(notices)
+
+    def say(self, notices):
+        """En otro hilo y solo mientras se espera tu mensaje: así no corta una respuesta ni suena mientras escucha."""
+        with self.lock:
+            self.to_say += [str(notice) for notice in notices]
+
+            if self.speaker_thread is None or not self.speaker_thread.is_alive():
+                self.speaker_thread = threading.Thread(target=self.speak_pending, name="asia-avisos-voz", daemon=True)
+                self.speaker_thread.start()
+
+    def speak_pending(self):
+        while not self.stopping.is_set():
+            with self.lock:
+                if not self.to_say:
+                    self.speaker_thread = None
+                    return
+
+            voice = self.voice() if self.waiting else None
+
+            if self.waiting and voice is None:          # sin voz: ya están escritos
+                with self.lock:
+                    self.to_say.clear()
+
+                continue
+
+            if voice is None or voice.speaking:
+                self.stopping.wait(0.1)
+                continue
+
+            with self.lock:
+                text, self.to_say = " ".join(self.to_say), []
+
+            try:
+                reading = voice.start_reading()
+                reading.finish(text)
+                reading.wait()
+            except Exception as error:
+                print(f"No pude decir el aviso en voz alta: {type(error).__name__}", file=sys.stderr)
 
     def stop(self):
         self.stopping.set()
@@ -1386,7 +1449,7 @@ REMINDERS_FAILED = ("Los recordatorios fallaron ({}): puede que alguno no haya s
                     "revisa data/programacion/programados.json.")
 
 
-def start_reminder_watcher(brain, read=None):
+def start_reminder_watcher(brain, read=None, voice=None):
     from core import flag_2x
 
     if not hasattr(brain, "reminder_tick") or not (puente.activo(getattr(brain, "settings", None))
@@ -1394,7 +1457,7 @@ def start_reminder_watcher(brain, read=None):
         return None
 
     # Con el prompt de prompt_toolkit, los avisos salen por encima de él y quedan en el historial.
-    return ReminderWatcher(brain, REMINDER_INTERVAL, show=getattr(read, "print_above", print)).start()
+    return ReminderWatcher(brain, REMINDER_INTERVAL, show=getattr(read, "print_above", print), voice=voice).start()
 
 
 def forget_delegate_sessions(brain):
@@ -1486,7 +1549,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
         if aviso := cableado.arrancar(brain):
             print(aviso)
     watcher = start_hide_watcher(brain)
-    reminders = start_reminder_watcher(brain, read)
+    reminders = start_reminder_watcher(
+        brain, read, voice=lambda: voice if voice_enabled(brain.settings) and not brain.settings.get(SILENT_SETTING) else None)
     forget_delegate_sessions(brain)
 
     try:
@@ -1605,6 +1669,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                         if user != TALK_LINE and hasattr(read, "discard"):
                             read.discard(TALK_LINE)
 
+                        note_talk_key(brain, user)
+
             # Llegó algo de la ventanita (o se cerró): se atiende al empezar la vuelta.
             if block is None and user == WINDOW_LINE:
                 continue
@@ -1624,9 +1690,11 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                     print("Hay algo por confirmar: contesta escribiendo o con Enter.", file=sys.stderr)
                     continue
 
-                print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
+                def escuchando():
+                    print("Escuchando mientras mantienes la tecla…", file=sys.stderr, flush=True)
 
                 if brain.settings.get(voz_manos.PRUEBA):
+                    escuchando()
                     # /pulsar prueba: se mide la pulsación y se muestra, sin enviar nada al cerebro.
                     try:
                         print(voz_manos.prueba_de_pulsacion(voice, brain), file=sys.stderr)
@@ -1640,12 +1708,17 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 heard, failed = None, False
 
                 try:
-                    heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain), nativo=bool(brain.settings.get(voz_manos.NATIVO)))
+                    heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain), nativo=bool(brain.settings.get(voz_manos.NATIVO)),
+                                                      al_abrir=escuchando)
                 except Exception as e:
                     failed = True
                     print(f"No pude escuchar: {e}", file=sys.stderr)
                 finally:
-                    voz_manos.vaciar_teclado()      # la repetición de Ctrl+Espacio no debe llegar al siguiente mensaje
+                    voz_manos.vaciar_teclado()      # la repetición de la tecla no debe llegar al siguiente mensaje
+
+                # None: la tecla ya no está o hay otra ventana delante; no se abrió el micrófono y no hay nada que decir.
+                if heard is None and not failed:
+                    continue
 
                 if heard is None or not heard.text:
                     if not failed:
@@ -1795,6 +1868,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
             watcher.stop()
 
         if reminders is not None:
+            reminders.voice = None          # lo que quedara por mostrar se escribe; al salir ya no se lee
+            reminders.flush()
             reminders.stop()
 
         if getattr(brain, "pending_permiso", None) is not None:

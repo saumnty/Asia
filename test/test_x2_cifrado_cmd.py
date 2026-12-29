@@ -83,7 +83,7 @@ def test_cifra_deja_el_original_y_comprueba(tmp_path, carpeta):
     teclado = Teclado(CLAVE, CLAVE)
     brain = cerebro(tmp_path, carpeta, teclado, Si(no_a=("Borro",)))
     salida = correr(brain, f"/cifra {ruta}")
-    assert "Listo: nota.txt.asiacif" in salida and "Comprobé que se abre" in salida and "no hay forma de recuperarlo" in salida
+    assert "Lista: nota.txt.asiacif" in salida and "Comprobé que se abre" in salida and "no hay forma de recuperarlo" in salida
     assert "El original se queda" in salida and ruta.read_bytes() == b"mi nota privada"
     assert (carpeta / "nota.txt.asiacif").exists() and cifrado.es_cifrado(carpeta / "nota.txt.asiacif")
     assert len(teclado.mensajes) == 2                                   # la contraseña se pidió dos veces, oculta
@@ -240,14 +240,14 @@ def test_ruta_inexistente_o_de_red(tmp_path, carpeta):
 def test_ruta_relativa_se_busca_en_la_carpeta_de_trabajo(tmp_path, carpeta):
     nuevo(carpeta)
     brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), Si(no_a=("Borro",)))
-    assert "Listo" in correr(brain, "/cifra nota.txt")
+    assert "Lista" in correr(brain, "/cifra nota.txt")
 
 
 def test_funciona_en_modo_local(tmp_path, carpeta):
     ruta = nuevo(carpeta)
     brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), Si(no_a=("Borro",)), modo="local",
                     settings={**ON, "confidential_mode": "local"})
-    assert "Listo" in correr(brain, f"/cifra {ruta}")
+    assert "Lista" in correr(brain, f"/cifra {ruta}")
 
 
 def test_sin_el_flag_no_hace_nada(tmp_path, carpeta):
@@ -271,7 +271,7 @@ def test_los_tres_marcan_el_turno_como_cifrado(tmp_path, carpeta):
 def test_la_frase_fija_encripta_va_sin_modelo(tmp_path, carpeta):
     nuevo(carpeta)
     brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), Si(no_a=("Borro",)))
-    assert "Listo" in correr(brain, "encripta nota.txt")
+    assert "Lista" in correr(brain, "encripta nota.txt")
     assert (carpeta / "nota.txt.asiacif").exists()
 
 
@@ -301,7 +301,7 @@ def test_descifra_ida_y_vuelta(tmp_path, carpeta):
     teclado = Teclado(CLAVE)
     brain = cerebro(tmp_path, carpeta, teclado)
     salida = correr(brain, f"/descifra {enc}")
-    assert "Listo: nota.txt (sin cifrar)" in salida and ruta.read_bytes() == b"mi nota privada" and enc.exists()
+    assert "Lista: nota.txt (sin cifrar)" in salida and ruta.read_bytes() == b"mi nota privada" and enc.exists()
     assert len(teclado.mensajes) == 1 and CLAVE not in salida
     assert [e.tipo for e in brain.diario_deshacer.pending()] == ["crear"]
     assert CLAVE.encode() not in todo_el_disco(tmp_path) + (tmp_path / "logs" / "cifrado.jsonl").read_bytes()
@@ -415,7 +415,7 @@ def test_recordar_se_detiene_al_acertar(tmp_path, carpeta, monkeypatch):
     teclado = Teclado("no es", "tampoco", CLAVE, "no deberia pedirse")
     salida = correr(cerebro(tmp_path, carpeta, teclado), f"/descifra {enc} --recordar")
     assert vistas == ["no es", "tampoco", CLAVE] and len(teclado.mensajes) == 3
-    assert "Listo" in salida and ruta.read_bytes() == b"mi nota privada"
+    assert "Lista" in salida and ruta.read_bytes() == b"mi nota privada"
 
 
 def test_recordar_termina_con_una_vacia(tmp_path, carpeta, monkeypatch):
@@ -439,7 +439,7 @@ def test_recordar_prueba_primero_el_llavero(tmp_path, carpeta, monkeypatch):
     vistas.clear()
     salida = correr(brain, f"/descifra {enc} --recordar")
     # La maestra abre el llavero; luego solo sus contraseñas (por etiqueta: «buena» va antes que «vieja»); nada más.
-    assert "Listo" in salida and vistas == [MAESTRA, CLAVE] and len(teclado.mensajes) == 1
+    assert "Lista" in salida and vistas == [MAESTRA, CLAVE] and len(teclado.mensajes) == 1
 
 
 # ------------------------------------------------------------ /llavero
@@ -501,14 +501,14 @@ def test_cifra_con_llavero_guarda_la_contrasena_y_descifra_la_usa(tmp_path, carp
     teclado = Teclado(MAESTRA, MAESTRA, CLAVE, CLAVE)
     brain = cerebro(tmp_path, carpeta, teclado, Si(no_a=("Borro",)))
     salida = correr(brain, f"/cifra {ruta} --llavero facturas")
-    assert "Listo" in salida and "etiqueta «facturas»" in salida and brain.llavero.obtener("facturas") == CLAVE
+    assert "Lista" in salida and "etiqueta «facturas»" in salida and brain.llavero.obtener("facturas") == CLAVE
     assert brain.llavero.etiquetas() == [("facturas", ["nota.txt"])]
     ruta.unlink()
     brain.llavero.cerrar()
     teclado2 = Teclado(MAESTRA)
     brain.pedir_contrasena = teclado2
     salida = correr(brain, f"/descifra {carpeta / 'nota.txt.asiacif'} --llavero facturas")
-    assert "Listo" in salida and ruta.read_bytes() == b"mi nota privada" and len(teclado2.mensajes) == 1
+    assert "Lista" in salida and ruta.read_bytes() == b"mi nota privada" and len(teclado2.mensajes) == 1
     assert CLAVE not in salida
 
 
@@ -537,7 +537,7 @@ def test_una_ruta_con_la_palabra_clave_no_se_confunde_con_contrasena(tmp_path, c
     d.mkdir()
     (d / "clave.txt").write_bytes(b"x")
     brain = cerebro(tmp_path, carpeta, Teclado(CLAVE, CLAVE), Si(no_a=("Borro",)))
-    assert "Listo" in correr(brain, f'/cifra "{d / "clave.txt"}"')
+    assert "Lista" in correr(brain, f'/cifra "{d / "clave.txt"}"')
 
 
 def test_no_borra_el_original_si_cambio_mientras_esperaba(tmp_path, carpeta):

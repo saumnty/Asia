@@ -255,5 +255,5 @@ def crear(brain, pedido: Pedido, engine, ask=None, carpeta: Path | None = None) 
     if not resultado.ok:
         return f"No creé el archivo: {resultado.mensaje}"
 
-    return (f"Listo: creé {resultado.ruta.name} en {resultado.ruta.parent}. No toqué ningún otro archivo; "
+    return (f"Lista: creé {resultado.ruta.name} en {resultado.ruta.parent}. No toqué ningún otro archivo; "
             "ábrelo cuando quieras.")

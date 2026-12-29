@@ -184,6 +184,7 @@ class Almacen:
         self.ruta = Path(ruta or paths.SCHEDULE_FILE)
         self.error: str | None = None
         self.apartados: list = []          # entradas mal formadas: se conservan sin procesar
+        self.ultimo_id = 0                 # el último número dado: un aviso nuevo no repite el de uno que ya sonó
 
     def cargar(self) -> list[Programado]:
         if not self.ruta.exists():
@@ -202,6 +203,8 @@ class Almacen:
                 except EntradaApartada:
                     apartados.append(d)
             self.apartados = apartados
+            guardado = datos.get("ultimo_id")
+            self.ultimo_id = max([guardado if isinstance(guardado, int) else 0, *(int(p.id) for p in lista if p.id.isdigit())])
             return lista
         except (OSError, ValueError, KeyError, TypeError) as exc:
             destino = self.ruta.with_name(self.ruta.name + ".roto")
@@ -216,7 +219,9 @@ class Almacen:
 
     def guardar(self, lista: list[Programado]):
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
-        write_json_atomic(self.ruta, {"programados": [p.a_dict() for p in lista] + list(self.apartados)})
+        self.ultimo_id = max([self.ultimo_id, *(int(p.id) for p in lista if p.id.isdigit())])
+        write_json_atomic(self.ruta, {"programados": [p.a_dict() for p in lista] + list(self.apartados),
+                                      "ultimo_id": self.ultimo_id})
 
 
 # ---------------------------------------------------------------- programador
@@ -266,7 +271,7 @@ class Programador:
 
         with _CANDADO:
             lista = self.almacen.cargar()
-            nuevo_id = str(1 + max([int(p.id) for p in lista if p.id.isdigit()] or [0]))
+            nuevo_id = str(1 + max([self.almacen.ultimo_id, *(int(p.id) for p in lista if p.id.isdigit())]))
             p = Programado(nuevo_id, "accion" if accion else "recordatorio", texto, cuando[0], cuando[1],
                            tuple(accion) if accion else None, ahora)
             if propia:

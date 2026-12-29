@@ -68,7 +68,7 @@ def test_listar_y_ver_no_muestran_valores_de_credenciales(engine):
 def test_crear_guarda_un_bot_sin_credenciales_y_con_un_solo_permiso(engine, tmp_path):
     b = brain()
     r = br.comando_bots(b, "crear tutor | profesor de mates | Explica paso a paso, sin dar la respuesta final.", engine, si)
-    assert "Listo" in r
+    assert "Lista" in r
     nuevo = br.buscar(b.settings, "tutor")
     assert nuevo.rol == "profesor de mates" and nuevo.credenciales == {} and nuevo.permisos == {"redactar"}
     assert "Ya existe" in br.comando_bots(b, "crear tutor | x | y", engine, si)

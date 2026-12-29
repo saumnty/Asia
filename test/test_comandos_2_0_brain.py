@@ -130,5 +130,5 @@ def test_las_confirmaciones_de_1_0_no_cambian_de_frase_con_el_flag(brain):
     brain.intent_engine.detect = lambda text, model=None: {"action": "forget", "params": {"key": "color"}}
 
     assert brain.process("olvida color").startswith("¿Borro «color»? s/N")
-    assert brain.process("sí") == "Listo. Olvidé el dato: color."
+    assert brain.process("sí") == "Lista. Olvidé el dato: color."
     assert SettingsManager().get("asia_2_0") is True

@@ -58,7 +58,7 @@ CHAT_RULES = (
     "Responde en 2 a 5 frases, salvo que el usuario pida más detalle (a fondo, con detalle, "
     "ejemplos, paso a paso): entonces extiéndete lo necesario.\n"
     "No inventes datos concretos: cifras, fechas, nombres propios ni citas. Si no estás seguro de "
-    'uno, dilo ("no estoy seguro") en lugar de rellenar. Explicar un tema a fondo o poner un '
+    'uno, dilo ("no estoy segura") en lugar de rellenar. Explicar un tema a fondo o poner un '
     "ejemplo ilustrativo no es inventar: hazlo cuando te lo pidan.\n"
     "Solo si te preguntan por un resultado, un campeón, unas elecciones o una noticia concreta que puede "
     "ser posterior a tu entrenamiento, di que no lo sabes en vez de adivinarlo. Explicar un concepto "

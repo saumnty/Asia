@@ -828,7 +828,7 @@ def comando_avisos(brain, resto, engine, ask, duet: Duet | None = None) -> str:
             return str(error)
 
         if guardado.estado == "activo":
-            return f"Listo: vigía #{guardado.id} activo. Primera búsqueda {guardado.proxima:%d/%m %H:%M}."
+            return f"Lista: vigía #{guardado.id} activo. Primera búsqueda {guardado.proxima:%d/%m %H:%M}."
 
         return (f"Guardé el vigía #{guardado.id} sin aprobar: no busca nada hasta que escribas "
                 f"/avisos aprobar {guardado.id}.\n{propuesta_texto(guardado)}")

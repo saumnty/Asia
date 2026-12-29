@@ -55,8 +55,11 @@ def prompt_date(with_zone: bool = True) -> str:
     """Lo que el chat le dice al modelo en cada turno: sin esto inventaba la fecha."""
     moment = now()
     zone = f" (hora de {zone_name(moment)})" if with_zone else ""
+    # El modelo llamaba «Año Nuevo» al último día del año.
+    new_year = "El 31 de diciembre es Nochevieja (fin de año); Año Nuevo es el 1 de enero.\n" \
+        if moment.month in (12, 1) else ""
     return (
-        f"{spoken_date(moment)[:-1]}, {moment:%H:%M}{zone}.\n"
+        f"{spoken_date(moment)[:-1]}, {moment:%H:%M}{zone}.\n{new_year}"
         "Para fecha u hora usa SOLO ese dato; nunca digas que no tienes acceso al reloj; tu conocimiento "
         "puede ser viejo, pero la fecha de arriba es la real."
     )

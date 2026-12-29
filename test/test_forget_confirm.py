@@ -44,7 +44,7 @@ def test_pregunta_antes_de_borrar_y_muestra_que_se_borra(brain):
 def test_con_un_si_borra(brain, yes):
     brain.process("olvida color")
 
-    assert brain.process(yes) == "Listo. Olvidé el dato: color."
+    assert brain.process(yes) == "Lista. Olvidé el dato: color."
     assert stored(brain) == {"perro": "Toby"}
     assert brain.last_action == "forget"
 
@@ -61,7 +61,7 @@ def test_sin_respuesta_lo_conserva_y_la_pregunta_se_olvida(brain):
     brain.process("olvida color")
 
     # Otra cosa en vez de un sí o un no: se atiende normal y el dato se queda.
-    assert brain.process("cuéntame un chiste") != "Listo. Olvidé el dato: color."
+    assert brain.process("cuéntame un chiste") != "Lista. Olvidé el dato: color."
     assert stored(brain)["color"] == "azul"
 
     # Un "sí" más tarde ya no borra nada: la pregunta valía solo para el mensaje siguiente.
@@ -100,5 +100,5 @@ def test_cada_pregunta_es_la_ultima(brain):
     brain.process("olvida color")
     brain.process("olvida perro")
 
-    assert brain.process("sí") == "Listo. Olvidé el dato: perro."
+    assert brain.process("sí") == "Lista. Olvidé el dato: perro."
     assert stored(brain) == {"color": "azul"}

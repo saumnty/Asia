@@ -85,7 +85,7 @@ class Comandos2Actions:
             puente.wikipedia_en_sesion(False)
             fija = puente.wikipedia_sin_preguntar(getattr(self, "settings", None))
             return ("Quité tu sí de esta sesión, pero tu settings.json deja Wikipedia libre (web.wikipedia_sin_preguntar: true); eso solo lo cambias tú."
-                    if fija else "Listo: Wikipedia no se consulta sin tu sí.")
+                    if fija else "Lista: Wikipedia no se consulta sin tu sí.")
 
         if palabras != ["sesion"]:
             estado = "libre, sin preguntar" if puente.wikipedia_sin_preguntar(getattr(self, "settings", None)) else "no se consulta sin tu sí"
@@ -101,7 +101,7 @@ class Comandos2Actions:
             return "No: Wikipedia sigue preguntando cada vez."
 
         puente.wikipedia_en_sesion(True)
-        return "Listo: Wikipedia queda libre hasta que cierres Asia (/wikipedia no lo quita)."
+        return "Lista: Wikipedia queda libre hasta que cierres Asia (/wikipedia no lo quita)."
 
     def run_saber(self, text, engine, ask) -> str:
         from core import conocimiento

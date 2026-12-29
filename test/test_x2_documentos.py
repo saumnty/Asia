@@ -76,7 +76,7 @@ def test_crea_el_excel_en_la_carpeta_y_dice_donde(tmp_path):
     respuesta = cableado.documento(cerebro(tmp_path, modelo), "crea un Excel con 3 frutas y sus precios")
 
     archivo = tmp_path / "documentos" / "3_frutas_y_sus_precios.xlsx"
-    assert "Listo" in respuesta and "3_frutas_y_sus_precios.xlsx" in respuesta and archivo.exists()
+    assert "Lista" in respuesta and "3_frutas_y_sus_precios.xlsx" in respuesta and archivo.exists()
     hoja = openpyxl.load_workbook(archivo).active
     assert [[c.value for c in f] for f in hoja.iter_rows()] == FRUTAS["filas"]
     assert "3 frutas" in modelo.prompts[0]                       # el modelo ve el pedido
@@ -89,7 +89,7 @@ def test_crea_el_word(tmp_path):
     respuesta = cableado.documento(cerebro(tmp_path, Modelo(CARTA)), "crea un Word con una carta de aviso")
 
     documento = docx.Document(tmp_path / "documentos" / "carta_de_aviso.docx")
-    assert "Listo" in respuesta and "Hola." in [p.text for p in documento.paragraphs]
+    assert "Lista" in respuesta and "Hola." in [p.text for p in documento.paragraphs]
     assert documento.tables[0].cell(1, 1).text == "2"
 
 
@@ -151,7 +151,7 @@ def test_si_el_modelo_devuelve_basura_reintenta_una_vez_y_no_crea_nada(tmp_path)
 def test_el_reintento_arregla_un_json_malo(tmp_path):
     modelo = Modelo({"nombre": "x", "filas": "no es una lista"}, FRUTAS)
 
-    assert "Listo" in cableado.documento(cerebro(tmp_path, modelo), "genera un csv con frutas")
+    assert "Lista" in cableado.documento(cerebro(tmp_path, modelo), "genera un csv con frutas")
     assert "no sirvió" in modelo.prompts[1]
 
 
@@ -196,7 +196,7 @@ def test_desde_brain_la_charla_ya_no_dice_que_no_puede(tmp_path):
     if respuesta == "¿Creo 3_frutas_y_sus_precios.csv? s/N":                # fuera de la carpeta de trabajo el motor pregunta una segunda vez
         respuesta = b.process("sí")
 
-    assert respuesta.startswith("Listo: creé 3_frutas_y_sus_precios.csv")
+    assert respuesta.startswith("Lista: creé 3_frutas_y_sus_precios.csv")
     assert "Manzana" in (tmp_path / "documentos" / "3_frutas_y_sus_precios.csv").read_text(encoding="utf-8-sig")
 
 

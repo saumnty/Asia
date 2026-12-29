@@ -65,7 +65,7 @@ def test_la_bitacora_de_las_pruebas_no_es_la_real(tmp_path):
 def test_forget_con_un_si_queda_anotado_sin_el_dato(brain):
     assert brain.process("olvida color").startswith("¿Borro «color»? s/N")
     assert bitacora() == []                                   # preguntar no anota nada: lo anota la respuesta
-    assert brain.process("sí") == "Listo. Olvidé el dato: color."
+    assert brain.process("sí") == "Lista. Olvidé el dato: color."
 
     entry = ultima()
     assert (entry["herramienta"], entry["accion"], entry["nivel"]) == ("asia", "forget", "escribir")
@@ -103,7 +103,7 @@ def test_la_respuesta_dicha_queda_como_voz(brain):
 def test_un_brain_de_prueba_sin_ajustes_no_se_rompe():
     falso = SimpleNamespace(memory=SimpleNamespace(forget=lambda key: True, remember=lambda key, value: None))
 
-    assert MemoryActions.forget_confirmation(falso, "sí", "color") == "Listo. Olvidé el dato: color."
+    assert MemoryActions.forget_confirmation(falso, "sí", "color") == "Lista. Olvidé el dato: color."
     assert MemoryActions.handle_remember(falso, "", {"key": "a", "value": "b"}).startswith("Entendido.")
     assert ultima()["decision"] == "preguntar→si"
 

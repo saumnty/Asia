@@ -44,7 +44,7 @@ def test_breve_por_defecto():
     assert system.startswith(SYSTEM_PROMPT + "\n\n" + CHAT_RULES)
     assert "2 a 5 frases" in system
     assert "No inventes datos concretos: cifras, fechas, nombres propios ni citas." in system
-    assert "no estoy seguro" in system and "Explicar un tema a fondo o poner un ejemplo ilustrativo no es inventar" in system
+    assert "no estoy segura" in system and "Explicar un tema a fondo o poner un ejemplo ilustrativo no es inventar" in system
 
 
 @pytest.mark.parametrize(

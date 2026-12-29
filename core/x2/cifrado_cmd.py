@@ -266,7 +266,7 @@ def comando_cifra(brain, resto, engine, ask) -> str:
             aviso_llavero = f" No pude guardarla en el llavero ({error}): apúntala tú, porque sin ella no se abre."
 
     clave = None
-    resumen = (f"Listo: {hecho.destino.name} ({_tamano(hecho.tamano)}). Comprobé que se abre con tu contraseña.{aviso_llavero} "
+    resumen = (f"Lista: {hecho.destino.name} ({_tamano(hecho.tamano)}). Comprobé que se abre con tu contraseña.{aviso_llavero} "
                f"{AVISO_OLVIDO}")
     return resumen + _ofrecer_borrar(brain, engine, ask, ruta, hecho, quien, huella_original)
 
@@ -386,7 +386,7 @@ def comando_descifra(brain, resto, engine, ask) -> str:
                     candidatas=probadas if "recordar" in banderas else None)
     journal = _diario(brain)
     journal.record_write(journal.new_id(), hecho.destino, False, origen="asia")
-    return (f"Listo: {hecho.destino.name} (sin cifrar) quedó al lado. El .asiacif se queda. Ahora ese archivo está en claro: "
+    return (f"Lista: {hecho.destino.name} (sin cifrar) quedó al lado. El .asiacif se queda. Ahora ese archivo está en claro: "
             "bórralo cuando termines. /deshacer lo quita.")
 
 

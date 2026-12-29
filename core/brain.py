@@ -32,6 +32,7 @@ from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmat
 from tools.app_tool import AppTool
 from core.provenance import USUARIO, Fragment, current_fragments, record, request_sources
 from core.rag.library import Library
+from core.rag.tokens import without_accents
 # wants_synthesis y wants_unverified se importan desde aquí en las pruebas.
 from core.actions.sandbox import RUN_CANCEL_PHRASES, RUN_CONFIRM_PHRASES, SandboxActions, normalized_command
 from core.actions.review import ReviewActions, wants_synthesis, wants_unverified  # noqa: F401
@@ -158,7 +159,18 @@ DIRECT_TOOL_ACTIONS = [
 SEGUIDA_ACTIONS = frozenset({
     "chat", "show_time", "recall", "read_file", "read_file_preview", "explain_file", "summarize_file", "list_folder",
     "search_files", "search_text", "search_project_rag", "open_app",
+    "list_tasks", "list_sources", "show_glossary", "show_active_project", "show_pending_change", "ask_project_memory",
+    "find_references", "find_dependencies",
 })
+# Las que buscan algo: con una pregunta de seguimiento («¿y eso?») el tema lo tiene la charla, no la búsqueda.
+SEGUIDA_LOOKUPS = frozenset({"recall", "search_text", "search_files", "search_project_rag"})
+# Verbos que piden cambiar, ejecutar o enviar algo. Sin ninguno, una frase que el clasificador tomó por un cambio es
+# charla: se contesta en vez de negarse (en los dos casos no se hace nada).
+PIDE_CAMBIO = re.compile(
+    r"\b(?:(?:guard|anot|apunt|borr|elimin|olvid|recuerd|acuerd|cre|gener|escrib|agreg|anad|cierr|marc|cambi|ejecut|"
+    r"corr|aplic|cancel|confirm|refactoriz|mejor|index|actualiz|envi|mand|instal|descarg|muev|renombr|modific|quit|"
+    r"activ|desactiv|program|public|sustitu|reemplaz|arregl|corrig)(?:a|e|ar|er|ir)(?:me|te|nos|le|se)?(?:lo|la|los|las)?"
+    r"|(?:pon|haz)(?:me|le)?(?:lo|la|los|las)?)\b")
 SOLO_LLAMANDO = "En la conversación seguida no hago cambios: di «Oye Asia» o pulsa Enter y repítelo."
 
 # Frases exactas (en minúsculas, sin puntuación final) que no necesitan al
@@ -392,7 +404,8 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         self.last_action = None
 
         if puente.via_actual() == puente.SEGUIDA and (
-                confidential_command(text) or model_command(text) or puente.pide_deshacer(text, self.settings)
+                confidential_command(text) or (model_command(text) or ("show",))[0] != "show"
+                or puente.pide_deshacer(text, self.settings)
                 or self.cambio_fijo_en_seguida(text)):
             return SOLO_LLAMANDO
         previous = self.remember_said(text)
@@ -686,6 +699,13 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         # "color_favorito: amarillo") y "¿qué sabes de mí?" a recall del nombre.
         if action == "recall" and not is_recall(text):
             action = "chat"
+
+        # Conversación seguida: «no hago cambios» solo si la frase pide uno.
+        if puente.via_actual() == puente.SEGUIDA and action != "chat" \
+                and not PIDE_CAMBIO.search(without_accents(str(text).lower())) \
+                and (action not in SEGUIDA_ACTIONS or action in SEGUIDA_LOOKUPS and pregunta_general.is_follow_up(text)):
+            self.last_action = "chat"
+            return None
 
         self.last_action = action if action in self.HANDLERS or action in DIRECT_TOOL_ACTIONS else "chat"
 
