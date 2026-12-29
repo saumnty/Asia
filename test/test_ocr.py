@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 import launcher
 from config.settings_manager import SettingsManager
+from core import flag_2x
 from core import ocr
 from core.attachments import extract_attachments
 from core.session import Session
@@ -110,4 +111,5 @@ def test_el_texto_de_la_imagen_es_adjunto_y_no_sale(pasting):
     router = brain.provider_router
     assert router.providers["gemini"].received == []
     assert "ZeroDivisionError" in router.providers["ollama"].received[-1][-1]["content"]
-    assert "adjunto" in router.history_labels
+    # Con asia_2_x lo leído de una imagen lleva «imagen», más estricta que «adjunto»: tampoco sale.
+    assert ("imagen" if flag_2x.activo(brain.settings) else "adjunto") in router.history_labels
