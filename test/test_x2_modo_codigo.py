@@ -174,8 +174,8 @@ def test_el_local_nunca_lee_lo_protegido(banco):
     recibido = []
     banco.local = lambda mensajes: recibido.append(mensajes) or "No tengo ese archivo."
     m = abrir(banco)
-    m.pedido("explica qué hace .env y config/settings.json")
-    assert "secreta" not in recibido[0][1]["content"]
+    assert "protegido" in m.pedido("explica qué hace .env y config/settings.json") and not recibido
+    assert m._archivos_nombrados(estado(banco), "explica .env y config/settings.json") == {}      # ni aunque llegara al modelo
 
 
 def test_cambio_local_muestra_el_diff_pide_si_escribe_y_se_deshace(banco):

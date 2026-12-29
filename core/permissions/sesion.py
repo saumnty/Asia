@@ -26,6 +26,10 @@ from core.session import Session
 
 MAX_S = 600          # una pregunta de hace más de 10 minutos ya no vale
 STOP_WAIT = 5        # lo más que se espera a que termine un hilo cancelado
+INSISTIR = frozenset({"codigo"})     # preguntas que, ante algo que no es sí ni no, se repiten en vez de soltar el mensaje a la charla
+MAX_REPETIR = 2
+REPITO = "No entendí un «sí» ni un «no», así que todavía no hice nada. {pregunta} (responde sí o no)"
+SIN_RESPUESTA = ("No entendí tu respuesta: lo dejo como «no» y no hice nada. Vuelve a pedirlo si lo quieres.")
 STALE = "Esa pregunta ya no vale: vuelve a pedirlo."
 BUSY = "Todavía estoy terminando lo anterior. Inténtalo en un momento."
 
@@ -43,6 +47,7 @@ class Pregunta:
     creada: float
     corrida: "Corrida"
     engine: PermissionEngine
+    repetida: int = 0
 
 
 @dataclass
@@ -259,6 +264,14 @@ class SesionPermisos:
         parsed = parse_answer(texto) if via in USER_VIAS else None
 
         if parsed is None:
+            if via in USER_VIAS and self._insiste(pregunta, texto):
+                if pregunta.repetida >= MAX_REPETIR:
+                    self.olvidar(pregunta)
+                    return Turno(SIN_RESPUESTA)
+
+                pregunta.repetida += 1
+                return Turno(REPITO.format(pregunta=pregunta.texto.split("\n", 1)[0]), pregunta)
+
             self.olvidar(pregunta)
             return None
 
@@ -272,6 +285,14 @@ class SesionPermisos:
             return Turno(problema)
 
         return pregunta.corrida.responder(texto, via)
+
+    def _insiste(self, pregunta: Pregunta, texto) -> bool:
+        """¿Se repite la pregunta? Solo las de INSISTIR, mientras sigan vivas; un comando «/» sigue su camino."""
+        decision = pregunta.engine.pending
+
+        return (not str(texto or "").lstrip().startswith("/") and decision is not None and decision.id == pregunta.id
+                and decision.request.herramienta in INSISTIR and pregunta.corrida is self.corrida
+                and pregunta.corrida.pregunta is pregunta and self.clock() - pregunta.creada <= MAX_S)
 
     def _problema(self, pregunta: Pregunta, si: bool) -> str:
         """Por qué la respuesta no se puede aplicar, o ""."""

@@ -65,6 +65,9 @@ DIFICIL = re.compile(r"\b(?:refactor\w*|reestructur\w*|migr\w+|implement\w+|dise
                      r"(?:agreg|a[nñ]ad|cre)\w+ (?:un|una|el|la) (?:funci[oó]n|funcionalidad|feature|caracter[ií]stica|endpoint|clase|m[oó]dulo|servicio|api))\b", re.I)
 RUTA = re.compile(r"[\w.\\/-]+\.[A-Za-z0-9]{1,6}")
 BLOQUE = re.compile(r"=== ARCHIVO: (.+?) ===\r?\n(.*?)\r?\n=== FIN ===", re.S)
+# «sin tocar .env», «no modifiques config/x ni memory/y»: nombrar algo para dejarlo fuera no es pedir que se toque.
+NEGADO = re.compile(r"(?i)\b(?:sin (?:tocar|modificar|cambiar|editar|leer)|no (?:toques|modifiques|cambies|edites|leas)|excepto|salvo)\s+"
+                    r"(?:[\w.\\/-]+\s*(?:,|\by\b|\bni\b)\s*)*(?:(?:el|la|los|las|mi|mis|archivos?)\s+)*$")
 
 
 class ErrorModoCodigo(Exception):
@@ -93,6 +96,7 @@ class Estado:
     decisiones: list = field(default_factory=list)     # tus «sí/no» (no lo que opinó Claude)
     resumen_pendiente: str = ""           # va delante de la próxima tarea a Claude tras una sesión nueva
     pruebas: str = ""                     # resultado de las últimas pruebas que corrió Asia (≤600)
+    pruebas_huella: str = ""              # el estado del proyecto al que corresponden («»: ninguno aprobado)
     llamadas: int = 0
     # Lo que va con lo escrito por Asia y no con Claude: sin texto de nadie más.
 
@@ -185,9 +189,6 @@ def resumen_de(estado: Estado) -> str:
     if tocados:
         lineas.append("Archivos tocados: " + ", ".join(tocados))
 
-    if estado.pruebas:
-        lineas.append("Pruebas al cerrar: " + estado.pruebas[:200])
-
     if estado.decisiones:
         lineas.append("Tus decisiones: " + "; ".join(estado.decisiones[-5:]))
 
@@ -278,6 +279,29 @@ def _segura(rel, raiz: Path) -> str:
             return "pasa por un enlace"
 
     return ""
+
+
+def protegido_nombrado(texto, raiz: Path) -> str:
+    """El primer archivo o carpeta protegidos que el pedido nombra para tocarlos (o «»). Se mira ANTES de llamar a ningún modelo:
+    las mismas reglas que después impiden escribirlos (_segura), así no se gasta una llamada en algo que se va a rechazar."""
+    texto = str(texto or "")
+
+    for hallado in re.finditer(r"[\w.\\/~:-]+", texto):
+        nombrado = hallado[0].rstrip(".:-/\\")
+
+        if not any(c in nombrado for c in "./\\_") or NEGADO.search(texto[:hallado.start()]):
+            continue
+
+        rel = ruta_relativa(nombrado, raiz)
+
+        if delegar_hook.protegido(rel) or delegar._protegido(rel) or delegar_hook.de_agente(rel):
+            return nombrado
+
+    return ""
+
+
+def _lf(datos: bytes) -> bytes:
+    return datos.replace(b"\r\n", b"\n")
 
 
 def _texto(datos: bytes) -> str:
@@ -483,7 +507,8 @@ class ModoCodigo:
             f"- Llamadas a Claude hoy: {hoy}/{tope} (en total {e.llamadas} en esta sesión)",
             f"- Encargos: {len(e.encargos)}" + (f" · último: {e.encargos[-1].get('resultado')}" if e.encargos else ""),
             f"- Cambios tuyos sin commit que escribió Asia: {len(self._vigentes(e))}",
-            "- Pruebas: " + (e.pruebas[:120] if e.pruebas else "aún no corrí ninguna"),
+            "- Pruebas: " + ((e.pruebas[:120] + ("" if self._pruebas_vigentes(e) else " (de una versión que ya no es la actual: no se "
+                                                 "la paso a Claude)")) if e.pruebas else "aún no corrí ninguna"),
             "- Claude Code: " + ("sesión creada" if e.en_claude else "todavía no se le ha pasado nada"),
         ])
 
@@ -502,11 +527,45 @@ class ModoCodigo:
         """Las rutas que Asia escribió y SIGUEN sin commit en tu proyecto (las que /deshacer revirtió ya no cuentan). Si git no
         contesta, se queda la lista guardada (contar de más es lo seguro)."""
         try:
-            sucias = delegar.sucios(Path(e.proyecto))
+            vivas = self._sin_commit(e)
         except (delegar.DelegacionError, OSError):
             return list(e.aplicados)
 
-        return [r for r in e.aplicados if r in sucias]
+        return [r for r in e.aplicados if r in vivas]
+
+    def _ignorados(self, e: Estado, rutas) -> set:
+        """De esas rutas, las que existen en tu proyecto y git ignora (no salen en `git status`)."""
+        repo = Path(e.proyecto)
+        hay = [r for r in rutas if (repo / r).is_file()]
+
+        if not hay:
+            return set()
+
+        return set(delegar.git(repo, "-c", "core.quotePath=false", "check-ignore", "--", *hay, check=False).splitlines())
+
+    def _sin_commit(self, e: Estado) -> set:
+        """Lo que tu proyecto tiene y su HEAD no: lo sucio para git, más lo que Asia aplicó y git ignora (p. ej. un archivo nuevo que
+        cae en tu .gitignore: sin esto, la copia de trabajo lo perdía en el pedido siguiente)."""
+        sucias = delegar.sucios(Path(e.proyecto))
+        return sucias | self._ignorados(e, [r for r in e.aplicados if r not in sucias])
+
+    def _huella(self, e: Estado) -> str:
+        """El estado actual de tu proyecto (commit y contenido de lo que no está en él), o «» si no se puede saber."""
+        try:
+            repo = Path(e.proyecto)
+            h = hashlib.sha256(delegar.git(repo, "rev-parse", "HEAD").strip().encode())
+
+            for rel in sorted(self._sin_commit(e)):
+                archivo = repo / rel
+                h.update(f"\0{rel}\0".encode("utf-8", "replace"))
+                h.update(hashlib.sha256(archivo.read_bytes()).digest() if archivo.is_file() else b"-")
+        except (delegar.DelegacionError, OSError):
+            return ""
+
+        return h.hexdigest()
+
+    def _pruebas_vigentes(self, e: Estado) -> bool:
+        return bool(e.pruebas and e.pruebas_huella and e.pruebas_huella == self._huella(e))
 
     def cerrar(self) -> str:
         e = self._estado()
@@ -553,6 +612,12 @@ class ModoCodigo:
 
         if len(texto) > MAX_PEDIDO:
             return f"Tu pedido pasa de {MAX_PEDIDO} caracteres: no podrías verlo entero antes de aprobarlo. Hazlo más corto."
+
+        nombrado = protegido_nombrado(texto, Path(e.proyecto))
+
+        if nombrado:
+            return (f"No lo hago: tu pedido nombra «{nombrado}», que está protegido (claves, ajustes, memoria o configuración de agentes). "
+                    "Ni lo leo ni lo toco, y no llamé a Claude.")
 
         try:
             nivel, porque = (forzar, "lo pediste tú") if forzar else clasificar(texto)
@@ -640,9 +705,12 @@ class ModoCodigo:
 
         return vistos
 
-    def _con_local(self, e: Estado, texto):
+    def _con_local(self, e: Estado, texto, tambien=()):
         """El texto de la respuesta, o None si el local no pudo (error, vacío, formato roto o un cambio demasiado grande)."""
         leidos = self._archivos_nombrados(e, texto)
+
+        for rel in tambien:
+            leidos[rel] = (Path(e.proyecto) / rel).read_bytes()
         cuerpo = "\n".join(f'<archivo ruta="{rel}">\n{_texto(dato)[:MAX_ARCHIVO_LOCAL]}\n</archivo>' for rel, dato in leidos.items())
         mensajes = [{"role": "system", "content": SISTEMA_LOCAL},
                     {"role": "user", "content": f"Proyecto: {e.nombre}\n\n{cuerpo}\n\nPedido: {texto}".strip()}]
@@ -672,11 +740,17 @@ class ModoCodigo:
         if _segura(rel, Path(e.proyecto)):
             return None
 
-        antes = leidos.get(rel)
+        destino = Path(e.proyecto) / rel
+        antes = next((dato for visto, dato in leidos.items() if visto.lower() == rel.lower()), None)
         despues = (contenido + "\n").encode("utf-8")
 
-        if antes is None and (Path(e.proyecto) / rel).is_file():
-            antes = (Path(e.proyecto) / rel).read_bytes()
+        if destino.is_file():
+            if destino.stat().st_size > MAX_ARCHIVO_LOCAL:                  # solo vería un trozo: reescribirlo perdería el resto
+                return None
+
+            if antes is None:
+                # Reescribir entero un archivo que no vio borraba lo que ya tenía (arreglos anteriores incluidos): se repite con él.
+                return None if tambien else self._con_local(e, texto, tambien=(rel,))
 
         cambiadas = sum(1 for l in difflib.unified_diff(_texto(antes or b"").splitlines(), contenido.splitlines(), lineterm="")
                         if l[:1] in "+-" and l[:3] not in ("+++", "---"))
@@ -705,7 +779,9 @@ class ModoCodigo:
                 raise ErrorModoCodigo(f"Hay {len(ajenos)} cambio(s) tuyo(s) sin commit que no escribió Asia ({', '.join(ajenos[:4])}): "
                                       "haz commit o guárdalos y repite; no los mezclo con lo de Claude.")
 
-            e.aplicados = sorted(delegar.sucios(repo))
+            vivas = self._sin_commit(e)
+            ignoradas = self._ignorados(e, [r for r in e.aplicados if r in vivas])
+            e.aplicados = sorted(vivas)
             cabeza = delegar.git(repo, "rev-parse", "HEAD").strip()
             delegar.git(worktree, "reset", "-q", "--hard", cabeza)
             delegar.git(worktree, "clean", "-fdqx")
@@ -723,6 +799,10 @@ class ModoCodigo:
                     destino.unlink()
 
             delegar.git(worktree, "add", "-A")
+            forzadas = [r for r in sorted(ignoradas) if (worktree / r).is_file()]
+
+            if forzadas:
+                delegar.git(worktree, "add", "-f", "--", *forzadas)
 
             if delegar.git(worktree, "status", "--porcelain").strip():
                 delegar.git(worktree, "-c", "user.name=Asia", "-c", "user.email=asia@asia.local", "commit", "-q", "-m",
@@ -742,7 +822,7 @@ class ModoCodigo:
         if e.resumen_pendiente:
             partes.append("Resumen de la sesión anterior (lo escribió Asia, no tú):\n" + e.resumen_pendiente)
 
-        if e.pruebas:
+        if self._pruebas_vigentes(e):                # un resultado de otra versión del proyecto no se pasa
             partes.append("Resultado de las últimas pruebas, que corrió Asia aparte:\n" + e.pruebas)
 
         partes += [f"Pedido: {texto}", REGLAS_CLAUDE]
@@ -952,6 +1032,12 @@ class ModoCodigo:
             else:
                 actual = (raiz / rel).read_bytes() if (raiz / rel).is_file() else None
 
+                if actual is not None and antes is not None and _lf(actual) == _lf(antes):
+                    antes = actual                                  # solo cambian los finales de línea (core.autocrlf)
+
+                    if b"\r\n" in actual:
+                        despues = _lf(despues).replace(b"\n", b"\r\n")
+
                 if actual != antes:
                     avisos.append(f"{rel} cambió en tu proyecto mientras tanto: no lo piso.")
                 else:
@@ -980,12 +1066,18 @@ class ModoCodigo:
 
         if not self._preguntar(e, "aplicar", e.nombre, pregunta, detalle):
             self._cerrar_encargo(e, titulo, "descartado", list(escribibles), prep)
+
+            if pruebas:
+                e.pruebas, e.pruebas_huella = "", ""               # eran de un cambio que no existe
             e.decisiones.append(f"descartaste: {titulo[:50]}")
             self._guardar(e)
             return "No apliqué nada: descarté el cambio." + self._evaluar_contexto(e, "", devolver=True)
 
         escritos = self._escribir(e, escribibles)
         e.aplicados = sorted(set(e.aplicados) | set(escritos))
+
+        if pruebas:                                                 # valen solo si tu proyecto quedó como lo que se probó
+            e.pruebas_huella = self._huella(e) if len(escritos) == len(cambios) else ""
         e.decisiones.append(f"aprobaste: {titulo[:50]}")
         self._cerrar_encargo(e, titulo, "aprobado", escritos, prep)
         self._anotar(e, "aplicar", archivos=len(escritos), mas=mas, menos=menos, nivel=3 if fuente == "claude" else 1)
@@ -1066,7 +1158,7 @@ class ModoCodigo:
             resultado = f"no se pudieron correr ({type(error).__name__})"
 
         resultado = redact(str(resultado))[0][-MAX_PRUEBAS:]
-        e.pruebas = resultado
+        e.pruebas, e.pruebas_huella = resultado, ""
         self._anotar(e, "pruebas", caracteres=len(resultado))
         return "Pruebas (las corrió Asia aparte):\n" + resultado
 

@@ -1181,6 +1181,9 @@ class PermissionEngine:
             # Sin ninguna a la vista, el "sí" es para vigilar las que se abran.
             text = "¿Minimizo las ventanas nuevas de tu lista?" if shown.startswith("0 ") else f"¿Minimizo {shown}?"
             return f"{request.origen} pide: {text}" if request.origen != "asia" else text
+        elif request.herramienta == "archivo" and request.accion == "borrar" and request.deshacer and request.origen == "asia":
+            # /deshacer de un archivo creado: es deshacer. Con «Esto no se puede deshacer» delante parecía que no se podía.
+            return f"¿Deshago la creación de {name}? Se borra (sigue igual que cuando se creó)."
         elif verb == "sandbox":
             text = "¿Ejecuto el código en el sandbox?"
         elif decision.nivel == DINERO:

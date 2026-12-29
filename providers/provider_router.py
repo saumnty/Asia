@@ -108,6 +108,9 @@ def accepts_detail(text: str, history: list) -> bool:
 
 # Mensajes (usuario + asistente) que se conservan del chat con el usuario.
 MAX_HISTORY_MESSAGES = 20
+PARECE_DIFF = re.compile(r"(?m)^(?:diff --git |--- [^\n]+\n\+\+\+ |@@ -\d+(?:,\d+)? \+\d+|```(?:diff|patch)\b)")
+DIFF_SIN_APLICAR = ("\n\n(Ojo: no toqué ningún archivo. Ese diff es solo texto del modelo. Para cambiar un proyecto de verdad: "
+                    "/codigo iniciar <carpeta>.)")
 
 # Lo que queda en el historial del resultado de una acción (Brain.process).
 ACTION_RESULT_CHARS = 1500
@@ -334,6 +337,13 @@ Contexto del proyecto:
 
             if answer == EMPTIED:
                 on_chunk(EMPTIED)
+
+        # La charla no escribe archivos: un diff suyo es texto del modelo, y se dice (salvo que el diff venga de tu mensaje).
+        if PARECE_DIFF.search(answer) and not PARECE_DIFF.search(prompt):
+            answer += DIFF_SIN_APLICAR
+
+            if on_chunk:
+                on_chunk(DIFF_SIN_APLICAR)
 
         user_message = {"role": "user", "content": prompt if history_prompt is None else history_prompt}
 
