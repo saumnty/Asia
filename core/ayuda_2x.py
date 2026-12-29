@@ -60,6 +60,8 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
           "/laboratorio binario C:\\ruta\\mi.exe"),
          ("/laboratorio dinamico", "PREPARA un paquete para analizar con Frida dentro de una VM sin red (no ejecuta nada); solo lo tuyo",
           "/laboratorio dinamico C:\\ruta\\mi.exe"),
+         ("/pc", "tus carpetas elegidas por MCP: leer es libre; escribir y correr programas de tu lista piden sí (sin pantalla)",
+          "/pc listar proyecto"),
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 

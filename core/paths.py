@@ -51,6 +51,7 @@ SKILLS_DIR = PROJECT_ROOT / "skills"
 SKILLS_APPROVED_FILE = DATA_DIR / "skills" / "aprobadas.json"
 MCP_AUTH_FILE = DATA_DIR / "mcp" / "autorizados.json"
 CLI_APPROVED_FILE = DATA_DIR / "cli" / "aprobados.json"
+MCP_PC_LOG_FILE = DATA_DIR / "mcp_pc" / "bitacora.jsonl"       # P: qué pidió un cliente MCP y qué se decidió
 SERVER_TOKEN_FILE = DATA_DIR / "servidor" / "token.key"   # O1 (core/x2/servidor.py)
 SERVER_DEVICES_FILE = DATA_DIR / "servidor" / "dispositivos.json"   # O1: solo hashes de tokens (core/x2/emparejar.py)
 SERVER_LOG_FILE = PROJECT_ROOT / "logs" / "servidor.jsonl"                     # O1: quién se emparejó o falló, sin tokens ni textos

@@ -70,6 +70,7 @@ data/salidas/
 data/skills/
 data/vigia/
 data/cli/
+data/mcp_pc/
 data/servidor/
 
 # Duet (/avisos): vigías con su consulta, ciudad y lo ya visto; luego, el mapa de remitentes del correo. Datos personales.
