@@ -9,8 +9,10 @@
 - Sirve la app de escritorio (core/x2/escritorio_web, solo archivos de esa carpeta, con CSP estricta y sin CDN) y estas
   rutas: GET /estado, GET /yo, GET /eventos?desde=N, POST /emparejar, POST /forma, POST /preguntar, y GET/POST
   /panel/<pantalla> (las pantallas de la app, core/x2/panel.py: hoy datos de ejemplo en memoria; solo desde este equipo).
-  No hay ninguna ruta que ejecute, escriba o lea archivos, ni que revoque o empareje desde la red: eso se hace en la
-  terminal.
+- POST /agente/sondear y /agente/resultado: los equipos de /equipos, cada uno con SU token (core/x2/equipos.py). Recogen
+  órdenes que ya aprobaste en la terminal y devuelven el resultado; no dan de alta ni aprueban nada.
+  No hay ninguna ruta que ejecute, escriba o lea archivos de este equipo ni que empareje desde la red. La app, solo desde
+  este equipo, puede quitar un acceso (revocar, olvidar) con tu «sí» en dos pasos (core/x2/confirmar_app.py).
 - Lo que llega por /preguntar es texto de otro programa: va a una respuesta sin herramientas (nunca a Brain.process) y
   cada petición pasa antes por el motor de permisos (`autorizar`), que puede vetarla.
 - Se rechaza lo que parezca un navegador de otro origen (Origin distinto de este mismo servicio).
@@ -45,6 +47,8 @@ from core.x2.emparejar import bitacora
 DIRECCION = "127.0.0.1"
 PUERTO = 8765
 MAX_CUERPO = 8_000
+RUTAS_AGENTE = ("/agente/sondear", "/agente/resultado")
+MAX_CUERPO_RESULTADO = 100_000      # lo que ocupa en JSON un resultado de agente (Central recorta a 8000 letras)
 MAX_PREGUNTA = 2_000
 MAX_FALLOS = 5
 BLOQUEO = 60            # segundos sin atender tras demasiados tokens malos o códigos malos
@@ -131,7 +135,8 @@ def _privada(texto) -> bool:
 
 class Servicio:
     def __init__(self, clave: str, puerto: int = PUERTO, preguntar=None, reloj=time.monotonic, *, emparejador=None,
-                 bus=None, estatico=None, red_local=False, forma="orbe", guardar_forma=None, autorizar=None, log=None, panel=None):
+                 bus=None, estatico=None, red_local=False, forma="orbe", guardar_forma=None, autorizar=None, log=None, panel=None,
+                 agentes=None):
         if len(clave or "") < LARGO_MINIMO:
             raise ValueError("el servicio no arranca sin un token largo")
 
@@ -148,6 +153,7 @@ class Servicio:
         self.autorizar = autorizar          # (accion, dispositivo_id) -> motivo de veto o "" si el motor lo permite
         self.log = log
         self.panel = panel
+        self.agentes = agentes              # Peticion -> Respuesta (core/x2/equipos.py): los equipos, con SU token
         self.fallos = 0
         self._ultimo_rechazo = -1e9
         self.bloqueado_hasta = 0.0
@@ -195,6 +201,13 @@ class Servicio:
 
         ruta, _, consulta = peticion.ruta.partition("?")
         metodo = peticion.metodo
+
+        # Antes de mirar tokens de dispositivo: el de un equipo no cuenta como intento fallido ni abre nada más.
+        if ruta.startswith("/agente/"):
+            if self.agentes is None or metodo != "POST" or consulta or ruta not in RUTAS_AGENTE:
+                return Respuesta(404, {"error": "no existe"})
+
+            return self.agentes(peticion)
 
         if self.estatico is not None and metodo == "GET" and not consulta_con_token(consulta):
             archivo = self._estatico(ruta)
@@ -414,6 +427,11 @@ def consulta_con_token(consulta: str) -> bool:
     return "token=" in consulta.lower()
 
 
+def limite_cuerpo(metodo: str, ruta: str) -> int:
+    """Cuánto se lee antes de saber quién es: solo el resultado de un equipo pasa del tope corto."""
+    return MAX_CUERPO_RESULTADO if (metodo, ruta) == ("POST", "/agente/resultado") else MAX_CUERPO
+
+
 def _manejador(servicio: Servicio):
     class Manejador(BaseHTTPRequestHandler):
         timeout = ESPERA
@@ -428,7 +446,7 @@ def _manejador(servicio: Servicio):
             except ValueError:
                 largo = -1
 
-            if not 0 <= largo <= MAX_CUERPO:
+            if not 0 <= largo <= limite_cuerpo(self.command, self.path):
                 respuesta = Respuesta(413, {"error": "tamaño no válido"})
             else:
                 respuesta = servicio.atender(Peticion(self.command, self.path, dict(self.headers.items()),
@@ -488,7 +506,7 @@ def motor_autorizar(settings, engine):
 
 def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_token=None, fabrica=_Local,
              emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None, pregunta=None,
-             panel=None):
+             panel=None, agentes=None):
     """(servidor, "") tras tu «sí», o (None, motivo). No arranca el bucle: quien llama decide servir_forever().
 
     El token no se crea ni se lee antes del «sí». Con "red_local": true en tus ajustes hace falta además un segundo «sí»
@@ -509,8 +527,9 @@ def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_to
         paso = puerta(settings, engine, Request(
             "servicio", "red", f"red local:{puerto}", nivel=RED, origen="servidor",
             pregunta=f"¿Dejo que otros aparatos de tu red local se emparejen con Asia (puerto {puerto})?",
-            detalle="Quien tenga un código que tú le des podrá preguntarle a Asia. Sin cifrado (HTTP): solo en una red "
-                    "tuya y de confianza. Puedes revocar cada dispositivo con /servidor revocar."), ask, red=True)
+            detalle="Quien tenga un código que tú le des podrá preguntarle a Asia, y los equipos que diste de alta podrán "
+                    "recoger las órdenes que apruebes y mandar sus resultados. Sin cifrado (HTTP): solo en una red tuya y de "
+                    "confianza. Puedes revocar cada dispositivo con /servidor revocar."), ask, red=True)
 
         if not paso:
             return None, paso.motivo or "sin tu sí para la red local"
@@ -519,7 +538,7 @@ def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_to
     try:
         servicio = Servicio(token(ruta_token), puerto, preguntar, emparejador=emparejador, bus=bus, estatico=estatico,
                             red_local=red_local, forma=forma, guardar_forma=guardar_forma, log=log,
-                            autorizar=motor_autorizar(settings, engine), panel=panel)
+                            autorizar=motor_autorizar(settings, engine), panel=panel, agentes=agentes)
         servidor = fabrica(("0.0.0.0" if red_local else DIRECCION, puerto), _manejador(servicio))
         servidor.servicio = servicio
         bitacora("encendido", log, red_local=red_local, puerto=puerto)

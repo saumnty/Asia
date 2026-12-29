@@ -5,9 +5,8 @@
 
 **Forma** (la de la extensión de Chrome: el agente se conecta él solo; el central nunca entra en el equipo):
     agente --POST /agente/sondear--> central   (recoge órdenes)      agente --POST /agente/resultado--> central
-Las dos rutas usan `Peticion` y `Respuesta` de core/x2/servidor.py. **servidor.py no se ha tocado**: hoy `Servicio` no
-tiene esas rutas, así que el central es `Central.atender` y las pruebas unen las dos puntas en memoria. Para que sea real,
-`Servicio.atender` tendrá que pasar las rutas `/agente/…` a `Central.atender`.
+Las dos rutas usan `Peticion` y `Respuesta` de core/x2/servidor.py, que las pasa a `Central.atender` (la misma Central
+que usa /equipos). Falta el programa agente para otro equipo: los de las pruebas van en memoria.
 
 **O4, dos puertas.** En el central: ver es libre (lo anota el motor) y controlar pregunta cada vez. En el equipo: el
 agente es el servidor de core/x2/mcp_pc.py, con las carpetas y programas que se eligieron ALLÍ y su propia pregunta al
@@ -19,6 +18,7 @@ import json
 import re
 import secrets
 import shlex
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -37,12 +37,15 @@ CONTROLAR = ("escribir", "ejecutar")
 MAX_CUERPO = 1_200_000
 MAX_PENDIENTES = 20
 MAX_RESULTADO = 8_000
+MAX_GUARDADOS = 100                  # resultados sin ver
+ENTREGADA_S = 600                    # hasta cuándo se acepta el resultado de una orden recogida
 MAX_FALLOS = 5
 VENTANA_FALLOS_S = 300
 CADUCA_S = 120                       # una orden aprobada no se ejecuta horas después
 USO = ("Uso: /equipos [listar] | alta <alias> | baja <alias> | ver <alias> carpetas|listar|leer [carpeta] [ruta] | "
        "escribir <alias> <carpeta> <ruta> <texto> | correr <alias> <carpeta> <programa> [args] | despertar <alias> | resultados")
-SIN_AGENTE = "Anotado, pero ese equipo no está conectado (hoy no hay agentes reales): la orden queda pendiente."
+SIN_AGENTE = ("Anotado, pero ese equipo no está conectado (hoy no hay agentes reales): la orden queda pendiente 2 minutos. "
+              "Si la recoge, mira el resultado con /equipos resultados.")
 
 
 def _hash(token: str) -> str:
@@ -56,6 +59,8 @@ class Central:
         self.log = Path(bitacora or paths.AGENTS_FILE.parent / "bitacora.jsonl")
         self.pendientes, self.resultados, self.fallos = {}, {}, []
         self._n = 0
+        self.entregadas = {}                        # alias -> {id: hasta}: solo de esas se acepta un resultado
+        self._candado = threading.RLock()           # el hilo HTTP (agentes) y la terminal
 
     # ------------------------------------------------------------ registro (solo el hash de cada token)
     def equipos(self) -> dict:
@@ -92,17 +97,25 @@ class Central:
         if not paso:
             return None, paso.motivo or "No di de alta nada."
         token = secrets.token_urlsafe(32)
-        datos[alias] = _hash(token)
-        self._guardar(datos)
+        with self._candado:
+            datos = self.equipos()
+            if alias in datos:
+                return None, f"«{alias}» ya está dado de alta."
+            datos[alias] = _hash(token)
+            self._guardar(datos)
         self._anotar("alta", alias)
         return token, ""
 
     def baja(self, alias) -> bool:
-        datos = self.equipos()
-        if datos.pop(alias, None) is None:
-            return False
-        self._guardar(datos)
-        self.pendientes.pop(alias, None)
+        with self._candado:
+            datos = self.equipos()
+            if datos.pop(alias, None) is None:
+                return False
+            self._guardar(datos)
+            self.pendientes.pop(alias, None)
+            self.entregadas.pop(alias, None)
+            for clave in [c for c in self.resultados if c[0] == alias]:
+                del self.resultados[clave]
         self._anotar("baja", alias)
         return True
 
@@ -124,13 +137,25 @@ class Central:
             return None, "Orden desconocida."
         if not paso:
             return None, paso.motivo or "No se pidió nada."
-        cola = self._vigentes(alias)
-        if len(cola) >= MAX_PENDIENTES:
-            return None, "Ese equipo ya tiene demasiadas órdenes pendientes."
-        self._n += 1
-        cola.append({"id": self._n, "herramienta": herramienta, "args": args, "hasta": self.reloj() + CADUCA_S})
-        self._anotar("orden", alias, herramienta)
-        return self._n, ""
+        with self._candado:
+            if alias not in self.equipos():                     # pudo darse de baja mientras contestabas
+                return None, "Ese equipo no está dado de alta."
+            cola = self._vigentes(alias)
+            if len(cola) >= MAX_PENDIENTES:
+                return None, "Ese equipo ya tiene demasiadas órdenes pendientes."
+            self._n += 1
+            cola.append({"id": self._n, "herramienta": herramienta, "args": args, "hasta": self.reloj() + CADUCA_S})
+            self._anotar("orden", alias, herramienta)
+            return self._n, ""
+
+    def tomar(self, alias, ident):
+        with self._candado:
+            return self.resultados.pop((alias, ident), None)
+
+    def tomar_todos(self) -> dict:
+        with self._candado:
+            todos, self.resultados = self.resultados, {}
+            return todos
 
     def _vigentes(self, alias) -> list:
         cola = self.pendientes.setdefault(alias, [])
@@ -148,6 +173,10 @@ class Central:
         return ""
 
     def atender(self, p: Peticion) -> Respuesta:
+        with self._candado:
+            return self._atender(p)
+
+    def _atender(self, p: Peticion) -> Respuesta:
         if not comun.flag_2x.activo(self.settings) or comun.modo(self.settings) == "local" or self.engine.mode == "local":
             self.pendientes.clear()                 # al volver, lo aprobado antes ya no vale
             return Respuesta(503, {"error": "no disponible"})
@@ -167,6 +196,9 @@ class Central:
         if (p.metodo, p.ruta) == ("POST", "/agente/sondear"):
             ordenes = [{k: v for k, v in o.items() if k != "hasta"} for o in self._vigentes(alias)]
             self.pendientes.pop(alias, None)
+            suyas = self.entregadas.setdefault(alias, {})
+            for orden in ordenes:
+                suyas[orden["id"]] = self.reloj() + ENTREGADA_S
             return Respuesta(200, {"ordenes": ordenes})
         if (p.metodo, p.ruta) == ("POST", "/agente/resultado"):
             try:
@@ -174,10 +206,13 @@ class Central:
                 ident, texto = datos["id"], datos["texto"]
             except (ValueError, KeyError, TypeError, RecursionError, UnicodeError):
                 return Respuesta(400, {"error": "formato no válido"})
-            if not isinstance(ident, int) or not isinstance(texto, str) or not 0 < ident <= self._n:
+            suyas = self.entregadas.get(alias, {})
+            if not isinstance(ident, int) or not isinstance(texto, str) or suyas.pop(ident, 0) <= self.reloj():
                 return Respuesta(400, {"error": "formato no válido"})
             limpio = "".join(c for c in redact(texto)[0][:MAX_RESULTADO] if c == "\n" or c.isprintable())
             self.resultados[(alias, ident)] = como_dato(limpio, HERRAMIENTA, fuente=f"equipo:{alias}")
+            while len(self.resultados) > MAX_GUARDADOS:
+                del self.resultados[next(iter(self.resultados))]
             return Respuesta(200, {"ok": True})
         return Respuesta(404, {"error": "no existe"})
 
@@ -199,14 +234,24 @@ class Agente:
         ordenes = r.datos.get("ordenes", []) if r.codigo == 200 else []
         for orden in ordenes:
             texto, _ = self.servidor.llamar(orden.get("herramienta"), orden.get("args"))
-            self._post("/agente/resultado", {"id": orden.get("id"), "texto": texto})
+            self._post("/agente/resultado", {"id": orden.get("id"), "texto": str(texto)[:MAX_RESULTADO]})
         return len(ordenes)
 
 
+_CREAR = threading.Lock()
+
+
+def central_de(brain, engine) -> Central:
+    """La única Central de la sesión: la comparten /equipos (terminal) y el servicio (rutas /agente/…)."""
+    with _CREAR:
+        central = getattr(brain, "central_equipos", None)
+        if central is None:
+            central = brain.central_equipos = Central(brain.settings, engine)
+    return central
+
+
 def _central(brain, engine) -> Central:
-    central = getattr(brain, "central_equipos", None)
-    if central is None:
-        central = brain.central_equipos = Central(brain.settings, engine)
+    central = central_de(brain, engine)
     central.settings, central.engine = brain.settings, engine
     return central
 
@@ -218,7 +263,8 @@ def _entregar(brain, central, alias, herramienta, args, ask) -> str:
     agente = getattr(brain, "agentes_simulados", {}).get(alias)
     if agente is not None:
         agente.ciclo()
-    return central.resultados.pop((alias, ident), SIN_AGENTE)
+    resultado = central.tomar(alias, ident)
+    return SIN_AGENTE if resultado is None else resultado
 
 
 ESCRIBIR_EQUIPO = re.compile(r'\s*escribir\s+(\S+)\s+("[^"]*"|\S+)\s+("[^"]*"|\S+)\s+(\S.*)', re.I | re.S)
@@ -237,8 +283,7 @@ def comando_equipos(brain, resto, engine, ask) -> str:
     if comun.modo(brain.settings) == "local" or engine.mode == "local":
         central.pendientes.clear()
     if accion == "resultados" and len(partes) == 1:
-        listos = [f"{a} #{n}:\n{t}" for (a, n), t in central.resultados.items()]
-        central.resultados.clear()
+        listos = [f"{a} #{n}:\n{t}" for (a, n), t in central.tomar_todos().items()]
         return "\n\n".join(listos) or "No hay resultados pendientes de ver."
     if accion == "listar" and len(partes) <= 1:
         nombres = sorted(central.equipos())
