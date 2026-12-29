@@ -22,7 +22,7 @@ def _limpio(texto, tope=60) -> str:
 
 
 def _cuando(t) -> str:
-    return time.strftime("%d-%b %H:%M", time.localtime(t)) if t else "nunca"
+    return time.strftime("%d/%m %H:%M", time.localtime(t)) if t else "nunca"
 
 
 # ---------------------------------------------------------------- Dispositivos

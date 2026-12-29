@@ -59,7 +59,8 @@ def test_pedir_no_cambia_nada_y_muestra_la_pregunta(a):
 
     antes = guardado()
     r = a.post()
-    assert r.codigo == 202 and "teléfono" in r.datos["confirmar"]["pregunta"] and r.datos["confirmar"]["detalle"]
+    assert r.codigo == 202 and r.datos["confirmar"]["detalle"]
+    assert r.datos["confirmar"]["pregunta"] == "Esto no se puede deshacer. ¿Quito el acceso a «teléfono»?"
     assert guardado() == antes and a.activo()
 
 

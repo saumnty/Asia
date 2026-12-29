@@ -1281,7 +1281,9 @@ class PermissionEngine:
         if request.pregunta and request.origen == "asia" and request.herramienta in PREGUNTA_PROPIA:
             text = request.pregunta
 
-        if request.origen != "asia" and decision.nivel != LEER:
+        if request.herramienta == "x2-app" and request.origen == "app" and request.pregunta:
+            text = request.pregunta              # la pregunta que ves en la app, tal cual (sin «app pide:»)
+        elif request.origen != "asia" and decision.nivel != LEER:
             text = f"{request.origen} pide: {text}"
 
         if not decision.reversible and decision.nivel != LEER:
