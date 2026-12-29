@@ -40,6 +40,7 @@ from core.x2 import niveles
 from core.x2 import pantalla_compartida as pantalla
 from core.x2 import proveedores as pv
 from core.x2 import tareas
+from core.x2 import voz_fondo
 from core.x2 import voz_manos
 
 CLAVE = "proveedores_2x"
@@ -194,7 +195,8 @@ OTROS = {"/skills": comandos.comando_skills, "/vigia": comandos.comando_vigia, "
          "/pc": mcp_pc.comando_pc, "/bolsa": bolsa.comando_bolsa,
          "/catalogo": mcp_catalogo.comando_catalogo,
          "/aislado": escritorio_aislado.comando_aislado,
-         "/equipos": equipos.comando_equipos}
+         "/equipos": equipos.comando_equipos,
+         "/fondo": voz_fondo.comando_fondo}
 # "/buscar --web …" es de 2.x; "/buscar …" sigue siendo la biblioteca (core/commands.py).
 BUSCAR_WEB = "--web"
 

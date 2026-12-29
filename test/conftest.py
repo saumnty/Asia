@@ -378,6 +378,7 @@ def x2_datos_en_tmp(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(paths, "SERVER_DEVICES_FILE", carpeta / "dispositivos.json")
     monkeypatch.setattr(paths, "SERVER_LOG_FILE", carpeta / "servidor.jsonl")
     monkeypatch.setattr(paths, "MCP_PC_LOG_FILE", carpeta / "mcp_pc" / "bitacora.jsonl")
+    monkeypatch.setattr(paths, "BOT_CREDENTIALS_FILE", carpeta / "bots" / "credenciales.json")
     monkeypatch.setattr(paths, "AGENTS_FILE", carpeta / "agentes" / "equipos.json")
     monkeypatch.setattr(paths, "ISOLATED_DIR", carpeta / "aislado")
     monkeypatch.setattr(paths, "SKILLS_OUTPUT_DIR", carpeta / "skills" / "salida")

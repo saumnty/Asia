@@ -69,6 +69,7 @@ DE_2X = (("/reunion", "mira si hay una reunión abierta y propone /silencio (no 
          ("/aislado", "escritorio Linux aislado en contenedor (SIMULADO: no hay Docker ni se ejecuta nada)", "/aislado estado"),
          ("/equipos", "tus otros equipos por un agente (SIMULADO): ver lo que ellos exponen; pedirles algo, siempre con sí",
           "/equipos listar"),
+         ("/fondo", "voz en segundo plano con «oye Asia» (SIMULADA: sin micrófono); de fondo nunca se contesta un sí", "/fondo estado"),
          ("/modelos recomendar", "qué modelos locales caben en tu equipo; no descarga nada", "/modelos recomendar code"))
 
 

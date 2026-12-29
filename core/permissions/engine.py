@@ -81,7 +81,7 @@ PROTECTED_WRITE = ("config/settings.json", "config/defaults.json", "config/apps.
                    "data/programacion/programados.json",
                    # 2.x: lo que aprobaste (skills), autorizaste (servidores MCP) y diste de alta (vigía).
                    "data/skills/aprobadas.json", "data/mcp/autorizados.json", "data/mcp/catalogo_si.json", "data/vigia/lista.json",
-                   "data/cli/aprobados.json", "data/mcp_pc/bitacora.jsonl", "data/agentes/equipos.json", "data/agentes/bitacora.jsonl", "data/bolsa/contador.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
+                   "data/cli/aprobados.json", "data/mcp_pc/bitacora.jsonl", "data/bots/credenciales.json", "data/agentes/equipos.json", "data/agentes/bitacora.jsonl", "data/bolsa/contador.json", "data/avisos/avisos.json", "data/avisos/mapa_correo.json",
                    # Laboratorio ARTEX: la huella del runbook que autorizaste por adelantado, el pid de Ollama y la bitácora de lo
                    # que corrió. Solo los escribe core/x2/lab/banco_pruebas.py; uno escrito por otra herramienta falsificaría el permiso.
                    "data/laboratorio/artex_aprobado.json", "data/laboratorio/artex_estado.json", "logs/artex_lab.jsonl",
