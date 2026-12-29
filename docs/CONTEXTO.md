@@ -1,4 +1,4 @@
-# Contexto de Asia · 28-dic-2026
+# Contexto de Asia · 29-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 29-dic (integración), rama `integracion-x2` desde `main`, sin push, `main`, `settings.json` y `defaults.json` sin tocar, nada instalado: fusionadas `escritorio-app` y `x2-puntos`; la app conecta Dispositivos (real) y Modelos y gasto (solo lectura); revocar y olvidar piden tu «sí» en dos pasos (`core/x2/confirmar_app.py`, herramienta `x2-app`, pregunta siempre); rutas `/agente/…` en el servicio. Revisión Opus atendida. Ninguno ✅: falta tu prueba. Ver docs/planes/RESUMEN_NOCHE.md.
 - 28-dic (app de escritorio), rama `escritorio-app` desde `lote-b1`, sin push, `settings.json` sin tocar, nada instalado, tras `asia_2_x`: `/escritorio` abre ventana propia (`core/x2/ventana_app.py`); ocho pantallas; `GET/POST /panel/<pantalla>` (`core/x2/panel.py`) con datos de ejemplo en memoria, solo desde este equipo. Revisión Opus 5.6 atendida. Pendiente: conectar pantallas y dar nivel propio a sus POST.
 - 28-dic (maratón 2.x), rama `x2-puntos` desde `lote-b1`, sin push, `main`, `settings.json` y `defaults.json` sin tocar, nada instalado ni enviado a la red: 10 puntos simulados tras `asia_2_x` (Cloudflare, `/pc`, `/bolsa`, `/catalogo`, `/cli generar`, `/skills usar`, `/aislado`, `/equipos`, visión, bots y `/fondo`) y 14 hallazgos de la revisión Opus corregidos. No se tocó `escritorio_web` ni `servidor.py`. Ninguno ✅: falta tu prueba. Ver docs/planes/RESUMEN_NOCHE_x2.md.
 - 23-dic (lote de fallos del bloque 1), rama `lote-b1`, sin push, `settings.json` y `config/apps.json` sin tocar, nada instalado: (1) el crítico de `/bots` ya no se calla por «debes/permisos/claves/asistente» (`debate.suena_a_orden`, solo órdenes reales) y en sesión solo local no se nombra OpenRouter; (2) `/escritorio`: no reproduje el chat mudo (Edge headless + modelo real contestan); ahora `logs/servidor.jsonl` anota rechazo/veto/error/sin_texto y la app no se bloquea; (3) crear Excel/Word/Markdown/CSV/YAML pregunta «¿Creo…?» siempre y el YAML se crea; (4) `/debate`: sin falsos positivos, «Solución sugerida:» limpia, el código baja la seguridad de lo que usa la nube; (5) `/animo borrar` pregunta y «animo …» sin barra explica; (6) `/bots hablar` dice cómo seguir; (7) «abre la calculadora» verifica `CalculatorApp.exe`; (8) `/opciones` con 2.x, sugerencia en `/aprender`, resumen de sesión sin archivos inventados, `/laboratorio apk` con Flutter y `.so`, L28 pasó a D12. Revisión Opus: 1 media y 3 bajas, arregladas. Pruebas: `test/test_lote_b1_*.py`.
@@ -558,6 +559,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   de la TV, Wake-on-LAN; diseño en 2x_DISENO.md, sección 14. Sin código ni dependencias.
 
 ### HECHO
+- 29-dic: 🔄 rama `integracion-x2` (escritorio-app + x2-puntos, sin push): app conectada en Dispositivos y Modelos y gasto, «sí» desde la app para quitar acceso, rutas `/agente/…`; solo diseño: control de la laptop, consejo y Akira, reloj y lentes propios (2x_DISENO.md §30 a §33). Falta tu prueba.
 - 28-dic: 🔄 rama `escritorio-app` (desde `lote-b1`, sin push): app de escritorio con ocho pantallas en ventana propia (modo app de Edge/Chrome), tras `asia_2_x`; chat, estado, avisos y forma son reales y lo demás dice «Datos de ejemplo» (`core/x2/panel.py`). Falta tu prueba. Ver docs/planes/RESUMEN_NOCHE.md.
 - 25-dic: 🔄 fecha y hora: el chat recibe la del equipo en cada turno (hacia la nube, sin la zona) y «qué día es hoy», «fecha» y «con fecha» se contestan sin el modelo; falta probarlo tú con qwen3.
 - 21-dic: rama `x2-escritorio`: 🔄 app de escritorio (orbe + marcador del bóxer), 🔄 O1 servidor real, 🔄 autoaprendizaje 2.x con verificador, 🔄 contador de Claude, 🔄 bots ajustados, 🔄 cortafuegos de Ghidra, 📄 diseño del modo código y 📄 Decepticon (2.x, solo anotado); ninguno ✅ hasta que lo pruebes tú. Ver docs/planes/HOJA_DE_RUTA.md.
@@ -669,6 +671,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Probar `/escritorio` en `integracion-x2` (Dispositivos y Modelos y gasto) y decidir si la fusionas en `main` (docs/planes/RESUMEN_NOCHE.md).
 - Probar `/escritorio` en `escritorio-app` (ventana propia y las ocho pantallas) y decidir qué pantalla conectar primero (docs/planes/RESUMEN_NOCHE_escritorio.md).
 - Contestar «Necesita tu sí» de docs/planes/RESUMEN_NOCHE_x2.md (28-dic, rama `x2-puntos`), probar los comandos nuevos con `asia_2_x`, y decidir si lo emocional repetido en turnos posteriores debe quedar sin salir.
 - Probar en el chat «qué día es hoy» y una pregunta que no sea atajo (p. ej. «cuántos días faltan para año nuevo») para ver que qwen3 usa la fecha del prompt.
