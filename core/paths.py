@@ -55,6 +55,7 @@ BOLSA_COUNTER_FILE = DATA_DIR / "bolsa" / "contador.json"         # Q: consultas
 CATALOG_YES_FILE = DATA_DIR / "mcp" / "catalogo_si.json"       # los «sí» a servidores del catálogo
 CLI_GENERATED_DIR = DATA_DIR / "cli" / "generados"              # CLIs de la plantilla de Asia
 SKILLS_OUTPUT_DIR = DATA_DIR / "skills" / "salida"              # lo que escribe una skill al usarse
+ISOLATED_DIR = DATA_DIR / "aislado"                               # X1: entrada y salida del contenedor
 MCP_PC_LOG_FILE = DATA_DIR / "mcp_pc" / "bitacora.jsonl"       # P: qué pidió un cliente MCP y qué se decidió
 SERVER_TOKEN_FILE = DATA_DIR / "servidor" / "token.key"   # O1 (core/x2/servidor.py)
 SERVER_DEVICES_FILE = DATA_DIR / "servidor" / "dispositivos.json"   # O1: solo hashes de tokens (core/x2/emparejar.py)
