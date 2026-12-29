@@ -33,6 +33,17 @@ class ComandosAprendizaje:
         self.exportar_a = Path(exportar_a) if exportar_a else paths.DATA_DIR / "aprendizaje" / "exportado.json"
         self.pendiente = None        # ("borrar", id) o ("borrar", "todo"): espera el s/N
 
+    @staticmethod
+    def _parecido(palabra: str, validas) -> str:
+        """La subopción válida que más se parece a lo escrito («comfirmar» → «confirmar»), o «»; la que ya es válida no se sugiere."""
+        import difflib
+
+        if not palabra or palabra in validas:
+            return ""
+
+        cerca = difflib.get_close_matches(palabra, list(validas), n=1, cutoff=0.7)
+        return cerca[0] if cerca else ""
+
     def handle(self, texto: str, via=None):
         """via: por dónde llegó el mensaje ("texto" o "voz" si es del usuario). Solo cuenta para responder a
         la pregunta del modo autónomo: sin una vía del usuario, esa respuesta es un no."""
@@ -80,7 +91,9 @@ class ComandosAprendizaje:
                 return texto
             if partes[1:2] == ["confirmar"] and partes[2:3] in (["on"], ["off"]) and hasattr(self.aprendiz, "poner_confirmar"):
                 return self.aprendiz.poner_confirmar(partes[2] == "on")
-            return "Uso: /aprender auto on|off" + (" · /aprender confirmar on|off" if hasattr(self.aprendiz, "poner_confirmar") else "")
+            sugerido = self._parecido(partes[1] if len(partes) > 1 else "", ("auto", "confirmar") if hasattr(self.aprendiz, "poner_confirmar") else ("auto",))
+            quisiste = f"¿Quisiste decir «/aprender {sugerido}»? " if sugerido else ""
+            return quisiste + "Uso: /aprender auto on|off" + (" · /aprender confirmar on|off" if hasattr(self.aprendiz, "poner_confirmar") else "")
 
         orden, numero = (partes[1] if len(partes) > 1 else ""), (partes[2] if len(partes) > 2 else "")
 

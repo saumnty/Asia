@@ -58,7 +58,7 @@ ARTEX real y traducción en vivo apagados; `conocimiento_2x.hibrido` solo en el 
 ### 1.D · Escritorio, forma y servidor (solo 127.0.0.1)
 | Id | Qué escribo | Qué debo ver | ✅/❌/nota |
 |---|---|---|---|
-| L15 | `Asia> /escritorio` y `sí` | Enciende el servicio en 127.0.0.1:8765, abre el navegador y trae un código de un solo uso; el chat de la app contesta y muestra estado de la voz y avisos | ☐ |
+| L15 | `Asia> /escritorio` y `sí` | Enciende el servicio en 127.0.0.1:8765, abre la app en su propia ventana (Edge o Chrome; si no, tu navegador) y trae un código de un solo uso; el chat contesta y muestra estado y avisos; las otras pantallas dicen «Datos de ejemplo» | ☐ |
 | L16 | `Asia> /forma boxer` y `Asia> /forma orbe` (o el botón de la app) | Alterna; el orbe amarillo es la forma base; el bóxer es un marcador que dice qué falta (three.js y el modelo glTF) | ☐ |
 | L17 | `Asia> /servidor dispositivos` · `Asia> /servidor codigo` · `Asia> /servidor apagar` | Lista (vacía o con la app emparejada); código nuevo de 5 min que anula el anterior; el puerto se cierra; `logs\servidor.jsonl` sin tokens ni textos | ☐ |
 | L18 | `Asia> /aprender confirmar on` y `Asia> /aprender confirmar off` | Cada uno dice el estado nuevo; `aprendizaje.activo` sigue apagado (aquí no hay red) | ☐ |
@@ -83,7 +83,6 @@ ARTEX real y traducción en vivo apagados; `conocimiento_2x.hibrido` solo en el 
 |---|---|---|---|
 | L26 | `Asia> /laboratorio binario C:\ruta\a\un.exe` (uno tuyo) | Informe en `docs\laboratorio\` con señales (cadenas, imports, secciones); no ejecuta el binario; Ghidra solo con tu «sí». Anota qué señales sobran o faltan | ☐ |
 | L27 | `Asia> /laboratorio apk C:\ruta\app.apk` o `Asia> /laboratorio firmware C:\ruta\fw.bin` (solo si tienes uno propio) | Informe estático; sin ejecutar nada; sobran/faltan señales | ☐ |
-| L28 | `Asia> /laboratorio revisar C:\ruta\proyecto_flutter --apk C:\ruta\app.apk` | Revisa por tipo de proyecto; Ghidra pide un «sí» por cada librería nativa tuya; informe con cobertura por categoría; sin Docker (aquí ARTEX está apagado) | ☐ |
 
 ### 1.H · Recordatorio en texto y primera búsqueda en frío
 | Id | Qué escribo | Qué debo ver | ✅/❌/nota |
@@ -254,6 +253,11 @@ Antes, en la IU de ARTEX: perfil de modelo «Asia» y empresa «Camelot-lab» (A
 | Id | Qué escribo | Qué debo ver | ✅/❌/nota |
 |---|---|---|---|
 | D11 | `Asia> /laboratorio fuente C:\ruta\a\Vault` (y `ghdora`) | Informe con estándares, «qué podría hacer un atacante», cobertura y amenazas; secretos enmascarados. Anota qué sobra o falta | ☐ |
+
+### 4.E · Revisar un proyecto móvil por tipo (antes L28)
+| Id | Qué escribo | Qué debo ver | ✅/❌/nota |
+|---|---|---|---|
+| D12 | `Asia> /laboratorio revisar C:\ruta\proyecto_flutter --apk C:\ruta\app.apk` (sin `--nueva`) | Revisa por tipo de proyecto (Flutter); Ghidra pide un «sí» por cada librería nativa tuya; informe con cobertura por categoría, con «Framework: Flutter» y las `.so` listadas; sin `--nueva` no corre Docker | ☐ |
 
 ---
 

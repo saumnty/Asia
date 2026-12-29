@@ -17,9 +17,10 @@ export class Boxer {
     this.activo = true; this.tamano();
     // Hueco para el modelo real: three.module.min.js + GLTFLoader.js en /static/vendor/ y boxer.glb en /static/modelo/.
     if (await existe("/static/vendor/three.module.min.js") && await existe("/static/modelo/boxer.glb")) this.modo = "glb-pendiente";
-    requestAnimationFrame(t => this.cuadro(t));
+    if (!this.activo) return;          // cambiaste de pantalla mientras preguntaba por el modelo
+    cancelAnimationFrame(this.pedido); this.pedido = requestAnimationFrame(t => this.cuadro(t));
   }
-  parar() { this.activo = false; }
+  parar() { this.activo = false; cancelAnimationFrame(this.pedido); }
   cuadro(ms) {
     if (!this.activo) return;
     const t = ms / 1000, { ctx } = this, w = this.ancho, h = this.alto, cx = w / 2, cy = h / 2 - 10, u = Math.min(w, h) * 0.2;
@@ -39,6 +40,6 @@ export class Boxer {
     // Encima del estado (bottom 48px) y de los botones Orbe/Bóxer (bottom 10px): abajo del todo se pisaban. Dos líneas por si la ventana es estrecha.
     const [l1, l2] = this.modo === "marcador" ? ["Marcador del bóxer: falta el modelo", "(ver LEEME.txt)"] : ["Modelo y three.js presentes:", "falta enchufar el cargador"];
     ctx.fillText(l1, cx, h - 96); ctx.fillText(l2, cx, h - 78);
-    requestAnimationFrame(x => this.cuadro(x));
+    this.pedido = requestAnimationFrame(x => this.cuadro(x));
   }
 }

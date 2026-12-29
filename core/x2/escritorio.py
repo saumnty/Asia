@@ -1,17 +1,19 @@
 """La casa de Asia: `/escritorio`, `/servidor` y `/forma` (solo con asia_2_x). La app es core/x2/escritorio_web y la sirve
 el servicio local (core/x2/servidor.py) en 127.0.0.1; es su primer cliente y entra como cualquier dispositivo: con un
-código de un solo uso que da la terminal. Nada se instala: se abre en tu navegador.
+código de un solo uso que da la terminal. Nada se instala: se abre en una ventana propia (modo app de Edge o Chrome) o, si
+no hay ninguno, en tu navegador.
 
 El servicio responde con texto SIN herramientas (nunca ejecuta órdenes) y sin nadie que pueda decir «sí»: lo que el motor
 preguntaría se niega. Revocar, emparejar y apagar solo se hacen aquí, en la terminal."""
 import json
 import threading
 import time
-import webbrowser
 from pathlib import Path
 
 from core import atomic_write, paths
 from core.x2 import servidor as sv
+from core.x2 import ventana_app
+from core.x2.panel import Panel
 from core.x2.emparejar import Emparejador
 
 WEB = Path(__file__).with_name("escritorio_web")
@@ -79,7 +81,7 @@ def encender(brain, engine, ask, pregunta=None) -> str:
         fabrica=getattr(brain, "fabrica_servidor_2x", sv._Local), emparejador=emparejador, bus=bus, estatico=WEB,
         forma=leer_forma(ruta / "forma.json" if ruta else None),
         guardar_forma=lambda f: guardar_forma(f, ruta / "forma.json" if ruta else None),
-        log=ruta / "servidor.jsonl" if ruta else None, pregunta=pregunta)
+        log=ruta / "servidor.jsonl" if ruta else None, pregunta=pregunta, panel=Panel())
 
     if servidor is None:
         return motivo
@@ -167,13 +169,13 @@ def sv_limpio(texto) -> str:
 
 
 def comando_escritorio(brain, resto, engine, ask) -> str:
-    """Enciende el servicio si hace falta, crea un código y abre la app en el navegador (el código va en el fragmento
+    """Enciende el servicio si hace falta, crea un código y abre la app en su ventana (o en el navegador) (el código va en el fragmento
     de la dirección: no viaja al servidor ni queda en sus registros)."""
     if resto.strip():
-        return "Uso: /escritorio (abre la app de Asia en tu navegador; forma: /forma orbe|boxer)."
+        return "Uso: /escritorio (abre la app de Asia en su ventana; forma: /forma orbe|boxer)."
 
     solo_aqui = " (solo este equipo)" if not sv.ajustes(brain.settings)["red_local"] else ""
-    motivo = encender(brain, engine, ask, f"¿Abro la app de Asia en tu navegador{solo_aqui}?")
+    motivo = encender(brain, engine, ask, f"¿Abro la app de Asia{solo_aqui}?")
 
     if motivo:
         return f"No abro la app: {motivo}"
@@ -182,14 +184,15 @@ def comando_escritorio(brain, resto, engine, ask) -> str:
     puerto, _ = _direccion(activo)
     codigo = activo.emparejador.crear_codigo()
     url = f"http://127.0.0.1:{puerto}/#codigo={codigo}"
-    abrir = getattr(brain, "abrir_navegador_2x", webbrowser.open)
+    abrir = getattr(brain, "abrir_navegador_2x", ventana_app.abrir)
 
     try:
         abierto = abrir(url)
     except Exception:
         abierto = False
 
-    return ("Abrí la app en tu navegador." if abierto else f"No pude abrir el navegador: abre {url.split('#')[0]} y teclea el código.") + \
+    donde = "en su propia ventana" if abierto == "ventana" else "en tu navegador"
+    return (f"Abrí la app {donde}." if abierto else f"No pude abrir el navegador: abre {url.split('#')[0]} y teclea el código.") + \
         f" Código de un solo uso: {codigo} (5 minutos). Si no está emparejado, la app te lo pide."
 
 

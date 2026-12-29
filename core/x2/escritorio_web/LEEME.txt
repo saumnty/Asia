@@ -1,5 +1,8 @@
 La casa de Asia (app de escritorio local). La sirve core/x2/servidor.py; no usa CDN ni internet.
 
+Pantallas: Conversación (real: chat, estado, avisos y forma) y siete más en pantallas.js, con datos de ejemplo que
+manda core/x2/panel.py (GET y POST /panel/<pantalla>). Para conectar una, se cambia su fuente en panel.py.
+
 Forma "orbe": completa (orbe.js, el orbe amarillo de docs/IDENTIDAD_VISUAL.md).
 Forma "boxer": hoy un MARCADOR dibujado. Para el avatar real, tú decides y pones aquí (no se instala nada solo):
   vendor/three.module.min.js   (three.js, un solo archivo, en tu disco)

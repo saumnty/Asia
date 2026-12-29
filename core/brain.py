@@ -26,7 +26,7 @@ from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
 from core import file_lookup, pregunta_general, quien_es
 from core.eco import NOTHING_SAID, asks_what_i_said, greeting_reply, literal_text
-from core.fixed_intents import fixed_intent, is_time_question, library_search
+from core.fixed_intents import clock_question, fixed_intent, library_search
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
 from tools.app_tool import AppTool
@@ -520,7 +520,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
                 return ayuda_2x.desconocido(slash.unknown, dos) if mejoras else unknown_command(slash.unknown)
 
             if slash.command.special == "opciones":
-                return options_text(two=puente.activo(getattr(self, "settings", None)))
+                return options_text(two=puente.activo(getattr(self, "settings", None))) + (ayuda_2x.opciones_2x() if mejoras else "")
 
             if slash.command.special == "calibrar":
                 return CALIBRATE_ONLY_INTERACTIVE
@@ -632,9 +632,9 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         settings = getattr(self, "settings", None)
         known_until = (settings.get("knowledge_until_year") if settings else None) or DEFAULT_KNOWN_UNTIL
 
-        # La hora local, sin modelo (core/clock.py): antes que la charla clara, que contestaba
+        # La hora y la fecha locales, sin modelo (core/clock.py): antes que la charla clara, que contestaba
         # "no tengo acceso a la hora".
-        if is_time_question(text):
+        if clock_question(text):
             self.last_action = "show_time"
             return self.handle_show_time(text, {})
 

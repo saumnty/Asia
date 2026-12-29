@@ -41,3 +41,11 @@ def puerta(settings, engine, request, ask=None, *, red=False) -> Puerta:
 
     resultado = engine.authorize(request, ask)
     return Puerta(bool(resultado.permitido), resultado.mensaje or "")
+
+
+def confirmar(settings, engine, herramienta, accion, objetivo, pregunta, detalle="", ask=None) -> Puerta:
+    """Una pregunta explícita («¿Borro…?»): nivel EJECUTAR, así que el motor SIEMPRE pregunta; sin nadie que conteste, se niega.
+    La frase es la tuya: el motor solo la usa para (herramienta, accion) conocidas (core/permissions/engine.py)."""
+    from core.permissions import EJECUTAR, Request
+
+    return puerta(settings, engine, Request(herramienta, accion, objetivo, nivel=EJECUTAR, origen="asia", pregunta=pregunta, detalle=detalle), ask)

@@ -23,7 +23,7 @@ $pasos = @(
         Ajustes = @{ "conocimiento_2x.hibrido" = $true }; Accion = $abrir }
     @{ Id = "1.F"; Titulo = "Duet /avisos sin SearXNG (D1)"; Texto = @("Filas L23 a L25. L23 corre check_avisos (simulado, no toca data\ ni config\).")
         Accion = { & $script:Py -I (Join-Path $script:Raiz "test\manual\check_avisos.py"); Start-Asia } }
-    @{ Id = "1.G"; Titulo = "Laboratorio estático sobre archivos tuyos"; Texto = @("Filas L26 a L28. Ghidra pide un «sí» por corrida.", "Ten a mano un .exe tuyo y, si tienes, un APK/firmware y una carpeta Flutter.") ; Accion = $abrir }
+    @{ Id = "1.G"; Titulo = "Laboratorio estático sobre archivos tuyos"; Texto = @("Filas L26 y L27. Ghidra pide un «sí» por corrida.", "Ten a mano un .exe tuyo y, si tienes, un APK o un firmware. (L28 pasó al bloque 4, fila D12.)") ; Accion = $abrir }
     @{ Id = "1.H"; Titulo = "Recordatorio en texto y primera /buscar en frío"; Texto = @("Filas L29 y L30.", "L30: este paso ya paró Ollama; se abre con --timing.")
         Accion = { Start-Asia @("--timing") } }
 )

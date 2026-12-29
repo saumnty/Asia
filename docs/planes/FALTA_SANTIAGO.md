@@ -280,7 +280,7 @@ Nada se instaló, no hay push, `settings.json`, `defaults.json` y `config/apps.j
 
 | Qué | Cómo |
 |---|---|
-| Probar la app | `/escritorio` (te pide «sí» para encender el servicio en 127.0.0.1:8765, abre el navegador y trae un código de un solo uso). `/forma boxer` y `/forma orbe`. |
+| Probar la app | `/escritorio` (te pide «sí» para encender el servicio en 127.0.0.1:8765, abre la app en su ventana y trae un código de un solo uso). `/forma boxer` y `/forma orbe`. |
 | Avatar bóxer real | decides si pones `vendor/three.module.min.js`, `vendor/GLTFLoader.js` y `modelo/boxer.glb` en `core/x2/escritorio_web/` (LEEME.txt). Hoy sale un marcador que lo dice. La rama `avatar-boxer` (Blender) no está fusionada. |
 | Ventana propia | `scripts\x2\instalar_pywebview.ps1` (sin `-Si` solo informa; con `-Si` instala pywebview con pip). Luego `.venv\Scripts\python.exe -m core.x2.escritorio_ventana`. |
 | Red local | solo si pones `"servidor_2x": {"red_local": true}` (y, opcional, `"puerto"`); Asia pregunta un segundo «sí». Va sin cifrar (HTTP): solo en una red tuya. `/servidor dispositivos` y `/servidor revocar <id|todos>`. |

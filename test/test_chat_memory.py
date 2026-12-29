@@ -1,7 +1,10 @@
 """Memoria personal en el chat: solo lo relevante, en tercera persona, y el historial con presupuesto."""
+from datetime import datetime
+
 import pytest
 
 from config.settings_manager import SettingsManager
+from core import clock
 from core.chat_memory import MAX_ENTRIES, TITLE, is_small_talk, memory_note, relevant_memory
 from core.provenance import USUARIO, Fragment, request_sources
 from test_chat_brevity import Recording
@@ -74,7 +77,9 @@ def test_tercera_persona_bajo_el_titulo_y_fuera_del_prompt_de_sistema():
     assert "Santiago" not in user and "UAM" not in user
 
 
-def test_el_prompt_de_sistema_no_cambia_entre_mensajes():
+def test_el_prompt_de_sistema_no_cambia_entre_mensajes(monkeypatch):
+    # Lo único que cambia es la fecha y la hora: con el reloj quieto, igual.
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 12, 25, 17, 2))
     router, provider = setup()
 
     say(router, "hola")

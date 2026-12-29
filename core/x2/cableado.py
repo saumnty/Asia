@@ -297,6 +297,9 @@ def comando(brain, text) -> str | None:
     if flag_2x.activo(getattr(brain, "settings", None)) and (frase := cifrado_cmd.entender(text)) is not None:
         text = frase
 
+    if flag_2x.activo(getattr(brain, "settings", None)) and (sin_barra := animo.sin_barra(text)) is not None:
+        return sin_barra
+
     palabras = str(text or "").strip().split(maxsplit=1)
     nombre = palabras[0].lower() if palabras else ""
 

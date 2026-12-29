@@ -331,6 +331,9 @@ PRÓXIMOS (20-dic)
     base (el orbe amarillo, completo); el BÓXER es el avatar y hoy es un MARCADOR (falta three.js y el modelo glTF, que decides tú:
     LEEME.txt de la carpeta). Sigue a `show_state` y a los avisos de Duet. Ventana propia opcional: `scripts\x2\instalar_pywebview.ps1`
     (informa; solo instala con `-Si`).
+    28-dic (rama `escritorio-app`, sin probar por ti): ya abre en ventana propia (modo app de Edge o Chrome, sin instalar
+    nada) y tiene ocho pantallas; agenda, permisos, modo código, memoria, modelos, dispositivos y parte de ajustes son
+    «Datos de ejemplo» (`core/x2/panel.py`). Qué falta para conectarlas: RESUMEN_NOCHE.md.
  🔄 O1 servidor local REAL (21-dic, `core/x2/servidor.py` + `emparejar.py`; sin probar por ti): solo 127.0.0.1; red local solo con
     `servidor_2x.red_local` en tu settings Y un segundo «sí»; emparejado con código de un solo uso, token por dispositivo (en disco solo
     el hash), `/servidor dispositivos|revocar|codigo|apagar`, bitácora `logs/servidor.jsonl` sin tokens ni textos; cada petición pasa por
@@ -781,4 +784,5 @@ Detalle en `docs/planes/2x_DISENO.md` («Asia proactiva y confianza gradual»).
 - ✅ pytest completo sin flag y con `--asia-2-x`: 9915 pasan, 2 saltadas, rc=0 las dos.
 - ✅ Revisión Opus de v2.1: hallazgos 1, 2 y 3 corregidos (seguida y envíos externos, guarda de frases fijas, 429 de OpenRouter). 🔄 Lote siguiente: hallazgos 4 y 6.
 - 🔄 Falta tu prueba real de lo marcado 🔄: ahora está en `docs/planes/PRUEBAS_2_1.md` (5 bloques con `scripts\pruebas\bloqueN.ps1`; el viejo `PRUEBAS_SEMANA.md` está en `docs/planes/archivo/`).
+- 🔄 `lote-b1` (arreglos de los fallos del bloque 1): hecho y probado en código; falta repetir tus filas L04 a L20 con el bloque 1.
 - 💡 Solo diseño (2x_DISENO.md, secciones 28 y 29): aprendizaje por refuerzo (2.x: 👍/👎 → elegir local vs Claude; 3.0 con servidor L: DPO/LoRA maestro-alumno; lo aprendido nunca da permisos) y multiplataforma Linux/Mac (separar la capa Windows).

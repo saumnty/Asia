@@ -1,4 +1,4 @@
-# Contexto de Asia · 23-dic-2026
+# Contexto de Asia · 28-dic-2026
 
 Respóndeme en español.
 
@@ -52,6 +52,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 28-dic (app de escritorio), rama `escritorio-app` desde `lote-b1`, sin push, `settings.json` sin tocar, nada instalado, tras `asia_2_x`: `/escritorio` abre ventana propia (`core/x2/ventana_app.py`); ocho pantallas; `GET/POST /panel/<pantalla>` (`core/x2/panel.py`) con datos de ejemplo en memoria, solo desde este equipo. Revisión Opus 5.6 atendida. Pendiente: conectar pantallas y dar nivel propio a sus POST.
+- 23-dic (lote de fallos del bloque 1), rama `lote-b1`, sin push, `settings.json` y `config/apps.json` sin tocar, nada instalado: (1) el crítico de `/bots` ya no se calla por «debes/permisos/claves/asistente» (`debate.suena_a_orden`, solo órdenes reales) y en sesión solo local no se nombra OpenRouter; (2) `/escritorio`: no reproduje el chat mudo (Edge headless + modelo real contestan); ahora `logs/servidor.jsonl` anota rechazo/veto/error/sin_texto y la app no se bloquea; (3) crear Excel/Word/Markdown/CSV/YAML pregunta «¿Creo…?» siempre y el YAML se crea; (4) `/debate`: sin falsos positivos, «Solución sugerida:» limpia, el código baja la seguridad de lo que usa la nube; (5) `/animo borrar` pregunta y «animo …» sin barra explica; (6) `/bots hablar` dice cómo seguir; (7) «abre la calculadora» verifica `CalculatorApp.exe`; (8) `/opciones` con 2.x, sugerencia en `/aprender`, resumen de sesión sin archivos inventados, `/laboratorio apk` con Flutter y `.so`, L28 pasó a D12. Revisión Opus: 1 media y 3 bajas, arregladas. Pruebas: `test/test_lote_b1_*.py`.
 - 23-dic (pruebas de v2.1), sin push, `settings.json` y `config/apps.json` sin tocar, nada instalado: `docs/planes/PRUEBAS_2_1.md` NUEVO con solo lo 🔄 o sin tu prueba (filas L, V, R, D, C en 5 bloques: local sin red, voz, red con tu «sí», Docker, dispositivos de casa) y `scripts\pruebas\bloque1.ps1` a `bloque5.ps1` (+ `_comun.ps1`, `ajustes_temporales.py`): copian `settings.json` a `%TEMP%`, fijan claves temporales y lo restauran byte a byte al acabar (también con Ctrl+C), hacen `ollama stop` entre pasos y no ejecutan nada que salga a la red, gaste, instale o descargue sin tu «si». `PRUEBAS_SEMANA.md` pasó a `docs/planes/archivo/` (sin editar). Prueba: `test/test_pruebas_scripts.py`.
 - 22-dic (revisión Opus de v2.1, hallazgos 1 a 3), rama `integracion-2-1`, sin push, tag ni merge: (1) lo oído en la conversación seguida no cuenta como «usuario» para envíos externos: pide tu sí por envío aunque esté «permitir envíos esta sesión» o el modo abierto (`core/confidential.py`); (2) la guarda de la seguida cubre «confirmar cambio», confirmar/cancelar ejecución, los «/» y «cifra…/descifra…» (`Brain.cambio_fijo_en_seguida`); (3) tras un 429 de OpenRouter se pregunta antes de pedir la lista de modelos a la red. Un commit con prueba cada uno (`test/test_x2_revision_90.py`).
 - 22-dic (integración v2.1), rama `integracion-2-1` desde `main` (v2.0), sin push ni etiqueta, `settings.json` y `config/apps.json` sin tocar, nada instalado: fusionadas con `--no-ff` `x2-modo-codigo` (trae las otras 18 ramas 2.x) y `avatar-boxer` (conflictos solo de texto en `.gitignore`, CONTEXTO y 2x_DISENO; el avatar pasó a la sección 27). `asia_2_x` sigue fuera de `defaults.json` (apagado). `.gitignore` cubre las subcarpetas de `data/` y `p.out`. pytest completo sin flag y con `--asia-2-x`: 9915 pasan, 2 saltadas, rc=0. Nuevo `CHANGELOG.md`; diseños 28 (aprendizaje por refuerzo) y 29 (multiplataforma) solo anotados.
@@ -555,6 +557,8 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   de la TV, Wake-on-LAN; diseño en 2x_DISENO.md, sección 14. Sin código ni dependencias.
 
 ### HECHO
+- 28-dic: 🔄 rama `escritorio-app` (desde `lote-b1`, sin push): app de escritorio con ocho pantallas en ventana propia (modo app de Edge/Chrome), tras `asia_2_x`; chat, estado, avisos y forma son reales y lo demás dice «Datos de ejemplo» (`core/x2/panel.py`). Falta tu prueba. Ver docs/planes/RESUMEN_NOCHE.md.
+- 25-dic: 🔄 fecha y hora: el chat recibe la del equipo en cada turno (hacia la nube, sin la zona) y «qué día es hoy», «fecha» y «con fecha» se contestan sin el modelo; falta probarlo tú con qwen3.
 - 21-dic: rama `x2-escritorio`: 🔄 app de escritorio (orbe + marcador del bóxer), 🔄 O1 servidor real, 🔄 autoaprendizaje 2.x con verificador, 🔄 contador de Claude, 🔄 bots ajustados, 🔄 cortafuegos de Ghidra, 📄 diseño del modo código y 📄 Decepticon (2.x, solo anotado); ninguno ✅ hasta que lo pruebes tú. Ver docs/planes/HOJA_DE_RUTA.md.
 - 20-dic: rama `x2-conectar`: ✅ Brave real y ✅ OpenRouter real (probados por ti el 20-dic); 🔄 `/bots` (reunión con lo dicho por los demás, cierre con acuerdos y desacuerdos), Z5 traducción en vivo, revisar por tipo (Ghidra salta librerías de terceros) y Gemini CLI por tu plan (escalón 2: OpenRouter :free → Gemini CLI → Gemini API); ✅ solo con tu prueba real (PRUEBAS_SEMANA, E a H y K).
 - ✅ 20-dic: `/laboratorio revisar` real con arranque automático (Docker + ARTEX), cifrado C1–C12, Ghidra real, modelo sin censura y Claude por /delegar probados; ver docs/planes/HOJA_DE_RUTA.md («ESTADO REAL AL 20-dic»).
@@ -663,7 +667,10 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- Probar `/escritorio` en `escritorio-app` (ventana propia y las ocho pantallas) y decidir qué pantalla conectar primero (docs/planes/RESUMEN_NOCHE.md).
+- Probar en el chat «qué día es hoy» y una pregunta que no sea atajo (p. ej. «cuántos días faltan para año nuevo») para ver que qwen3 usa la fecha del prompt.
 - Hacer `docs/planes/PRUEBAS_2_1.md` con `scripts\pruebas\bloqueN.ps1` (1 local, 2 voz, 3 red con tu «sí», 4 Docker, 5 dispositivos); las pruebas viejas de `archivo/PRUEBAS_SEMANA.md` ya no se siguen salvo lo que ahí se cita como hecho.
+- Repetir con `PRUEBAS_2_1.md` las filas que fallaron (L11 a L20, L05, L06, L13, L04) tras `lote-b1`; si el chat de `/escritorio` sigue mudo, mirar `logs\servidor.jsonl`.
 - Lote siguiente: hallazgos 4 y 6 de la revisión Opus de v2.1 (anotados, sin tocar).
 - Repetir la prueba real del modo código (gasta 2 llamadas) y anotar los tokens medidos: debería ser ~20–30k, no ~114k.
 - Probar el modo código con el real: `scripts\x2\probar_modo_codigo_real.ps1 -IniciarSesion` (una vez) y luego sin parámetros (gasta 2 llamadas); pruebas MC1 a MC10 en PRUEBAS_SEMANA.md; anotar qué campos de uso trae el JSON y si `/compact` funciona en `-p`. Repetir `/bots reunion` con un bot en nube.

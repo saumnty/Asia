@@ -146,9 +146,13 @@ def _apk(d):
     L = ["## Aplicación", "", f"- Paquete: `{seguro(d.get('paquete', ''), 100)}` · versión {seguro(d.get('version_nombre', ''), 40)} ({d.get('version_codigo')})",
          f"- SDK mínimo / objetivo: {d.get('sdk', {}).get('minimo')} / {d.get('sdk', {}).get('objetivo')}",
          f"- Firma: v1 {'sí' if d['firma']['v1'] else 'no'}, v2+ {'sí' if d['firma']['v2_o_mas'] else 'no'} (NO verificadas)",
-         f"- Entradas en el zip: {d['entradas']} · ABI nativas: {', '.join(d['abis']) or 'ninguna'}", "",
-         f"## Código (.dex): {len(d['dex'])}", ""]
+         f"- Entradas en el zip: {d['entradas']} · ABI nativas: {', '.join(d['abis']) or 'ninguna'}"]
+    L += ["- Framework: **Flutter** (el código de la app está en `libapp.so`, no en el .dex)"] if d.get("flutter") else []
+    L += ["", f"## Código (.dex): {len(d['dex'])}", ""]
     L += [f"- `{seguro(x['nombre'], 40)}` · {x['tam']} bytes · dex {x['version'] or 'cabecera inválida'}" for x in d["dex"]] or ["- ninguno"]
+    nativas = d.get("librerias_nativas") or []
+    L += ["", f"## Librerías nativas (.so): {len(nativas)}", ""]
+    L += [f"- `{seguro(x, 80)}`" for x in nativas[:60]] or ["- ninguna"]
     L += ["", f"## Permisos ({len(d.get('permisos', []))})", ""]
     L += [f"- `{seguro(p, 80)}`" for p in d.get("permisos", [])[:60]] or ["- ninguno"]
     L += ["", "## Componentes", ""]

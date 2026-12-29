@@ -1,25 +1,37 @@
-// La casa de Asia: chat, estado de la voz, avisos y la forma (orbe o bóxer). Primer cliente del servicio local.
+// La app de Asia: navegación, chat, estado de la voz, avisos, la forma (orbe o bóxer) y las pantallas. Cliente del servicio local.
 // Todo texto de fuera se escribe con textContent (nunca como HTML). El token del dispositivo vive en este navegador.
 import { Orbe, ESTADOS } from "/static/orbe.js";
 import { Boxer } from "/static/boxer.js";
+import { TITULOS, pintar } from "/static/pantallas.js";
 
 const $ = id => document.getElementById(id);
-const CLAVE = "asia_token";
+const CLAVE = "asia_token", QUIETO = "asia_quieto";
 const lienzo = $("lienzo");
 const formas = { orbe: new Orbe(lienzo), boxer: new Boxer(lienzo) };
-let forma = "orbe", ultimo = 0, enChat = false, finHablar = 0;
-const quieto = window.matchMedia("(prefers-reduced-motion: reduce)");
+let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion", caida = false, ultima = null;
+const vivos = [];                 // avisos que llegaron de verdad en esta sesión
+const sistema = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function token() { return localStorage.getItem(CLAVE) || ""; }
+function quieto() { return sistema.matches || localStorage.getItem(QUIETO) === "si"; }
 async function api(ruta, cuerpo) {
-  const r = await fetch(ruta, { method: cuerpo ? "POST" : "GET", headers: { "Authorization": "Bearer " + token(), "Content-Type": "application/json" }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  // Sin token no se manda la cabecera: el servicio contaría cada petición como un intento fallido y bloquearía el emparejado.
+  const cabeceras = { "Content-Type": "application/json" };
+  if (token()) cabeceras.Authorization = "Bearer " + token();
+  const r = await fetch(ruta, { method: cuerpo ? "POST" : "GET", headers: cabeceras, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   let datos = {}; try { datos = await r.json(); } catch { /* sin cuerpo */ }
   return { ok: r.ok, estado: r.status, datos };
 }
 
+// ---------------------------------------------------------------- forma y estado
+function animar() {
+  Object.values(formas).forEach(f => f.parar());
+  if (vista !== "conversacion") return;
+  formas[forma].quieto = quieto(); formas[forma].empezar();
+}
 function ponerForma(nueva) {
   if (!formas[nueva]) return;
-  formas[forma].parar(); forma = nueva; formas[forma].quieto = quieto.matches; formas[forma].empezar();
+  forma = nueva; animar();
   $("f-orbe").setAttribute("aria-pressed", String(nueva === "orbe")); $("f-boxer").setAttribute("aria-pressed", String(nueva === "boxer"));
   lienzo.setAttribute("aria-label", nueva === "orbe" ? "Orbe de Asia" : "Bóxer de Asia");
 }
@@ -28,18 +40,29 @@ function ponerEstado(nombre) {
   Object.values(formas).forEach(f => f.poner(e));
   $("estado").textContent = ESTADOS[e].etiqueta;
 }
+function conexion(texto, bien) { $("conexion").textContent = texto; $("conexion").classList.toggle("bien", !!bien); }
+function sinEmparejar() {          // tras un 401: el token no sirve; se tira y se deja de preguntar
+  localStorage.removeItem(CLAVE); clearInterval(sondeo); sondeo = 0;
+  $("emparejar").hidden = false; $("estado").textContent = "Sin emparejar"; conexion("Sin emparejar");
+}
 function mensaje(clase, texto) {
   const d = document.createElement("div"); d.className = "msg " + clase; d.textContent = texto; $("chat").append(d); $("chat").scrollTop = 1e9;
 }
 function aviso(texto) {
-  const d = document.createElement("div"); d.className = "aviso"; d.textContent = String(texto).slice(0, 300); $("avisos").prepend(d);
+  const corto = String(texto).slice(0, 300);
+  vivos.unshift(corto); vivos.length = Math.min(vivos.length, 20);
+  const d = document.createElement("div"); d.className = "aviso"; d.textContent = corto; $("avisos").prepend(d);
   while ($("avisos").children.length > 4) $("avisos").lastChild.remove();
+  if (vista === "agenda" && !$("contenido").contains(document.activeElement)) abrirPantalla("agenda");   // sin borrar lo que tecleas
 }
 
 async function sondear() {
-  const r = await api("/eventos?desde=" + ultimo);
-  if (r.estado === 401) { $("emparejar").hidden = false; $("estado").textContent = "Sin emparejar"; return; }
-  if (!r.ok) { ponerEstado("error"); return; }
+  let r;
+  try { r = await api("/eventos?desde=" + ultimo); } catch { caida = true; conexion("Sin conexión con Asia"); ponerEstado("error"); return; }
+  if (r.estado === 401) { sinEmparejar(); return; }
+  if (!r.ok) { caida = true; conexion("Asia no contesta"); ponerEstado("error"); return; }
+  conexion("Conectada", true);
+  if (caida) { caida = false; if (!enChat) ponerEstado("libre"); }
   ultimo = r.datos.ultimo;
   for (const e of r.datos.eventos) {
     if (e.tipo === "estado" && !enChat) ponerEstado(e.datos.estado);
@@ -48,39 +71,134 @@ async function sondear() {
   }
 }
 
+// ---------------------------------------------------------------- chat
 async function enviar(ev) {
   ev.preventDefault();
   const texto = $("texto").value.trim(); if (!texto || enChat) return;
   $("texto").value = ""; mensaje("yo", texto); enChat = true; ponerEstado("pensando");
-  const r = await api("/preguntar", { texto });
-  if (r.ok) { mensaje("asia", r.datos.respuesta || ""); ponerEstado("hablando"); await new Promise(f => setTimeout(f, Math.min(6000, 800 + (r.datos.respuesta || "").length * 25))); }
-  else { mensaje("asia", r.datos.error || "No pude contestar."); ponerEstado("error"); }
-  enChat = false; ponerEstado("libre");
+  const espera = document.createElement("div"); espera.className = "msg asia"; espera.textContent = "Pensando… tu modelo local puede tardar varios minutos."; $("chat").append(espera);
+  try {
+    const r = await api("/preguntar", { texto });
+    espera.remove();
+    if (r.ok) { mensaje("asia", r.datos.respuesta || "(sin texto)"); ponerEstado("hablando"); await new Promise(f => setTimeout(f, Math.min(6000, 800 + (r.datos.respuesta || "").length * 25))); }
+    else { mensaje("asia", r.datos.error || ("No pude contestar (código " + r.estado + ").")); ponerEstado("error"); }
+  } catch (e) {
+    // Sin esto, un corte de la conexión dejaba el chat mudo y bloqueado para siempre (enChat nunca volvía a false).
+    espera.remove(); mensaje("asia", "No pude hablar con el servicio de Asia. ¿Sigue encendido? En la terminal: /servidor estado, y /escritorio para abrirlo de nuevo."); ponerEstado("error");
+  } finally {
+    enChat = false; ponerEstado("libre");
+  }
 }
 
 async function canjear() {
-  const r = await fetch("/emparejar", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ codigo: $("codigo").value, nombre: navigator.platform || "navegador" }) });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok && d.token) { localStorage.setItem(CLAVE, d.token); $("emparejar").hidden = true; arrancar(); }
-  else $("estado").textContent = d.error || "No se pudo emparejar";
+  let r, d = {};
+  try {
+    r = await fetch("/emparejar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo: $("codigo").value, nombre: navigator.platform || "navegador" }) });
+    d = await r.json();
+  } catch { /* sin conexión o sin cuerpo */ }
+  if (r && r.ok && d.token) { localStorage.setItem(CLAVE, d.token); $("emparejar").hidden = true; arrancar(); }
+  else { sinEmparejar(); $("estado").textContent = d.error || "No se pudo emparejar"; }
+}
+
+// Al abrir con un código: si el token guardado todavía sirve no se canjea (cada canje ocupa un lugar de dispositivo).
+async function entrar() {
+  if (token()) {
+    let r;
+    try { r = await api("/yo"); } catch { /* lo reintenta arrancar */ }
+    if (!r || r.estado !== 401) { arrancar(); return; }
+    localStorage.removeItem(CLAVE);
+  }
+  canjear();
+}
+
+// ---------------------------------------------------------------- pantallas
+const app = {
+  vivos,
+  local: {
+    get forma() { return forma; },
+    get quieto() { return quieto(); },
+    get loPideElSistema() { return sistema.matches; },
+    elegirForma: f => elegir(f),
+    ponerQuieto(si) { localStorage.setItem(QUIETO, si ? "si" : "no"); animar(); },
+  },
+  async actuar(pantalla, accion, id, valor) {
+    let r;
+    try { r = await api("/panel/" + pantalla, { accion, id, valor }); } catch {
+      if (vista === pantalla && ultima) { mostrar(pantalla, ultima); $("nota").textContent = "No pude hablar con Asia: no se cambió nada."; }
+      return false;
+    }
+    if (vista !== pantalla) return r.ok;
+    if (r.ok) { mostrar(pantalla, r.datos); return true; }
+    await abrirPantalla(pantalla);                 // vuelve a pintar lo que de verdad hay
+    $("nota").textContent = r.datos.error || ("No se pudo (código " + r.estado + ").");
+    return false;
+  },
+};
+function mostrar(nombre, respuesta) {
+  ultima = respuesta; app.ejemplo = !!respuesta.ejemplo;
+  $("ejemplo").hidden = !respuesta.ejemplo;
+  $("nota").textContent = "";
+  pintar(nombre, respuesta.datos, $("contenido"), app);
+}
+async function abrirPantalla(nombre) {
+  if (!token()) { $("nota").textContent = "Primero empareja esta ventana."; $("emparejar").hidden = false; return; }
+  let r;
+  try { r = await api("/panel/" + nombre); } catch { r = { ok: false, datos: { error: "No pude hablar con Asia. ¿Sigue encendido el servicio?" } }; }
+  if (vista !== nombre) return;                    // ya cambiaste de pantalla
+  if (r.ok) { mostrar(nombre, r.datos); return; }
+  if (r.estado === 401) sinEmparejar();
+  $("ejemplo").hidden = true; $("contenido").replaceChildren();
+  $("nota").textContent = r.datos.error || "Esta pantalla no está disponible.";
+}
+function navegar() {
+  const pedida = location.hash.slice(1);
+  vista = Object.hasOwn(TITULOS, pedida) ? pedida : "conversacion";
+  document.querySelectorAll(".menu a").forEach(a => {
+    if (a.getAttribute("href") === "#" + vista) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  const enConversacion = vista === "conversacion";
+  $("v-conversacion").hidden = !enConversacion; $("v-pantalla").hidden = enConversacion;
+  animar();
+  if (enConversacion) { $("chat").scrollTop = 1e9; return; }
+  $("titulo").textContent = TITULOS[vista]; $("ejemplo").hidden = true; $("nota").textContent = ""; $("contenido").replaceChildren();
+  abrirPantalla(vista);
 }
 
 async function arrancar() {
-  const r = await api("/yo");
-  if (!r.ok) { $("emparejar").hidden = false; ponerEstado("libre"); $("estado").textContent = "Sin emparejar"; return; }
+  if (!token()) { ponerEstado("libre"); sinEmparejar(); return; }
+  let r;
+  try { r = await api("/yo"); } catch { r = null; }
+  if (r && r.estado === 401) { ponerEstado("libre"); sinEmparejar(); return; }
+  if (!r || !r.ok) {                 // apagado o bloqueado un momento: se reintenta, sin pedir código
+    ponerEstado("error"); conexion((r && r.datos.error) || "Sin conexión con Asia"); setTimeout(arrancar, 3000); return;
+  }
+  conexion("Conectada", true);
   ponerForma(r.datos.forma); ponerEstado("libre");
-  setInterval(sondear, 1000);
+  if (!sondeo) sondeo = setInterval(sondear, 1000);
+  if (vista !== "conversacion") abrirPantalla(vista);
+}
+
+// El icono de la ventana: un orbe dibujado aquí mismo (sin archivos ni nada de fuera).
+function icono() {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  const g = x.createRadialGradient(24, 22, 4, 32, 32, 28); g.addColorStop(0, "#FFE89A"); g.addColorStop(0.6, "#FFD54A"); g.addColorStop(1, "#C29A24");
+  x.fillStyle = g; x.beginPath(); x.arc(32, 32, 28, 0, 6.2832); x.fill();
+  const l = document.createElement("link"); l.rel = "icon"; l.href = c.toDataURL(); document.head.append(l);
 }
 
 $("formulario").addEventListener("submit", enviar);
 $("canjear").addEventListener("click", canjear);
-async function elegir(f) { ponerForma(f); await api("/forma", { forma: f }); }
+async function elegir(f) { ponerForma(f); if (!token()) return; try { await api("/forma", { forma: f }); } catch { conexion("Sin conexión con Asia"); } }
 $("f-orbe").addEventListener("click", () => elegir("orbe"));
 $("f-boxer").addEventListener("click", () => elegir("boxer"));
-window.addEventListener("resize", () => formas[forma].tamano());
-quieto.addEventListener("change", () => { formas[forma].quieto = quieto.matches; });
+window.addEventListener("resize", () => { if (vista === "conversacion") formas[forma].tamano(); });
+window.addEventListener("hashchange", navegar);
+sistema.addEventListener("change", animar);
+icono();
 
 // El código llega en el enlace (#codigo=…): el fragmento nunca viaja al servidor y se borra de la barra.
 const m = location.hash.match(/codigo=([A-Za-z0-9]{4,12})/);
-if (m) { history.replaceState(null, "", location.pathname); $("codigo").value = m[1]; canjear(); } else arrancar();
+if (m) { history.replaceState(null, "", location.pathname); $("codigo").value = m[1]; }
+navegar();
+if (m) entrar(); else arrancar();

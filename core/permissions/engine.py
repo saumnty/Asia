@@ -1233,6 +1233,12 @@ class PermissionEngine:
                 and decision.nivel == RED:
             return request.pregunta
 
+        # «Crea un Excel/Word/Markdown/YAML…» (core/x2/documentos.py) y «/animo borrar» (core/x2/animo.py): la frase es la de quien llama («¿Creo un archivo Excel nuevo con…?»), no
+        # «¿Ejecuto crear?». Solo cambia el texto: la decisión, el nivel y la bitácora siguen siendo los de siempre.
+        if (request.herramienta, request.accion, request.origen) in (("documento", "crear", "asia"), ("registro", "borrar", "asia")) \
+                and request.pregunta and decision.nivel == EJECUTAR:
+            return request.pregunta
+
         # Servicio local de Asia (core/x2/servidor.py, /escritorio y /servidor encender): la frase es la de quien llama («¿Abro la app de
         # Asia en tu navegador (solo este equipo)?»), no «Corre el código que escribió servidor». Solo cambia el texto: la decisión, la regla,
         # el nivel y la bitácora siguen siendo los de siempre. La pregunta de la red local (nivel RED) conserva su aviso.

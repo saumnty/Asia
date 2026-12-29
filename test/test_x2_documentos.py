@@ -137,7 +137,7 @@ def test_si_el_motor_pregunta_y_dices_no_no_se_crea_nada(tmp_path):
     respuesta = documentos.crear(brain, documentos.entender("genera un csv con frutas"),
                                  brain.sesion_permisos().motor(), lambda p, d: ("no", "texto"), carpeta=afuera)
 
-    assert respuesta.startswith("No creé el archivo") and not list(afuera.glob("*"))
+    assert respuesta.startswith("No") and "No creé" in respuesta and not list(afuera.glob("*"))
 
 
 def test_si_el_modelo_devuelve_basura_reintenta_una_vez_y_no_crea_nada(tmp_path):
@@ -189,9 +189,12 @@ def test_desde_brain_la_charla_ya_no_dice_que_no_puede(tmp_path):
     b.permisos_interactivos = True
     respuesta = b.process("crea un csv con 3 frutas y sus precios")
 
-    assert respuesta == "¿Creo 3_frutas_y_sus_precios.csv? s/N"          # pide tu permiso de escritura; aún no hay archivo
+    assert respuesta.startswith("¿Creo un archivo CSV nuevo con")          # pregunta siempre antes de crear; aún no hay archivo
     assert not (tmp_path / "documentos").exists() or not list((tmp_path / "documentos").iterdir())
     respuesta = b.process("sí")
+
+    if respuesta == "¿Creo 3_frutas_y_sus_precios.csv? s/N":                # fuera de la carpeta de trabajo el motor pregunta una segunda vez
+        respuesta = b.process("sí")
 
     assert respuesta.startswith("Listo: creé 3_frutas_y_sus_precios.csv")
     assert "Manzana" in (tmp_path / "documentos" / "3_frutas_y_sus_precios.csv").read_text(encoding="utf-8-sig")

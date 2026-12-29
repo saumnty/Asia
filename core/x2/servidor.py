@@ -7,8 +7,10 @@
   (core/x2/emparejar.py); revocable, con lista y bitácora (logs/servidor.jsonl, sin tokens ni textos). El token maestro
   (data/servidor/token.key, un *.key que ninguna herramienta lee) solo vale desde este equipo.
 - Sirve la app de escritorio (core/x2/escritorio_web, solo archivos de esa carpeta, con CSP estricta y sin CDN) y estas
-  rutas: GET /estado, GET /yo, GET /eventos?desde=N, POST /emparejar, POST /forma, POST /preguntar. No hay ninguna
-  ruta que ejecute, escriba o lea archivos, ni que revoque o empareje desde la red: eso se hace en la terminal.
+  rutas: GET /estado, GET /yo, GET /eventos?desde=N, POST /emparejar, POST /forma, POST /preguntar, y GET/POST
+  /panel/<pantalla> (las pantallas de la app, core/x2/panel.py: hoy datos de ejemplo en memoria; solo desde este equipo).
+  No hay ninguna ruta que ejecute, escriba o lea archivos, ni que revoque o empareje desde la red: eso se hace en la
+  terminal.
 - Lo que llega por /preguntar es texto de otro programa: va a una respuesta sin herramientas (nunca a Brain.process) y
   cada petición pasa antes por el motor de permisos (`autorizar`), que puede vetarla.
 - Se rechaza lo que parezca un navegador de otro origen (Origin distinto de este mismo servicio).
@@ -129,7 +131,7 @@ def _privada(texto) -> bool:
 
 class Servicio:
     def __init__(self, clave: str, puerto: int = PUERTO, preguntar=None, reloj=time.monotonic, *, emparejador=None,
-                 bus=None, estatico=None, red_local=False, forma="orbe", guardar_forma=None, autorizar=None, log=None):
+                 bus=None, estatico=None, red_local=False, forma="orbe", guardar_forma=None, autorizar=None, log=None, panel=None):
         if len(clave or "") < LARGO_MINIMO:
             raise ValueError("el servicio no arranca sin un token largo")
 
@@ -145,7 +147,9 @@ class Servicio:
         self.guardar_forma = guardar_forma
         self.autorizar = autorizar          # (accion, dispositivo_id) -> motivo de veto o "" si el motor lo permite
         self.log = log
+        self.panel = panel
         self.fallos = 0
+        self._ultimo_rechazo = -1e9
         self.bloqueado_hasta = 0.0
         self._candado = threading.Lock()
         self._ocupado = threading.Semaphore(1)      # una pregunta a la vez: no se satura el modelo local
@@ -207,6 +211,10 @@ class Servicio:
         dispositivo = self._autenticar(cabeceras, local, peticion.cliente)
 
         if dispositivo is None:
+            if ruta == "/preguntar" and self.reloj() - self._ultimo_rechazo > 60:          # uno por minuto: la LAN no infla la bitácora
+                self._ultimo_rechazo = self.reloj()
+                self._anotar("rechazo", donde=ruta, codigo=401)          # sin esto, un chat que no contesta no deja ni rastro
+
             return Respuesta(401, {"error": "sin autorización"})
 
         with self._candado:
@@ -221,9 +229,17 @@ class Servicio:
         if (metodo, ruta) == ("GET", "/eventos"):
             return Respuesta(200, self.bus.desde(_entero(consulta, "desde")))
 
-        veto = self.autorizar(f"{metodo} {ruta}", dispositivo["id"]) if self.autorizar and ruta in ("/preguntar", "/forma") else ""
+        pantalla = ruta[len("/panel/"):] if ruta.startswith("/panel/") and self.panel is not None else None
+
+        # Las pantallas enseñarán cosas tuyas (memoria, permisos) cuando se conecten: un aparato de la red no las ve.
+        if pantalla is not None and not local:
+            return Respuesta(403, {"error": "solo desde este equipo"})
+
+        con_veto = ruta in ("/preguntar", "/forma") or pantalla is not None
+        veto = self.autorizar(f"{metodo} {ruta}", dispositivo["id"]) if self.autorizar and con_veto else ""
 
         if veto:
+            self._anotar("veto", donde=ruta, codigo=403, motivo=veto)
             return Respuesta(403, {"error": str(veto)[:160]})
 
         if (metodo, ruta) == ("POST", "/forma"):
@@ -232,7 +248,34 @@ class Servicio:
         if (metodo, ruta) == ("POST", "/preguntar"):
             return self._preguntar(peticion.cuerpo, dispositivo)
 
+        if pantalla is not None:
+            return self._panel(metodo, pantalla, peticion.cuerpo)
+
         return Respuesta(404, {"error": "no existe"})
+
+    def _panel(self, metodo: str, pantalla: str, cuerpo: bytes) -> Respuesta:
+        actual = self.panel.leer(pantalla)
+
+        if actual is None:
+            return Respuesta(404, {"error": "no existe"})
+
+        if metodo == "GET":
+            return Respuesta(200, actual)
+
+        if metodo != "POST":
+            return Respuesta(404, {"error": "no existe"})
+
+        if len(cuerpo) > MAX_CUERPO:
+            return Respuesta(413, {"error": "demasiado grande"})
+
+        try:
+            datos = json.loads(cuerpo.decode("utf-8"))
+            accion, ident, valor = datos["accion"], datos.get("id", ""), datos.get("valor")
+        except (ValueError, KeyError, TypeError, RecursionError, AttributeError):
+            return Respuesta(400, {"error": 'se espera {"accion": "...", "id": "...", "valor": ...}'})
+
+        hecho, resultado = self.panel.accion(pantalla, accion, ident, valor)
+        return Respuesta(200, resultado) if hecho else Respuesta(400, {"error": resultado})
 
     def _autenticar(self, cabeceras, local, ip):
         """{"id", "nombre"} del dispositivo o del token maestro (solo desde este equipo); None y un fallo contado si no."""
@@ -340,9 +383,16 @@ class Servicio:
             self.bus.publicar("estado", {"estado": "pensando"})
             self._anotar("pregunta", id=(dispositivo or {}).get("id", ""), largo=len(texto))
             respuesta = str(self.preguntar(texto))
+
+            if not respuesta.strip():
+                # Una burbuja vacía parece que Asia no contesta: se dice que no hubo texto.
+                self._anotar("sin_texto", donde="/preguntar")
+                respuesta = "No tengo respuesta para eso ahora: mira la terminal de Asia por si pasó algo."
+
             self.bus.publicar("estado", {"estado": "hablando"})
             return Respuesta(200, {"respuesta": respuesta})
-        except Exception:
+        except Exception as error:
+            self._anotar("error", donde="/preguntar", codigo=500, tipo=type(error).__name__)
             return Respuesta(500, {"error": "no pude contestar"})
         finally:
             self._ocupado.release()
@@ -437,7 +487,8 @@ def motor_autorizar(settings, engine):
 
 
 def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_token=None, fabrica=_Local,
-             emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None, pregunta=None):
+             emparejador=None, bus=None, estatico=None, forma="orbe", guardar_forma=None, log=None, pregunta=None,
+             panel=None):
     """(servidor, "") tras tu «sí», o (None, motivo). No arranca el bucle: quien llama decide servir_forever().
 
     El token no se crea ni se lee antes del «sí». Con "red_local": true en tus ajustes hace falta además un segundo «sí»
@@ -468,7 +519,7 @@ def encender(settings, engine, ask=None, *, puerto=None, preguntar=None, ruta_to
     try:
         servicio = Servicio(token(ruta_token), puerto, preguntar, emparejador=emparejador, bus=bus, estatico=estatico,
                             red_local=red_local, forma=forma, guardar_forma=guardar_forma, log=log,
-                            autorizar=motor_autorizar(settings, engine))
+                            autorizar=motor_autorizar(settings, engine), panel=panel)
         servidor = fabrica(("0.0.0.0" if red_local else DIRECCION, puerto), _manejador(servicio))
         servidor.servicio = servicio
         bitacora("encendido", log, red_local=red_local, puerto=puerto)
