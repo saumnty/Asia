@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import atomic_write, paths
+from core import atomic_write, diagnostico, paths
 from core.model_selection import classify_domain, model_for
 from core.x2 import comun
 from core.x2 import equipos
@@ -73,9 +73,11 @@ def responder_app(brain, texto) -> str:
     from core.x2 import niveles
 
     if (aviso := niveles._es_un_cifrado(texto)):
+        diagnostico.anotar("L15", "sin_modelo", settings=brain.settings, motivo="cifrado")
         return aviso
 
     if confidential.ollama_is_external(brain.settings):
+        diagnostico.anotar("L15", "sin_modelo", settings=brain.settings, motivo="ollama_host externo")
         return "Tu ollama_host no es esta máquina: el chat de la app solo usa tu modelo local."
 
     local = getattr(brain, "chat_local_2x", None)
@@ -86,11 +88,20 @@ def responder_app(brain, texto) -> str:
         try:
             local = ChatLocal(brain.settings, modelo=model_for(brain.settings, classify_domain(texto)), max_tokens=TOPE_CHAT)
         except ModeloNoLocal as error:
+            diagnostico.anotar("L15", "sin_modelo", settings=brain.settings, motivo=str(error))
             return str(error)
 
+    diagnostico.anotar("L15", "modelo", settings=brain.settings, modelo=getattr(local, "modelo", None),
+                       tema=classify_domain(texto), tope_tokens=TOPE_CHAT)
+
     try:
-        return niveles._limpio(local(texto))
+        cruda = local(texto)
+        limpia = niveles._limpio(cruda)
+        diagnostico.anotar("L15", "modelo_contesto", settings=brain.settings, largo_crudo=len(str(cruda or "")),
+                           largo_limpio=len(limpia), uso=getattr(local, "uso", None))
+        return limpia
     except Exception as error:                              # Ollama apagado, sin el modelo, sin memoria...
+        diagnostico.anotar("L15", "excepcion", settings=brain.settings, error=diagnostico.excepcion(error))
         return (f"Tu modelo local no pudo contestar ({type(error).__name__}). Revisa que Ollama esté abierto y prueba lo "
                 "mismo en la terminal.")
 

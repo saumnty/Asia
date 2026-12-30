@@ -9,6 +9,7 @@ const CLAVE = "asia_token", QUIETO = "asia_quieto";
 const lienzo = $("lienzo");
 const formas = { orbe: new Orbe(lienzo), boxer: new Boxer(lienzo) };
 let reposo = 0;
+let ignorados = 0, cortes = 0;      // para el diagnóstico: mensajes no enviados y envíos cortados
 let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion", caida = false, ultima = null;
 const vivos = [];                 // avisos que llegaron de verdad en esta sesión
 const sistema = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -59,10 +60,12 @@ function aviso(texto) {
 
 async function sondear() {
   let r;
-  try { r = await api("/eventos?desde=" + ultimo); } catch { caida = true; conexion("Sin conexión con Asia"); ponerEstado("error"); return; }
+  const i = ignorados, c = cortes;                   // contadores para logs/diagnostico.jsonl; se restan al entregarlos
+  try { r = await api("/eventos?desde=" + ultimo + (i ? "&ignorados=" + i : "") + (c ? "&cortes=" + c : "")); } catch { caida = true; conexion("Sin conexión con Asia"); ponerEstado("error"); return; }
   if (r.estado === 401) { sinEmparejar(); return; }
   if (!r.ok) { caida = true; conexion("Asia no contesta"); ponerEstado("error"); return; }
   conexion("Conectada", true);
+  ignorados -= i; cortes -= c;
   if (caida) { caida = false; if (!enChat) ponerEstado("libre"); }
   ultimo = r.datos.ultimo;
   for (const e of r.datos.eventos) {
@@ -75,7 +78,8 @@ async function sondear() {
 // ---------------------------------------------------------------- chat
 async function enviar(ev) {
   ev.preventDefault();
-  const texto = $("texto").value.trim(); if (!texto || enChat) return;
+  const texto = $("texto").value.trim(); if (!texto) return;
+  if (enChat) { ignorados++; return; }              // se cuenta para el diagnóstico (nunca el texto)
   $("texto").value = ""; mensaje("yo", texto); enChat = true; ponerEstado("pensando");
   const espera = document.createElement("div"); espera.className = "msg asia"; espera.textContent = "Pensando… tu modelo local puede tardar varios minutos."; $("chat").append(espera);
   let hablar = 0;                  // cuánto se ve «Hablando»; el chat queda libre desde que llega la respuesta
@@ -87,6 +91,7 @@ async function enviar(ev) {
     else { mensaje("asia", r.datos.error || ("No pude contestar (código " + r.estado + ").")); ponerEstado("error"); hablar = 3000; }
   } catch (e) {
     // Sin esto, un corte de la conexión dejaba el chat mudo y bloqueado para siempre (enChat nunca volvía a false).
+    cortes++;
     espera.remove(); mensaje("asia", "No pude hablar con el servicio de Asia. ¿Sigue encendido? En la terminal: /servidor estado, y /escritorio para abrirlo de nuevo."); ponerEstado("error"); hablar = 3000;
   } finally {
     enChat = false;

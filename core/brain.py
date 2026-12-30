@@ -17,6 +17,7 @@ from core.actions.tasks import TaskActions
 from core.actions.timing import TimingActions, timing_command
 from core.actions.voice import VoiceActions, voice_command
 from core.actions.affect import AffectActions, affect_command
+from core import diagnostico
 from core import timing
 from core import ayuda_2x, flag_2x
 from core.commands import is_launcher_command, options_text, resolve as resolve_command, unknown_message as unknown_command
@@ -407,6 +408,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
                 confidential_command(text) or (model_command(text) or ("show",))[0] != "show"
                 or puente.pide_deshacer(text, self.settings)
                 or self.cambio_fijo_en_seguida(text)):
+            diagnostico.anotar("V05", "seguida_no_cambia", settings=self.settings, motivo="orden fija")
             return SOLO_LLAMANDO
         previous = self.remember_said(text)
         # "¿Lo busco en internet?" (core/pregunta_general.py): vale solo para este mensaje.
@@ -704,10 +706,15 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if puente.via_actual() == puente.SEGUIDA and action != "chat" \
                 and not PIDE_CAMBIO.search(without_accents(str(text).lower())) \
                 and (action not in SEGUIDA_ACTIONS or action in SEGUIDA_LOOKUPS and pregunta_general.is_follow_up(text)):
+            diagnostico.anotar("V05", "intencion", settings=self.settings, via=puente.via_actual(), accion=action, queda="chat")
             self.last_action = "chat"
             return None
 
         self.last_action = action if action in self.HANDLERS or action in DIRECT_TOOL_ACTIONS else "chat"
+
+        if puente.via_actual() in ("voz", puente.SEGUIDA):
+            diagnostico.anotar("V05", "intencion", settings=self.settings, via=puente.via_actual(), accion=action,
+                               queda=self.last_action)
 
         if not isinstance(params, dict):
             params = {}

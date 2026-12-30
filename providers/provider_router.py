@@ -20,6 +20,7 @@ from core.confidential import (
     is_open_mode,
     outgoing_messages,
 )
+from core import diagnostico
 from core.audit import log_external_send
 from core.chat_memory import asks_about_conversation, conversation_note, memory_note, relevant_memory
 from core.model_selection import StickyModel, model_for, thinks
@@ -294,6 +295,12 @@ Contexto del proyecto:
             local_message = {"role": "user", "content": local_message["content"] + tone}
 
         messages = [system, *history, local_message]
+
+        from core.permissions import puente
+
+        if puente.via_actual() in ("voz", puente.SEGUIDA):          # V05: cuánto de la charla llegó al modelo
+            diagnostico.anotar("V05", "contexto", settings=self.settings, via=puente.via_actual(), modelo=options["model"],
+                               turnos_guardados=len(self.history) // 2, turnos_enviados=kept // 2, recordatorio=bool(recap))
 
         ambient = []
 

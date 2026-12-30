@@ -4,7 +4,7 @@ import re
 import sys
 
 from config.settings_manager import SettingsManager
-from core import timing
+from core import diagnostico, timing
 from core.confidential import exportable_en_sesion, is_local_mode, is_open_mode, ollama_is_external, only_user
 from core.interruptible import call as interruptible_call
 from core.provenance import NEVER_EXPORT, ONE_SEND_ONLY, current_fragments, labels_of, local_labels
@@ -287,9 +287,11 @@ class IntentEngine:
                 # Con el mismo num_ctx (y num_gpu) que las llamadas reales: sin él Ollama
                 # lo carga con 4096 y la primera llamada lo vuelve a cargar (~20 s).
                 self.client.generate(model=model, options=model_options(self.settings, model))
-        except (ConnectionError, httpx.HTTPError):
+        except (ConnectionError, httpx.HTTPError) as e:
+            diagnostico.anotar("L30", "precarga_fallo", settings=self.settings, modelo=model, error=diagnostico.excepcion(e))
             return
         except Exception as e:
+            diagnostico.anotar("L30", "precarga_fallo", settings=self.settings, modelo=model, error=diagnostico.excepcion(e))
             print(f"[Aviso] No pude precargar {model} en Ollama: {e}", file=sys.stderr)
 
     def warm(self):

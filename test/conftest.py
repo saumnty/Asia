@@ -254,6 +254,17 @@ def bots_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def diagnostico_in_tmp(tmp_path_factory, monkeypatch):
+    """El log de diagnóstico nunca es logs/diagnostico.jsonl real, tampoco desde un subproceso."""
+    from core import paths
+
+    destino = tmp_path_factory.mktemp("diagnostico") / "diagnostico.jsonl"
+    monkeypatch.setattr(paths, "DIAGNOSTIC_FILE", destino)
+    monkeypatch.setenv("ASIA_DIAGNOSTICO", str(destino))
+    return destino
+
+
+@pytest.fixture(autouse=True)
 def audit_in_tmp(tmp_path, monkeypatch):
     """La bitácora de envíos externos de las pruebas no va a logs/ real."""
     from core import paths

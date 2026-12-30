@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from core import paths
+from core import diagnostico, paths
 from core.permissions import EJECUTAR, LEER, RED, Request
 from core import flag_2x
 from core.x2 import comun
@@ -181,6 +181,18 @@ class Servicio:
         return self.red_local and puerto == str(self.puerto) and _privada(nombre)
 
     def atender(self, peticion: Peticion) -> Respuesta:
+        respuesta = self._atender(peticion)
+
+        # L15 (la app no contesta): cómo acabó cada mensaje del chat, también los rechazados antes de llegar al modelo.
+        # De otros equipos de la red solo lo que llegó a contestarse: así no llenan el log a base de rechazos.
+        if peticion.ruta.partition("?")[0] == "/preguntar" and (peticion.cliente == DIRECCION or respuesta.codigo == 200):
+            datos = respuesta.datos or {}
+            diagnostico.anotar("L15", "resultado", codigo=respuesta.codigo, error=datos.get("error"),
+                               largo_respuesta=len(str(datos.get("respuesta") or "")))
+
+        return respuesta
+
+    def _atender(self, peticion: Peticion) -> Respuesta:
         cabeceras = {str(k).lower(): str(v) for k, v in peticion.cabeceras.items()}
         local = peticion.cliente == DIRECCION
 
@@ -240,6 +252,12 @@ class Servicio:
             return Respuesta(200, {"dispositivo": dispositivo["nombre"], "forma": self.forma, "red_local": self.red_local})
 
         if (metodo, ruta) == ("GET", "/eventos"):
+            # Contadores de la app (nunca texto): mensajes que no envió por estar esperando otro, y envíos cortados.
+            ignorados, cortes = _entero(consulta, "ignorados"), _entero(consulta, "cortes")
+
+            if ignorados or cortes:
+                diagnostico.anotar("L15", "app_descarto", ignorados=ignorados, cortes=cortes)
+
             return Respuesta(200, self.bus.desde(_entero(consulta, "desde")))
 
         pantalla = ruta[len("/panel/"):] if ruta.startswith("/panel/") and self.panel is not None else None
@@ -400,17 +418,22 @@ class Servicio:
         try:
             self.bus.publicar("estado", {"estado": "pensando"})
             self._anotar("pregunta", id=(dispositivo or {}).get("id", ""), largo=len(texto))
+            inicio = time.monotonic()
+            diagnostico.anotar("L15", "llego", largo=len(texto))          # sin «resultado» detrás: el modelo sigue o se colgó
             respuesta = str(self.preguntar(texto))
 
             if not respuesta.strip():
                 # Una burbuja vacía parece que Asia no contesta: se dice que no hubo texto.
                 self._anotar("sin_texto", donde="/preguntar")
+                diagnostico.anotar("L15", "respuesta_vacia", segundos=time.monotonic() - inicio)
                 respuesta = "No tengo respuesta para eso ahora: mira la terminal de Asia por si pasó algo."
 
+            diagnostico.anotar("L15", "contestado", segundos=time.monotonic() - inicio)
             self.bus.publicar("estado", {"estado": "hablando"})
             return Respuesta(200, {"respuesta": respuesta})
         except Exception as error:
             self._anotar("error", donde="/preguntar", codigo=500, tipo=type(error).__name__)
+            diagnostico.anotar("L15", "excepcion", error=diagnostico.excepcion(error))
             return Respuesta(500, {"error": "no pude contestar"})
         finally:
             self._ocupado.release()
@@ -469,8 +492,14 @@ def _manejador(servicio: Servicio):
             for nombre, valor in respuesta.extra.items():
                 self.send_header(nombre, valor)
 
-            self.end_headers()
-            self.wfile.write(datos)
+            try:
+                self.end_headers()
+                self.wfile.write(datos)
+            except OSError as error:                      # la app cerró la conexión antes de recibir la respuesta
+                if self.path.startswith("/preguntar"):
+                    diagnostico.anotar("L15", "no_se_entrego", tipo=type(error).__name__, codigo=respuesta.codigo)
+
+                raise
 
         do_GET = do_POST = _atender
 

@@ -119,6 +119,7 @@ CIFRADO_LOG_FILE = LOGS_DIR / "cifrado.jsonl"                           # evento
 DISPOSITIVOS_LOG_FILE = LOGS_DIR / "dispositivos.jsonl"            # evento y alias; nunca MAC, IP ni nombres
 # Una línea por delegación a OpenCode / Claude Code (2.0): proyecto, delegado, rama, resultado y shas; sin contenido.
 DELEGATE_LOG_FILE = LOGS_DIR / "delegaciones.jsonl"
+DIAGNOSTIC_FILE = LOGS_DIR / "diagnostico.jsonl"      # fallos sin reproducir (core/diagnostico.py, docs/DIAGNOSTICO.md)
 CODE_LOG_FILE = LOGS_DIR / "codigo.jsonl"          # una línea por llamada, sin texto, diff ni rutas absolutas
 # Reglas propias y permisos "siempre" (opcional; si no existe, solo las reglas del código).
 PERMISSIONS_FILE = CONFIG_DIR / "permisos.json"

@@ -30,7 +30,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from core import delegar, delegar_hook, flag_2x, paths
+from core import delegar, delegar_hook, diagnostico, flag_2x, paths
 from core.atomic_write import write_json_atomic
 from core.permissions import EJECUTAR, RED, PermissionEngine, Request
 from core.secrets_filter import redact
@@ -397,13 +397,19 @@ class ModoCodigo:
         except OSError:
             pass
 
+    def _diag(self, evento, **datos):
+        """R16: qué camino tomó un pedido y qué cambios se aplicaron o se quedaron (rutas relativas, nunca contenido)."""
+        diagnostico.anotar("R16", evento, settings=getattr(self, "settings", None), **datos)
+
     def _preguntar(self, e, accion, objetivo, pregunta, detalle, red=False) -> bool:
         """Tu «sí», por el motor de permisos. Lo que sale a Anthropic (`red=True`: pasar una tarea a Claude o compactar) es nivel red:
         el modo confidencial local lo veta. El objetivo lleva una huella de lo que se muestra: un «siempre» no vale para el siguiente."""
         huella = hashlib.sha256(detalle.encode("utf-8", "replace")).hexdigest()
         pedido = Request("codigo", "enviar" if red else "ejecutar", f"{accion}:{objetivo}:{huella[:12]}", nivel=RED if red else EJECUTAR,
                          origen="asia", etiquetas=frozenset(ETIQUETAS), pregunta=pregunta, detalle=detalle, sha256=huella)
-        return bool(self.engine.authorize(pedido, self.ask).permitido)
+        permitido = bool(self.engine.authorize(pedido, self.ask).permitido)
+        self._diag("pregunta", accion=accion, permitido=permitido)
+        return permitido
 
     # ---------------------------------------------------------- /codigo …
 
@@ -633,6 +639,9 @@ class ModoCodigo:
                 if forzar:
                     return f"No lo paso a Claude: {porque}."
 
+            self._diag("pedido", nivel=nivel, forzado=bool(forzar), delicado=bool(delicado), solo_local=self._solo_local(e),
+                       largo=len(texto), en_claude=e.en_claude, generacion=e.generacion, llamadas=e.llamadas,
+                       contexto_tokens=e.tokens, aplicados=e.aplicados)
             self._cambio_de_modulo(e, texto)
 
             if nivel == "local":
@@ -648,6 +657,7 @@ class ModoCodigo:
 
             self._claude_llamado = ""
             respuesta = self._con_claude(e, texto)
+            self._diag("fin", claude=self._claude_llamado or "no se llamó", llamadas=e.llamadas, aplicados=e.aplicados)
 
             if self._claude_llamado == "usado":
                 return f"[Usé: Claude Code, porque {porque}] " + respuesta
@@ -657,8 +667,10 @@ class ModoCodigo:
 
             return respuesta                                        # no salió nada: sin etiqueta
         except (ErrorModoCodigo, delegar.DelegacionError) as error:
+            self._diag("error", error=diagnostico.excepcion(error))
             return str(error)
         except OSError as error:
+            self._diag("error", error=diagnostico.excepcion(error))
             return f"No pude leer o escribir un archivo ({type(error).__name__})."
 
     def _cambio_de_modulo(self, e: Estado, texto):
@@ -723,11 +735,14 @@ class ModoCodigo:
         for _ in range(2):                                              # un reintento en el mismo nivel
             try:
                 respuesta = str(llamar(mensajes) or "").strip()
-            except Exception:                                           # error o tiempo agotado: la señal de fallo
+            except Exception as error:                                  # error o tiempo agotado: la señal de fallo
+                self._diag("local_fallo", error=diagnostico.excepcion(error))
                 respuesta = ""
 
             if respuesta:
                 break
+
+        self._diag("local_contesto", leidos=sorted(leidos), largo=len(respuesta), reintento_con=list(tambien))
 
         if not respuesta:
             return None
@@ -741,6 +756,7 @@ class ModoCodigo:
         contenido = re.sub(r"^```\w*\r?\n|\r?\n```\s*$", "", contenido)
 
         if _segura(rel, Path(e.proyecto)):
+            self._diag("local_descartado", archivo=rel, motivo="protegido")
             return None
 
         destino = Path(e.proyecto) / rel
@@ -749,6 +765,7 @@ class ModoCodigo:
 
         if destino.is_file():
             if destino.stat().st_size > MAX_ARCHIVO_LOCAL:                  # solo vería un trozo: reescribirlo perdería el resto
+                self._diag("local_descartado", archivo=rel, motivo="archivo demasiado grande")
                 return None
 
             if antes is None:
@@ -759,6 +776,7 @@ class ModoCodigo:
                         if l[:1] in "+-" and l[:3] not in ("+++", "---"))
 
         if cambiadas > MAX_LOCAL_LINEAS:
+            self._diag("local_descartado", archivo=rel, motivo="demasiadas líneas cambiadas", lineas=cambiadas)
             return None
 
         if antes == despues:
@@ -782,15 +800,18 @@ class ModoCodigo:
                 raise ErrorModoCodigo(f"Hay {len(ajenos)} cambio(s) tuyo(s) sin commit que no escribió Asia ({', '.join(ajenos[:4])}): "
                                       "haz commit o guárdalos y repite; no los mezclo con lo de Claude.")
 
+            antes_aplicados = list(e.aplicados)
             vivas = self._sin_commit(e)
             ignoradas = self._ignorados(e, [r for r in e.aplicados if r in vivas])
             e.aplicados = sorted(vivas)
             cabeza = delegar.git(repo, "rev-parse", "HEAD").strip()
             delegar.git(worktree, "reset", "-q", "--hard", cabeza)
             delegar.git(worktree, "clean", "-fdqx")
+            copiados, borrados, saltados = [], [], []
 
             for rel in e.aplicados:                                      # la copia de trabajo = tu proyecto tal como está ahora
                 if _segura(rel, worktree):
+                    saltados.append(rel)
                     continue
 
                 origen, destino = repo / rel, worktree / rel
@@ -798,8 +819,10 @@ class ModoCodigo:
                 if origen.is_file():
                     destino.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(origen, destino)
+                    copiados.append(rel)
                 elif destino.exists():
                     destino.unlink()
+                    borrados.append(rel)
 
             delegar.git(worktree, "add", "-A")
             forzadas = [r for r in sorted(ignoradas) if (worktree / r).is_file()]
@@ -810,6 +833,11 @@ class ModoCodigo:
             if delegar.git(worktree, "status", "--porcelain").strip():
                 delegar.git(worktree, "-c", "user.name=Asia", "-c", "user.email=asia@asia.local", "commit", "-q", "-m",
                             "Estado actual del proyecto")
+
+            self._diag("copia_sincronizada", cabeza=cabeza[:10], aplicados_antes=antes_aplicados, siguen_sin_commit=e.aplicados,
+                       # «ya sin cambios pendientes»: con commit tuyo están en HEAD; deshechos a mano, no.
+                       ya_sin_cambios_pendientes=sorted(set(antes_aplicados) - set(e.aplicados)), copiados=copiados,
+                       borrados=borrados, saltados=saltados, ignorados_por_git=sorted(ignoradas))
 
         base = delegar.git(worktree, "rev-parse", "HEAD").strip()
         return delegar.Preparacion(
@@ -891,6 +919,9 @@ class ModoCodigo:
         sin_contexto = bool(re.search(r"(?i)context (?:length|window)|prompt is too long|too many tokens", salida if not datos else str(datos.get("result", ""))))
         filtrado = delegar.contiene_secreto(secretos, salida, anotado)
         e.en_claude = True if codigo == 0 or e.en_claude else e.en_claude
+        self._diag("claude", retomaba=previa, compactar=compactar, codigo=codigo, tiempo_agotado=tiempo, respondio=respondio,
+                   contexto_tokens=tokens, sin_contexto=sin_contexto, negadas=len(negadas), filtrado=filtrado,
+                   segundos=time.monotonic() - inicio)
         e.ultimo_uso = self.ahora().isoformat(timespec="seconds")
 
         if tokens:
@@ -974,6 +1005,7 @@ class ModoCodigo:
             return f"Claude Code terminó con error (código {r['codigo']}).{extra}" + self._evaluar_contexto(e, "", error=r["error_de_contexto"], devolver=True)
 
         aud = delegar.auditar(prep, e.aplicados)
+        self._diag("auditoria", aceptable=aud.aceptable, archivos=[[rel, mas, menos] for rel, mas, menos in aud.archivos])
         respuesta = recortar_respuesta(redact(r["texto"])[0])
         cabecera = f"Claude dice: {respuesta}\n" if respuesta else ""
         negadas = f" Le negué {r['negadas']} acción(es) fuera de sus permisos." if r["negadas"] else ""
@@ -1047,6 +1079,8 @@ class ModoCodigo:
                     escribibles[rel] = (antes, despues)
                     partes.append(diff_de(rel, antes, despues))
 
+        self._diag("propuesta", fuente=fuente, propuestos=sorted(cambios), escribibles=sorted(escribibles), avisos=avisos)
+
         if not escribibles:
             self._cerrar_encargo(e, titulo, "sin cambios aplicables", [], prep)
             return " ".join(avisos) or "No hay nada que aplicar."
@@ -1057,6 +1091,7 @@ class ModoCodigo:
         pruebas = ""
 
         if len(diff) > MAX_DIFF:
+            self._diag("descartado", motivo="diff demasiado largo", largo=len(diff))
             self._cerrar_encargo(e, titulo, "descartado (diff muy largo)", list(escribibles), prep)
             self._guardar(e)
             return f"El cambio pasa de {MAX_DIFF} caracteres de diff y no podrías verlo entero antes de aprobarlo: no apliqué nada. Pide algo más chico."
@@ -1077,6 +1112,7 @@ class ModoCodigo:
             return "No apliqué nada: descarté el cambio." + self._evaluar_contexto(e, "", devolver=True)
 
         escritos = self._escribir(e, escribibles)
+        self._diag("aplicado", escritos=escritos, sin_escribir=sorted(set(escribibles) - set(escritos)))
         e.aplicados = sorted(set(e.aplicados) | set(escritos))
 
         if pruebas:                                                 # valen solo si tu proyecto quedó como lo que se probó
@@ -1115,6 +1151,7 @@ class ModoCodigo:
             destino = Path(e.proyecto) / rel
 
             if _segura(rel, Path(e.proyecto)):                       # otra vez, justo antes de escribir
+                self._diag("no_escrito", archivo=rel, motivo="protegido")
                 continue
 
             existe = destino.is_file()
@@ -1124,9 +1161,11 @@ class ModoCodigo:
             resultado = motor.authorize(pedido, lambda p, d: ("sí", "texto"))
 
             if not resultado.permitido:
+                self._diag("no_escrito", archivo=rel, motivo="el motor de permisos no lo dejó")
                 continue
 
             if existe and file_sha(destino) != sha256_of(antes or b""):
+                self._diag("no_escrito", archivo=rel, motivo="cambió justo antes de escribir")
                 continue
 
             tenia_copia = diario.snapshot(id_, destino)
@@ -1184,6 +1223,8 @@ class ModoCodigo:
 
         if accion == "seguir":
             return ""
+
+        self._diag("contexto", accion=accion, tokens=e.tokens, compactaciones=e.compactaciones, dias_sin_uso=dias)
 
         pct = round(100 * e.tokens / self._ventana())
         texto = ""

@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from core import diagnostico as registro
 from core import paths
 from core.aprendizaje.almacen import AUTONOMO, MANUAL
 from core.aprendizaje.verificacion import verificar
@@ -253,6 +254,7 @@ class Aprendiz:
         salida = self.proponer(duda, fragmentos)
 
         if not salida.ok:
+            registro.anotar("R24", "no_sale", motivo=salida.mensaje)
             return Informe(estado="no-sale", mensaje=salida.mensaje)
 
         consulta = salida.consulta
@@ -272,6 +274,7 @@ class Aprendiz:
             motivos = "; ".join(f"{motor}: {motivo}" for motor, motivo in busqueda.negados + busqueda.errores)
             if not self.engine.attended:
                 self.encolar(duda)
+            registro.anotar("R24", "sin_resultados", consulta_sha256=consulta.sha256[:12], motivos=motivos)
             return Informe(estado="sin-resultados", mensaje=f"No encontré nada ({motivos or 'sin resultados'}).",
                            busqueda=busqueda, segundos=time.monotonic() - inicio, **base)
 
@@ -279,6 +282,9 @@ class Aprendiz:
         diagnostico, homonimos = [], []
         hechos = verificar(descargas.paginas, consulta.texto, self.modelo_extraccion, self.config,
                            diagnostico=diagnostico, homonimos=homonimos) if self.modelo_extraccion and descargas.paginas else []
+        registro.anotar("R24", "verificado", consulta_sha256=consulta.sha256[:12], resultados=len(busqueda.resultados),
+                        paginas=[p.url for p in descargas.paginas], hay_modelo=self.modelo_extraccion is not None,
+                        apartados_por_homonimo=homonimos[1:], hechos=len(hechos))
         hechos = self.filtrar(hechos, ask)
         informe = Informe(ok=True, estado="hecho", hechos=hechos, busqueda=busqueda, descargas=descargas,
                           diagnostico=diagnostico, homonimos=homonimos, **base)
@@ -287,6 +293,9 @@ class Aprendiz:
             id_ = self.guardar_hecho(hecho, consulta.texto, modo, ask) if hecho.aprendible else None
             (informe.aprendidos if id_ else informe.sin_verificar).append(id_ or hecho)
 
+        registro.anotar("R24", "resultado", tras_el_filtro=len(hechos), guardados=len(informe.aprendidos),
+                        sin_guardar=[{"confianza": h.confianza, "aprendible": h.aprendible, "fuentes": h.fuentes, "url": h.url}
+                                     for h in informe.sin_verificar])
         informe.mensaje = self._resumen(informe)
         informe.segundos = time.monotonic() - inicio
         return informe

@@ -1,9 +1,11 @@
 """Lectura y explicación de archivos y proyectos, y búsqueda con RAG."""
 from core.voice.notices import announce
 import threading
+import time
 from contextvars import copy_context
 from pathlib import Path
 
+from core import diagnostico
 from core import flag_2x
 from core import prompts
 from core import timing
@@ -161,7 +163,16 @@ class ExploreActions:
         self.answer_preload = None
         # La procedencia antes de buscar: lo que la búsqueda lea no es parte de la duda.
         sources = current_fragments()
-        answer = self.search_project_rag_answer(text, params)
+        inicio, self.rama_buscar = time.monotonic(), ""
+
+        try:
+            answer = self.search_project_rag_answer(text, params)
+        except Exception as error:
+            diagnostico.anotar("L30", "excepcion", settings=getattr(self, "settings", None),
+                               segundos=time.monotonic() - inicio, error=diagnostico.excepcion(error))
+            raise
+
+        self.anotar_busqueda(time.monotonic() - inicio, answer)
         # «… en wikipedia» y la copia local no contestó: la web, diciendo de dónde salió (core/wikipedia_dual.py).
         answer = wikipedia_dual.with_web_fallback(self, params.get("question", text), answer, sources)
 
@@ -178,11 +189,24 @@ class ExploreActions:
 
         return answer
 
+    def anotar_busqueda(self, segundos, answer):
+        """L30 (primera /buscar en frío): camino, tiempos por etapa (con --timing) y cargas de modelo. Sin la pregunta."""
+        timings = timing.current()
+        precarga = self.answer_preload
+        diagnostico.anotar(
+            "L30", "buscar", settings=getattr(self, "settings", None), segundos=segundos, rama=self.rama_buscar,
+            largo_respuesta=len(str(answer or "")), precarga=precarga is not None,
+            precarga_sin_terminar=bool(precarga and precarga.is_alive()),
+            etapas=dict(timings.stages) if timings else None,
+            llamadas=[{"modelo": c.model, "segundos": c.seconds, "carga": c.load} for c in timings.calls] if timings else None,
+            espera_restauracion=timings.restore_wait if timings else None)
+
     def search_project_rag_answer(self, text, params):
         question = params.get("question", text)
         project_name = self.active_project()
 
         if not question.strip():
+            self.rama_buscar = "sin pregunta"
             return "Escribe la pregunta: /buscar <pregunta>."
 
         # También por "/buscar", que no pasa por el IntentEngine.
@@ -210,12 +234,14 @@ class ExploreActions:
 
         # Sin nada relevante, ni se llama al modelo: no hay de dónde responder.
         if rag_context in prompts.NOTHING_TO_ANSWER or rag_context.startswith(prompts.NO_DIRECT_ANSWER):
+            self.rama_buscar = "la biblioteca no dio nada"
             return rag_context
 
         # Un comando o paquete que no sale en ningún fragmento de fuera: lo que se encontró es de otro.
         missing = missing_names(asked, parse_fragments(rag_context), self.source_names())
 
         if missing:
+            self.rama_buscar = "falta un nombre en los fragmentos"
             return f"{prompts.NO_INFO_ABOUT} {' ni '.join(missing)}."
 
         # Sin subrayados ni separadores: ni el modelo los copia ni valen como cita.
@@ -239,10 +265,12 @@ class ExploreActions:
         quotes, missing = about_entities(quotes, asked, self.source_names())
 
         if missing:
+            self.rama_buscar = "las citas no nombran lo preguntado"
             return f"{prompts.NO_INFO_ABOUT} {' ni '.join(missing)}."
 
         # Sin líneas verificadas no hay respuesta del modelo: no hay con qué comprobarla.
         if not quotes:
+            self.rama_buscar = "sin citas verificadas"
             return best_fragments(rag_context)
 
         # Con voz o en silencio, 1 o 2 frases y un tope: con voz se lee cuando está entera y verificada.
@@ -256,12 +284,14 @@ class ExploreActions:
             ))
 
         if is_refusal(answer) or is_thin(answer):
+            self.rama_buscar = "respuesta negativa o pobre"
             return best_fragments(rag_context)
 
         # Las frases que quedan tienen nombres reales, no significado comprobado. El aviso
         # de recorte lo escribe el código: va al final, sin pasar por la comprobación.
         shown = check_draft(answer, quotes, question)[0]
         lines = verified_lines(quotes)
+        self.rama_buscar = "con resumen" if shown else "resumen descartado"
 
         if shown:
             summary = "\n".join(shown + [cut] if cut else shown)
@@ -289,8 +319,14 @@ class ExploreActions:
         context = copy_context()                  # el hilo anota en la medición de este mensaje
 
         def load():
-            with timing.step("precargar el modelo de citas"):
-                engine.preload(model=model, keep=keep)
+            inicio = time.monotonic()
+
+            try:
+                with timing.step("precargar el modelo de citas"):
+                    engine.preload(model=model, keep=keep)
+            finally:
+                diagnostico.anotar("L30", "precarga", settings=getattr(self, "settings", None), modelo=model,
+                                   segundos=time.monotonic() - inicio)
 
         thread = threading.Thread(target=context.run, args=(load,), name="asia-precarga-citas", daemon=True)
         thread.start()

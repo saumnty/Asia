@@ -30,6 +30,7 @@ import re
 from urllib.parse import unquote
 from dataclasses import dataclass, field
 
+from core import diagnostico as registro
 from core.rag.tokens import STOPWORDS, without_accents
 from core.web.datos import WEB, como_dato
 
@@ -451,11 +452,14 @@ def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list
 
     def descartar(motivo):
         nota["descartadas"][motivo] = nota["descartadas"].get(motivo, 0) + 1
+        # El log local (no nota, que va a los informes) guarda también qué candidato era.
+        registro.anotar("R24", "descartado", url=pagina.url, motivo=motivo, afirmacion=texto[:300], cita=cita[:300])
 
     try:
         respuesta = modelo(PROMPT.format(n=MAX_AFIRMACIONES, consulta=consulta, dato=dato))
-    except Exception:
+    except Exception as error:
         nota["modelo"] = "falló"
+        registro.anotar("R24", "modelo_fallo", url=pagina.url, error=registro.excepcion(error))
         return []
 
     propuestas = leer_respuesta(respuesta)
@@ -463,6 +467,9 @@ def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list
 
     if not propuestas:
         nota["modelo"] = "sin formato" if str(respuesta or "").strip().strip("[]") else "vacío"
+
+    registro.anotar("R24", "respuesta_del_modelo", url=pagina.url, texto_al_modelo=nota["texto_al_modelo"],
+                    propuestas=len(propuestas), modelo=nota["modelo"], respuesta=str(respuesta or ""))
 
     afirmaciones = []
 

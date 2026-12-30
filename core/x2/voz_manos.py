@@ -16,6 +16,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from core import diagnostico
 from core.permissions import EJECUTAR, Request
 from core.x2.comun import puerta
 
@@ -581,7 +582,10 @@ def aviso_sin_tecla(nombre=None) -> str:
 
 def escuchar_seguido(session, hay_pendiente, parar=lambda: False, espera: float = ESPERA_S):
     """Una frase de seguimiento, o None: con algo pendiente, silencio o una despedida no hay más."""
+    ajustes = getattr(session, "settings", None)
+
     if hay_pendiente():
+        diagnostico.anotar("V05", "seguida_no_escucha", settings=ajustes, motivo="algo pendiente")
         return None
 
     session.wait_reading()                          # que no se oiga a sí misma
@@ -590,10 +594,11 @@ def escuchar_seguido(session, hay_pendiente, parar=lambda: False, espera: float 
         oido = session.listen(parar)
 
     # Otra vez: la pregunta pudo salir mientras escuchaba.
-    if not oido.text or despedida(oido.text) or hay_pendiente():
-        return None
-
-    return oido
+    motivo = ("sin texto" if not oido.text else "despedida" if despedida(oido.text)
+              else "algo pendiente" if hay_pendiente() else "")
+    diagnostico.anotar("V05", "seguida_oyo", settings=ajustes, fin=getattr(oido, "reason", ""), largo=len(oido.text),
+                       espera_s=espera, descartado=motivo)
+    return None if motivo else oido
 
 
 def _interruptor(brain, resto, engine, ask, que: str, clave: str, uso: str) -> str:

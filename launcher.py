@@ -31,6 +31,7 @@ from core.attachments import (
 from config.settings_manager import SettingsManager
 from core.path_completion import make_completer
 from core import timing
+from core import diagnostico as registro_fallos
 from core.voice import diagnostico
 from core.actions.models import command_text, set_session
 from core.actions.voice import SILENT_BLOCKS, SILENT_SETTING, VOICE_SETTING, WAKE_SETTING, voice_command
@@ -713,6 +714,7 @@ def start_talk_key(voice, read, brain):
         return None
 
     if awaiting_confirmation(brain):       # el «sí» se contesta escribiendo o con Enter, no con la tecla
+        registro_fallos.anotar("V06", "tecla_desarmada", settings=brain.settings, pendientes=pending_names(brain))
         return None
 
     pulsada = talk_key(brain)
@@ -745,11 +747,23 @@ def awaiting_confirmation(brain) -> bool:
         or paths.PENDING_CHANGE_FILE.exists() or paths.PENDING_RUN_FILE.exists()
 
 
+def pending_names(brain) -> list:
+    """Para el diagnóstico de la voz: los nombres (nunca el contenido) de lo que hay pendiente."""
+    try:
+        return sorted(name for name, value in vars(brain).items() if name.startswith(("pending_", "offered_")) and value)
+    except TypeError:
+        return []
+
+
 def follow_up(brain, voice, turns, correction, quiet=False):
     """2.x, conversación seguida: la siguiente frase sin Enter ni palabra de activación, o None."""
     from core.x2 import voz_manos
 
     if voice is None or turns >= voz_manos.MAX_TURNOS or not hands_free(brain.settings, voz_manos.CONVERSACION):
+        if brain.settings.get(voz_manos.CONVERSACION):
+            registro_fallos.anotar("V05", "seguida_no_armada", settings=brain.settings, turnos=turns, hay_voz=voice is not None,
+                                   modo_voz=voice_enabled(brain.settings), silencio=bool(brain.settings.get(SILENT_SETTING)))
+
         return None
 
     print("[Sigo escuchando unos segundos; Enter corta]", file=sys.stderr, flush=True)
@@ -758,11 +772,16 @@ def follow_up(brain, voice, turns, correction, quiet=False):
         heard = voz_manos.escuchar_seguido(voice, lambda: bool(correction) or awaiting_confirmation(brain),
                                            enter_pressed, espera=voz_manos.espera_seguida(brain.settings))
     except KeyboardInterrupt:
+        registro_fallos.anotar("V05", "seguida_cortada", settings=brain.settings)
         stop_speaking(voice)
         return None
     except Exception as e:
+        registro_fallos.anotar("V05", "seguida_excepcion", settings=brain.settings, error=registro_fallos.excepcion(e))
         print(f"No pude escuchar: {e}", file=sys.stderr)
         return None
+
+    registro_fallos.anotar("V05", "seguida_turno", settings=brain.settings, turno=turns + 1, entra=heard is not None,
+                           pendientes=pending_names(brain), correccion=bool(correction))
 
     if heard is not None and not quiet:         # con la ventanita abierta, la terminal no enseña lo oído
         print(f"{user_prompt(brain.settings).strip()} {heard.text}")
@@ -1072,8 +1091,12 @@ def listen(voice, settings, stop_requested=enter_pressed, notice="[Escuchando: h
     try:
         heard = voice.listen(stop_requested)
     except Exception as e:
+        registro_fallos.anotar("V05", "escucha_excepcion", settings=settings, error=registro_fallos.excepcion(e))
         print(f"No pude escuchar: {e}", file=sys.stderr)
         return None
+
+    registro_fallos.anotar("V05", "escucha", settings=settings, fin=heard.reason, largo=len(heard.text),
+                           grabado_s=heard.recorded_seconds)
 
     if not heard.text:
         print("(No te oí. Pulsa Enter en una línea vacía y vuelve a hablar.)", file=sys.stderr)
@@ -1386,6 +1409,9 @@ class ReminderWatcher:
         """Muestra lo pendiente (y lo dice, con la voz activada). En modo silencioso se guarda: la terminal puede
         estar compartida; al salir de él se mira en el momento lo que venció mientras tanto."""
         if getattr(self.brain, "silent", lambda: False)():
+            if not self.held and self.notices:
+                registro_fallos.anotar("V05", "avisos_retenidos", motivo="silencio", cuantos=len(self.notices))
+
             self.held = True
             return
 
@@ -1422,6 +1448,7 @@ class ReminderWatcher:
 
             if self.waiting and voice is None:          # sin voz: ya están escritos
                 with self.lock:
+                    registro_fallos.anotar("V05", "avisos_no_dichos", motivo="sin voz", cuantos=len(self.to_say))
                     self.to_say.clear()
 
                 continue
@@ -1438,6 +1465,7 @@ class ReminderWatcher:
                 reading.finish(text)
                 reading.wait()
             except Exception as error:
+                registro_fallos.anotar("V05", "aviso_fallo", error=registro_fallos.excepcion(error))
                 print(f"No pude decir el aviso en voz alta: {type(error).__name__}", file=sys.stderr)
 
     def stop(self):
@@ -1688,6 +1716,8 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                 summarizer.interrupt()
 
                 if pending or awaiting_confirmation(brain):
+                    registro_fallos.anotar("V06", "tecla_rechazada", settings=brain.settings, pendientes=pending_names(brain),
+                                           correccion=bool(pending))
                     print("Hay algo por confirmar: contesta escribiendo o con Enter.", file=sys.stderr)
                     continue
 
@@ -1707,15 +1737,23 @@ def interactive_mode(brain=None, read=None, voice=None, window_factory=CaptureWi
                     continue
 
                 heard, failed = None, False
+                pendientes_al_abrir = pending_names(brain)
 
                 try:
                     heard = voz_manos.pulsar_y_hablar(voice, talk_key(brain), nativo=bool(brain.settings.get(voz_manos.NATIVO)),
                                                       al_abrir=escuchando)
                 except Exception as e:
                     failed = True
+                    registro_fallos.anotar("V06", "tecla_excepcion", settings=brain.settings, error=registro_fallos.excepcion(e))
                     print(f"No pude escuchar: {e}", file=sys.stderr)
                 finally:
                     voz_manos.vaciar_teclado()      # la repetición de la tecla no debe llegar al siguiente mensaje
+
+                # Qué ventana contaba como de Asia cuando se oyó (o no), y qué había pendiente.
+                registro_fallos.anotar("V06", "tecla_turno", settings=brain.settings, abrio_el_micro=heard is not None,
+                                       fin=getattr(heard, "reason", None), largo=len(getattr(heard, "text", "") or ""),
+                                       pendientes_al_abrir=pendientes_al_abrir, pendientes_despues=pending_names(brain),
+                                       ventana=voz_manos.info_ventana(brain.settings.get(voz_manos.VENTANA)))
 
                 # None: la tecla ya no está o hay otra ventana delante; no se abrió el micrófono y no hay nada que decir.
                 if heard is None and not failed:
