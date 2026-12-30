@@ -408,7 +408,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
                 confidential_command(text) or (model_command(text) or ("show",))[0] != "show"
                 or puente.pide_deshacer(text, self.settings)
                 or self.cambio_fijo_en_seguida(text)):
-            diagnostico.anotar("V05", "seguida_no_cambia", settings=self.settings, motivo="orden fija")
+            diagnostico.anotar("V05", "seguida_no_cambia", settings=getattr(self, "settings", None), motivo="orden fija")
             return SOLO_LLAMANDO
         previous = self.remember_said(text)
         # "¿Lo busco en internet?" (core/pregunta_general.py): vale solo para este mensaje.
