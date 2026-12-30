@@ -108,3 +108,6 @@ data/openrouter/
 
 # Excepción: esta guía sí va a git.
 !docs/laboratorio/REVISAR.md
+
+# Resultados del examen local (scripts/examen): respuestas completas y rutas; solo en tu equipo.
+data/examen/
