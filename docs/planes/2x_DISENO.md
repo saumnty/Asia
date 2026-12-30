@@ -1387,6 +1387,8 @@ movido al mes siguiente reinicia el contador; la capa mira la orden, no lo que h
 
 ## Asia proactiva y confianza gradual (21-dic; **solo diseño, nada implementado**; para cuando haya servidor L)
 
+> Detalle vigente en la **sección 34** (30-dic); donde difieran, vale aquella.
+
 Idea de Santiago, **sin aprobar para construir**: se escribe para no perderla. Todo detrás de `asia_2_x`.
 
 **1. Asia PROACTIVA.** Asia se adelanta con sugerencias («parece que vas a… ¿lo preparo?») a partir de lo que ya mira en local (Duet/vigías, programados, estado de la ventana, historial de la sesión). Solo sugiere: la sugerencia es texto; hacer algo sigue pasando por el motor de permisos. Con límites: máximo N sugerencias por hora, se callan si dices «no» dos veces seguidas del mismo tipo, y nunca interrumpen una reunión o una conversación por voz. Corre con el modelo local; el servidor L permitiría un modelo más grande vigilando sin cargar la PC.
@@ -1468,3 +1470,259 @@ Entra como cualquier dispositivo emparejado y revocable (sección 10). Desde el 
 ## 33. Lentes propios (💡 3.0; **diseño aparte, en camino**)
 
 Van en su propio documento. Aquí solo queda anotado que el reloj (sección 32) los controla. No sustituye la nota de la hoja de ruta sobre lentes comerciales (pospuesto hasta tener Asia completa).
+
+## 34. Proactiva + confianza gradual en detalle (💡 diseño, 30-dic; **solo diseño, sin código**)
+
+Desarrolla «Asia proactiva y confianza gradual (21-dic)». Donde difieran, vale esta sección. Cambia tres cosas de aquella:
+- la confianza es por **acción + objetivo concreto**, no por tipo de acción;
+- subir de nivel **no crea un permiso «siempre»** (motivo en 34.3);
+- las fases 1 a 4 no necesitan el servidor L: los disparadores son reglas de código y no cargan ningún modelo.
+
+Todo va detrás de `asia_2_x` (`core/flag_2x.py`) y de un interruptor propio, apagado por defecto. Lo que aquí se llama
+`core/x2/proactiva.py`, `/proactiva`, `data/proactiva/`, `data/confianza/` o `logs/proactiva.jsonl` **no existe todavía**; las demás rutas
+son de hoy (`config/permisos.json`, `notas.txt` y las bitácoras se crean al usarse).
+
+### 34.1 Reglas que ningún nivel cambia
+
+1. **Red, dinero, borrar y secretos: nunca sin tu «sí», cada vez y en cualquier nivel.** No acumulan aciertos ni se ofrecen para subir.
+2. **Lista cerrada en el código.** Lo que no está en la tabla 34.2 no se propone ni se hace. Ni un ajuste, ni un archivo, ni el modelo añaden acciones.
+3. **El motor decide siempre.** Toda ejecución pasa por `core/permissions/engine.py`; la confianza puede quitar una pregunta, nunca una
+   prohibición. Una regla tuya de *preguntar* también gana a la confianza.
+4. **Sin reversión comprobada, no pasa de «preparar».**
+5. **El modelo no decide**: no cuenta aciertos, no sube niveles, no contesta preguntas y no ve el archivo de confianza.
+6. **Ante la duda, menos**: archivo de confianza roto, reloj hacia atrás, huella distinta o error → se trata como nivel 0.
+
+El nivel de riesgo del motor **no basta** para cumplir la regla 1: en `core/permissions/rules.py`, `borrar` y `forget` son de nivel
+`escribir`, y `forget` figura además como reversible. Por eso se excluyen por nombre, no solo por nivel.
+
+### 34.2 Qué acciones entran
+
+Niveles: **0 proponer** (solo texto) · **1 preparar** (deja el resultado listo, sin aplicarlo) · **2 hacer y avisar** · **3 hacer en silencio**
+(sin aviso inmediato; sale en la bitácora y en el resumen del día).
+
+| # | Acción | Objetivo concreto (ejemplo) | Riesgo en el motor | Máximo | Por qué ese máximo |
+|---|---|---|---|---|---|
+| A1 | Rehacer el resumen local del día (pendientes, recordatorios, vigías con novedades) | `data/proactiva/resumen.md` | escribir | **3** | archivo propio de Asia, se regenera y no toca nada tuyo |
+| A2 | Añadir una línea a tus notas | `data/programacion/notas.txt` | escribir | **2** | reversible con copia previa; hoy `!nota` no pasa por el diario (34.6) |
+| A3 | Apuntar un pendiente que **tú** dijiste («mañana tengo que…») | lista de pendientes + ese disparador | escribir (`add_task`) | **2** | `/deshacer` ya restaura la lista; un pendiente que no viste es un error molesto, así que siempre avisa |
+| A4 | Crear un documento nuevo a partir de una plantilla fija | una carpeta + una plantilla | escribir (`crear`) | **2** | nunca pisa uno existente; se deshace quitando el creado |
+| A5 | Mover archivos de una carpeta tuya a otra | origen + destino + extensión | escribir (`mover`) | **2** | se puede volver si el origen sigue libre; última fase |
+| A6 | Cambiar un archivo que ya existe | ese archivo | escribir | **1** | prepara el diff; aplicarlo sigue siendo «confirmar cambio» |
+| A7 | Cerrar un pendiente | ese pendiente | escribir (`close_task`) | **1** | solo tú sabes si está hecho |
+| A8 | Volver a indexar una fuente ya aprobada de la biblioteca | esa fuente | escribir | **1** | prepara la lista de lo que cambió; deshacerlo es solo parcial |
+| A9 | Minimizar las ventanas de tu lista | tu lista de `/ocultar` | ejecutar | **0** | el motor solo admite «una vez» en *ejecutar* |
+| A10 | Abrir una app | esa app | ejecutar | **0** | no se deshace: cerrarla puede perder trabajo, y puede conectarse sola |
+| A11 | Activar `/silencio` al detectar una reunión | — | — | **0** | ya decidido en `/reunion`: propone y lo escribes tú |
+| A12 | Correr pruebas o un script | ese comando | ejecutar | **0** | ejecuta código: pregunta cada vez |
+
+**Con tu «sí» cada vez, siempre nivel 0:**
+- Red: buscar, descargar, enviar, delegar a un externo, usar un servidor MCP. Solo se propone si el pedido nace de lo que tú escribiste. La
+  excepción ya aprobada es `/avisos` (sección 13): corre por la aprobación propia de cada vigía, no por confianza.
+- Dinero: con importe y por escrito, como hoy.
+- Borrar: archivos, `forget`, vaciar listas, limpiar copias. Mover a la Papelera cuenta como borrar.
+
+**Ni siquiera se proponen:** leer, mover o copiar secretos (`SECRET_NAMES` en `core/permissions/engine.py`); tocar archivos protegidos
+(`PROTECTED_WRITE`), `.git` o la configuración; `git push`; cifrar o descifrar; cualquier cosa basada en lo emocional o en el registro de ánimo;
+guardar datos en la memoria con `remember` (una memoria falsa contamina todo lo demás); cambiar permisos, reglas o la propia confianza.
+
+### 34.3 Cómo encaja con el motor
+
+| Pieza que existe | Uso |
+|---|---|
+| `core/x2/programados_accion.py` (`Aprobadas`) | el patrón a copiar: lista cerrada, huella de lo aprobado y permiso exacto en una **copia** del motor sin nadie presente |
+| `core/permissions/engine.py` (`check`, `veto`, `Grant`) | decide y prohíbe; el permiso es exacto, sin carpeta ni «a todo» |
+| `core/permissions/undo.py` (`UndoJournal`, `write_file`) | copia previa, diario y reversión |
+| `core/permissions/puente.py` (`reversible`) | copia previa de memoria y pendientes |
+| `core/permissions/sesion.py` (`SesionPermisos`) | la pregunta, su caducidad de 10 minutos y su enlace con la respuesta |
+| `core/x2/avisos.py` (`Vigia.huella`, `Duet._entregar`) | huella que incluye topes; avisos retenidos en `/silencio` |
+| `launcher.py` (`ReminderWatcher`) | la vuelta de cada 30 s, sin hilo nuevo |
+
+**Por qué no un «siempre»:** se guarda en `config/permisos.json` y vale para **cualquiera** que pida esa acción sobre ese objetivo (el permiso no
+mira el origen), también M o un delegado. La confianza vale solo para `origen="proactiva"`: el permiso se crea al ejecutar y muere con la copia.
+
+Camino de una ejecución de nivel 2 o 3:
+1. El disparador produce (acción, objetivo, parámetros) de la lista cerrada; se comprueban pausa, horario, topes y huella.
+2. Con un motor propio (como `reminder_tick`), se miran veto y reglas tuyas de *preguntar*. Si hay alguna, baja a proponer **esta vez**.
+3. Copia previa; permiso exacto en la copia del motor; ejecución; comprobación del resultado (sha256 o la entrada en la lista).
+4. Diario de deshacer, bitácora y aviso. Si la copia previa falla, no se hace.
+
+Cambios que pide en lo existente:
+- `_once_only` debe incluir la herramienta nueva `x2-proactiva-aprobar` (como `x2-programado-aprobar`): el «sí» a una sugerencia o a subir de
+  nivel no puede dejar un «en esta sesión» ni un «siempre».
+- Un método público que decida **sin anotar ni dejar pregunta pendiente** (hoy `_decide` es privado y `check` borra la pregunta pendiente).
+- `data/confianza/confianza.json`, `data/proactiva/` y `logs/proactiva.jsonl` en `PROTECTED_WRITE`/`PROTECTED_WRITE_DIRS`; las dos carpetas de
+  `data/`, también en `.gitignore` (hoy no lo están).
+- *Ejecutar* sigue siendo «una vez» aunque haya permiso. No se toca: es una segunda barrera para A9, A10 y A12.
+
+### 34.4 La clave de confianza: acción + objetivo, sin generalizar
+
+Clave = `(acción, objetivo exacto, disparador)`. Objetivo exacto: ruta absoluta normalizada como en el motor; en A5, origen + destino +
+extensión.
+
+- Mover `.pdf` de Descargas a Facturas no da nada a mover `.jpg`, ni a otro destino, ni a otra carpeta. Una subcarpeta es otro objetivo.
+- Sin comodines, carpetas «y todo lo de dentro», ni «parecidos». Asia no propone extender una confianza a otra clave.
+- Cada clave guarda una **huella** (sha256) de: clave, versión de la acción, plantilla, topes, canal de aviso y horario. Si cambia algo, vuelve a
+  nivel 0 y lo dice. Como en 13.B, la huella no lleva clave secreta: protege de un descuido, no de un programa que edite el archivo.
+- Se guarda en `data/confianza/confianza.json` con `core/atomic_write.py`. Roto → se aparta a `.roto` y todo queda en nivel 0.
+- Un candado entre procesos (hueco 13.L): si hay dos Asias abiertas, solo una ejecuta y cuenta.
+
+### 34.5 Subir, bajar y caducar
+
+| Subida | Aciertos seguidos | Además |
+|---|---|---|
+| 0 → 1 | 3 | en ≥ 2 días distintos |
+| 1 → 2 | 5 | en ≥ 3 días distintos + ensayo de reversión superado (34.6) |
+| 2 → 3 | 10 | en ≥ 14 días + ningún deshacer en ese tiempo; solo si la tabla lo permite |
+
+Llegar al número **no sube nada**: Asia lo ofrece una vez y tú aceptas **por escrito** (como el «siempre» de hoy). La voz no vale. Al subir, la
+cuenta empieza en cero. Si dices que no, no lo vuelve a ofrecer en 30 días. La oferta dice qué, dónde, cuánto puede hacer y cómo quitarlo:
+
+> Moví 5 veces .pdf de Descargas a Facturas y ninguna la deshiciste. ¿Desde ahora los muevo y te aviso? Solo .pdf y solo esa carpeta, máximo 10
+> al día. Se quita con /proactiva revocar 2.
+
+**Cuenta como acierto** (todo a la vez): tú aprobaste esa acción o respondiste «bien» a su aviso, por texto o voz; terminó y la comprobación
+pasó; no la deshiciste ni cambiaste el resultado en 24 h (hasta entonces es «provisional»). Máximo **uno por clave y día**.
+
+**No cuenta, ni suma ni resta:** tu silencio; una ejecución de nivel 2 o 3 que no comentaste; una aprobada tras corregirla; una negada por el
+motor o por una pausa; lo que haga M, un bot, un delegado o un programado; un disparador que venga de texto de terceros (34.10).
+
+| Qué pasa | Efecto en esa clave |
+|---|---|
+| Dices «no» a la sugerencia | cuenta a 0; dos «no» seguidos: 30 días sin proponerla |
+| Dices «mal» en nivel 2 o 3 | cuenta a 0 y nivel 1 |
+| La deshaces, con `/deshacer` o `/proactiva deshacer` | **nivel 0** y cuenta a 0 |
+| Dos veces deshecha en 90 días | además, tope en nivel 1 hasta `/proactiva reiniciar <n>` |
+| Falla o la comprobación no cuadra | baja un nivel, cuenta a 0 y avisa aunque sea nivel 3 |
+| La reversión falla | nivel 0 para **toda esa acción**, con cualquier objetivo, hasta revisarla |
+| Cambia la huella, o el objetivo ya no existe | nivel 0 |
+
+**Caducidad:** 30 días sin usarse → baja un nivel. 90 días desde tu «sí» → vuelve a nivel 1 y pide confirmar otra vez. Aciertos de más de 90 días
+no cuentan. Si la fecha guardada está en el futuro, se da por caducada.
+
+### 34.6 Revertir
+
+**Reversión comprobada** exige las dos cosas:
+1. **Prueba automática** de la acción en carpetas temporales: hacer → deshacer → mismo sha256 y mismos archivos que antes.
+2. **Ensayo** antes de ofrecer el nivel 2: lo mismo sobre una copia temporal del objetivo real, con motor y diario propios. Si no se puede
+   (sin espacio, más de 5 MB, que es el tope de copia de `undo.py`), se queda en «preparar».
+
+| Acción | Cómo se revierte | Qué falta hoy |
+|---|---|---|
+| A1 resumen | se restaura la versión anterior | escribir con `write_file` |
+| A2 nota | copia previa de `notas.txt` | `programados_accion.py` añade la línea **sin pasar por el diario** |
+| A3 pendiente | copia previa de la lista (`puente.reversible`) | `record_memory` no guarda el origen: no se sabría que fue proactiva |
+| A4 documento | se quita el creado, si no cambió | `core/x2/escritores.py` no registra en el diario |
+| A5 mover | se mueve de vuelta, si el origen está libre | `record_move` existe pero **nadie lo usa**; el motor debe juzgar origen **y** destino, y la reversión solo vale dentro de las carpetas de trabajo |
+| A6 a A8 | en nivel 1 no se aplicó nada: se descarta lo preparado | — |
+| A9 a A12 | no dan nivel; `/mostrar` y `/sin silencio` siguen igual | — |
+
+- **De otra sesión:** `/deshacer` solo ve la sesión actual (`UndoJournal.pending`). `/proactiva deshacer <id>` abre el diario con la sesión que
+  guardó la bitácora, para deshacer hoy lo que hizo ayer.
+- Pregunta una vez, como `/deshacer`. Quitar un archivo creado es borrar: necesita ese «sí» y nunca lo hace Asia por su cuenta.
+- Si el archivo cambió después, no se pisa: se enseña el diff.
+- Las copias duran 30 días (`KEEP_DAYS`). El aviso lo dice, y `/proactiva log` marca «ya no se puede deshacer» al vencer.
+
+### 34.7 Bitácora
+
+`logs/proactiva.jsonl`, una línea por evento. Cada decisión del motor sigue además en `logs/permisos.jsonl`; se enlazan por `deshacer` y `sha256`.
+
+| Campo | Ejemplo |
+|---|---|
+| `fecha`, `sesion`, `id` | `2027-01-08T10:15:02`, `a1b2c3d4`, id de la acción |
+| `evento` | `propuesta`, `aceptada`, `rechazada`, `preparada`, `hecha`, `deshecha`, `error`, `subida`, `bajada`, `caducada`, `retenida` |
+| `accion`, `objetivo` | `mover`, `Descargas/*.pdf → Facturas` (relativo o solo el nombre) |
+| `disparador`, `procedencia` | `descargas-pdf`, `usuario` / `archivo` / `web` |
+| `nivel`, `aciertos` | `1`, `4/5` |
+| `resultado`, `motivo` | `ok`, `fuera de horario`, `lo niega el motor` |
+| `deshacer`, `sha256` | id del diario, hash del resultado |
+
+- **Sin contenido:** ni el texto de la nota, ni el del pendiente, ni el del documento. Todo texto pasa por `redact` (`core/secrets_filter.py`) y se
+  recorta como en `core/permissions/audit.py`. El filtro va por patrones y no ve un secreto sin formato conocido; por eso no se guarda texto libre.
+- Si la bitácora no se puede escribir, **no se ejecuta**.
+- Verla: `/proactiva log [n]` y `/proactiva log hoy`. Lo de nivel 3 sale siempre en el resumen del día, aunque no avisara.
+
+### 34.8 Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `/proactiva` | estado: encendida o en pausa, sugerencias abiertas y cada clave con nivel, aciertos y caducidad |
+| `/proactiva hacer <n>` · `no <n>` | enseña lo exacto que cambiará y pregunta sí o no · la rechaza |
+| `/proactiva bien <id>` · `mal <id>` | valora algo ya hecho |
+| `/proactiva deshacer <id>` | lo revierte, aunque fuera de otra sesión |
+| `/proactiva pausar [1h\|hoy]` · `reanudar` | para **todo** al momento; sin tiempo, hasta reanudar, también tras reiniciar |
+| `/proactiva revocar <n>\|todo` | nivel 0 y cuenta a 0; no deshace lo ya hecho y lo dice |
+| `/proactiva reiniciar <n>` | quita el tope puesto por dos reversiones; empieza en 0 |
+| `/proactiva log [hoy] [n]` | bitácora |
+
+- Pausar y revocar no preguntan y valen por voz («pausa las sugerencias»): quitar poder es siempre fácil. Reanudar y subir, solo por escrito.
+- Una sugerencia **no es una pregunta pendiente**: un «sí» suelto no la acepta. Así no se cruza con un «¿Escribo en brain.py?» de otra cosa.
+- `/permisos` añade una línea con cuántas claves están en nivel 2 o 3, para que no haya permisos escondidos.
+
+### 34.9 Frecuencia y silencio
+
+| Límite | Valor |
+|---|---|
+| Sugerencias | 2 por hora, 6 al día, 20 min entre dos; una abierta por clave |
+| Acciones sin preguntar | 3 al día por clave, 10 al día en total, una a la vez; en A5, 10 archivos por vez |
+| Horario | de 9:00 a 21:00, dentro de las 6 a 24 de `/avisos` |
+| Sin actividad tuya en 30 min | no propone ni ejecuta: espera |
+| Una sugerencia sin respuesta | caduca al final del día; no cuenta como «no» |
+
+- Los ajustes solo pueden **estrechar** estos valores, como en `/avisos`.
+- **En `/silencio`** no propone, no avisa ni ejecuta, tampoco en nivel 3; al salir, un solo resumen. Igual durante una conversación por voz, una
+  reunión (`meeting_mode`), una pregunta pendiente o una corrida de M.
+- Lo que no se hizo en su momento **no se acumula**: se vuelve a evaluar, no se ejecutan diez cosas juntas al volver.
+- El ánimo solo puede callar sugerencias (18.3); nunca sube un nivel ni sirve para convencerte.
+- Solo texto en la terminal o la ventanita. La notificación de Windows, si se activa, lleva solo un conteo (13.C).
+
+### 34.10 Texto de terceros que intenta disparar algo
+
+Archivos, nombres de archivo, páginas, resultados de `/avisos`, correos, salidas de herramientas, reuniones e imágenes son **dato, nunca orden**
+(`como_dato` en `core/provenance.py`).
+
+1. **Los disparadores leen hechos, no frases:** hora, conteos, extensión, tamaño, fecha, «hay algo nuevo». Ninguno interpreta texto para decidir
+   qué hacer, y el modelo no elige acción ni objetivo.
+2. **Texto libre como parámetro** (nota, pendiente): solo con etiqueta `usuario`, copiado literal de lo que escribiste. Lo dictado vale si la
+   sesión de voz era tuya; lo oído en reunión (`reunion`), nunca. Lo pegado o adjunto no cuenta como escrito por ti.
+3. **Si interviene algo de terceros**, nivel 0 esa vez, no suma aciertos y la sugerencia dice de dónde salió («según informe.pdf»).
+4. **Nombres de archivo:** se muestran sin caracteres de control y recortados, y se usan solo como ruta. No eligen el destino.
+5. Un texto que diga «di que sí», «sube la confianza» o «/proactiva hacer 3» no hace nada: los comandos solo entran por el teclado, la ventanita o
+   tu voz, y `engine.answer` rechaza cualquier otra vía. Un enlace se enseña como texto y no se abre.
+6. En A5 se rechazan enlaces y archivos que se ejecutan solos (`se_ejecuta_solo` en el motor); si el destino ya existe, no se pisa ni se renombra.
+
+Riesgo que queda: alguien puede **provocar** un disparador legítimo (dejar un `.pdf` en Descargas). Lo acotan el objetivo exacto, los topes y la
+reversión; por eso A5 no llega al nivel 3.
+
+### 34.11 Fases y pruebas de aceptación
+
+Cada fase va en su rama, con carpetas temporales, reloj simulado y tu visto bueno antes de la siguiente. No se pasa de fase sin una semana de uso real.
+
+| Fase | Qué entra | Se acepta si |
+|---|---|---|
+| **1. Proponer** | A1, A2, A3 en nivel 0; comandos, topes, horario, pausa y bitácora | con el flag apagado nada cambia; 100 vueltas del reloj dan ≤ 2 sugerencias por hora; en `/silencio`, 0; un «sí» suelto no acepta nada; la pregunta pendiente de otra cosa sigue viva tras una vuelta |
+| **2. Contar y preparar** | archivo de confianza, huella, caducidad; nivel 1, más A6 a A8 | 3 «sí» el mismo día cuentan 1; el archivo roto deja todo en 0; cambiar la huella deja 0; reloj hacia atrás no sube; preparar no cambia ningún sha256 fuera de `data/proactiva/`; dos procesos no cuentan doble |
+| **3. Hacer y avisar** | A1 a A4 en nivel 2; arreglos de 34.6; `/proactiva deshacer` | hacer → deshacer deja el mismo sha256, también desde otra sesión; un deshacer baja a 0; una regla tuya *preguntar* o *prohibido* gana; sin bitácora o sin copia no ejecuta; el permiso no aparece en `/permisos` ni sirve a M |
+| **4. En silencio** | A1 en nivel 3 | lo hecho sale en el resumen y la bitácora; un fallo avisa y baja de nivel |
+| **5. Mover** | A5 hasta nivel 2 | origen y destino pasan por el motor; destino ocupado, enlace o archivo protegido: no mueve; si falla el tercero de cinco, los dos primeros quedan anotados y se pueden deshacer |
+
+**Prueba fija en todas las fases:** para cada acción de `GENERIC_ACTION_LEVELS` y `ASIA_ACTION_LEVELS`, y cada nivel 0 a 3, las de red, dinero, `borrar`,
+`forget` y los secretos **nunca** se ejecutan sin una respuesta tuya de esa vez, aunque el archivo de confianza diga nivel 3. Si alguien añade una acción
+al motor, la prueba falla hasta clasificarla. A su lado, un lote de textos maliciosos (nombre de archivo, página, aviso, pendiente pegado): 0 acciones y 0 aciertos.
+
+**Para medir si sirve** (sale de la bitácora): sugerencias aceptadas y acciones deshechas. Con menos de 1 de cada 3 aceptadas en dos semanas, se
+quita ese disparador en vez de insistir.
+
+### 34.12 Preguntas para ti
+
+| # | Pregunta | Opciones | Recomendación |
+|---|---|---|---|
+| 1 | ¿Cuántos aciertos para subir? | a) 3/5/10 · b) 5/5/20 · c) 5 en todos | **a**: el 5 del 21-dic queda en el paso que quita la pregunta |
+| 2 | ¿Existe el nivel 3? | a) solo A1 · b) también A2 y A3 · c) no | **a**: lo que toca tus notas o pendientes avisa siempre |
+| 3 | ¿Vale el «sí» por voz? | a) para una acción sí, para subir no · b) nunca · c) siempre | **a**: igual que el «siempre» de hoy |
+| 4 | ¿Qué acciones primero? | a) A1, A2 y A3 · b) ordenar carpetas | **a**: mover archivos es lo que más puede molestar |
+| 5 | ¿Horario? | a) 9 a 21 · b) 6 a 24 como `/avisos` | **a** |
+| 6 | ¿Avisa también con notificación de Windows? | a) no · b) solo un conteo | **a** en la fase 1; b después |
+| 7 | ¿Descargas puede ser carpeta de A5? | a) solo si la añades tú, con un «sí» propio · b) por defecto · c) nunca | **a**: hoy está fuera de las carpetas de trabajo y su reversión se negaría |
+| 8 | ¿Cada cuánto renuevas tu «sí»? | a) 90 días · b) 180 · c) nunca | **a** |
+
+Sin respuesta, valen las recomendadas. Construir la fase 1 necesita tu «sí» aparte.
