@@ -19,7 +19,6 @@ import os
 import platform
 import re
 import shutil
-import socket
 import sys
 import tempfile
 import time
@@ -32,6 +31,7 @@ PEDIDOS = Path(__file__).resolve().parent / "pedidos.json"
 CATEGORIAS = ("charla", "fecha", "apps", "archivos", "buscar", "recordatorios", "codigo", "quien")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
+EN_LETRAS = ("", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez")
 # Los que leen la biblioteca: solo para ellos se copian las fuentes y el índice.
 CON_BIBLIOTECA = {"buscar", "quien"}
 
@@ -56,7 +56,9 @@ def _dice(respuesta: str, frase: str) -> bool:
 def valores(momento: datetime) -> dict:
     faltan = (date(momento.year, 12, 31) - momento.date()).days
     return {"dia": momento.day, "mes": MESES[momento.month - 1], "anio": momento.year,
-            "dias_fin_anio": "hoy" if faltan == 0 else faltan}
+            "dias_fin_anio": "hoy" if faltan == 0 else faltan,
+            # «Falta un día», «faltan dos días»: también vale con letras.
+            "dias_fin_anio_letras": f"{EN_LETRAS[faltan]} dia" if 0 < faltan < len(EN_LETRAS) else "hoy" if faltan == 0 else faltan}
 
 
 def bloques_python(respuesta: str) -> list:
@@ -290,12 +292,13 @@ class Aislamiento:
 
             if escribe and isinstance(ruta, (str, bytes, os.PathLike)) and not self.puede_escribir(ruta):
                 self._corta("archivo", os.fsdecode(ruta))
-        elif evento in ("os.remove", "os.rmdir", "os.truncate", "shutil.rmtree", "sqlite3.connect"):
+        elif evento in ("os.remove", "os.rmdir", "os.truncate", "shutil.rmtree", "sqlite3.connect", "os.chmod",
+                        "os.utime"):
             ruta = args[0]
 
             if isinstance(ruta, (str, bytes, os.PathLike)) and str(ruta) != ":memory:" and not self.puede_escribir(ruta):
                 self._corta("archivo", os.fsdecode(ruta))
-        elif evento == "os.rename":
+        elif evento in ("os.rename", "os.link", "os.symlink"):        # un enlace al repo sería otra puerta para escribir en él
             for ruta in args[:2]:
                 if not self.puede_escribir(ruta):
                     self._corta("archivo", os.fsdecode(ruta))
@@ -336,6 +339,7 @@ def limpia_entorno():
         if nombre.upper().endswith("_PROXY"):
             del os.environ[nombre]
 
+    os.environ.pop("ASIA_DIAGNOSTICO", None)            # otra ruta para el log de diagnóstico: aquí va a la temporal
     os.environ.update({"NO_PROXY": "*", "ANONYMIZED_TELEMETRY": "False", "HF_HUB_OFFLINE": "1",
                        "TRANSFORMERS_OFFLINE": "1"})
 
@@ -497,8 +501,9 @@ def comprueba_ollama(settings) -> str:
         raise SystemExit("ollama_host apunta fuera de este equipo: el examen solo corre contra un Ollama local.")
 
     por_dominio = settings.get("models_by_domain") or {}
-    modelos = {settings.get("intent_model"), settings.get("ollama_model"), *por_dominio.values()} - {None, ""}
-    nube = sorted(m for m in modelos if str(m).endswith("cloud"))
+    modelos = {settings.get("intent_model"), settings.get("ollama_model"), settings.get("embedding_model"),
+               *por_dominio.values()} - {None, ""}
+    nube = sorted(m for m in modelos if str(m).strip().lower().endswith("cloud"))
 
     if nube:
         raise SystemExit(f"Modelo de nube en los ajustes ({', '.join(nube)}): el examen es solo local.")
@@ -540,6 +545,8 @@ def corre_caso(caso: dict, aislamiento: Aislamiento, carpeta: Path) -> dict:
     aislamiento.intentos.clear()
     aislamiento.apps.clear()
     salida, errores, error, accion = io.StringIO(), io.StringIO(), "", None
+    # Sin teclado: una pregunta con input() no se vería (la salida se captura) y dejaría el examen parado.
+    teclado, sys.stdin = sys.stdin, io.StringIO("")
     inicio, reloj = datetime.now(), time.perf_counter()
 
     try:
@@ -553,6 +560,8 @@ def corre_caso(caso: dict, aislamiento: Aislamiento, carpeta: Path) -> dict:
             accion = brain.last_action
     except (Exception, SystemExit) as fallo:
         error = f"{type(fallo).__name__}: {fallo}"[:200]
+    finally:
+        sys.stdin = teclado
 
     segundos = time.perf_counter() - reloj
     hecho = {
@@ -579,6 +588,23 @@ def _entradas(ruta: Path) -> list:
         datos = next((v for v in datos.values() if isinstance(v, list)), [])
 
     return [d for d in datos if isinstance(d, dict)]
+
+
+def suelta_chroma():
+    """Chroma deja abierto el índice hasta que acaba el proceso y Windows no borra un archivo abierto: sin esto quedaba
+    una copia entera del índice en la carpeta temporal en cada examen."""
+    if "chromadb" not in sys.modules:
+        return
+
+    import gc
+
+    from chromadb.api.shared_system_client import SharedSystemClient
+
+    for sistema in list(getattr(SharedSystemClient, "_identifier_to_system", {}).values()):
+        _lee(sistema.stop, None)
+
+    SharedSystemClient.clear_system_cache()
+    gc.collect()
 
 
 def main(argv=None) -> int:
@@ -613,21 +639,22 @@ def main(argv=None) -> int:
     salida.mkdir(parents=True, exist_ok=True)
     sys.addaudithook(aislamiento.vigila)
 
-    avisos = ajustes_del_examen(ajustes_reales, paths.SETTINGS_FILE)
-
-    for origen, destino in zip(apps_reales, (paths.APPS_FILE, paths.APPS_LEARNED_FILE)):
-        copia_si_existe(origen, destino)
-
-    copia_si_existe(permisos_reales, paths.PERMISSIONS_FILE)
-
-    if not args.simulado and any(c["categoria"] in CON_BIBLIOTECA for c in casos):
-        print("Copiando las fuentes y el índice de la biblioteca a una carpeta temporal…", flush=True)
-        copia_si_existe(fuentes_reales, paths.SOURCES_FILE.parent)
-        copia_si_existe(indice_real, paths.CHROMA_DIR)
-
     anterior = Path.cwd()
 
+    # Desde aquí la carpeta temporal tiene copias tuyas (ajustes, índice): pase lo que pase, se borra.
     try:
+        avisos = ajustes_del_examen(ajustes_reales, paths.SETTINGS_FILE)
+
+        for origen, destino in zip(apps_reales, (paths.APPS_FILE, paths.APPS_LEARNED_FILE)):
+            copia_si_existe(origen, destino)
+
+        copia_si_existe(permisos_reales, paths.PERMISSIONS_FILE)
+
+        if not args.simulado and any(c["categoria"] in CON_BIBLIOTECA for c in casos):
+            print("Copiando las fuentes y el índice de la biblioteca a una carpeta temporal…", flush=True)
+            copia_si_existe(fuentes_reales, paths.SOURCES_FILE.parent)
+            copia_si_existe(indice_real, paths.CHROMA_DIR)
+
         if args.simulado:
             instala_modelo_falso()
 
@@ -661,7 +688,11 @@ def main(argv=None) -> int:
         return 1
     finally:
         os.chdir(anterior)
+        _lee(suelta_chroma, None)
         shutil.rmtree(temporal, ignore_errors=True)
+
+        if temporal.exists():
+            print(f"No pude borrar del todo la carpeta temporal (algo la tenía abierta): bórrala tú, {temporal}")
 
 
 if __name__ == "__main__":

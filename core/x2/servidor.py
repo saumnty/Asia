@@ -444,7 +444,7 @@ def _entero(consulta: str, nombre: str) -> int:
     for par in consulta.split("&"):
         clave, _, valor = par.partition("=")
 
-        if clave == nombre and valor.isdigit() and len(valor) < 12:
+        if clave == nombre and valor.isdecimal() and len(valor) < 12:
             return int(valor)
 
     return 0

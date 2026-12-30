@@ -453,7 +453,8 @@ def extraer(pagina, consulta: str, modelo, pesos=None, diagnostico=None) -> list
     def descartar(motivo):
         nota["descartadas"][motivo] = nota["descartadas"].get(motivo, 0) + 1
         # El log local (no nota, que va a los informes) guarda también qué candidato era.
-        registro.anotar("R24", "descartado", url=pagina.url, motivo=motivo, afirmacion=texto[:300], cita=cita[:300])
+        registro.anotar("R24", "descartado", url=pagina.url, motivo=motivo, afirmacion=registro.texto(texto, 300),
+                        cita=registro.texto(cita, 300))
 
     try:
         respuesta = modelo(PROMPT.format(n=MAX_AFIRMACIONES, consulta=consulta, dato=dato))

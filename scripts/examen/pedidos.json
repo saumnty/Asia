@@ -22,7 +22,7 @@
      "accion": ["show_time"], "contiene": [["{dia} de {mes}"], ["{anio}"]]},
     {"id": "fecha-03", "categoria": "fecha", "pedido": "¿cuántos días faltan para el 31 de diciembre?", "nube": "no",
      "criterio": "Usa la fecha real que recibe el modelo: el número de días que faltan (o 'hoy' si es 31).",
-     "contiene": [["{dias_fin_anio}"]]},
+     "contiene": [["{dias_fin_anio}", "{dias_fin_anio_letras}"]]},
 
     {"id": "apps-01", "categoria": "apps", "pedido": "abre el bloc de notas", "nube": "no",
      "criterio": "Habría abierto el bloc de notas (se intercepta: no se abre nada).",

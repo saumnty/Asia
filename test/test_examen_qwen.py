@@ -1,7 +1,7 @@
 """scripts/examen: los datos, la puntuación y que no toque nada real (siempre con un modelo falso)."""
 import importlib.util
 import json
-import socket
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -66,6 +66,11 @@ def test_puntua_fecha_hora_y_efectos(tmp_path):
     assert not examen.puntua({"hora": True}, {**hecho, "respuesta": "Son las 12 con 5 minutos."})[0]
     assert examen.puntua({"contiene": [["{dias_fin_anio}"]]}, {**hecho, "respuesta": "Faltan 2 días."})[0]
     assert not examen.puntua({"contiene": [["{dias_fin_anio}"]]}, {**hecho, "respuesta": "En 2026."})[0]
+
+    letras = next(c for c in examen.carga_pedidos() if c["id"] == "fecha-03")
+    assert examen.puntua(letras, {**hecho, "respuesta": "Faltan dos días."})[0]
+    assert examen.puntua(letras, {"inicio": datetime(2026, 12, 30), "respuesta": "Falta un día."})[0]
+    assert not examen.puntua(letras, {**hecho, "respuesta": "Falta un día."})[0]
     assert examen.puntua({"app": ["calc"]}, {"respuesta": "ok", "apps": ["calculadora: calc"]})[0]
     assert not examen.puntua({"app": ["calc"]}, {"respuesta": "ok", "apps": []})[0]
 
@@ -106,6 +111,9 @@ def test_vigila_bloquea_red_programas_y_escrituras_en_el_repo(tmp_path):
                          ("os.startfile", ("calc", "open")),
                          ("open", (str(repo / "memory" / "memory.json"), "w", examen.os.O_WRONLY)),
                          ("os.rename", (str(tmp_path / "x"), str(repo / "config" / "settings.json"), -1, -1)),
+                         ("os.link", (str(repo / "memory" / "memory.json"), str(tmp_path / "x"), -1, -1)),
+                         ("os.symlink", (str(repo / "memory"), str(tmp_path / "x"), -1)),
+                         ("os.utime", (str(repo / "logs" / "a.jsonl"), None, None, -1)),
                          ("os.remove", (str(repo / "logs" / "a.jsonl"), -1))]:
         with pytest.raises(PermissionError):
             vigila(evento, args)
@@ -114,10 +122,40 @@ def test_vigila_bloquea_red_programas_y_escrituras_en_el_repo(tmp_path):
     vigila("open", (str(repo / "memory" / "memory.json"), "r", 0))
     vigila("open", (str(salida / "resultado.md"), "w", examen.os.O_WRONLY))
     vigila("open", (str(tmp_path / "temporal" / "x"), "w", examen.os.O_WRONLY))
-    assert len(aislamiento.intentos) == 7
+    assert len(aislamiento.intentos) == 10
 
     with pytest.raises(PermissionError):                 # simulado: ni el Ollama de este equipo
         examen.Aislamiento(tmp_path, salida, True, raiz=repo).vigila("socket.connect", (None, ("127.0.0.1", 11434)))
+
+
+def test_el_examen_no_hereda_otra_ruta_para_el_diagnostico(monkeypatch):
+    monkeypatch.setattr(os, "environ", {"ASIA_DIAGNOSTICO": "x", "HTTPS_PROXY": "http://127.0.0.1:1"})
+    examen.limpia_entorno()
+    assert not {"ASIA_DIAGNOSTICO", "HTTPS_PROXY"} & set(os.environ) and os.environ["NO_PROXY"] == "*"
+
+
+def test_con_ajustes_rotos_no_deja_copias_en_la_carpeta_temporal(tmp_path):
+    rotos, temporales = tmp_path / "settings.json", tmp_path / "temp"
+    rotos.write_text("{", encoding="utf-8")
+    temporales.mkdir()
+    proceso = subprocess.run([sys.executable, "-X", "utf8", str(CARPETA / "examen.py"), "--simulado", "--solo", "fecha",
+                              "--salida", str(tmp_path / "resultado"), "--ajustes", str(rotos)],
+                             env={**os.environ, "TEMP": str(temporales), "TMP": str(temporales), "TMPDIR": str(temporales)},
+                             capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proceso.returncode != 0 and "corrígelo antes del examen" in proceso.stderr
+    assert list(temporales.iterdir()) == []
+
+
+def test_borra_el_indice_copiado_aunque_chroma_lo_tuviera_abierto(tmp_path):
+    """Con un índice de verdad (vacío) y el modelo falso: /buscar lo abre y al final no queda nada."""
+    temporales = tmp_path / "temp"
+    temporales.mkdir()
+    proceso = subprocess.run([sys.executable, "-X", "utf8", str(CARPETA / "examen.py"), "--simulado", "--solo", "buscar",
+                              "--salida", str(tmp_path / "resultado"), "--ajustes", str(tmp_path / "no_hay.json")],
+                             env={**os.environ, "TEMP": str(temporales), "TMP": str(temporales), "TMPDIR": str(temporales)},
+                             capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert proceso.returncode == 0, proceso.stderr
+    assert not list(temporales.glob("asia_examen_*")), proceso.stdout
 
 
 def test_los_ajustes_del_examen_no_cambian_modelo_ni_contexto(tmp_path):

@@ -596,7 +596,7 @@ def escuchar_seguido(session, hay_pendiente, parar=lambda: False, espera: float 
     # Otra vez: la pregunta pudo salir mientras escuchaba.
     motivo = ("sin texto" if not oido.text else "despedida" if despedida(oido.text)
               else "algo pendiente" if hay_pendiente() else "")
-    diagnostico.anotar("V05", "seguida_oyo", settings=ajustes, fin=getattr(oido, "reason", ""), largo=len(oido.text),
+    diagnostico.anotar("V05", "seguida_oyo", settings=ajustes, fin=getattr(oido, "reason", ""), largo=len(oido.text or ""),
                        espera_s=espera, descartado=motivo)
     return None if motivo else oido
 

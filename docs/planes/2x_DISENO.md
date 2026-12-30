@@ -1550,8 +1550,9 @@ Cambios que pide en lo existente:
 - `_once_only` debe incluir la herramienta nueva `x2-proactiva-aprobar` (como `x2-programado-aprobar`): el «sí» a una sugerencia o a subir de
   nivel no puede dejar un «en esta sesión» ni un «siempre».
 - Un método público que decida **sin anotar ni dejar pregunta pendiente** (hoy `_decide` es privado y `check` borra la pregunta pendiente).
-- `data/confianza/confianza.json`, `data/proactiva/` y `logs/proactiva.jsonl` en `PROTECTED_WRITE`/`PROTECTED_WRITE_DIRS`; las dos carpetas de
-  `data/`, también en `.gitignore` (hoy no lo están).
+- `data/confianza/` en `PROTECTED_WRITE_DIRS` y `logs/proactiva.jsonl` en `PROTECTED_WRITE`: solo los escribe su módulo. `data/proactiva/` **no**:
+  A1 escribe ahí pasando por el motor, y una ruta protegida se niega siempre. Por eso lo que haya en esa carpeta es dato: no decide nada ni da
+  confianza. Las dos carpetas de `data/`, también en `.gitignore` (hoy no lo están).
 - *Ejecutar* sigue siendo «una vez» aunque haya permiso. No se toca: es una segunda barrera para A9, A10 y A12.
 
 ### 34.4 La clave de confianza: acción + objetivo, sin generalizar

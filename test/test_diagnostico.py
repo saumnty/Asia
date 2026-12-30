@@ -152,3 +152,18 @@ def test_l30_queda_la_rama_de_la_busqueda_sin_la_pregunta():
     linea = lineas("L30", "buscar")[0]
 
     assert linea["rama"] == "sin pregunta" and linea["precarga"] is False and linea["segundos"] >= 0
+
+
+def test_un_hilo_que_sobrevive_a_su_prueba_tampoco_escribe_en_el_log_real(monkeypatch):
+    monkeypatch.undo()                  # como queda el proceso entre dos pruebas
+    assert not diagnostico.archivo().resolve().is_relative_to(paths.PROJECT_ROOT)
+
+
+def test_los_nombres_pendientes_nunca_tumban_la_charla():
+    class Raro:
+        def __bool__(self):
+            raise RuntimeError("no se puede comparar")
+
+    assert launcher.pending_names(SimpleNamespace(pending_file="x", offered_search="", otra=1)) == ["pending_file"]
+    assert launcher.pending_names(SimpleNamespace(pending_file=Raro())) == []
+    assert launcher.pending_names(object()) == []

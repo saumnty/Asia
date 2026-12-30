@@ -750,8 +750,9 @@ def awaiting_confirmation(brain) -> bool:
 def pending_names(brain) -> list:
     """Para el diagnóstico de la voz: los nombres (nunca el contenido) de lo que hay pendiente."""
     try:
-        return sorted(name for name, value in vars(brain).items() if name.startswith(("pending_", "offered_")) and value)
-    except TypeError:
+        # Copia: otro hilo (los recordatorios) puede añadir un atributo mientras se recorre.
+        return sorted(name for name, value in dict(vars(brain)).items() if name.startswith(("pending_", "offered_")) and value)
+    except Exception:           # solo es para el log: no puede tumbar la charla
         return []
 
 
@@ -1095,7 +1096,7 @@ def listen(voice, settings, stop_requested=enter_pressed, notice="[Escuchando: h
         print(f"No pude escuchar: {e}", file=sys.stderr)
         return None
 
-    registro_fallos.anotar("V05", "escucha", settings=settings, fin=heard.reason, largo=len(heard.text),
+    registro_fallos.anotar("V05", "escucha", settings=settings, fin=heard.reason, largo=len(heard.text or ""),
                            grabado_s=heard.recorded_seconds)
 
     if not heard.text:

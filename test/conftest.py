@@ -3,8 +3,13 @@ import json
 import os
 import socket
 import sys
+import tempfile
 
 import pytest
+
+# Desde ya y para todo el proceso: un hilo que sobreviva a su prueba (la precarga de modelos) o algo que corra fuera de
+# una prueba tampoco escribe en logs/diagnostico.jsonl. Cada prueba pone además el suyo (diagnostico_in_tmp).
+os.environ["ASIA_DIAGNOSTICO"] = os.path.join(tempfile.gettempdir(), "asia_pruebas_diagnostico.jsonl")
 
 import sin_capa                     # test/sin_capa.py: pytest pone test/ en sys.path
 

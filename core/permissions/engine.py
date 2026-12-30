@@ -109,7 +109,7 @@ RED_MESSAGE = "No lo hago: {nombre} es una ruta de red o de un dispositivo, y so
 
 
 def es_ruta_de_red(ruta) -> bool:
-    """La ruta es de red, de dispositivo o con prefijo de NT (Volume{…}, GLOBALROOT, UNC, "\??\\"): no se puede
+    """La ruta es de red, de dispositivo o con prefijo de NT (Volume{…}, GLOBALROOT, UNC, "\\??\\"): no se puede
     comparar con nada y se niega. Solo mira el texto. Es la misma condición que usa escritura_protegida."""
     texto = str(ruta or "")
 
