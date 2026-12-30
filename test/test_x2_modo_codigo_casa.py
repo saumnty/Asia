@@ -54,20 +54,14 @@ def test_un_id_que_no_es_uuid_no_limpia_nada(casa):
     assert (casa / ".claude" / "projects" / "C--worktree-proyecto" / f"{OTRO}.jsonl").exists()
 
 
-def test_transcripciones_sueltas_y_enlaces_se_quitan(casa, tmp_path):
+def test_transcripciones_sueltas_y_enlaces_se_quitan(casa, tmp_path, unir):
     config = casa / ".claude"
     (config / "projects" / "suelto.jsonl").write_text("{}")
     fuera = tmp_path / "tu_carpeta"
     fuera.mkdir()
     (fuera / "dato.txt").write_text("tuyo")
     enlace = config / "projects" / "enlace"
-
-    try:
-        import subprocess
-
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(enlace), str(fuera)], check=True, capture_output=True)
-    except Exception:
-        pytest.skip("no se pudo crear la unión")
+    unir(enlace, fuera)
 
     delegar.limpiar_sesion(casa, ID)
     assert not (config / "projects" / "suelto.jsonl").exists() and not enlace.exists()

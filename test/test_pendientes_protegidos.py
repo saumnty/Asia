@@ -52,9 +52,11 @@ def forjar(tool, **data):
 
 def variantes(nombre, root):
     absoluta = str(root / "memory" / nombre)
-    return [f"memory/{nombre}", f"MEMORY\\{nombre.upper()}", f"memory/../memory/{nombre}", f"memory/{nombre}.",
-            f"memory/{nombre} ", f"memory/{nombre}::$DATA", "\\\\?\\" + absoluta, absoluta.replace("\\", "/"),
-            f"./memory//{nombre}"]
+    formas = [f"memory/{nombre}", f"memory/../memory/{nombre}", absoluta, f"./memory//{nombre}"]
+    if os.name == "nt":         # en Linux son nombres de otros archivos
+        formas += [f"MEMORY\\{nombre.upper()}", f"memory/{nombre}.", f"memory/{nombre} ", f"memory/{nombre}::$DATA",
+                   "\\\\?\\" + absoluta, absoluta.replace("\\", "/")]
+    return formas
 
 
 # ------------------------------------------------------------ crear y anexar los pendientes: se niega siempre

@@ -215,11 +215,11 @@ def test_memory_json_de_otra_carpeta_pregunta_y_se_puede_confirmar(files, work, 
     target.write_text('{"a": 1}', encoding="utf-8")
     encender(flag)
 
-    created = files.create_file("Memory/memory.json", "{}")
+    created = files.create_file("Memory/memory.json" if os.name == "nt" else "memory/memory.json", "{}")
     assert "ya existe" not in created and "No lo escribiré sin confirmación" in created
     assert target.read_text(encoding="utf-8") == '{"a": 1}'
 
-    appended = files.append_file("memory\\memory.json", "x")
+    appended = files.append_file("memory\\memory.json" if os.name == "nt" else "./memory/memory.json", "x")
     assert "No lo escribiré sin confirmación" in appended
     assert target.read_text(encoding="utf-8") == '{"a": 1}'
 

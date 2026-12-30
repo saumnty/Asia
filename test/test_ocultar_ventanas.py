@@ -4,7 +4,6 @@ Con una capa de Windows falsa (ventanas_falsas.py) y carpetas temporales:
 ninguna prueba toca ventanas reales.
 """
 import json
-import sys
 import threading
 from types import SimpleNamespace
 
@@ -355,7 +354,7 @@ def test_fuera_de_windows_avisa(platform):
     assert hw.unsupported_reason("win32") is None
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="user32 es de Windows")
+@pytest.mark.capa_windows
 def test_las_firmas_de_ctypes_cargan_sin_tocar_ventanas():
     api = hw.Win32Api()
 

@@ -1,4 +1,7 @@
 """M rechaza el intento que borra una función o clase que ya existía y que ninguna prueba usa."""
+
+import pytest
+
 from core.maraton import Edit, Marathon
 from core.maraton import llm
 
@@ -26,6 +29,7 @@ def corrida(tmp_path, tarea, *respuestas, files=None):
     return result, contextos, preguntas, (tmp_path / "s")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_rechaza_el_borrado_y_acepta_al_conservar(tmp_path):
     result, contextos, preguntas, sandbox = corrida(
         tmp_path, "añade doble(x) a util.py",
@@ -45,12 +49,14 @@ def test_borrar_el_archivo_tambien_se_rechaza(tmp_path):
     assert (sandbox / "util.py").read_text(encoding="utf-8") == INICIAL
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_se_puede_borrar_lo_que_la_tarea_pide(tmp_path):
     result, *_ = corrida(tmp_path, "Elimina capitalizar y Caja. Añade doble(x).",
                          [Edit("test_util.py", TEST), Edit("util.py", NUEVA)])
     assert result.exito
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_moverla_con_import_no_es_borrarla(tmp_path):
     result, *_ = corrida(tmp_path, "añade doble(x)",
                          [Edit("test_util.py", TEST), Edit("otro.py", INICIAL),

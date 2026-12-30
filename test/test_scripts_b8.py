@@ -30,7 +30,8 @@ def test_lleva_bom_para_powershell_5(script):
     assert script.read_bytes().startswith(b"\xef\xbb\xbf")
 
 
-@pytest.mark.skipif(os.name != "nt" or not shutil.which("powershell"), reason="sin PowerShell")
+@pytest.mark.capa_windows
+@pytest.mark.skipif(not shutil.which("powershell"), reason="sin PowerShell")
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda s: s.name)
 def test_la_sintaxis_es_valida_sin_ejecutarlo(script):
     orden = ("$e = $null; [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT_B8, "

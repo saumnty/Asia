@@ -891,7 +891,9 @@ class PermissionEngine:
             relative = path.relative_to(self.project_root).as_posix()
         except ValueError:
             relative = None
-        if relative is not None and WINDOWS:
+        if relative is not None:
+            # También fuera de Windows: en un disco que ignora mayúsculas (un NTFS montado en Linux, macOS), «CONFIG/x»
+            # es «config/x». Donde sí se distinguen, solo protege de más.
             relative = relative.lower()
 
         if path.is_relative_to(Path(paths.DELEGATE_SESSION_DIR).resolve()):

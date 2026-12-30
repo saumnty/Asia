@@ -121,6 +121,7 @@ def test_plan_propone_pasos_sin_escribir_en_la_carpeta_ni_preguntar(brain, work,
     assert "Crear suma" in brain.process(f"/m estado {id_de(respuesta)}")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_hacer_pregunta_pytest_y_con_el_si_propone_el_diff_sin_tocar_la_carpeta(brain, work, modelo):
     antes = foto(work)
 
@@ -140,6 +141,7 @@ def test_hacer_pregunta_pytest_y_con_el_si_propone_el_diff_sin_tocar_la_carpeta(
     assert sandbox.is_relative_to(paths.M_WORK_DIR) and not sandbox.is_relative_to(paths.DATA_DIR)
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_el_parche_se_aplica_en_la_carpeta(brain, work):
     brain.process("/m hacer crea una suma")
     brain.process("sí")
@@ -150,6 +152,7 @@ def test_el_parche_se_aplica_en_la_carpeta(brain, work):
     assert (work / "calc.py").read_text(encoding="utf-8") == CALC
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_por_voz_tambien_vale_el_si(brain):
     brain.process("/m hacer crea una suma")
     puente.entrada("voz")
@@ -157,6 +160,7 @@ def test_por_voz_tambien_vale_el_si(brain):
     assert "1 de 1 pasos" in brain.process("sí")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_un_no_para_a_m_sin_llamar_otra_vez_al_modelo_y_se_puede_retomar(brain, work, modelo):
     brain.process("/m hacer crea una suma")
     llamadas = len(modelo.prompts)
@@ -173,6 +177,7 @@ def test_un_no_para_a_m_sin_llamar_otra_vez_al_modelo_y_se_puede_retomar(brain, 
     assert "ya terminó" in brain.process(f"/m retomar {meta()['id']}")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_otro_mensaje_cancela_la_corrida_sin_probar_nada_y_se_retoma(brain, modelo):
     modelo.pasos = [bloque("colado.py", "X = 1\n") + bloque("calc.py", CALC) + bloque("test_calc.py", PRUEBA),
                     bloque("calc.py", CALC) + bloque("test_calc.py", PRUEBA)]

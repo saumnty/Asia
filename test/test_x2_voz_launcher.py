@@ -96,11 +96,10 @@ def test_la_tecla_por_defecto_es_ctrl_f8_y_ctrl_espacio_sigue_valiendo():
     assert voz_manos.codigos_de("F8") == (0x77,) and voz_manos.codigos_de("ctrl+f8") == (voz_manos.VK_CTRL, 0x77)
 
 
-def test_ctrl_espacio_pide_las_dos_teclas_y_a_asia_delante(monkeypatch):
+def test_ctrl_espacio_pide_las_dos_teclas_y_a_asia_delante(monkeypatch, como_windows):
     abajo, delante = set(), [True]
     monkeypatch.setattr(voz_manos, "_abajo", lambda c: c in abajo)
     monkeypatch.setattr(voz_manos, "en_foco", lambda ventana: delante[0])
-    monkeypatch.setattr(voz_manos.sys, "platform", "win32")
     pulsada = voz_manos.tecla_pulsada("ctrl+espacio")
     assert not pulsada()
     abajo.add(voz_manos.VK_ESPACIO)

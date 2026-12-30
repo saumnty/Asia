@@ -1,6 +1,7 @@
 """P: el servidor MCP de archivos y terminal: lectura libre en tus carpetas, escribir y ejecutar solo con «sí»."""
 import io
 import json
+import os
 
 import pytest
 
@@ -10,6 +11,7 @@ from core.permissions import PermissionEngine
 from core.permissions.engine import escritura_protegida
 from core.x2 import mcp_pc
 
+PROGRAMA = "where" if os.name == "nt" else "uname"         # uno del sistema que esté en el PATH
 SI = lambda *a: ("sí", "texto")
 NO = lambda *a: ("no", "texto")
 
@@ -24,7 +26,7 @@ def mundo(tmp_path):
     s = SettingsManager()
     s.set("asia_2_0", True)
     s.set("asia_2_x", True)
-    s.set("mcp_pc", {"carpetas": [str(carpeta)], "binarios": ["where", "git", "python"]})
+    s.set("mcp_pc", {"carpetas": [str(carpeta)], "binarios": [PROGRAMA, "git", "python"]})
     return s, carpeta, tmp_path
 
 
@@ -91,16 +93,16 @@ def test_ejecutar_pide_si_cada_vez(mundo):
         corridas.append((argv, carpeta, segundos))
         return "(código 0)\nAPI_KEY=sk-abcdefghijklmnopqrstuvwxyz123456"
 
-    assert servidor(mundo, None, runner=runner).llamar("ejecutar", {"orden": ["where", "where"]})[1]
+    assert servidor(mundo, None, runner=runner).llamar("ejecutar", {"orden": [PROGRAMA, PROGRAMA]})[1]
     p = servidor(mundo, lambda q, d: preguntas.append(q) or ("sí", "texto"), runner=runner)
     for _ in range(2):
-        texto, error = p.llamar("ejecutar", {"orden": ["where", "where"]})
+        texto, error = p.llamar("ejecutar", {"orden": [PROGRAMA, PROGRAMA]})
         assert not error and "sk-abc" not in texto
     assert len(preguntas) == 2 and len(corridas) == 2 and corridas[0][1] == mundo[1]
 
 
 @pytest.mark.parametrize("orden", [["git", "push"], ["python", "-c", "1"], ["cmd", "/c", "dir"], ["C:\\x\\where.exe", "a"],
-                                   ["where", "a & b"], ["where", "../.."], ["notepad"], "where where", []])
+                                   [PROGRAMA, "a & b"], [PROGRAMA, "../.."], ["notepad"], "where where", []])
 def test_ordenes_vetadas(mundo, orden):
     corridas = []
     p = servidor(mundo, SI, runner=lambda *a: corridas.append(a) or "")

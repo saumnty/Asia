@@ -20,12 +20,12 @@ Enter siguen funcionando.
 """
 import importlib
 import queue
-import sys
 import threading
 from contextlib import contextmanager
 
 import numpy as np
 
+from core import plataforma
 from core.voice.audio import FRAME, SAMPLE_RATE
 
 # Nombres de dispositivo que son el audio del sistema, en minúsculas.
@@ -218,7 +218,7 @@ def loopback_device(devices, hostapis=()):
 
 def find_backend(platform=None, importer=importlib.import_module):
     """(motor, "") o (None, por qué no se puede). No instala nada: solo prueba lo que ya hay."""
-    platform = platform or sys.platform
+    platform = platform or plataforma.nombre()
     problems = []
 
     try:

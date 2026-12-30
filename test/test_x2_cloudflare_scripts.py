@@ -28,6 +28,7 @@ def test_simulacro_por_defecto_y_pide_si(ps1):
     assert t.index("if (-not $Aplicar)") < primera_accion
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 @pytest.mark.parametrize("ps1", PS1, ids=lambda p: p.name)
 def test_los_ps1_se_analizan_sin_errores(ps1):

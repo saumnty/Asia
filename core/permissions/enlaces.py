@@ -88,10 +88,13 @@ def otros_nombres(ruta: Path, carpetas=()) -> list | None:
             return []
 
         nombres = nombres_en_windows(ruta) if WINDOWS else _recorriendo(ruta, carpetas)
+        # Las carpetas dadas pueden contenerse unas a otras: el mismo nombre no cuenta dos veces.
+        nombres = list({os.path.normcase(str(n)): n for n in nombres}.values())
         otros = [n for n in nombres if os.path.normcase(str(n)) != os.path.normcase(str(ruta))]
 
-        # En Windows salen todos: si faltan, algo no cuadra (otra unidad montada en una carpeta, p. ej.).
-        if WINDOWS and (len(nombres) < enlaces or not all(os.path.samefile(ruta, n) for n in otros)):
+        # Faltan nombres: en Windows, algo no cuadra (otra unidad montada en una carpeta, p. ej.); fuera de Windows, hay
+        # uno en una carpeta que no se recorrió. En los dos casos no se sabe con qué está enlazado.
+        if len(nombres) < enlaces or (WINDOWS and not all(os.path.samefile(ruta, n) for n in otros)):
             return None
 
         return otros

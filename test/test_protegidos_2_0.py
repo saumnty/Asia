@@ -1,5 +1,6 @@
 """R8 (decisión 14): programados.json y gastos.jsonl son escritura protegida. Sus propios módulos siguen
 guardando."""
+import os
 from datetime import datetime
 
 import pytest
@@ -19,7 +20,7 @@ def motor(raiz, **kw):
     return PermissionEngine(folders=[raiz], project_root=raiz, rules=list(TODO_LIBRE), **kw)
 
 
-@pytest.mark.parametrize("relativa", [*RELATIVAS, "LOGS/Gastos.jsonl", "data\\programacion\\programados.json",
+@pytest.mark.parametrize("relativa", [*RELATIVAS, "LOGS/Gastos.jsonl", *(["data\\programacion\\programados.json"] if os.name == "nt" else []),
                                       "logs/../logs/gastos.jsonl", "logs/gastos.jsonl. "])
 @pytest.mark.parametrize("accion", ["escribir", "anexar", "borrar", "mover", "crear"])
 def test_ninguna_regla_ni_respuesta_abre_su_escritura(tmp_path, relativa, accion):
@@ -35,7 +36,7 @@ def test_tampoco_por_las_acciones_de_1_0_ni_por_mcp(tmp_path, herramienta, accio
         assert not motor(tmp_path).authorize(Request(herramienta, accion, relativa), SI).permitido
 
 
-@pytest.mark.parametrize("carpeta", ["logs", "LOGS", "data", "data/programacion", "."])
+@pytest.mark.parametrize("carpeta", ["logs", *(["LOGS"] if os.name == "nt" else []), "data", "data/programacion", "."])
 @pytest.mark.parametrize("accion", ["borrar", "mover"])
 def test_tampoco_moviendo_o_borrando_la_carpeta_que_los_contiene(tmp_path, carpeta, accion):
     # Como llega: de la herramienta de archivos, o de un servidor MCP ya con la raíz delante (core/mcp/tools.py).

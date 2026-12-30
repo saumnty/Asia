@@ -4,7 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from core import programas
+from core import plataforma, programas
 from core.atomic_write import write_json_atomic
 from core.paths import APPS_FILE, APPS_LEARNED_NAME
 from tools.app_resolver import clarification, close_app, find_start_app, is_alias, normalize, resolve_known_app
@@ -44,12 +44,11 @@ def launch(entry: str):
 
     # La app abre en tu carpeta personal, no en la de donde llamaste a Asia: lo que ella lance por nombre
     # (el atajo .cmd de un programa, una terminal) no toma nada del proyecto.
-    os.startfile(program, cwd=str(Path.home()))
+    plataforma.abrir(program, str(Path.home()))
 
 
 # "spotify:", "ms-settings:". Dos letras o más: "C:" es una unidad. "file:" admite rutas relativas.
 URI_PATTERN = re.compile(r"^(?!file:)[A-Za-z][A-Za-z0-9+.\-]+:", re.IGNORECASE)
-APP_PATHS_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
 
 
 def target_of(entry: str) -> str | None:
@@ -70,20 +69,7 @@ def target_of(entry: str) -> str | None:
 
 def registry_values(name: str) -> list:
     """Lo que dicen las "App Paths" del registro para name.exe: la tuya y luego la del equipo."""
-    if os.name != "nt":
-        return []
-
-    import winreg
-
-    values = []
-
-    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        try:
-            values.append(winreg.QueryValue(root, f"{APP_PATHS_KEY}\\{name}"))
-        except OSError:
-            continue
-
-    return values
+    return plataforma.app_paths(name)
 
 
 def registered_app(name: str) -> str | None:
@@ -229,7 +215,7 @@ class AppTool:
             except Exception:
                 return False
 
-        return flag_2x.activo(settings) and (self.api_ventanas is not None or os.name == "nt")
+        return flag_2x.activo(settings) and (self.api_ventanas is not None or plataforma.es_windows())
 
     def comprobacion(self, command):
         """Lo que sabe mirar si la ventana de esta app aparece, o None si no se puede saber cuál es."""

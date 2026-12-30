@@ -6,9 +6,14 @@ import sys
 
 import pytest
 
+import sin_capa                     # test/sin_capa.py: pytest pone test/ en sys.path
+
+if sin_capa.pedida():
+    sin_capa.activar()              # antes de importar nada más de Asia
+
 from config import settings_manager
 from config.settings_manager import SettingsManager
-from core import paths
+from core import paths, plataforma
 
 # Ninguna prueba lee ni escribe el config/settings.json real (sus valores, como asia_2_0, cambiarían el
 # resultado), ni la memoria real (memory/*.json). config/apps.json está en el repo: se puede leer, no tocar.
@@ -171,6 +176,46 @@ def memory_in_tmp(tmp_path_factory, monkeypatch):
     yield folder
     # También si el código se tragó el error.
     assert not _real_files_opened, f"una prueba intentó tocar archivos reales: {_real_files_opened}"
+
+
+def pytest_report_header(config):
+    if sin_capa.activa:
+        return "SIMULADO sin la capa de Windows (ASIA_SIN_CAPA_WINDOWS): no equivale a Linux, ver docs/MULTIPLATAFORMA.md"
+
+
+def pytest_collection_modifyitems(items):
+    """@pytest.mark.capa_windows: la prueba usa Windows de verdad (ventanas, PowerShell, registro…)."""
+    if plataforma.es_windows():
+        return
+
+    for item in items:
+        if item.get_closest_marker("capa_windows"):
+            item.add_marker(pytest.mark.skip(reason="necesita la capa de Windows"))
+
+
+@pytest.fixture
+def como_windows(monkeypatch):
+    """Para probar con dobles un camino de Windows en cualquier sistema: core/plataforma dice que lo es."""
+    monkeypatch.setattr(plataforma, "SIN_CAPA", False)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+
+@pytest.fixture
+def unir():
+    """unir(enlace, destino): una carpeta enlazada sin permisos de administrador (unión en Windows, enlace en otros)."""
+    def crear(enlace, destino):
+        if os.name != "nt":
+            os.symlink(destino, enlace, target_is_directory=True)
+            return
+
+        import _winapi
+
+        try:
+            _winapi.CreateJunction(str(destino), str(enlace))
+        except OSError:
+            pytest.skip("no se pudo crear la unión")
+
+    return crear
 
 
 def pytest_addoption(parser):

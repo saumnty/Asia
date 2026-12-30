@@ -15,13 +15,12 @@ minimizadas por Asia, sus datos técnicos (data/ventanas/minimizadas.json).
 """
 import json
 import re
-import sys
 import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from core import paths
+from core import paths, plataforma
 from core.atomic_write import write_json_atomic
 
 FRAME_CLASS = "ApplicationFrameWindow"
@@ -62,7 +61,7 @@ class HideError(Exception):
 
 
 def unsupported_reason(platform=None):
-    return None if (platform or sys.platform) == "win32" else UNSUPPORTED
+    return None if (platform or plataforma.nombre()) == "win32" else UNSUPPORTED
 
 
 # ---------------------------------------------------------------- Windows

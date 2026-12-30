@@ -357,7 +357,7 @@ def test_nunca_responde_borra_ni_publica():
         assert prohibido not in fuente
 
 
-def test_la_notificacion_lleva_el_texto_por_variables_de_entorno_y_no_en_el_guion(monkeypatch):
+def test_la_notificacion_lleva_el_texto_por_variables_de_entorno_y_no_en_el_guion(monkeypatch, como_windows):
     visto = {}
 
     def falso_run(comando, env=None, **_):
@@ -365,7 +365,6 @@ def test_la_notificacion_lleva_el_texto_por_variables_de_entorno_y_no_en_el_guio
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr("subprocess.run", falso_run)
-    monkeypatch.setattr("sys.platform", "win32")
 
     assert avisos.notificar_windows("Título '; calc", "texto con \"comillas\" y $(algo)") is True
     assert "calc" not in " ".join(visto["comando"]) and "algo" not in " ".join(visto["comando"])
@@ -493,10 +492,9 @@ def test_que_me_perdi_con_signos_llega_al_correo(monkeypatch):
     assert visto["r"] == "resumen"
 
 
-def test_la_notificacion_usa_la_ruta_absoluta_de_powershell(monkeypatch):
+def test_la_notificacion_usa_la_ruta_absoluta_de_powershell(monkeypatch, como_windows):
     visto = {}
     monkeypatch.setattr("subprocess.run", lambda comando, **_: visto.setdefault("c", comando) and SimpleNamespace(returncode=0))
-    monkeypatch.setattr("sys.platform", "win32")
     avisos.notificar_windows("t", "x")
 
-    assert visto["c"][0].lower().endswith("windowspowershell\\v1.0\\powershell.exe") and ":" in visto["c"][0]
+    assert visto["c"][0].lower().replace("/", "\\").endswith("windowspowershell\\v1.0\\powershell.exe") and visto["c"][0][1] == ":"

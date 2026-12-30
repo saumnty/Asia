@@ -18,7 +18,6 @@ Límite que queda: el audit hook vive en el mismo proceso que el código (no es 
 kernel); la red solo se bloquea dentro de Python y el job impide salir por otro proceso.
 """
 import json
-import os
 import shutil
 import site
 import subprocess
@@ -28,7 +27,7 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from core import paths
+from core import paths, plataforma
 from tools.sandbox import minimal_env
 
 GUARD = Path(__file__).with_name("_guardia.py")
@@ -228,7 +227,7 @@ def run_guarded(sandbox, args=(), timeout: float = 300, probe: str | None = None
                 memory_mb: int = MEMORY_MB) -> GuardedRun:
     """pytest (o una sonda) en `sandbox`, aislado. Escribe solo en el sandbox (menos .git) y en un temporal
     propio que se borra al terminar."""
-    if os.name != "nt":
+    if not plataforma.es_windows():
         return GuardedRun(None, "", error="sin job object: este aislamiento solo existe en Windows")
 
     sandbox = Path(sandbox).resolve()

@@ -208,6 +208,9 @@ WINDOWS_PATH = re.compile(r'(?<![\w])[A-Za-z]:[\\/](?:[^\s"\'<>|*?\\/]+[\\/])*([
 POSIX_PATH = re.compile(r'(?<![\w.~])/(?:home|Users|root|mnt|media|tmp|var|opt|srv)/(?:[^\s/"\']+/)*([^\s/"\']*)')
 
 
+QUOTED_POSIX_PATH = re.compile(r'"(/(?:home|Users|root|mnt|media|tmp|var|opt|srv)/[^"\r\n]*)"')
+
+
 def basename(path: str) -> str:
     return re.split(r"[\\/]", path.rstrip("\\/"))[-1]
 
@@ -215,6 +218,7 @@ def basename(path: str) -> str:
 def redact_paths(text: str) -> str:
     """C:\\Users\\santy\\x\\a.py -> a.py, solo en lo que sale."""
     text = QUOTED_WINDOWS_PATH.sub(lambda m: f'"{basename(m.group(1))}"', text)
+    text = QUOTED_POSIX_PATH.sub(lambda m: f'"{basename(m.group(1))}"', text)
     text = WINDOWS_PATH.sub(lambda m: m.group(1) or basename(m.group(0)), text)
     return POSIX_PATH.sub(lambda m: m.group(1) or basename(m.group(0)), text)
 

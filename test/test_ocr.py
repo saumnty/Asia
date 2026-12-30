@@ -12,7 +12,7 @@ from core.attachments import extract_attachments
 from core.session import Session
 from test_confidencial import make_brain
 
-windows_only = pytest.mark.skipif(sys.platform != "win32", reason="OCR integrado de Windows")
+windows_only = pytest.mark.capa_windows      # el OCR integrado
 
 
 def text_image(path, lines, size=(900, 200)):

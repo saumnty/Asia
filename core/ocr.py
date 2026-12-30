@@ -6,12 +6,11 @@ un modelo con visión, que es la segunda parte. La imagen no sale de la máquina
 """
 import os
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
 
-from core import programas
+from core import plataforma, programas
 
 SCRIPT = Path(__file__).with_name("ocr_windows.ps1")
 TIMEOUT_S = 60
@@ -24,7 +23,7 @@ class OcrError(Exception):
 
 def image_text(path: Path) -> str:
     """El texto reconocido en la imagen (una línea por renglón); "" si no hay texto."""
-    if sys.platform != "win32":
+    if not plataforma.es_windows():
         raise OcrError("el OCR integrado solo está en Windows")
 
     program = programas.powershell()
@@ -54,7 +53,10 @@ def pasted_image(grab=None, folder: Path | None = None):
 
         grab = ImageGrab.grabclipboard
 
-    image = grab()
+    try:
+        image = grab()
+    except NotImplementedError:         # Linux sin wl-paste ni xclip: Pillow no puede leer el portapapeles
+        return None
 
     # Con archivos copiados, grabclipboard devuelve la lista de rutas, no una imagen.
     if image is None or isinstance(image, list) or not hasattr(image, "save"):

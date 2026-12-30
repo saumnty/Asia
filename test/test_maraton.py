@@ -66,6 +66,7 @@ def test_notas(tmp_path):
 
 # ---------------------------------------------------------------- el ciclo
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_tarea_completa_con_commits_y_leccion(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)],
                        [Edit("calc.py", CALC_AMBAS), Edit("test_resta.py", TEST_RESTA)])
@@ -85,6 +86,7 @@ def test_tarea_completa_con_commits_y_leccion(tmp_path):
     assert builder.calls[1].numero == 2 and "calc.py" in builder.calls[1].archivos
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_plan_va_en_el_mismo_commit_que_el_codigo(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)], [])
     m = Marathon(tmp_path / "sb", builder, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
@@ -98,6 +100,7 @@ def test_plan_va_en_el_mismo_commit_que_el_codigo(tmp_path):
     assert set(files) == {"PLAN.md", "calc.py", "test_suma.py"}
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_fallo_se_revierte_y_se_anota(tmp_path):
     builder = scripted([Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)],
                        [Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
@@ -150,6 +153,7 @@ def test_modelo_fuerte_sin_nadie_presente_se_niega(tmp_path):
     assert sends[-1]["decision"] == "preguntar→no" and sends[-1]["decidio"] == "sin-respuesta"
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_modelo_fuerte_con_permiso(tmp_path):
     asked = []
 
@@ -169,6 +173,7 @@ def test_modelo_fuerte_con_permiso(tmp_path):
     assert "Del Claude: suma, no restes" in builder.calls[-1].pistas
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_dividir_un_paso(tmp_path):
     builder = scripted(*[[Edit("calc.py", CALC_MAL), Edit("test_suma.py", TEST_SUMA)]] * 3,
                        [Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)],
@@ -186,6 +191,7 @@ def test_tope_de_intentos(tmp_path):
     assert result.motivo_fin == "tope_pasos" and result.pasos_usados == 2
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_retomar_desde_el_plan(tmp_path):
     first = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
     m = Marathon(tmp_path / "sb", first, max_builder_calls=1, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
@@ -196,6 +202,7 @@ def test_retomar_desde_el_plan(tmp_path):
     assert result.exito and result.pasos_ok == 2 and len(second.calls) == 1
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_planner_da_los_pasos(tmp_path):
     builder = scripted([Edit("calc.py", CALC_SUMA), Edit("test_suma.py", TEST_SUMA)])
     m = Marathon(tmp_path / "sb", builder, planner=lambda task: ["suma"], planner_local=True,

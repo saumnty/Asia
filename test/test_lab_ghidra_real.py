@@ -133,14 +133,14 @@ def test_adaptador_con_runner_real_pasa_por_el_motor(tmp_path, monkeypatch):
     assert "funciones" not in no_lanza
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Job Object de Windows")
+@pytest.mark.capa_windows
 def test_job_object_real_se_puede_crear_y_cerrar():
     job = g.crear_job(256)
     assert job
     g._cerrar_job(job)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Job Object de Windows")
+@pytest.mark.capa_windows
 def test_job_mata_al_pasarse_del_tiempo(tmp_path):
     import sys
     job = g.crear_job(512)
@@ -149,7 +149,7 @@ def test_job_mata_al_pasarse_del_tiempo(tmp_path):
     assert agotado and codigo is None
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Job Object de Windows")
+@pytest.mark.capa_windows
 def test_job_corta_el_exceso_de_ram(tmp_path):
     import sys
     job = g.crear_job(100)

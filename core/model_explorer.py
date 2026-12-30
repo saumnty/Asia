@@ -18,7 +18,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from core import programas
+from core import plataforma, programas
 
 GIB = 1024 ** 3
 _CUANT_ORDEN = {"Q8_0": 0, "Q5_K_M": 1, "Q4_K_M": 2}
@@ -90,7 +90,7 @@ def _ram_gb():
     except Exception:
         pass
     try:
-        if sys.platform == "win32":
+        if plataforma.es_windows():
             import ctypes
 
             class MEMORYSTATUSEX(ctypes.Structure):

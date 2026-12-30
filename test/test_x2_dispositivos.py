@@ -482,7 +482,7 @@ def test_real_con_zeroconf_falso_une_arp_y_mdns_y_deja_autorizar(tmp_path, monke
     assert ok.startswith("Autorizado como tv-sala")
 
 
-def test_la_unica_orden_que_se_ejecuta_es_arp_a(monkeypatch):
+def test_la_unica_orden_que_se_ejecuta_es_arp_a(monkeypatch, como_windows):
     llamadas = []
 
     def falso(comando, **kw):
@@ -500,9 +500,9 @@ def test_sin_pedir_lo_real_sigue_en_simulado_y_sin_ejecutar_nada(tmp_path, monke
     assert "SIMULADOS" in corre("listar", tmp_path) or "datos simulados" in corre("listar", tmp_path).lower()
 
 
-def test_arp_se_ejecuta_por_su_ruta_del_sistema(monkeypatch):
+def test_arp_se_ejecuta_por_su_ruta_del_sistema(monkeypatch, como_windows):
     llamadas = []
     monkeypatch.setenv("SystemRoot", r"C:\Windows")
     monkeypatch.setattr(subprocess, "run", lambda c, **k: llamadas.append(c) or SimpleNamespace(stdout=b""))
     dr._arp_del_sistema()
-    assert llamadas[0][0].lower().endswith(r"system32\arp.exe") and llamadas[0][1] == "-a"
+    assert llamadas[0][0].lower().replace("/", "\\").endswith(r"system32\arp.exe") and llamadas[0][1] == "-a"

@@ -3,7 +3,6 @@
 Cada prueba intenta escaparse de verdad desde dentro del proceso aislado; el aislamiento solo existe
 en Windows (job object), en otro sistema M pregunta (ver test_sin_aislamiento_pregunta)."""
 import json
-import os
 import socket
 import sys
 
@@ -16,7 +15,7 @@ from core.permissions import PermissionEngine
 # B1.2: las pruebas de M preguntan cada vez; este ask falso dice sí SOLO a ejecutar pruebas (lo demás, sin respuesta).
 SI_PRUEBAS = lambda pregunta, detalle="": ("sí", "texto") if "Pregunto cada vez." in pregunta else None
 
-pytestmark = pytest.mark.skipif(os.name != "nt", reason="el job object solo existe en Windows")
+pytestmark = pytest.mark.capa_windows      # el job object
 
 ESCAPES = r'''
 import asyncio, os, pathlib, shutil, socket, sqlite3, subprocess, sys, tempfile, threading

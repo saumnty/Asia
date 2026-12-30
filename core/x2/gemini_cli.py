@@ -157,7 +157,7 @@ def orden_base(settings) -> list:
 
     p = p.resolve()
 
-    if not _fuera(p, Path(paths.PROJECT_ROOT).resolve()) and os.name == "nt":
+    if not _fuera(p, Path(paths.PROJECT_ROOT).resolve()):
         raise GeminiCliNoDisponible("Gemini CLI no puede estar dentro de Asia")
 
     if p.suffix.lower() in (".cmd", ".bat", ".ps1", ".vbs", ".lnk"):

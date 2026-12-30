@@ -303,6 +303,7 @@ def test_hasta_donde_llego_cuenta_pasos_sin_criterio(tmp_path):
     assert check_m.hasta_donde_llego(tarea, tmp_path) == (2, 5, "uno")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_correr_tarea_con_m_y_un_constructor_falso(tmp_path):
     from core.maraton import Edit
 
@@ -320,6 +321,7 @@ def test_correr_tarea_con_m_y_un_constructor_falso(tmp_path):
     assert resultado.pasos_usados == 2 and resultado.tiempo_s >= 0
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_main_modo_local_con_chat_falso(tmp_path, capsys):
     solucion = SOLUCIONES["01_division_cero"]["calc.py"]
     respuestas = ["1. Arreglar dividir", f"=== ARCHIVO: calc.py ===\n{solucion}=== FIN ===\n"]

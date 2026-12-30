@@ -17,11 +17,12 @@ import re
 import secrets
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+from core import plataforma
 
 DEFECTO_GHIDRA = r"C:\herramientas\ghidra"
 DEFECTO_JDK = r"C:\herramientas\jdk"
@@ -100,7 +101,7 @@ PROCESS_ALL = 0x1F0FFF
 
 
 def hay_job() -> bool:
-    return sys.platform == "win32"
+    return plataforma.es_windows()
 
 
 def crear_job(ram_mb: int, procesos: int = 16):

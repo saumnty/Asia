@@ -371,37 +371,11 @@ def registrar(evento: str, fuente: str, id_="", n=0, nota="", ruta=None, ahora=N
 # ---------------------------------------------------------------- notificar
 
 def notificar_windows(titulo: str, texto: str) -> bool:
-    """Una notificación de Windows con PowerShell (sin instalar nada). El texto va por variables de entorno, nunca
+    """Una notificación de Windows con PowerShell (core/plataforma). El texto va por variables de entorno, nunca
     dentro del guion. False si no se pudo (no es Windows, sin PowerShell, o falla)."""
-    import os
-    import subprocess
-    import sys
+    from core import plataforma
 
-    if sys.platform != "win32":
-        return False
-
-    guion = (
-        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]"
-        " | Out-Null;"
-        "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null;"
-        "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
-        "$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text></text><text></text></binding></visual>"
-        "</toast>');"
-        "$t = $x.GetElementsByTagName('text');"
-        "$t.Item(0).AppendChild($x.CreateTextNode($env:ASIA_AVISO_TITULO)) | Out-Null;"
-        "$t.Item(1).AppendChild($x.CreateTextNode($env:ASIA_AVISO_TEXTO)) | Out-Null;"
-        "$n = [Windows.UI.Notifications.ToastNotification]::new($x);"
-        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Asia').Show($n)")
-    entorno = dict(os.environ, ASIA_AVISO_TITULO=limpio(titulo, 80), ASIA_AVISO_TEXTO=limpio(texto, 300))
-
-    try:
-        raiz = os.environ.get("SystemRoot") or r"C:\Windows"
-        powershell = os.path.join(raiz, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-        hecho = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", guion], env=entorno,
-                               capture_output=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return hecho.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return plataforma.notificar(limpio(titulo, 80), limpio(texto, 300))
 
 
 # ---------------------------------------------------------------- correr un vigía

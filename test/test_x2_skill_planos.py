@@ -1,5 +1,4 @@
 """La skill piloto de planos con ezdxf real: auditar, aprobar, correr aislada y leer el DXF. En tmp_path."""
-import os
 import sys
 from pathlib import Path
 
@@ -10,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent / "manual"))
 
 from check_skill_planos import correr          # noqa: E402
 
-pytestmark = pytest.mark.skipif(os.name != "nt", reason="el aislamiento de M solo existe en Windows")
+pytestmark = pytest.mark.capa_windows      # el aislamiento de M
 
 
 def test_de_punta_a_punta(tmp_path):

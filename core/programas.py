@@ -9,6 +9,8 @@ import os
 import sys
 from pathlib import Path
 
+from core import plataforma
+
 EXTENSIONES = ".COM;.EXE;.BAT;.CMD"
 
 
@@ -57,6 +59,9 @@ def git(evitar=None) -> str | None:
 
 def powershell() -> str | None:
     """Windows PowerShell por su sitio fijo dentro de Windows: ni siquiera por el PATH."""
+    if not plataforma.es_windows():
+        return None
+
     raiz = os.environ.get("SYSTEMROOT") or "C:/Windows"
     programa = Path(raiz) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     return str(programa) if os.path.isabs(raiz) and programa.is_file() else None
@@ -64,6 +69,9 @@ def powershell() -> str | None:
 
 def explorador() -> str | None:
     """explorer.exe, que está en la carpeta de Windows."""
+    if not plataforma.es_windows():
+        return None
+
     raiz = os.environ.get("SYSTEMROOT") or "C:/Windows"
     programa = Path(raiz) / "explorer.exe"
     return str(programa) if os.path.isabs(raiz) and programa.is_file() else None

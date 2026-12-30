@@ -11,6 +11,7 @@ Formato de verdad.json: {"app": "nombre", "fallos": [{"id": "...", "categoria": 
 """
 import fnmatch
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -145,7 +146,7 @@ def texto_examen(nombre: str, m: dict, muestra: int = 0) -> str:
     return "\n".join(L) + "\n"
 
 
-ENTORNO_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "NUL", "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ATTR_NOSYSTEM": "1"}
+ENTORNO_GIT = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_ATTR_NOSYSTEM": "1"}
 MAX_BLOB = 1024 * 1024
 
 

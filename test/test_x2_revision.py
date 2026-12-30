@@ -1,4 +1,5 @@
 """Los fallos que encontró la revisión de la maratón x2: cada prueba reproduce uno."""
+import os
 import json
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ from core.x2 import (bots_credenciales, cifrado_registro, cli_generar, equipos, 
 from core.x2.servidor import Peticion
 
 SI = lambda *a: ("sí", "texto")
+PROGRAMA = "where" if os.name == "nt" else "uname"         # uno del sistema que esté en el PATH
 NO = lambda *a: ("no", "texto")
 
 
@@ -23,7 +25,7 @@ def mundo(tmp_path):
     s = SettingsManager()
     s.set("asia_2_0", True)
     s.set("asia_2_x", True)
-    s.set("mcp_pc", {"carpetas": [str(carpeta)], "binarios": ["where"]})
+    s.set("mcp_pc", {"carpetas": [str(carpeta)], "binarios": [PROGRAMA]})
     return s, carpeta, tmp_path
 
 
@@ -63,7 +65,7 @@ def test_lo_cifrado_no_se_entrega(mundo):
 
 
 @pytest.mark.parametrize("nombre,args", [("leer", {}), (["leer"], {}), ("leer", {"ruta": "a\x00"}),
-                                         ("ejecutar", {"orden": ["where", "a\x00b"]})])
+                                         ("ejecutar", {"orden": [PROGRAMA, "a\x00b"]})])
 def test_un_mensaje_raro_no_tumba_el_servidor(mundo, nombre, args):
     respuesta = servidor(mundo, SI).handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                             "params": {"name": nombre, "arguments": args}})

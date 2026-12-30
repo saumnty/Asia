@@ -60,6 +60,7 @@ def test_si_las_pruebas_borran_git_no_toca_el_repo_de_arriba(tmp_path, extra):
         assert (outer / "sb" / ".git").is_dir()
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_retomar_con_archivos_iniciales_no_pisa_el_progreso(tmp_path):
     files = {"calc.py": "def suma(a, b):\n    raise NotImplementedError\n"}
     first = Marathon(tmp_path / "sb", scripted(GOOD), max_builder_calls=1, lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
@@ -105,6 +106,7 @@ def test_dividir_solo_una_vez(tmp_path):
     assert "↳ parte b" in (tmp_path / "sb" / "PLAN.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_planner_externo_pide_permiso(tmp_path):
     called = []
     planner = lambda tarea: called.append(tarea) or ["suma"]
@@ -140,6 +142,7 @@ def test_leccion_corta_y_sin_codigo(tmp_path):
     assert lines[-1].startswith("Ayudas:")
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_paso_sin_pruebas_lo_dice(tmp_path):
     m = Marathon(tmp_path / "sb", scripted(*[[Edit("calc.py", CALC_SUMA)]] * 3), lessons_dir=tmp_path / "l", ask=SI_PRUEBAS)
     m.run("x", "x", pasos=["sin pruebas"])

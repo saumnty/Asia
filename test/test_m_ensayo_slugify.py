@@ -4,6 +4,8 @@ Su primer paso no tenía nada que probar, así que cada intento terminaba en "no
 import json
 from pathlib import Path
 
+import pytest
+
 from core.maraton import Marathon, llm
 
 TAREA = json.loads((Path(__file__).parent / "manual" / "check_m_tasks" / "03_slugify.json")
@@ -58,6 +60,7 @@ def test_el_plan_del_ensayo_queda_en_un_paso():
     assert pasos == ["Haz toda la tarea en este paso: slugify() y su prueba."]
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_el_ensayo_termina_con_exito(tmp_path):
     m = Marathon(tmp_path / "sb", llm.builder(modelo), planner=llm.planner(modelo), planner_local=True,
                  splitter=llm.splitter(modelo), lessons_dir=tmp_path / "l", ask=lambda *a: ("sí", "texto"),

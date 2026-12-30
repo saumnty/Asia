@@ -140,6 +140,7 @@ def test_instalar_re_no_instala_sin_aplicar_y_pide_si():
     assert s.index("if (-not $Aplicar)") < s.index("pip download") < s.index("Read-Host") < s.index("pip install")
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 @pytest.mark.parametrize("nombre", ["frida_en_vm.ps1", "instalar_re.ps1"])
 def test_los_ps1_se_analizan_sin_errores_de_sintaxis(nombre):

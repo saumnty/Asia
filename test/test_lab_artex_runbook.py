@@ -1,4 +1,5 @@
 """ARTEX · el runbook es la única fuente: se parsea, se valida por forma y su guía se imprime sin levantar nada."""
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,6 +24,7 @@ def cerebro(tmp_path, texto=None, flag=True):
     return brain
 
 
+@pytest.mark.skipif(os.name != "nt", reason="el laboratorio vive en C:\\lab")
 def test_el_runbook_real_se_lee_sin_errores_y_todos_sus_pasos_validan():
     rb = banco_pruebas.leer_runbook(SimpleNamespace())
     assert rb.errores == []
@@ -89,6 +91,7 @@ def test_formas_fuera_de_lo_del_laboratorio_no_validan(linea, motivo):
     assert motivo in (banco_pruebas.validar(paso, LAB) or "")
 
 
+@pytest.mark.skipif(os.name != "nt", reason="el laboratorio vive en C:\\lab")
 def test_compose_rechaza_rutas_fuera_de_lab_banderas_y_verbos_nuevos():
     def p(linea, cwd=r"C:\lab\camelot"):
         return banco_pruebas.validar(banco_pruebas.Paso("preparar", "x", tuple(linea.split()), cwd), LAB)

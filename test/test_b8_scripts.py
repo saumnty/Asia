@@ -81,6 +81,7 @@ def _ps(valor):
     return "'" + str(valor).replace("'", "''") + "'"
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 def test_la_salida_anterior_se_renombra_con_fecha_sin_pisar_otra(tmp_path):
     salida = tmp_path / "b8_bateria.txt"
@@ -95,6 +96,7 @@ def test_la_salida_anterior_se_renombra_con_fecha_sin_pisar_otra(tmp_path):
     _con_funciones(tmp_path, ["Move-SalidaAnterior"], cuerpo)       # sin archivo anterior no hace nada
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 def test_un_paso_que_pasa_de_su_tope_muere_con_sus_hijos_y_queda_como_timeout(tmp_path):
     import sys
@@ -145,6 +147,7 @@ Write-Host "vacio $(Clear-Modelos 2)"
 """
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 @pytest.mark.parametrize("cargados, se_descarga, esperado", [
     ("", True, ["vacio True"]),
@@ -163,6 +166,7 @@ def test_la_bateria_descarga_los_modelos_antes_de_cada_check(tmp_path, cargados,
     assert "if (-not (Clear-Modelos))" in sin_comentarios(B8 / "bateria.ps1")
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 @pytest.mark.parametrize("ruta", SCRIPTS, ids=lambda r: r.name)
 def test_los_scripts_parsean(ruta):
@@ -209,6 +213,7 @@ def test_wikipedia_exige_11_de_12_y_ninguna_trampa():
     assert "11/12" in fila and "12/12" not in fila
 
 
+@pytest.mark.capa_windows
 @pytest.mark.skipif(shutil.which("powershell") is None, reason="sin PowerShell")
 def test_m_agente_sin_terminal_se_corre_aparte_y_no_es_fallo(tmp_path):
     cuerpo = ("foreach ($c in @(@(0,$false), @(3,$true), @(3,$false), @(1,$true), @('TIMEOUT',$true))) "

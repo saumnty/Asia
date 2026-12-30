@@ -103,16 +103,11 @@ def test_auditar_fuera_de_tus_carpetas_sin_si_no_lee(tmp_path):
     assert "rmtree" not in texto and "a.py" not in texto
 
 
-def test_auditar_no_sigue_una_union(tmp_path):
-    import subprocess
-
+def test_auditar_no_sigue_una_union(tmp_path, unir):
     carpeta, fuera = repo(tmp_path), tmp_path / "fuera"
     fuera.mkdir()
     (fuera / "ajeno.py").write_text("import os\nos.system('x')\n", encoding="utf-8")
-    hecho = subprocess.run(["cmd", "/c", "mklink", "/J", str(carpeta / "j"), str(fuera)], capture_output=True)
-
-    if hecho.returncode != 0:
-        pytest.skip("sin uniones en este sistema")
+    unir(carpeta / "j", fuera)
 
     texto = cableado.comando(cerebro(tmp_path), f'/auditar "{carpeta}"')
     assert "j (enlace, no se sigue)" in texto and "ajeno.py" not in texto

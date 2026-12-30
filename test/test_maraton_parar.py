@@ -54,6 +54,7 @@ def test_la_pregunta_dice_que_se_prueba_y_como_seguir(tmp_path):
     assert "Cambios sin probar: calc.py, test_calc.py" in detalle and "/m retomar abc" in detalle
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_retomar_descarta_lo_que_quedo_sin_probar(tmp_path):
     class Cortada(BaseException):
         pass
@@ -76,6 +77,7 @@ def test_retomar_descarta_lo_que_quedo_sin_probar(tmp_path):
     assert not (sandbox / "colado.py").exists()
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_un_paso_con_push_no_se_toma_por_git_push(tmp_path):
     maraton = Marathon(tmp_path / "sb", Constructor(BIEN), ask=lambda q, d="": ("sí", "texto"),
                        lessons_dir=tmp_path / "l", log=lambda m: None)
@@ -85,6 +87,7 @@ def test_un_paso_con_push_no_se_toma_por_git_push(tmp_path):
     assert resultado.exito, resultado.reporte
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_el_diff_trae_solo_lo_probado_y_sin_plan(tmp_path):
     sandbox = tmp_path / "sb"
     maraton = Marathon(sandbox, Constructor(BIEN, [Edit("malo.py", "Y = 1\n")], [], []), max_builder_calls=2,
@@ -102,6 +105,7 @@ def test_el_diff_trae_solo_lo_probado_y_sin_plan(tmp_path):
     assert "malo.py" not in diff and "PLAN.md" not in diff and "LEEME.md" not in diff
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_diff_sin_archivos_iniciales_parte_del_arbol_vacio(tmp_path):
     maraton = Marathon(tmp_path / "sb", Constructor(BIEN), ask=lambda q, d="": ("sí", "texto"),
                        lessons_dir=tmp_path / "l", log=lambda m: None)

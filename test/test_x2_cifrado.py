@@ -326,8 +326,8 @@ def test_leer_inicio_no_carga_todo(tmp_path):
     assert len(cifrado.leer_inicio(tmp_path / "g.bin")) == 64 * 1024
 
 
-def test_una_junction_no_mete_lo_de_otro_sitio_en_el_zip(tmp_path):
-    import io, subprocess, zipfile
+def test_una_junction_no_mete_lo_de_otro_sitio_en_el_zip(tmp_path, unir):
+    import io, zipfile
 
     fuera = tmp_path / "fuera"
     fuera.mkdir()
@@ -335,10 +335,7 @@ def test_una_junction_no_mete_lo_de_otro_sitio_en_el_zip(tmp_path):
     carpeta = tmp_path / "datos"
     carpeta.mkdir()
     (carpeta / "a.txt").write_bytes(b"A")
-    hecho = subprocess.run(["cmd", "/c", "mklink", "/J", str(carpeta / "enlace"), str(fuera)], capture_output=True)
-
-    if hecho.returncode != 0:
-        pytest.skip("no se pudo crear la junction")
+    unir(carpeta / "enlace", fuera)
 
     with zipfile.ZipFile(io.BytesIO(cifrado.empaquetar(carpeta))) as z:
         assert z.namelist() == ["a.txt"]

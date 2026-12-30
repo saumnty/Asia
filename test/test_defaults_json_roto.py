@@ -39,9 +39,11 @@ def tools(tmp_path):
 
 def formas(root):
     absoluta = str(root / "config" / "defaults.json")
-    return ["config/defaults.json", "config\\defaults.json", "CONFIG/DEFAULTS.JSON", "./config/../config/defaults.json",
-            absoluta, absoluta.replace("\\", "/"), absoluta.upper(), "config/defaults.json.",
-            "config/defaults.json::$DATA"]
+    formas = ["config/defaults.json", "./config/../config/defaults.json", absoluta]
+    if os.name == "nt":         # en Linux son nombres de otros archivos
+        formas += ["config\\defaults.json", "CONFIG/DEFAULTS.JSON", absoluta.replace("\\", "/"), absoluta.upper(),
+                   "config/defaults.json.", "config/defaults.json::$DATA"]
+    return formas
 
 
 @flags

@@ -19,7 +19,7 @@ from test_confidencial import make_brain
 from test_launcher import FakeBrain
 
 SECRET = "respuesta del chat"
-windows_only = pytest.mark.skipif(sys.platform != "win32", reason="SetWindowDisplayAffinity es de Windows")
+windows_only = pytest.mark.capa_windows      # SetWindowDisplayAffinity
 
 
 @pytest.mark.parametrize("command, special", [("/ventana", "ventana"), ("/sin ventana", "sin_ventana")])
@@ -50,7 +50,7 @@ def test_windows_antiguo_no_vale():
 def test_donde_no_se_puede_ni_se_arranca_el_proceso(monkeypatch):
     from core import window
 
-    monkeypatch.setattr(window, "unsupported_reason", lambda: "en Linux no puedo")
+    monkeypatch.setattr(window, "unsupported_reason", lambda platform=None: "en Linux no puedo")
     monkeypatch.setattr(window.subprocess, "Popen", lambda *a, **k: pytest.fail("no se arranca nada"))
 
     with pytest.raises(WindowError, match="en Linux no puedo"):

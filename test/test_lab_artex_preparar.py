@@ -1,5 +1,6 @@
 """ARTEX · /laboratorio artex preparar: simulado por defecto, real solo con flag + ajuste, cada comando por el motor, para al primer fallo."""
 import json
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,7 +49,8 @@ class Falso:
 
 def runbook(tmp_path):
     """El runbook real, con C:\\lab cambiado a una carpeta temporal (así se prueba que se lee el archivo, no una copia)."""
-    texto = banco_pruebas.RUNBOOK.read_text(encoding="utf-8").replace("C:\\lab", str(tmp_path / "lab"))
+    texto = banco_pruebas.RUNBOOK.read_text(encoding="utf-8").replace("C:\\lab\\", str(tmp_path / "lab") + os.sep)\
+        .replace("C:\\lab", str(tmp_path / "lab"))
     ruta = tmp_path / "RB.md"
     ruta.write_text(texto, encoding="utf-8")
     return ruta

@@ -215,18 +215,14 @@ def test_b11_raiz_fija_aunque_el_delegado_haga_cd(tmp_path, trabajo):
     assert con_raiz("Read", {"file_path": "app.py"}, tmp_path) == 2           # cwd fuera de la raíz
 
 
-def test_b11_enlace_que_sale_se_niega(tmp_path, trabajo):
-    import _winapi
+def test_b11_enlace_que_sale_se_niega(tmp_path, trabajo, unir):
     fuera = tmp_path / "fuera"
     fuera.mkdir()
     (fuera / "notas.txt").write_text("x", encoding="utf-8")
     (trabajo / ".env").unlink()
     shutil.rmtree(trabajo / "memory")
     shutil.rmtree(trabajo / "config")
-    try:
-        _winapi.CreateJunction(str(fuera), str(trabajo / "sub" / "enlace"))
-    except (OSError, AttributeError):
-        pytest.skip("no se pudo crear una unión (junction)")
+    unir(trabajo / "sub" / "enlace", fuera)
     p = hook(tmp_path, "Grep", {"pattern": "."}, trabajo)
     assert p.returncode == 2 and "enlace" in p.stderr
 

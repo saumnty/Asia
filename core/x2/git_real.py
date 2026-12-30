@@ -77,11 +77,12 @@ class GitReal:
             salida = Path(temporal) / "salida"
             antes = tamano(cwd)
             job = _Job(None, solo_uno=False) if os.name == "nt" else None
+            # Sin job object, en su propio grupo: kill_tree mata el grupo entero (git lanza git-remote-https y otros).
+            opciones = {"creationflags": _SUSPENDIDO | _SIN_VENTANA} if job else {"start_new_session": True}
             try:
                 with open(salida, "wb") as destino:
                     proceso = subprocess.Popen(orden, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=destino,
-                                               stderr=subprocess.DEVNULL,
-                                               creationflags=(_SUSPENDIDO | _SIN_VENTANA) if job else 0)
+                                               stderr=subprocess.DEVNULL, **opciones)
                     try:
                         if job:
                             job.adopt(proceso)

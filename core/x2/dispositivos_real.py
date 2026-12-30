@@ -8,7 +8,6 @@ instalado, mDNS. Aparte de core/x2/dispositivos.py para que aquel módulo siga s
 """
 import ipaddress
 import json
-import os
 
 from core.permissions import Request
 from core.x2.dispositivos import ARP, MAX_BYTES_ENTRADA, MAX_LINEAS, MAX_REGISTROS_MDNS, SERVICIOS
@@ -51,17 +50,10 @@ def descubrimiento_real_pedido(settings) -> bool:
 
 
 def _arp_del_sistema() -> str:
-    """La salida de `arp -a`: lee la caché ARP de Windows. No manda nada a ningún aparato."""
-    import subprocess
+    """La salida de `arp -a`: lee la caché ARP de Windows ("" en otro sistema). No manda nada a ningún aparato."""
+    from core import plataforma
 
-    try:
-        # Con la ruta del sistema: «arp» a secas buscaría primero en la carpeta de trabajo.
-        arp = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ARP.EXE")
-        hecho = subprocess.run([arp, "-a"], capture_output=True, timeout=TOPE_SEGUNDOS_ARP, check=False)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-
-    return hecho.stdout[:MAX_BYTES_ENTRADA * 2].decode("cp850", "replace")
+    return plataforma.tabla_arp(TOPE_SEGUNDOS_ARP)[:MAX_BYTES_ENTRADA * 2].decode("cp850", "replace")
 
 
 def _mdns_con_zeroconf(espera=ESPERA_MDNS_S, modulo=None) -> tuple:

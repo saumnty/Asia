@@ -101,7 +101,10 @@ def kill_tree(process: subprocess.Popen):
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
     else:
-        os.killpg(process.pid, signal.SIGKILL)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass            # ya había terminado
 
     process.kill()
 

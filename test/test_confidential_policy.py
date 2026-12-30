@@ -65,6 +65,7 @@ def test_trusted_local_hosts_vacio_por_defecto():
     [
         (r"revisa C:\Users\santy\Downloads\practica6\moda.py ya", "revisa moda.py ya"),
         (r'explica "C:\Users\santy\Mis cosas\a b.py"', 'explica "a b.py"'),
+        ('explica "/home/santy/Mis cosas/a b.py"', 'explica "a b.py"'),
         ("lee /home/santy/proyecto/main.py", "lee main.py"),
         ("la ruta relativa core/brain.py no cambia", "la ruta relativa core/brain.py no cambia"),
     ],

@@ -13,7 +13,7 @@ import sys
 import threading
 from pathlib import Path
 
-from core import estado_ventana
+from core import estado_ventana, plataforma
 from core.window_app import unsupported_reason
 
 APP = Path(__file__).with_name("window_app.py")
@@ -55,7 +55,7 @@ class CaptureWindow:
     def start(self):
         """Abre la ventana; WindowError si no se puede garantizar que no salga en las capturas."""
         if self.command is None:
-            reason = unsupported_reason()
+            reason = unsupported_reason(plataforma.nombre())
 
             if reason:
                 raise WindowError(reason)

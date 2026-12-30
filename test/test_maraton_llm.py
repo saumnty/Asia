@@ -1,3 +1,7 @@
+
+
+import pytest
+
 from core.maraton import Context, Edit, Marathon
 from core.maraton import llm
 
@@ -61,6 +65,7 @@ def test_planner_y_splitter():
     assert split("paso", "E   assert 1 == 2\n") == ["a", "b", "c"]
 
 
+@pytest.mark.capa_windows      # corre las pruebas aisladas de M
 def test_m_con_el_adaptador_y_un_modelo_falso(tmp_path):
     respuestas = iter([
         "1. Crear suma con su prueba",

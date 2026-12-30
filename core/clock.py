@@ -5,6 +5,8 @@ dos puntos. now() es el reloj del equipo; las pruebas lo cambian.
 """
 from datetime import datetime
 
+from core import plataforma
+
 
 def now() -> datetime:
     return datetime.now()
@@ -24,15 +26,7 @@ ZONES = {
 
 def windows_zone() -> str:
     """El nombre interno de la zona de Windows; "" si no se puede leer."""
-    try:
-        import winreg
-
-        path = r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation"
-
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
-            return str(winreg.QueryValueEx(key, "TimeZoneKeyName")[0]).split("\0")[0]
-    except (ImportError, OSError):
-        return ""
+    return plataforma.zona_horaria()
 
 
 def zone_name(moment: datetime) -> str:

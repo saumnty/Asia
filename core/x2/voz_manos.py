@@ -10,13 +10,13 @@ aprobar nada.
 """
 import os
 import re
-import sys
 import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 
 from core import diagnostico
+from core import plataforma
 from core.permissions import EJECUTAR, Request
 from core.x2.comun import puerta
 
@@ -291,7 +291,7 @@ def vaciar_teclado():
 
 
 def _primer_plano() -> int:
-    if sys.platform != "win32":
+    if not plataforma.es_windows():
         return 0
 
     import ctypes
@@ -300,7 +300,7 @@ def _primer_plano() -> int:
 
 
 def _consola() -> int:
-    if sys.platform != "win32":
+    if not plataforma.es_windows():
         return 0
 
     import ctypes
@@ -310,7 +310,7 @@ def _consola() -> int:
 
 def _pid_de(ventana) -> int:
     """El proceso dueño de una ventana (0 si no se sabe)."""
-    if sys.platform != "win32" or not ventana:
+    if not plataforma.es_windows() or not ventana:
         return 0
 
     import ctypes
@@ -323,7 +323,7 @@ def _pid_de(ventana) -> int:
 
 def _procesos() -> dict:
     """{pid: (pid del padre, nombre del ejecutable, creado)} de todos los procesos (Windows; {} en otro sistema)."""
-    if sys.platform != "win32":
+    if not plataforma.es_windows():
         return {}
 
     import ctypes
@@ -413,7 +413,7 @@ _PROPIOS = None
 
 def _raiz(ventana) -> int:
     """La ventana de más arriba de la que cuelga otra (GA_ROOTOWNER); la misma si no se sabe."""
-    if sys.platform != "win32" or not ventana:
+    if not plataforma.es_windows() or not ventana:
         return ventana
 
     import ctypes
@@ -482,7 +482,7 @@ def tecla_pulsada(nombre, ventana=None):
     la ventana de Asia delante: la tecla en otro programa no abre el micrófono."""
     codigos = codigos_de(nombre)
 
-    if not codigos or sys.platform != "win32":
+    if not codigos or not plataforma.es_windows():
         return None
 
     return lambda: all(_abajo(c) for c in codigos) and en_foco(ventana)
@@ -510,7 +510,7 @@ def prueba_de_pulsacion(session, brain) -> str:
     if pulsada is None:
         return "Esta prueba necesita Windows y una tecla válida."
 
-    bajada = (lambda: all(_abajo(c) for c in codigos)) if codigos and sys.platform == "win32" else None
+    bajada = (lambda: all(_abajo(c) for c in codigos)) if codigos and plataforma.es_windows() else None
     datos = prueba_pulsar(session, pulsada, bajada, lambda: en_foco(ventana), nativo=bool(brain.settings.get(NATIVO)))
     return informe_prueba(datos, [*info_entrada(), ruta_micro(session), info_ventana(ventana)])
 

@@ -149,6 +149,7 @@ def test_el_historial_no_toma_el_git_del_proyecto(aqui, tmp_path, monkeypatch, l
 
 
 @solo_windows
+@pytest.mark.capa_windows
 def test_powershell_es_el_de_windows_aunque_haya_otros(aqui, tmp_path, monkeypatch):
     senuelo(aqui, "powershell.exe")
     otro = senuelo(tmp_path / "en_path", "powershell.exe")
@@ -160,6 +161,7 @@ def test_powershell_es_el_de_windows_aunque_haya_otros(aqui, tmp_path, monkeypat
 
 
 @solo_windows
+@pytest.mark.capa_windows
 def test_el_menu_inicio_y_el_ocr_lanzan_el_powershell_de_windows(aqui, tmp_path, monkeypatch):
     ordenes = []
 
@@ -177,9 +179,8 @@ def test_el_menu_inicio_y_el_ocr_lanzan_el_powershell_de_windows(aqui, tmp_path,
         assert kwargs["env"]["NoDefaultCurrentDirectoryInExePath"] == "1"
 
 
-def test_sin_powershell_no_se_lanza_el_nombre_suelto(tmp_path, monkeypatch, lanzado):
+def test_sin_powershell_no_se_lanza_el_nombre_suelto(tmp_path, monkeypatch, lanzado, como_windows):
     monkeypatch.setattr(programas, "powershell", lambda: None)
-    monkeypatch.setattr(ocr.sys, "platform", "win32")
 
     assert app_resolver.get_start_apps() == "" and app_resolver.find_start_app("word") is None
     with pytest.raises(ocr.OcrError, match="no encuentro"):
@@ -199,7 +200,7 @@ def test_nvidia_smi_nunca_el_de_la_carpeta_actual(aqui, tmp_path, monkeypatch, l
 
 
 @pytest.fixture
-def abierto(monkeypatch):
+def abierto(monkeypatch, como_windows):
     """Lo que llegaría a Windows al abrir una app, sin abrir nada."""
     hechos = []
     monkeypatch.setattr(os, "startfile", lambda ruta, **kw: hechos.append((ruta, kw.get("cwd"))), raising=False)
