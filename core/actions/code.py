@@ -31,6 +31,55 @@ FORBIDDEN_CHANGE_MESSAGE = (
 )
 
 
+# «escribe una función…», «hazme en Python un script…»: código nuevo. Sin nombrar un archivo se enseña en el chat;
+# el diff es solo para cuando nombras dónde.
+WRITE_NEW_CODE = re.compile(
+    r"\W*(?:(?:oye|hola)\s+asia\W+)?(?:(?:por\s+favor|puedes|podr[ií]as|me\s+puedes)\W+)*"
+    r"(?:escr[ií]be(?:me)?|escribir(?:me)?|gen[eé]ra(?:me)?|generar(?:me)?|cr[eé]a(?:me)?|crear(?:me)?|haz(?:me)?"
+    r"|hacer(?:me)?|dame|prog?r[aá]ma(?:me)?)\s+(?:[\w+#]+\s+){0,4}?"
+    r"(?:funci[oó]n|script|clase|programa|c[oó]digo|m[eé]todo)\b",
+    re.IGNORECASE,
+)
+NAMED_FILE = re.compile(
+    r"[\w./\\-]+\.(?:pyw?|js|ts|json|md|txt|cpp|c|h|java|rs|go|html|css|ps1|sh|bat|ini|toml|ya?ml|sql|m|ino)\b"
+    r"|\b(?:archivo|fichero)\b",
+    re.IGNORECASE,
+)
+
+
+def code_for_chat(text: str) -> bool:
+    return bool(WRITE_NEW_CODE.match(text or "")) and not NAMED_FILE.search(text)
+
+
+def compiles(code: str) -> bool:
+    try:
+        compile(code, "<respuesta>", "exec")          # solo compila: no se ejecuta
+    except (SyntaxError, ValueError):
+        return False
+
+    return True
+
+
+def as_chat_code(response: str) -> str:
+    """La respuesta con su código en un bloque ```python: el modelo a veces lo deja suelto o sin lenguaje."""
+    response = (response or "").strip()
+
+    if "```" in response:
+        return re.sub(
+            r"```[ \t]*\n(.*?)```",
+            lambda m: f"```python\n{m[1]}```" if compiles(m[1]) else m[0],
+            response, flags=re.DOTALL,
+        )
+
+    parsed = parse_code_response(response)
+    code, explanation = (parsed[1], parsed[2]) if parsed else (response, "")
+
+    if not code or not compiles(code):
+        return response
+
+    return f"```python\n{code}\n```\n\n{explanation}".strip()
+
+
 def normalized_path(path) -> str:
     # normcase: en Windows "CORE\Brain.py" y "core/brain.py" son el mismo archivo.
     return os.path.normcase(str(Path(path).resolve()))
@@ -225,6 +274,10 @@ class CodeActions:
 
     def handle_generate_code(self, text, params):
         request = params.get("request", text)
+
+        # Sin archivo nombrado no hay nada que cambiar: el código se enseña, sin diff ni cambio pendiente.
+        if code_for_chat(text):
+            return as_chat_code(self.provider_router.ask(prompts.code_in_chat(text)))
 
         debug_context = ""
 

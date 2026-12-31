@@ -593,6 +593,18 @@ Reglas estrictas de refactor:
 """
 
 
+def code_in_chat(request):
+    return f"""
+El usuario pide código y no nombra ningún archivo: enséñaselo en el chat.
+
+Solicitud:
+{request}
+
+Responde con el código completo en un solo bloque que empiece con ```python y termine con ``` (si pide otro lenguaje,
+usa el suyo), y después una explicación de una o dos frases en español. No propongas archivos, rutas ni diffs.
+"""
+
+
 def generate_code(request, target_file, target_file_content, project_context, debug_context, allowed_imports):
     return f"""
 Actúa como Senior Python Developer.
