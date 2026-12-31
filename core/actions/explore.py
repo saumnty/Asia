@@ -7,6 +7,7 @@ from pathlib import Path
 
 from core import diagnostico
 from core import flag_2x
+from core import pregunta_general
 from core import prompts
 from core import timing
 from core import wikipedia_dual
@@ -24,6 +25,7 @@ from core.rag.keywords import (
     zim_keywords,
 )
 from core.rag.library import (
+    ENCYCLOPEDIA,
     ZIM_KINDS,
     Library,
     clean_translation,
@@ -201,6 +203,15 @@ class ExploreActions:
             llamadas=[{"modelo": c.model, "segundos": c.seconds, "carga": c.load} for c in timings.calls] if timings else None,
             espera_restauracion=timings.restore_wait if timings else None)
 
+    def encyclopedia_for(self, question, project_name):
+        """La enciclopedia instalada, o None si no la hay o la pregunta trata de tus proyectos o de una fuente."""
+        sources = Library().all()
+
+        if pregunta_general.about_project(question, sources, project_name):
+            return None
+
+        return next((s for s in sources if s.kind == ENCYCLOPEDIA and Path(s.path).is_file()), None)
+
     def search_project_rag_answer(self, text, params):
         question = params.get("question", text)
         project_name = self.active_project()
@@ -208,6 +219,13 @@ class ExploreActions:
         if not question.strip():
             self.rama_buscar = "sin pregunta"
             return "Escribe la pregunta: /buscar <pregunta>."
+
+        # «busca en la biblioteca X» y X no es de tus proyectos: la enciclopedia; si no trae nada, lo de siempre.
+        if params.get("enciclopedia") and (source := self.encyclopedia_for(question, project_name)):
+            answer = self.search_project_rag_answer(text, {"question": f"{question} en {source.name}"})
+
+            if answer not in prompts.NOTHING_TO_ANSWER and not answer.startswith(prompts.NO_INFO_ABOUT):
+                return answer
 
         # También por "/buscar", que no pasa por el IntentEngine.
         self.last_action = "search_project_rag"

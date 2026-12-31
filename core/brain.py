@@ -28,7 +28,7 @@ from core.fast_chat import is_clear_chat
 from core import file_lookup, pregunta_general, quien_es
 from core.eco import NOTHING_SAID, asks_what_i_said, greeting_reply, literal_text
 from core.clock import days_until
-from core.fixed_intents import clock_question, fixed_intent, library_search, reminder_command
+from core.fixed_intents import clock_question, fixed_intent, library_search, reminder_command, says_library
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
 from tools.app_tool import AppTool
@@ -675,7 +675,8 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         library = library_search(text)
 
         if library:
-            return self.handle_search_project_rag(text, library["params"])
+            params = {**library["params"], "enciclopedia": True} if says_library(text) else library["params"]
+            return self.handle_search_project_rag(text, params)
 
         if asks_recent_fact(text, known_until):
             return self.offer_wikipedia(text)

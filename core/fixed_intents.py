@@ -241,6 +241,13 @@ def reminder_command(text: str):
     return f"/programar {day} a las {hour}:{match.group('minute') or '00'}: {what}"
 
 
+def says_library(text: str) -> bool:
+    """True si la frase dice «la/mi/tu biblioteca»: toda ella, también la enciclopedia, no solo los proyectos."""
+    plain = same_length_plain((text or "").strip().strip(" .!¡¿").replace(",", " "))
+    match = LIBRARY_BEFORE.fullmatch(plain) or LIBRARY_AFTER.fullmatch(plain)
+    return bool(match) and match.group("place").endswith("biblioteca")
+
+
 def fixed_intent(text: str):
     """{"action", "params"} como el IntentEngine, o None si hay duda."""
     if not text or "\n" in text.strip():
