@@ -3,7 +3,9 @@
 Se escribe con palabras ("Son las 2 con 35 minutos de la tarde.") y no "14:35": Piper lee mal los
 dos puntos. now() es el reloj del equipo; las pruebas lo cambian.
 """
-from datetime import datetime
+import re
+import unicodedata
+from datetime import date, datetime
 
 from core import plataforma
 
@@ -57,6 +59,89 @@ def prompt_date(with_zone: bool = True) -> str:
         "Para fecha u hora usa SOLO ese dato; nunca digas que no tienes acceso al reloj; tu conocimiento "
         "puede ser viejo, pero la fecha de arriba es la real."
     )
+
+
+# «cuántos días faltan para el 3 de mayo», «cuánto falta para Navidad»: la resta la hace el código (el modelo no
+# sabía y ofrecía buscarlo en internet). Con otra cosa («para mi cumpleaños») no contesta: sigue su camino.
+UNTIL = re.compile(
+    r"(?:(?:hola|oye)\s+asia\s+)?(?:y\s+)?(?:(?:sabes|dime|me\s+dices)\s+)?"
+    r"(?:cuantos\s+dias\s+(?:faltan|quedan|hay)|cuanto\s+(?:tiempo\s+)?(?:falta|queda))\s+(?:para|hasta)\s+"
+    r"(?:que\s+(?:sea|llegue)\s+)?(?P<target>.+?)"
+)
+HOLIDAYS = {"navidad": (25, 12), "nochebuena": (24, 12), "nochevieja": (31, 12), "fin de ano": (31, 12),
+            "ano nuevo": (1, 1)}
+
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFKD", (text or "").lower())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _next_date(day: int, month: int, today: date):
+    """La próxima vez que toca ese día y mes (hoy cuenta); None si no existe (31 de febrero)."""
+    for year in range(today.year, today.year + 9):          # 29 de febrero: el próximo bisiesto
+        try:
+            found = date(year, month, day)
+        except ValueError:
+            continue
+
+        if found >= today:
+            return found
+
+    return None
+
+
+def days_until(text: str, today: date | None = None) -> str | None:
+    """La respuesta a «cuántos días faltan para <fecha>», o None si no es eso o la fecha no se reconoce."""
+    plain = " ".join(re.sub(r"[¿?¡!,;:.]", " ", _plain(text)).split())
+    match = UNTIL.fullmatch(plain)
+
+    if not match:
+        return None
+
+    today = today or now().date()
+    target = re.sub(r"^(?:el|la)\s+(?:dia\s+(?:de\s+)?)?", "", match.group("target"))
+    months = [_plain(m) for m in MONTHS]
+    year, name = None, target
+
+    if found := re.fullmatch(rf"(\d{{1,2}}) de ({'|'.join(months)})(?: (?:de|del) (\d{{4}}))?", target):
+        day, month, year = int(found[1]), months.index(found[2]) + 1, found[3]
+        name = f"el {day} de {MONTHS[month - 1]}" + (f" de {year}" if year else "")
+    elif found := re.fullmatch(r"(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?", target):
+        day, month, year = int(found[1]), int(found[2]), found[3]
+
+        if not 1 <= month <= 12:
+            return None
+
+        name = f"el {day} de {MONTHS[month - 1]}" + (f" de {year}" if year else "")
+    elif target in HOLIDAYS:
+        day, month = HOLIDAYS[target]
+        name = {"ano nuevo": "Año Nuevo", "fin de ano": "fin de año"}.get(target, target.capitalize())
+    elif target in [_plain(d) for d in DAYS]:
+        weekday = [_plain(d) for d in DAYS].index(target)
+        when = date.fromordinal(today.toordinal() + (weekday - today.weekday()) % 7)
+        day, month, year, name = when.day, when.month, when.year, f"el {DAYS[weekday]}"
+    else:
+        return None
+
+    try:
+        when = date(int(year), month, day) if year else _next_date(day, month, today)
+    except ValueError:
+        when = None
+
+    if when is None:
+        return f"Esa fecha no existe: {name}."
+
+    left = (when - today).days
+    full = f"{DAYS[when.weekday()]} {when.day} de {MONTHS[when.month - 1]} de {when.year}"
+
+    if left == 0:
+        return f"Es hoy: {full}."
+
+    if left < 0:
+        return f"Esa fecha ya pasó, hace {-left} {'día' if left == -1 else 'días'} ({full})."
+
+    return f"{'Falta 1 día' if left == 1 else f'Faltan {left} días'} para {name} ({full})."
 
 
 def day_period(hour: int) -> str:
