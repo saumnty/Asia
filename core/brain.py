@@ -27,7 +27,7 @@ from core.early_load import EarlyLoad
 from core.fast_chat import is_clear_chat
 from core import file_lookup, pregunta_general, quien_es
 from core.eco import NOTHING_SAID, asks_what_i_said, greeting_reply, literal_text
-from core.fixed_intents import clock_question, fixed_intent, library_search
+from core.fixed_intents import clock_question, fixed_intent, library_search, reminder_command
 from core.reflection import asks_previous_session, load_summary, previous_session_text
 from core.recent_facts import DEFAULT_KNOWN_UNTIL, asks_recent_fact, is_affirmative, offer_text
 from tools.app_tool import AppTool
@@ -388,7 +388,7 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
     def cambio_fijo_en_seguida(text):
         """Frases fijas que cambian algo y se atienden sin IntentEngine («confirmar cambio», confirmar o cancelar la ejecución,
         cualquier «/» y «cifra…»/«descifra…»): oídas en la conversación seguida no se hacen."""
-        if str(text or "").lstrip().startswith("/"):
+        if str(text or "").lstrip().startswith("/") or reminder_command(text):
             return True
 
         command = normalized_command(text)
@@ -496,6 +496,12 @@ class Brain(MemoryActions, ExploreActions, ReviewActions, CodeActions, SandboxAc
         if literal is not None:
             self.offered_search = None      # «¿Lo busco en Wikipedia?» valía solo para el mensaje siguiente
             return literal
+
+        # "recuérdame en 20 minutos que X": es /programar (core/fixed_intents.py), no un dato para la memoria.
+        reminder = reminder_command(text)
+
+        if reminder and self.command_2_0(reminder):
+            text = reminder
 
         # Los "/" de 2.0 (core/actions/comandos_2_0.py): solo con el flag asia_2_0.
         if self.command_2_0(text):

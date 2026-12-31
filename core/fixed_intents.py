@@ -12,6 +12,7 @@
   "y luego…" siguen al IntentEngine.
 - "explica/resume X a fondo" (X con extensión o "el archivo X") y "resume la carpeta X a
   fondo": explain_file, summarize_file y summarize_folder; la frase del aviso de recorte.
+- "recuérdame en N minutos / mañana a las H que X": /programar, con su misma confirmación (antes iba a remember).
 - "busca en la biblioteca X", "busca X en mis fuentes", "consulta en
   Wikipedia X": search_project_rag con X, como /buscar. Por voz, el
   IntentEngine las mandaba a search_text (grep en el proyecto).
@@ -191,6 +192,53 @@ def library_search(text: str):
         question = f"{question} en {original[match.start('topic'):match.end('topic')]}"
 
     return {"action": "search_project_rag", "params": {"question": question}}
+
+
+# "recuérdame en 20 minutos que X", "recuérdame mañana a las 9 de la noche que X": un recordatorio a una hora,
+# no un dato para la memoria. "recuérdame que X" (sin cuándo) no es de aquí.
+REMINDER = re.compile(
+    r"(?:(?:oye|hola)\s+asia[\s,]+)?(?:(?:puedes|podrias)\s+)?(?:recuerdame|recordarme|recuerda me|avisame|me recuerdas)\s+"
+    r"(?:en\s+(?P<n>\d+|un|una|media)\s+(?P<unit>minutos?|horas?)"
+    r"|(?P<day>hoy|manana)\s+a\s+las?\s+(?P<hour>\d{1,2})(?::(?P<minute>\d{2}))?"
+    r"(?:\s+(?:de la\s+(?P<part>manana|tarde|noche)|(?P<ampm>am|pm)))?)"
+    r"(?:\s*[,:]\s*|\s+)(?:(?:que|de)\s+)?(?P<what>.+)"
+)
+
+
+def reminder_command(text: str):
+    """"/programar <cuándo>: <qué>" de un "recuérdame…" con hora, o None."""
+    if not text or "\n" in text.strip():
+        return None
+
+    original = text.strip().strip(" .!¡?¿,")
+    match = REMINDER.fullmatch(same_length_plain(original))
+
+    if not match:
+        return None
+
+    what = original[match.start("what"):match.end("what")].strip()
+
+    if match.group("unit"):
+        n, unit = match.group("n"), match.group("unit")
+
+        if n == "media":
+            if not unit.startswith("hora"):
+                return None
+
+            n, unit = "30", "minutos"
+
+        return f"/programar en {1 if n in ('un', 'una') else int(n)} {unit}: {what}"
+
+    hour, part = int(match.group("hour")), match.group("part") or match.group("ampm")
+
+    # "las 9 de la noche" son las 21; "las 12 de la noche" o "12 am", las 0.
+    if part in ("tarde", "noche", "pm") and hour < 12:
+        hour += 12
+    elif part in ("noche", "am") and hour == 12:
+        hour = 0
+
+    day = "manana" if match.group("day") == "manana" else "hoy"
+    return f"/programar {day} a las {hour}:{match.group('minute') or '00'}: {what}"
 
 
 def fixed_intent(text: str):
