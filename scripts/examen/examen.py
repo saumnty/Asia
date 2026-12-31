@@ -65,6 +65,26 @@ def bloques_python(respuesta: str) -> list:
     return re.findall(r"```(?:python|py)?[ \t]*\n(.*?)```", respuesta, re.DOTALL | re.IGNORECASE)
 
 
+def codigo_del_diff(respuesta: str) -> list:
+    """Las líneas nuevas de un diff propuesto («confirmar cambio»), como un bloque; [] si no hay diff."""
+    partes = re.split(r"^@@.*$", respuesta.split("\nPara aplicarlo", 1)[0], maxsplit=1, flags=re.MULTILINE)
+
+    if len(partes) < 2:
+        return []
+
+    lineas = []
+
+    for linea in partes[1].lstrip("\r\n").splitlines():
+        if linea.startswith(("+", " ")):
+            lineas.append(linea[1:])
+        elif not linea:
+            lineas.append("")
+        elif not linea.startswith(("-", "@@")):
+            break
+
+    return ["\n".join(lineas).rstrip() + "\n"] if lineas else []
+
+
 def _fallos(criterios: dict, hecho: dict) -> list:
     """Por qué no se cumple; [] si se cumple. hecho: respuesta, accion, apps, carpeta, programados, pendientes, inicio, fin."""
     respuesta, motivos = hecho.get("respuesta") or "", []
@@ -114,10 +134,10 @@ def _fallos(criterios: dict, hecho: dict) -> list:
             motivos.append(f"no quedó en {nombre}")
 
     if criterios.get("python_compila"):
-        codigo = bloques_python(respuesta)
+        codigo = bloques_python(respuesta) or codigo_del_diff(respuesta)
 
         if not codigo:
-            motivos.append("no hay un bloque de código ```")
+            motivos.append("no hay un bloque de código ``` ni un diff")
         else:
             try:
                 compile("\n".join(codigo), "<respuesta>", "exec")       # solo compila: no se ejecuta

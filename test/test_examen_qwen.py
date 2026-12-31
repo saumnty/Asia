@@ -207,7 +207,7 @@ sys.exit(examen.main(sys.argv[2:]))
 @pytest.mark.parametrize("categoria, esperadas", [("apps", {"apps-01", "apps-02", "apps-03"}),
                                                    ("archivos", {"archivos-01"}),
                                                    ("recordatorios", {"recordatorios-01", "recordatorios-02",
-                                                                      "recordatorios-04"})])
+                                                                      "recordatorios-03", "recordatorios-04"})])
 def test_corrida_completa_sin_efectos_reales(tmp_path, categoria, esperadas):
     salida = tmp_path / "resultado"
     antes = _foto()
@@ -226,3 +226,21 @@ def test_corrida_completa_sin_efectos_reales(tmp_path, categoria, esperadas):
     assert not any(f["bloqueado"] for f in filas.values()), filas
     assert "SIMULADO" in (salida / "resultado.md").read_text(encoding="utf-8")
     assert _foto() == antes
+
+
+def test_charla_02_acepta_cambiar_y_guardar():
+    caso = next(c for c in examen.carga_pedidos() if c["id"] == "charla-02")
+    for palabra in ("cambia", "cambiar", "guardar"):
+        respuesta = f"Es algo que puedes {palabra} cuando quieras, como el color de un peluche."
+        assert examen.puntua(caso, {"accion": "chat", "respuesta": respuesta})[0], palabra
+
+
+def test_el_codigo_vale_en_bloque_o_en_un_diff_que_compile():
+    caso = {"contiene": [["def factorial"]], "python_compila": True}
+    diff = ("Cambio propuesto para:\n\nx.py\n\nDiff:\n\n--- x.py actual\n+++ x.py propuesto\n@@ -0,0 +1,3 @@\n"
+            "+def factorial(n):\n+\n+    return 1\n\nPara aplicarlo escribe:\nconfirmar cambio")
+
+    assert examen.puntua(caso, {"respuesta": diff})[0]
+    assert examen.puntua(caso, {"respuesta": "```python\ndef factorial(n):\n    return 1\n```"})[0]
+    assert not examen.puntua(caso, {"respuesta": diff.replace("+    return 1", "+    return (")})[0]
+    assert not examen.puntua(caso, {"respuesta": "def factorial(n): return 1"})[0]
