@@ -24,7 +24,7 @@ RESULTS = 3
 def not_good(answer: str) -> bool:
     """La respuesta de la copia local no contesta."""
     return (answer in (prompts.NOT_FOUND_IN_WIKIPEDIA, prompts.WIKIPEDIA_MISSING)
-            or answer.startswith((prompts.NO_DIRECT_ANSWER, prompts.NO_INFO_ABOUT)))
+            or answer.startswith((*prompts.FRAGMENT_HEADERS, prompts.NO_INFO_ABOUT)))
 
 
 def offline(found) -> bool:

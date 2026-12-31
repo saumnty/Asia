@@ -27,6 +27,10 @@ FROM_WIKIPEDIA = "De la copia local de Wikipedia, no de tus proyectos:"
 FROM_QA = "De preguntas y respuestas de Stack Exchange, no de tus proyectos:"
 # Lo que encabeza los fragmentos si había material, pero ninguna línea lo responde.
 NO_DIRECT_ANSWER = "No encontré una respuesta directa. Esto es lo más relevante:"
+# Los mismos fragmentos cuando alguno sí trae lo que se buscó: decir que no se encontró nada era falso.
+FRAGMENTS_WITH_TERM = "Esto dice la biblioteca, tal cual:"
+# Las dos cabeceras de «fragmentos sin respuesta redactada»: quien distingue ese caso mira ambas.
+FRAGMENT_HEADERS = (NO_DIRECT_ANSWER, FRAGMENTS_WITH_TERM)
 # Lo que se muestra si las líneas de Wikipedia o Stack Exchange no dicen el nombre que se pregunta.
 NO_INFO_ABOUT = "No encontré información sobre"
 # Lo que se muestra en lugar de una redacción con nombres o citas que no existen.

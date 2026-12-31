@@ -251,7 +251,7 @@ class ExploreActions:
             )
 
         # Sin nada relevante, ni se llama al modelo: no hay de dónde responder.
-        if rag_context in prompts.NOTHING_TO_ANSWER or rag_context.startswith(prompts.NO_DIRECT_ANSWER):
+        if rag_context in prompts.NOTHING_TO_ANSWER or rag_context.startswith(prompts.FRAGMENT_HEADERS):
             self.rama_buscar = "la biblioteca no dio nada"
             return rag_context
 
@@ -289,7 +289,7 @@ class ExploreActions:
         # Sin líneas verificadas no hay respuesta del modelo: no hay con qué comprobarla.
         if not quotes:
             self.rama_buscar = "sin citas verificadas"
-            return best_fragments(rag_context)
+            return best_fragments(rag_context, asked, question)
 
         # Con voz o en silencio, 1 o 2 frases y un tope: con voz se lee cuando está entera y verificada.
         brief = self.short_answer(text)
@@ -303,7 +303,7 @@ class ExploreActions:
 
         if is_refusal(answer) or is_thin(answer):
             self.rama_buscar = "respuesta negativa o pobre"
-            return best_fragments(rag_context)
+            return best_fragments(rag_context, asked, question)
 
         # Las frases que quedan tienen nombres reales, no significado comprobado. El aviso
         # de recorte lo escribe el código: va al final, sin pasar por la comprobación.

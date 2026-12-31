@@ -152,7 +152,7 @@ class RagTool:
         # Quien nombra la fuente sabe que el tema está ahí: la distancia mide mal el
         # español contra el inglés. Se enseña lo encontrado, sin pasar por el modelo.
         if (named or group) and hits:
-            return LabeledResult(best_fragments(response), label)
+            return LabeledResult(best_fragments(response, question, query), label)
 
         return not_found_message(searched)
 

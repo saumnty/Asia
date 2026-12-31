@@ -9,7 +9,8 @@ import textwrap
 from dataclasses import dataclass
 
 from core import prompts
-from core.rag.library import FRAGMENT_HEADER, ORIGIN_PREFIX, QA_SUFFIX, WIKI_SUFFIX
+from core.rag.library import FRAGMENT_HEADER, ORIGIN_PREFIX, QA_SUFFIX, WIKI_SUFFIX, Library, without_source
+from core.rag.tokens import tokenize
 from tools.review_findings import clean_quote, locate_quote, squash
 
 # "- [core/brain.py:40-55] línea copiada". La etiqueta es opcional: sin ella, la
@@ -501,15 +502,42 @@ def from_outside(tags: list) -> list:
     return [notice for suffix, notice in notices if any(suffix in tag for tag in tags)]
 
 
-def best_fragments(context: str) -> str:
-    """Los mejores fragmentos tal cual: lo que se muestra si no hay citas verificadas."""
+# Lo que dice cómo se pregunta, no qué se busca.
+ASKING = "dime explica explicame sirve hace hacer puedo significa definicion sabes what how does"
+
+
+def has_term(shown: list, questions) -> bool:
+    """True si en algún fragmento mostrado están todas las palabras con contenido de alguna de las preguntas."""
+    texts = [set(tokenize(text)) for text in shown]
+    asking = set(tokenize(ASKING))
+    sources = Library().all()
+
+    for question in questions:
+        for source in sources:                  # «en wikipedia» nombra la fuente, no es lo buscado
+            question = without_source(question, source)
+
+        wanted = set(tokenize(question)) - asking
+
+        if wanted and any(wanted <= text for text in texts):
+            return True
+
+    return False
+
+
+def best_fragments(context: str, *questions: str) -> str:
+    """Los mejores fragmentos tal cual: lo que se muestra si no hay citas verificadas. Con questions, la cabecera no
+    dice que no hubo respuesta si alguno trae lo que se buscó."""
     fragments = parse_fragments(context)[:FALLBACK_FRAGMENTS]
     blocks = from_outside([fragment.tag for fragment in fragments])
+
+    shown = []
 
     for fragment in fragments:
         text = fragment.text.partition("\n")[2].strip()
         cut = "…" if len(text) > FALLBACK_CHARS else ""
         place = f"[{fragment.origin or fragment.tag}] {fragment.label}".strip()
         blocks.append(f"{place}\n{text[:FALLBACK_CHARS]}{cut}")
+        shown.append(f"{fragment.label}\n{text[:FALLBACK_CHARS]}")
 
-    return f"{prompts.NO_DIRECT_ANSWER}\n\n" + "\n\n".join(blocks)
+    header = prompts.FRAGMENTS_WITH_TERM if has_term(shown, questions) else prompts.NO_DIRECT_ANSWER
+    return f"{header}\n\n" + "\n\n".join(blocks)

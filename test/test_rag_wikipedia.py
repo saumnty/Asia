@@ -492,7 +492,7 @@ def test_una_cita_inventada_no_pasa(registered):
 
     shown = brain.process("/buscar capital de Australia en wikipedia")
 
-    assert shown.startswith(prompts.NO_DIRECT_ANSWER)
+    assert shown.startswith(prompts.FRAGMENTS_WITH_TERM)          # el fragmento sí dice «capital de Australia»
     assert prompts.FROM_WIKIPEDIA in shown and "Sídney" not in shown
 
 

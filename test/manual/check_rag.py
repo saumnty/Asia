@@ -655,7 +655,7 @@ def answer_row(brain, question, expected=None):
     if shown in prompts.NOTHING_TO_ANSWER:
         return "el código negó", False, seconds, shown
 
-    if shown.startswith(prompts.NO_DIRECT_ANSWER):
+    if shown.startswith(prompts.FRAGMENT_HEADERS):
         return "sin respuesta directa", False, seconds, shown
 
     if shown.startswith(prompts.NO_INFO_ABOUT):
