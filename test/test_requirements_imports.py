@@ -27,6 +27,7 @@ SIN_FIJAR = {
     "pandas": "solo en los casos de ejemplo de test/manual",
     "psutil": "opcional (decisión F5 pendiente)",
     "scipy": "llega con openwakeword; solo en scripts de voz",
+    "webview": "opcional: ventana propia de la app (core/x2/avatar_app.py); se instala con scripts/x2/instalar_pywebview.ps1",
     "zeroconf": "opcional 2.x (core/x2/dispositivos_real.py); sin él solo ARP",
 }
 

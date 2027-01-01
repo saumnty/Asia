@@ -238,7 +238,7 @@ function icono() {
 }
 
 $("formulario").addEventListener("submit", enviar);
-document.querySelector(".escena").addEventListener("click", e => { if (e.target.tagName === "CANVAS" && forma === "boxer") formas.boxer.saltar(); });
+document.querySelector(".escena")?.addEventListener("click", e => { if (e.target.tagName === "CANVAS" && forma === "boxer") formas.boxer.saltar(); });
 $("canjear").addEventListener("click", canjear);
 async function elegir(f) { ponerForma(f); if (!token()) return; try { await api("/forma", { forma: f }); } catch { conexion("Sin conexión con Asia"); } }
 $("f-orbe").addEventListener("click", () => elegir("orbe"));
