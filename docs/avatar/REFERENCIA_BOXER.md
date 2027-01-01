@@ -1,36 +1,39 @@
-# Avatar de Asia · ficha de referencia del boxer
+# Avatar de Asia · ficha de referencia de la boxer
 
-Descripción física del perro real, para que el modelo 3D lo imite lo más posible. Sirve de fuente única: el script
-`core/x2/avatar/boxer_blender.py` toma de aquí sus colores y proporciones. Las medidas son **aproximadas y sin
-verificar**: se afinan comparando con las fotos de Santiago.
+Descripción física de la perra real (**es hembra**), para que el modelo 3D la imite. Sirve de fuente única:
+`core/x2/avatar/boxer_forma.py` toma de aquí sus colores y proporciones. Rasgos y paleta **revisados contra las fotos**
+de Santiago (1-ene-2027; las fotos están fuera del repo y no se copian). Las medidas siguen siendo aproximadas.
 
 ## 1. Rasgos
 
 | Zona | Descripción |
 |---|---|
-| Raza y cuerpo | Boxer adulto/senior, robusto, pecho ancho y profundo, ligeramente pasado de peso (vientre algo lleno, cuello corto y grueso). |
-| Pelaje | Leonado (*fawn*), corto y liso, con atigrado (*brindle*) sutil en la cabeza y el lomo. |
-| Máscara | Negra en el hocico y alrededor de los ojos. |
-| Hocico | Corto, ancho y arrugado; belfos colgantes; mentón prógnata (la mandíbula inferior adelanta a la superior). |
-| Encanecido | El hocico está gris por la edad (canas sobre la máscara negra y el mentón). |
-| Marcas blancas | Pecho (mancha ancha) y algunos dedos de las patas. |
-| Orejas | Naturales (sin cortar), caídas, oscuras. |
-| Cola | Larga, sin cortar. |
-| Ojos | Grandes, café oscuro; párpado inferior algo caído; expresión tierna. |
+| Raza y cuerpo | Boxer adulta/senior, robusta y rellenita, pecho ancho y profundo, cuello corto y grueso. |
+| Pelaje | Leonado rojizo, corto y liso; lomo más oscuro; atigrado apenas en lomo y coronilla. |
+| Máscara | Casi negra en el hocico y alrededor de los ojos. |
+| Hocico | Corto, ancho y arrugado; belfos colgantes; mentón que adelanta. |
+| Encanecido | Muy marcado: hocico, belfos, mentón y sobre los ojos. |
+| Marcas blancas | Mentón, garganta y pechera ancha; dedos de las cuatro patas. Sin franja en la frente. |
+| Orejas | Naturales, caídas, castaño muy oscuro, triangulares. |
+| Cola | Larga, fina, sin cortar. |
+| Ojos | Grandes, café oscuro; párpado superior algo caído; mirada tierna. |
+| Frente | Arrugada: surco central, entrecejo y pliegues hacia el hocico. |
 
-## 2. Paleta aproximada (hex)
+## 2. Paleta (hex)
 
 | Uso | Hex | Notas |
 |---|---|---|
-| Pelaje base (leonado) | `#B87A3D` | Cuerpo, cuello, patas. |
-| Pelaje, zonas más claras | `#D2A064` | Vientre, parte interna de las patas. |
-| Atigrado (rayas) | `#6B4423` | Rayas finas y sutiles en cabeza y lomo; baja la opacidad. |
-| Máscara negra | `#1E1A18` | Hocico y contorno de los ojos. |
-| Encanecido del hocico | `#9A9A98` | Mezclado sobre la máscara, más en mentón y belfos. |
-| Blanco del pecho y dedos | `#F2EFE8` | Blanco roto, no puro. |
-| Orejas | `#3A2A20` | Oscuras, algo más que el pelaje. |
-| Ojos (iris) | `#3B2417` | Café oscuro; brillo claro pequeño para la ternura. |
-| Nariz y belfos (piel) | `#2A2224` | Casi negro; los belfos pueden verse rosados por dentro (`#8C5A5A`). |
+| Pelaje (leonado rojizo) | `#A9632F` | Cuerpo, cuello, cabeza. |
+| Lomo | `#87461F` | Más oscuro por arriba. |
+| Pelaje claro | `#C4864C` | Vientre y parte baja de las patas. |
+| Atigrado y arrugas | `#5E3418` | Sutil. |
+| Máscara | `#2B211E` | Hocico y contorno de ojos. |
+| Canas | `#B4ACA2` | Mezcladas en grano fino sobre la máscara. |
+| Blanco | `#EFEAE0` | Mentón, pechera y dedos. |
+| Orejas | `#3B2620` | |
+| Ojos (iris) | `#3A2012` | Con dos brillos. |
+| Nariz | `#1C1718` | |
+| Labio · lengua · boca | `#3A2626` · `#C9707A` · `#3B1518` | |
 
 ## 3. Proporciones para el boceto (unidades relativas, el largo del cuerpo = 1.0)
 
@@ -44,13 +47,7 @@ verificar**: se afinan comparando con las fotos de Santiago.
 | Oreja (largo) | 0.14 | Caída, pegada a las mejillas. |
 | Cola (largo) | 0.45 | Larga, sin cortar; sale algo alta y baja en curva. |
 
-## 4. Qué comparar con las fotos
+## 4. Lo que falta comparar
 
-1. Máscara: ¿hasta dónde sube sobre los ojos? ¿Es simétrica?
-2. Encanecido: ¿solo hocico o también ceja y mentón?
-3. Mancha del pecho: forma y tamaño; qué dedos son blancos y de qué pata.
-4. Orejas: cómo caen (pegadas o con pliegue) y su color real.
-5. Peso: cuánto vientre y cuello tiene realmente.
-6. Atigrado: dónde se ve de verdad (cabeza, lomo) y qué tan marcado.
-
-Lo que no se vea en las fotos no se inventa: se deja en la paleta de arriba y se anota aquí.
+Es un modelo generado por código, no una escultura: conviene que lo mires junto a ella y digas qué cambiar (peso, largo
+del cuerpo, forma de las manchas, cuánto cana). Casi todo son números en `PARAMETROS`, `PALETA` y `color()`.
