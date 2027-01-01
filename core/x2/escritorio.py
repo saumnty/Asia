@@ -40,6 +40,35 @@ def publicar_estado(estado, niveles=()):
         _BUS.publicar("estado", {"estado": str(estado)[:20]})
 
 
+PASO_VOZ_MS = 40
+
+
+def volumen_por_tramos(audio, frecuencia, paso_ms=PASO_VOZ_MS) -> list:
+    """El volumen de un audio en tramos de paso_ms, de 0 a 100 (100: lo más fuerte de ese audio): mueve la boca."""
+    import numpy as np
+
+    muestras = np.asarray(audio, dtype="float32").reshape(-1)
+    n = max(1, int(frecuencia * paso_ms / 1000))
+
+    if not muestras.size or frecuencia <= 0:
+        return []
+
+    tramos = np.array([float(np.sqrt(np.mean(muestras[i:i + n] ** 2))) for i in range(0, muestras.size, n)])
+    tope = float(np.percentile(tramos, 95))
+
+    if tope <= 0:
+        return [0] * len(tramos)
+
+    return [int(min(100, round(100 * t / tope))) for t in tramos]
+
+
+def publicar_voz(audio=None, frecuencia=0):
+    """Lo llama el altavoz al empezar a sonar (y sin audio, al cortarlo): solo volúmenes, nunca el texto ni el sonido."""
+    if _BUS is not None:
+        niveles = [] if audio is None else volumen_por_tramos(audio, frecuencia)
+        _BUS.publicar("voz", {"t": int(time.time() * 1000), "paso": PASO_VOZ_MS, "niveles": niveles})
+
+
 def publicar_avisos(textos):
     """Los avisos de Duet a los dispositivos emparejados (solo el texto corto del aviso)."""
     if _BUS is not None:

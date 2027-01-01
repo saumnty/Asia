@@ -8,7 +8,8 @@ const $ = id => document.getElementById(id);
 const CLAVE = "asia_token", QUIETO = "asia_quieto";
 const lienzo = $("lienzo");
 const formas = { orbe: new Orbe(lienzo), boxer: new Boxer(lienzo) };
-let reposo = 0;
+let reposo = 0, sondeando = false;
+const formaPedida = (location.hash.match(/forma=(orbe|boxer)/) || [])[1];      // lo pide la ventana de la bóxer (.exe)
 let ignorados = 0, cortes = 0;      // para el diagnóstico: mensajes no enviados y envíos cortados
 let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion", caida = false, ultima = null;
 const vivos = [];                 // avisos que llegaron de verdad en esta sesión
@@ -70,8 +71,9 @@ async function sondear() {
   ultimo = r.datos.ultimo;
   for (const e of r.datos.eventos) {
     if (e.tipo === "estado" && !enChat) ponerEstado(e.datos.estado);
+    else if (e.tipo === "voz") formas.boxer.voz(e.datos);
     else if (e.tipo === "forma") ponerForma(e.datos.forma);
-    else if (e.tipo === "aviso") aviso(e.datos.texto);
+    else if (e.tipo === "aviso") { aviso(e.datos.texto); formas.boxer.saltar(); }
   }
 }
 
@@ -208,8 +210,9 @@ async function arrancar() {
     ponerEstado("error"); conexion((r && r.datos.error) || "Sin conexión con Asia"); setTimeout(arrancar, 3000); return;
   }
   conexion("Conectada", true);
-  ponerForma(r.datos.forma); ponerEstado("libre");
-  if (!sondeo) sondeo = setInterval(sondear, 1000);
+  ponerForma(formaPedida || r.datos.forma); ponerEstado("libre");
+  // Cada cuarto de segundo: la boca de la bóxer no puede esperar más. Nunca dos a la vez.
+  if (!sondeo) sondeo = setInterval(async () => { if (sondeando) return; sondeando = true; try { await sondear(); } finally { sondeando = false; } }, 250);
   if (vista !== "conversacion") abrirPantalla(vista);
 }
 
@@ -222,6 +225,7 @@ function icono() {
 }
 
 $("formulario").addEventListener("submit", enviar);
+document.querySelector(".escena").addEventListener("click", e => { if (e.target.tagName === "CANVAS" && forma === "boxer") formas.boxer.saltar(); });
 $("canjear").addEventListener("click", canjear);
 async function elegir(f) { ponerForma(f); if (!token()) return; try { await api("/forma", { forma: f }); } catch { conexion("Sin conexión con Asia"); } }
 $("f-orbe").addEventListener("click", () => elegir("orbe"));
@@ -234,5 +238,6 @@ icono();
 // El código llega en el enlace (#codigo=…): el fragmento nunca viaja al servidor y se borra de la barra.
 const m = location.hash.match(/codigo=([A-Za-z0-9]{4,12})/);
 if (m) { history.replaceState(null, "", location.pathname); $("codigo").value = m[1]; }
+if (formaPedida && !m) history.replaceState(null, "", location.pathname);
 navegar();
 if (m) entrar(); else arrancar();

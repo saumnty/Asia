@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Asia</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main class="solo">
+  <section class="escena" aria-label="Asia">
+    <canvas id="lienzo" role="img" aria-label="Bóxer de Asia"></canvas>
+    <div id="estado" class="estado" aria-live="polite">Sin Asia: en su terminal escribe /servidor encender</div>
+    <div class="forma" role="group" aria-label="Probar animaciones">
+      <button type="button" data-estado="libre" aria-pressed="true">Reposo</button>
+      <button type="button" data-estado="escuchando" aria-pressed="false">Escuchar</button>
+      <button type="button" data-estado="pensando" aria-pressed="false">Correr</button>
+      <button type="button" data-estado="saltar" aria-pressed="false">Saltar</button>
+      <button type="button" data-estado="hablando" aria-pressed="false">Hablar</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="/static/avatar.js"></script>
+</body>
+</html>

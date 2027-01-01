@@ -107,7 +107,7 @@ def test_los_comandos_estan_en_el_cableado():
 
 
 def test_la_app_no_usa_cdn_ni_html_de_fuera():
-    for archivo in es.WEB.iterdir():
+    for archivo in (a for a in es.WEB.iterdir() if a.is_file()):        # vendor/ es three.js, se revisa aparte
         texto = archivo.read_text(encoding="utf-8")
         assert not re.search(r"https?://(?!127\.0\.0\.1)", texto), archivo.name
         assert "innerHTML" not in texto and "eval(" not in texto, archivo.name

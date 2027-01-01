@@ -7,6 +7,7 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
+from functools import wraps
 from pathlib import Path
 
 # No se cambia de carpeta: los datos internos de Asia usan rutas absolutas
@@ -81,6 +82,21 @@ def warn(messages):
         print(message, file=sys.stderr)
 
 
+def publica_estado(estado):
+    """La app de escritorio ve qué hace Asia mientras dura la función (no hace nada con el servicio apagado)."""
+    def envolver(funcion):
+        @wraps(funcion)
+        def envuelta(*args, **kwargs):
+            show_state(None, estado)
+            try:
+                return funcion(*args, **kwargs)
+            finally:
+                show_state(None, "libre")
+        return envuelta
+    return envolver
+
+
+@publica_estado("pensando")
 def respond(brain, text, prefix="", attachments=(), use_actions=True, text_label=USUARIO, speak=None, heard=None,
             voice=None, cuttable=False, via=None):
     """Procesa un mensaje e imprime la respuesta.
@@ -1085,6 +1101,7 @@ def enter_pressed() -> bool:
     return False
 
 
+@publica_estado("escuchando")
 def listen(voice, settings, stop_requested=enter_pressed, notice="[Escuchando: habla; termina con un silencio o con Enter]"):
     """Escucha una frase y la muestra como si se hubiera escrito. None si no se oyó nada."""
     print(notice, file=sys.stderr, flush=True)

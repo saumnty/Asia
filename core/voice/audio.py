@@ -120,15 +120,26 @@ class FrameReader:
                 return
 
 
+def _a_la_app(audio=None, frecuencia=0):
+    """La boca del avatar sigue a la voz (solo si el servicio de la app está encendido). Nunca rompe el sonido."""
+    try:
+        from core.x2 import escritorio
+        escritorio.publicar_voz(audio, frecuencia)
+    except Exception:
+        pass
+
+
 class Speaker:
     def play(self, audio: np.ndarray, sample_rate: int):
         """Reproduce y espera a que termine."""
         import sounddevice as sd
 
         sd.play(audio, sample_rate)
+        _a_la_app(audio, sample_rate)
         sd.wait()
 
     def stop(self):
         import sounddevice as sd
 
         sd.stop()
+        _a_la_app()

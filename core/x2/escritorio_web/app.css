@@ -18,7 +18,9 @@ main { min-height:0; min-width:0; display:flex; flex-direction:column; }
 .conversacion { flex:1; min-height:0; display:grid; grid-template-columns: 1fr minmax(300px, 420px); }
 .escena { position:relative; min-height:240px; }
 canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
-.estado { position:absolute; left:0; right:0; bottom:48px; text-align:center; color:var(--suave); letter-spacing:.04em; }
+main.solo { height:100%; }
+main.solo .escena { flex:1; }
+.estado { position:absolute; left:0; right:0; bottom:48px; text-align:center; color:var(--suave); letter-spacing:.04em; text-shadow:0 1px 4px #000; }
 .forma { position:absolute; left:0; right:0; bottom:10px; display:flex; justify-content:center; gap:8px; }
 .panel { display:flex; flex-direction:column; border-left:1px solid var(--borde); min-height:0; }
 .avisos { padding:8px 12px; display:grid; gap:6px; }

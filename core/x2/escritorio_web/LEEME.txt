@@ -4,8 +4,8 @@ Pantallas: Conversación (real: chat, estado, avisos y forma) y siete más en pa
 manda core/x2/panel.py (GET y POST /panel/<pantalla>). Para conectar una, se cambia su fuente en panel.py.
 
 Forma "orbe": completa (orbe.js, el orbe amarillo de docs/IDENTIDAD_VISUAL.md).
-Forma "boxer": hoy un MARCADOR dibujado. Para el avatar real, tú decides y pones aquí (no se instala nada solo):
-  vendor/three.module.min.js   (three.js, un solo archivo, en tu disco)
-  vendor/GLTFLoader.js
-  modelo/boxer.glb             (el avatar exportado a glTF; el de la rama avatar-boxer sale de Blender)
-Mientras falten, la app lo dice en pantalla y sigue funcionando.
+Forma "boxer": la perra en 3D (boxer.js), con sus cinco animaciones y la boca al ritmo de la voz.
+  vendor/   three.js 0.188.0 y su GLTFLoader (licencia MIT, vendor/LICENSE). Bajados una vez; solo se cambiaron las
+            rutas de sus «import» a archivos de esta carpeta.
+  modelo/boxer.glb   lo exporta core/x2/avatar/boxer_blender.py (ver su cabecera).
+avatar.html y avatar.js: la perra sola, con botones para probar cada animación (la usa el .exe sin Asia encendida).

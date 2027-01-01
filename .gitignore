@@ -111,3 +111,6 @@ data/openrouter/
 
 # Resultados del examen local (scripts/examen): respuestas completas y rutas; solo en tu equipo.
 data/examen/
+
+# Ejecutables empaquetados (scripts/escritorio/empaquetar.ps1).
+dist/
