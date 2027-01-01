@@ -1,4 +1,5 @@
 """S+ · adaptadores simulados de Ghidra, Frida y ARTEX por el motor de permisos. Nada se instala ni se lanza de verdad."""
+from datetime import date, timedelta
 import json
 from types import SimpleNamespace
 
@@ -156,7 +157,7 @@ def test_artex_permisos_mal_formados(tmp_path):
     runner = artex_runner("ejemplo.org")
     for entrada, frase in (({"permiso": "documento", "documento": str(tmp_path / "no_existe.pdf"), "fecha": "2026-12-01"}, "no existe"),
                            ({"permiso": "documento", "documento": str(tmp_path / "objetivos.json"), "fecha": "ayer"}, "no trae fecha"),
-                           ({"permiso": "documento", "documento": str(tmp_path / "objetivos.json"), "fecha": "2027-01-01"}, "futura"),
+                           ({"permiso": "documento", "documento": str(tmp_path / "objetivos.json"), "fecha": (date.today() + timedelta(days=1)).isoformat()}, "futura"),
                            ({"permiso": "documento", "documento": str(tmp_path / "objetivos.json"), "fecha": "2025-01-01",
                              "hasta": "2025-12-31"}, "venció"),
                            ({"permiso": "quizá"}, "«propio» ni «documento»")):
