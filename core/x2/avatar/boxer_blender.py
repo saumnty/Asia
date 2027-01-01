@@ -1,237 +1,413 @@
-"""Boceto base del boxer de Asia para Blender (2.x, flag asia_2_x; diseño en docs/planes/2x_DISENO.md, sección 27).
+"""La boxer de Asia en Blender: malla lisa pintada por vértices, esqueleto y animaciones, y su exportación a glTF.
 
-CÓMO SE USA (a mano, Asia nunca ejecuta Blender):
-    1. Abre Blender (escena vacía, o una cualquiera: el script solo toca objetos llamados «Boxer_…»).
-    2. Pestaña «Scripting» > «Open» > este archivo > «Run Script» (Alt+P).
-    3. Aparece el boceto. Ajusta los números de PARAMETROS y vuelve a correrlo: borra sus objetos anteriores y rehace.
+CÓMO SE USA (Asia nunca ejecuta Blender):
+    - A mano: pestaña «Scripting» > «Open» > este archivo > Alt+P. Borra solo sus objetos «Boxer_…» y rehace.
+    - Sin ventana, y exportando el modelo de la app:
+        blender --background --factory-startup --python core/x2/avatar/boxer_blender.py -- --exportar
+    - Con el MCP de Blender: docs/avatar/BLENDER_MCP.md.
 
-FUERA DE BLENDER no hace nada: `import bpy` está protegido y `construir()` avisa que falta Blender. Así se puede importar
-desde Asia y desde pytest sin que reviente.
+FUERA DE BLENDER no hace nada: `import bpy` está protegido y `construir()` avisa que falta Blender.
 
-Medidas y colores salen de docs/avatar/REFERENCIA_BOXER.md. Son aproximadas y sin verificar: compáralas con las fotos del
-perro y cambia PARAMETROS (ver «QUÉ AJUSTAR» más abajo). Es un boceto de formas simples (elipsoides y cilindros): el
-modelado fino, el atigrado, el rig y las animaciones se hacen a mano.
+La forma, los colores y los huesos están en boxer_forma.py (ahí se ajustan PARAMETROS y PALETA); las animaciones,
+en boxer_anim.py. Referencia: docs/avatar/REFERENCIA_BOXER.md.
 """
+import math
+import sys
+from pathlib import Path
+
 try:
     import bpy  # solo existe dentro de Blender
+    import bmesh
+    from mathutils import Euler, Vector
 except ImportError:
     bpy = None
 
+# Dentro de Blender el repo no está en el path de Python.
+RAIZ = Path(__file__).resolve().parents[3]
+
+if str(RAIZ) not in sys.path:
+    sys.path.insert(0, str(RAIZ))
+
+from core.x2.avatar import boxer_anim as anim  # noqa: E402
+from core.x2.avatar import boxer_forma as forma  # noqa: E402
+
 PREFIJO = "Boxer_"
+PARAMETROS, PALETA, hex_a_rgba, medidas = forma.PARAMETROS, forma.PALETA, forma.hex_a_rgba, forma.medidas
+MODELO = RAIZ / "core" / "x2" / "escritorio_web" / "modelo" / "boxer.glb"
 
-# ── PARAMETROS ──────────────────────────────────────────────────────────────────────────────────────────────────
-# Unidades: metros de Blender. Todo lo demás se saca del largo del cuerpo, igual que la tabla de la ficha
-# (largo del cuerpo = 1.0). Cambia aquí y vuelve a correr.
-PARAMETROS = {
-    "largo_cuerpo_m": 0.70,   # pecho a grupa en metros. Sube o baja para el tamaño total.
-    # Proporciones relativas al largo del cuerpo (REFERENCIA_BOXER.md, sección 3):
-    "alto_cruz": 0.70,        # alto a la cruz (suelo a lomo).
-    "ancho_pecho": 0.38,      # ancho del pecho. Más para un perro más pasado de peso.
-    "largo_cabeza": 0.30,
-    "largo_hocico": 0.10,     # corto: ~un tercio de la cabeza.
-    "largo_oreja": 0.14,
-    "largo_cola": 0.45,
-    "panza": 0.12,            # cuánto baja el vientre (peso). 0 = atlético; sube si el perro está más gordo.
-    "prognatismo": 0.012,     # cuánto adelanta el mentón al hocico superior (en metros).
-    "caida_oreja": 0.45,      # 0 = oreja pegada a la cabeza, 1 = muy abierta hacia afuera.
-    "curva_cola": 0.35,       # cuánto baja la cola en curva (0 = recta hacia atrás).
-}
-
-# Paleta (REFERENCIA_BOXER.md, sección 2). Cambia el hex para afinar el color con las fotos.
-PALETA = {
-    "pelaje": "#B87A3D",
-    "pelaje_claro": "#D2A064",
-    "atigrado": "#6B4423",
-    "mascara": "#1E1A18",
-    "encanecido": "#9A9A98",
-    "blanco": "#F2EFE8",
-    "orejas": "#3A2A20",
-    "ojo": "#3B2417",
-    "nariz": "#2A2224",
-}
-
-# ── QUÉ AJUSTAR PARA ACERCARLO A LAS FOTOS ─────────────────────────────────────────────────────────────────────
-#   - Peso: «panza» y «ancho_pecho». El perro está algo pasado de peso: súbelos hasta que el torso se vea igual.
-#   - Cara: «largo_hocico» y «prognatismo». Hocico corto y mentón que adelanta; compara de perfil.
-#   - Orejas: «caida_oreja» y «largo_oreja»; el color en PALETA["orejas"].
-#   - Cola: «largo_cola» y «curva_cola». Es larga, sin cortar.
-#   - Color: PALETA. La máscara negra y el encanecido son zonas aparte (hocico) para que no se mezclen.
-#   - Lo que este boceto NO hace y se pinta o esculpe a mano: atigrado en cabeza y lomo, arrugas del hocico, belfos
-#     colgantes (aquí solo hay dos bultos oscuros), párpado inferior caído, manchas blancas de los dedos, pelo, rig y animaciones (reposo, escuchando, hablando, pensando).
-# ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Tamaño del vóxel de la remalla (en largos de cuerpo) y cuánto se aligera después.
+ALISADO = {"cuerpo": 22, "mandibula": 8, "belfos": 8, "nariz": 4}
+REMALLA = {"cuerpo": (0.0085, 0.75), "mandibula": (0.0050, 0.6), "belfos": (0.0050, 0.6), "nariz": (0.0030, 0.5)}
 
 
-def hex_a_rgba(texto, alfa=1.0):
-    """'#RRGGBB' a (r, g, b, a) lineales de 0 a 1 (Blender trabaja en lineal; el hex es sRGB)."""
-    limpio = str(texto).strip().lstrip("#")
-
-    if len(limpio) != 6:
-        raise ValueError(f"color inválido: {texto!r}")
-
-    def lineal(canal):
-        c = int(canal, 16) / 255.0
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-    return (lineal(limpio[0:2]), lineal(limpio[2:4]), lineal(limpio[4:6]), alfa)
-
-
-def medidas(parametros=None):
-    """Las medidas absolutas en metros a partir de los parámetros relativos. Pura: no usa Blender."""
-    p = dict(PARAMETROS)
-    p.update(parametros or {})
-    largo = float(p["largo_cuerpo_m"])
-
-    if largo <= 0:
-        raise ValueError("largo_cuerpo_m debe ser positivo")
-
-    return {
-        "largo": largo,
-        "alto": largo * p["alto_cruz"],
-        "ancho": largo * p["ancho_pecho"],
-        "cabeza": largo * p["largo_cabeza"],
-        "hocico": largo * p["largo_hocico"],
-        "oreja": largo * p["largo_oreja"],
-        "cola": largo * p["largo_cola"],
-        "panza": largo * p["panza"],
-        "prognatismo": float(p["prognatismo"]),
-        "caida_oreja": float(p["caida_oreja"]),
-        "curva_cola": float(p["curva_cola"]),
-    }
-
-
-def _material(nombre, hex_color):
+def _material(nombre, rugosidad, brillo=0.5):
+    """Un material que toma su color de los vértices."""
     mat = bpy.data.materials.new(PREFIJO + nombre)
     mat.use_nodes = True
-    color = hex_a_rgba(hex_color)
+    arbol = mat.node_tree
     # Por tipo y no por nombre: Blender en otro idioma llama distinto al nodo («BSDF guiado por principios»…).
-    nodo = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    nodo = next((n for n in arbol.nodes if n.type == "BSDF_PRINCIPLED"), None)
 
     if nodo is None:
-        mat.diffuse_color = color
-    else:
-        nodo.inputs["Base Color"].default_value = color
+        return mat
 
+    atributo = arbol.nodes.new("ShaderNodeVertexColor")
+    atributo.layer_name = "Color"
+    arbol.links.new(atributo.outputs["Color"], nodo.inputs["Base Color"])
+    nodo.inputs["Roughness"].default_value = rugosidad
+    nodo.inputs["Specular IOR Level"].default_value = brillo
     return mat
 
 
-def _esfera(nombre, centro, radios, material):
-    """Un elipsoide: esfera con escala por eje (x ancho, y largo hacia el frente, z alto)."""
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=centro)
-    obj = bpy.context.active_object
-    obj.name = PREFIJO + nombre
-    obj.scale = radios
-    bpy.ops.object.shade_smooth()
-    obj.data.materials.append(material)
+def _objeto(nombre, vertices, caras):
+    malla = bpy.data.meshes.new(PREFIJO + nombre)
+    malla.from_pydata(vertices, [], caras)
+    malla.update()
+    obj = bpy.data.objects.new(PREFIJO + nombre, malla)
+    bpy.context.scene.collection.objects.link(obj)
     return obj
 
 
-def _cilindro(nombre, centro, radio, largo, rotacion, material):
-    bpy.ops.mesh.primitive_cylinder_add(radius=radio, depth=largo, location=centro, rotation=rotacion)
-    obj = bpy.context.active_object
-    obj.name = PREFIJO + nombre
-    bpy.ops.object.shade_smooth()
+def _sumar_forma(bm, f, k):
+    """Añade a bm la superficie cerrada de una forma (elipsoide o cápsula), ya en metros."""
+    def esfera(centro, radios):
+        creado = bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1.0)["verts"]
+
+        for v in creado:
+            v.co = Vector((v.co.x * radios[0] + centro[0], v.co.y * radios[1] + centro[1], v.co.z * radios[2] + centro[2])) * k
+
+    if f["tipo"] == "elipsoide":
+        esfera(f["centro"], f["radios"])
+        return
+
+    # Cápsula: esferas solapadas a lo largo del eje; la remalla las funde.
+    a, b = Vector(f["a"]), Vector(f["b"])
+    n = max(2, int((b - a).length / (min(f["r1"], f["r2"]) * 0.45)) + 1)
+
+    for i in range(n):
+        t = i / (n - 1)
+        r = f["r1"] + (f["r2"] - f["r1"]) * t
+        esfera(a.lerp(b, t), (r, r, r))
+
+
+def _aplicar_modificadores(obj):
+    final = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    vieja = obj.data
+    obj.modifiers.clear()
+    obj.data = final
+    nombre = vieja.name
+    bpy.data.meshes.remove(vieja)
+    final.name = nombre
+
+
+def _malla_fundida(nombre, lista, k):
+    bm = bmesh.new()
+
+    for f in lista:
+        _sumar_forma(bm, f, k)
+
+    malla = bpy.data.meshes.new(PREFIJO + nombre)
+    bm.to_mesh(malla)
+    bm.free()
+    obj = bpy.data.objects.new(PREFIJO + nombre, malla)
+    bpy.context.scene.collection.objects.link(obj)
+    voxel, aligera = REMALLA[nombre]
+    remalla = obj.modifiers.new("remalla", "REMESH")
+    remalla.mode, remalla.voxel_size = "VOXEL", voxel * k
+    alisa = obj.modifiers.new("alisa", "SMOOTH")
+    alisa.factor, alisa.iterations = 0.6, ALISADO[nombre]
+    obj.modifiers.new("aligera", "DECIMATE").ratio = aligera
+    _aplicar_modificadores(obj)
+    return obj
+
+
+def _surcos(obj, k):
+    """Hunde las arrugas de la cara."""
+    normales = [v.normal.copy() for v in obj.data.vertices]
+
+    for vertice, normal in zip(obj.data.vertices, normales):
+        hondo = forma.arruga(forma.a_cabeza(tuple(vertice.co / k)))
+
+        if hondo:
+            vertice.co -= normal * (0.0050 * k * hondo)
+
+
+def _pintar(obj, zona, k, paleta):
+    atributo = obj.data.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+
+    for i, vertice in enumerate(obj.data.vertices):
+        rgb = forma.color(tuple(vertice.co / k), zona, paleta)
+        atributo.data[i].color = (*(forma.lineal(c) for c in rgb), 1.0)
+
+
+def _pegar(obj, esqueleto, pesos_por_vertice):
+    """Une la malla al esqueleto. pesos_por_vertice: [[(hueso, peso)]]."""
+    grupos = {}
+
+    for i, lista in enumerate(pesos_por_vertice):
+        for hueso, peso in lista:
+            if hueso not in grupos:
+                grupos[hueso] = obj.vertex_groups.new(name=hueso)
+
+            grupos[hueso].add([i], peso, "REPLACE")
+
+    obj.parent = esqueleto
+    obj.modifiers.new("esqueleto", "ARMATURE").object = esqueleto
+
+
+def _acabar(obj, esqueleto, zona, k, paleta, material, pesos_por_vertice):
+    for poligono in obj.data.polygons:
+        poligono.use_smooth = True
+
+    _pintar(obj, zona, k, paleta)
     obj.data.materials.append(material)
+    _pegar(obj, esqueleto, pesos_por_vertice)
+    return obj
+
+
+def _todo_a(obj, hueso):
+    return [[(hueso, 1.0)]] * len(obj.data.vertices)
+
+
+def _esqueleto(k, parametros):
+    datos = bpy.data.armatures.new(PREFIJO + "esqueleto")
+    obj = bpy.data.objects.new(PREFIJO + "esqueleto", datos)
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    for nombre, padre, cabeza, cola in forma.huesos(parametros):
+        hueso = datos.edit_bones.new(nombre)
+        hueso.head, hueso.tail = Vector(cabeza) * k, Vector(cola) * k
+
+        if padre:
+            hueso.parent = datos.edit_bones[padre]
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return obj
+
+
+def _rejilla(nombre, filas, columnas, punto):
+    """Una lámina de filas×columnas a partir de punto(u, v) con u, v de 0 a 1."""
+    verts = [punto(j / (columnas - 1), i / (filas - 1)) for i in range(filas) for j in range(columnas)]
+    caras = [(i * columnas + j, i * columnas + j + 1, (i + 1) * columnas + j + 1, (i + 1) * columnas + j)
+             for i in range(filas - 1) for j in range(columnas - 1)]
+    return _objeto(nombre, verts, caras)
+
+
+def _oreja(lado, k, m, parametros):
+    """Oreja caída: nace arriba, se pliega hacia afuera y cuelga hasta la mejilla."""
+    hueso = {n: (Vector(a), Vector(b)) for n, _, a, b in forma.huesos(parametros)}["oreja_d" if lado > 0 else "oreja_i"]
+    base, punta = hueso
+    largo = m["oreja"] / k * forma.ESCALA_CABEZA
+
+    def punto(u, v):
+        eje = base.lerp(punta, v)
+        ancho = 0.135 * (1.0 - 0.74 * v ** 2.0) * math.sqrt(1.0 - 0.75 * v ** 7) * largo / 0.16
+        a = u - 0.5
+        # La lámina mira hacia adelante y afuera (de frente se ve el triángulo) y se separa de la cara al plegarse.
+        afuera = 0.030 * math.sin(math.pi * min(1.0, v * 1.1)) + 0.010 * (1 - (2 * a) ** 2) * (1 - v)
+        return ((eje.x + lado * (a * ancho * 0.62 + afuera * 0.75)) * k, (eje.y - a * ancho * 0.72 + afuera * 0.55) * k,
+                (eje.z - (a ** 2) * 0.05 + 0.014 * math.sin(math.pi * min(1.0, v * 2.2))) * k)
+
+    obj = _rejilla("oreja_d" if lado > 0 else "oreja_i", 14, 9, punto)
+    grueso = obj.modifiers.new("grueso", "SOLIDIFY")
+    grueso.thickness, grueso.offset = 0.011 * k, 0.0
+    obj.modifiers.new("alisa", "SUBSURF").levels = 1
+    _aplicar_modificadores(obj)
+    return obj
+
+
+def _bola(nombre, centro, radios, k, segmentos=24):
+    bm = bmesh.new()
+
+    for v in bmesh.ops.create_uvsphere(bm, u_segments=segmentos, v_segments=segmentos * 2 // 3, radius=1.0)["verts"]:
+        v.co = Vector((v.co.x * radios[0] + centro[0], v.co.y * radios[1] + centro[1], v.co.z * radios[2] + centro[2])) * k
+
+    malla = bpy.data.meshes.new(PREFIJO + nombre)
+    bm.to_mesh(malla)
+    bm.free()
+    obj = bpy.data.objects.new(PREFIJO + nombre, malla)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def _ojo(lado, esqueleto, k, paleta, material):
+    """Globo café con pupila y dos brillos, pintados por vértice."""
+    sufijo = "d" if lado > 0 else "i"
+    centro = Vector(forma.a_mundo((lado * forma.OJO[0], forma.OJO[1], forma.OJO[2])))
+    r = forma.RADIO_OJO * forma.ESCALA_CABEZA
+    obj = _bola("ojo_" + sufijo, centro, (r, r, r), k, 48)
+    mira = Vector((lado * 0.14, 0.99, 0.02)).normalized()
+    brillos = [(Vector((0.34, 0.86, 0.38)).normalized(), 0.17), (Vector((-0.22, 0.95, -0.22)).normalized(), 0.08)]
+    iris = forma.hex_a_srgb(paleta.get("ojo", PALETA["ojo"]))
+    atributo = obj.data.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+
+    for i, vertice in enumerate(obj.data.vertices):
+        d = (vertice.co / k - centro).normalized()
+        angulo = math.degrees(d.angle(mira))
+        rgb = (0.50, 0.40, 0.36) if angulo > 64 else (0.035, 0.018, 0.012) if angulo < 31 else iris
+
+        if 58 < angulo <= 64:
+            rgb = (0.10, 0.05, 0.03)
+
+        if any(math.degrees(d.angle(b)) < math.degrees(t) for b, t in brillos):
+            rgb = (0.97, 0.97, 1.0)
+
+        atributo.data[i].color = (*(forma.lineal(c) for c in rgb), 1.0)
+
+    for poligono in obj.data.polygons:
+        poligono.use_smooth = True
+
+    obj.data.materials.append(material)
+    _pegar(obj, esqueleto, _todo_a(obj, "cabeza"))
+    return obj
+
+
+def _parpado(lado, k):
+    """Media cáscara sobre el ojo: en reposo tapa la parte de arriba (mirada tierna); al girar, parpadea."""
+    centro = Vector(forma.a_mundo((lado * forma.OJO[0], forma.OJO[1], forma.OJO[2])))
+    r = forma.RADIO_OJO * forma.ESCALA_CABEZA * 1.13
+
+    def punto(u, v):
+        azimut = math.radians(-100 + 200 * u)                   # alrededor del ojo, mirando a +y
+        altura = math.radians(30 + 110 * v)           # pasa por arriba: al cerrar no deja hueco
+        p = centro + Vector((math.sin(azimut) * math.cos(altura), math.cos(azimut) * math.cos(altura), math.sin(altura))) * r
+        return tuple(p * k)
+
+    obj = _rejilla("parpado_d" if lado > 0 else "parpado_i", 11, 17, punto)
+    grueso = obj.modifiers.new("grueso", "SOLIDIFY")
+    grueso.thickness, grueso.offset = 0.004 * k, 1.0
+    _aplicar_modificadores(obj)
     return obj
 
 
 def _borrar_anteriores():
-    """Quita solo lo «Boxer_…» de una corrida anterior (objetos, mallas, materiales); el resto de la escena no se toca."""
+    """Quita solo lo «Boxer_…» de una corrida anterior; el resto de la escena no se toca."""
     try:
-        bpy.ops.object.mode_set(mode="OBJECT")  # los operadores fallan en modo edición
+        bpy.ops.object.mode_set(mode="OBJECT")
     except (RuntimeError, AttributeError):
         pass
 
     for obj in [o for o in bpy.data.objects if o.name.startswith(PREFIJO)]:
         bpy.data.objects.remove(obj, do_unlink=True)
 
-    # También sus mallas y materiales, para que repetir la corrida no acumule datos huérfanos en el .blend.
-    for coleccion in (bpy.data.meshes, bpy.data.materials):
-        for dato in [d for d in coleccion if d.name.startswith(PREFIJO)]:
+    nombres = set(anim.CLIPS)
+
+    for coleccion in (bpy.data.meshes, bpy.data.materials, bpy.data.armatures, bpy.data.actions):
+        for dato in [d for d in coleccion if d.name.startswith(PREFIJO) or (coleccion is bpy.data.actions and d.name in nombres)]:
             coleccion.remove(dato)
 
 
-def construir(parametros=None, paleta=None):
-    """Arma el boceto en la escena abierta. Devuelve los nombres de los objetos creados, o [] si no hay Blender.
+def _animar(esqueleto, k):
+    """Una acción por clip, cada una en su pista NLA (así salen con su nombre en el glTF)."""
+    for pose in esqueleto.pose.bones:
+        pose.rotation_mode = "QUATERNION"
 
-    Ejes: x = ancho, y = hacia el frente del perro (la cola queda en −y), z = arriba; el suelo es z = 0.
-    """
+    datos = esqueleto.animation_data_create()
+
+    for nombre in anim.CLIPS:
+        _, pistas = anim.clip(nombre)
+        accion = bpy.data.actions.new(nombre)
+        datos.action = accion
+
+        for hueso, claves in pistas.items():
+            pose = esqueleto.pose.bones[hueso]
+            reposo = pose.bone.matrix_local.to_quaternion()
+            anterior = None
+
+            for cuadro, giro, mover in claves:
+                mundo = Euler([math.radians(g) for g in giro], "XYZ").to_quaternion()
+                local = reposo.inverted() @ mundo @ reposo
+
+                if anterior is not None:
+                    local.make_compatible(anterior)
+
+                anterior = local
+                pose.rotation_quaternion = local
+                pose.keyframe_insert("rotation_quaternion", frame=cuadro)
+
+                if any(any(m) for _, _, m in claves):
+                    pose.location = reposo.inverted() @ (Vector(mover) * k)
+                    pose.keyframe_insert("location", frame=cuadro)
+
+        datos.action = None
+
+        for pose in esqueleto.pose.bones:
+            pose.rotation_quaternion, pose.location = (1, 0, 0, 0), (0, 0, 0)
+
+        pista = datos.nla_tracks.new()
+        pista.name = nombre
+        pista.strips.new(nombre, 0, accion)
+        pista.mute = True
+
+    bpy.context.scene.render.fps = anim.FPS
+
+
+def construir(parametros=None, paleta=None):
+    """Arma la boxer en la escena abierta. Devuelve los nombres de los objetos creados, o [] si no hay Blender."""
     if bpy is None:
         print("boxer_blender: esto solo corre dentro de Blender (no hay bpy); no se hizo nada.")
         return []
 
     m = medidas(parametros)
-    col = dict(PALETA)
-    col.update(paleta or {})
+    k = m["largo"]
+    col = {**PALETA, **(paleta or {})}
     _borrar_anteriores()
 
-    mats = {nombre: _material(nombre, valor) for nombre, valor in col.items()}
-    creados = []
+    pelo = _material("pelo", 0.72, 0.25)
+    humedo = _material("humedo", 0.48, 0.4)
+    vidrio = _material("ojo", 0.06, 0.9)
+    esqueleto = _esqueleto(k, parametros)
+    creados = [esqueleto]
 
-    largo, alto, ancho = m["largo"], m["alto"], m["ancho"]
-    pata = alto * 0.45                      # alto de las patas: casi la mitad de la altura a la cruz
-    z_torso = pata + (alto - pata) * 0.45   # centro del torso
-    rx, ry = ancho / 2, largo / 2
+    for nombre, lista in forma.formas(parametros).items():
+        obj = _malla_fundida(nombre, lista, k)
 
-    # Cuerpo: torso, pecho (más ancho, adelante) y vientre (peso).
-    creados.append(_esfera("cuerpo", (0, 0, z_torso), (rx * 0.9, ry, (alto - pata) * 0.5), mats["pelaje"]))
-    creados.append(_esfera("pecho", (0, ry * 0.55, z_torso - alto * 0.02), (rx, ry * 0.45, (alto - pata) * 0.55), mats["pelaje"]))
-    creados.append(_esfera("vientre", (0, -ry * 0.1, z_torso - m["panza"] * 0.5), (rx * 0.8, ry * 0.7, (alto - pata) * 0.4 + m["panza"] * 0.3), mats["pelaje_claro"]))
-    creados.append(_esfera("pecho_blanco", (0, ry * 0.55, z_torso - alto * 0.06), (rx * 0.55, ry * 0.5, (alto - pata) * 0.45), mats["blanco"]))
+        if nombre == "cuerpo":
+            _surcos(obj, k)
 
-    # Cuatro patas (del = delantera, tra = trasera; d/i = derecha/izquierda DEL PERRO, que mira a +y, así que x>0 es su
-    # derecha): cilindros; las de adelante llevan un «dedo» blanco (ajusta cuáles según las fotos).
-    for nombre, lado, y in (("pata_del_d", 1, 0.55), ("pata_del_i", -1, 0.55), ("pata_tra_d", 1, -0.6), ("pata_tra_i", -1, -0.6)):
-        x = lado * rx * 0.62
-        creados.append(_cilindro(nombre, (x, y * ry, pata / 2), ancho * 0.11, pata, (0, 0, 0), mats["pelaje"]))
-        creados.append(_esfera(nombre + "_pie", (x, y * ry + ancho * 0.03, ancho * 0.07), (ancho * 0.12, ancho * 0.16, ancho * 0.07),
-                               mats["blanco"] if y > 0 else mats["pelaje"]))
+        pesos = [forma.pesos(tuple(v.co / k), lista) for v in obj.data.vertices]
+        creados.append(_acabar(obj, esqueleto, nombre, k, col, humedo if nombre == "nariz" else pelo, pesos))
 
-    # Cabeza: cuadrada y grande; cuello corto y grueso.
-    cab = m["cabeza"]
-    y_cab = ry + cab * 0.35
-    z_cab = alto * 0.95
-    creados.append(_cilindro("cuello", (0, ry * 0.8, z_cab - cab * 0.35), ancho * 0.24, cab * 0.9, (-0.9, 0, 0), mats["pelaje"]))
-    creados.append(_esfera("cabeza", (0, y_cab, z_cab), (cab * 0.5, cab * 0.5, cab * 0.5), mats["pelaje"]))
-
-    # Hocico corto con máscara negra, encanecido encima (asoma por arriba del hocico) y mentón que adelanta (prognatismo).
-    y_hoc = y_cab + cab * 0.42
-    creados.append(_esfera("hocico", (0, y_hoc, z_cab - cab * 0.12), (cab * 0.34, m["hocico"], cab * 0.25), mats["mascara"]))
-    creados.append(_esfera("hocico_cano", (0, y_hoc + m["hocico"] * 0.1, z_cab - cab * 0.02), (cab * 0.3, m["hocico"] * 0.75, cab * 0.2), mats["encanecido"]))
-    creados.append(_esfera("menton", (0, y_hoc + m["prognatismo"] + m["hocico"] * 0.55, z_cab - cab * 0.3), (cab * 0.22, m["hocico"] * 0.5, cab * 0.1), mats["encanecido"]))
-    creados.append(_esfera("nariz", (0, y_hoc + m["hocico"] * 0.95, z_cab - cab * 0.08), (cab * 0.1, cab * 0.06, cab * 0.07), mats["nariz"]))
-
-    # Belfos colgantes: dos bultos a los lados de la boca.
-    for lado in (1, -1):
-        creados.append(_esfera(f"belfo_{'d' if lado > 0 else 'i'}", (lado * cab * 0.3, y_hoc + m["hocico"] * 0.2, z_cab - cab * 0.32),
-                               (cab * 0.1, m["hocico"] * 0.6, cab * 0.1), mats["nariz"]))
-
-    # Ojos grandes, café oscuro, con la máscara negra alrededor (el aro).
     for lado in (1, -1):
         sufijo = "d" if lado > 0 else "i"
-        x, y, z = lado * cab * 0.24, y_cab + cab * 0.4, z_cab + cab * 0.08
-        creados.append(_esfera(f"mascara_ojo_{sufijo}", (x, y - cab * 0.01, z), (cab * 0.12, cab * 0.07, cab * 0.1), mats["mascara"]))
-        creados.append(_esfera(f"ojo_{sufijo}", (x, y + cab * 0.02, z), (cab * 0.075, cab * 0.05, cab * 0.07), mats["ojo"]))
+        oreja = _oreja(lado, k, m, parametros)
+        # El nacimiento de la oreja sigue a la cabeza; lo que cuelga, a su hueso.
+        pesos = [[("cabeza", 1 - t), (f"oreja_{sufijo}", t)] for t in
+                 (forma.paso(1.010, 0.950, forma.a_cabeza(tuple(v.co / k))[2]) for v in oreja.data.vertices)]
+        creados.append(_acabar(oreja, esqueleto, "oreja", k, col, pelo, pesos))
+        creados.append(_ojo(lado, esqueleto, k, col, vidrio))
+        parpado = _parpado(lado, k)
+        creados.append(_acabar(parpado, esqueleto, "parpado", k, col, pelo, _todo_a(parpado, f"parpado_{sufijo}")))
 
-    # Orejas naturales, caídas, oscuras: «caida_oreja» las abre hacia afuera.
-    for lado in (1, -1):
-        sufijo = "d" if lado > 0 else "i"
-        x = lado * (cab * 0.5 + m["oreja"] * 0.05 + m["caida_oreja"] * m["oreja"] * 0.25)
-        creados.append(_esfera(f"oreja_{sufijo}", (x, y_cab - cab * 0.02, z_cab + cab * 0.2 - m["oreja"] * 0.3),
-                               (cab * 0.06, m["oreja"] * 0.4, m["oreja"] * 0.5), mats["orejas"]))
+    # Dentro de la boca: el paladar oscuro (con la cabeza) y la lengua (con la mandíbula).
+    for nombre, centro, radios, hueso, zona in (("paladar", (0, 0.655, 0.822), (0.052, 0.068, 0.012), "cabeza", "boca"),
+                                                ("lengua", (0, 0.675, 0.811), (0.032, 0.060, 0.008), "mandibula", "lengua")):
+        obj = _bola(nombre, forma.a_mundo(centro), tuple(r * forma.ESCALA_CABEZA for r in radios), k)
+        creados.append(_acabar(obj, esqueleto, zona, k, col, humedo, _todo_a(obj, hueso)))
 
-    # Cola larga, sin cortar: una cadena de segmentos que sale alta y baja en curva.
-    segmentos = 6
-    largo_seg = m["cola"] / segmentos
-    y_c, z_c = -ry * 0.95, z_torso + (alto - pata) * 0.35
-
-    for i in range(segmentos):
-        radio = ancho * 0.045 * (1 - 0.6 * i / segmentos)
-        creados.append(_esfera(f"cola_{i}", (0, y_c, z_c), (radio, largo_seg * 0.65, radio), mats["pelaje"]))
-        y_c -= largo_seg * 0.8
-        z_c -= largo_seg * m["curva_cola"] * (0.3 + i / segmentos)
-
+    _animar(esqueleto, k)
     return [obj.name for obj in creados]
+
+
+def exportar(ruta=MODELO):
+    """Escribe el glTF binario (.glb) con el modelo, el esqueleto y las animaciones. Antes hay que construir()."""
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+
+    for obj in bpy.data.objects:
+        obj.select_set(obj.name.startswith(PREFIJO))
+
+    bpy.ops.export_scene.gltf(filepath=str(ruta), export_format="GLB", use_selection=True, export_yup=True,
+                              export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
+                              export_optimize_animation_size=True, export_cameras=False, export_lights=False)
+    return ruta
 
 
 if bpy is not None and __name__ == "__main__":
     construir()
+
+    if "--exportar" in sys.argv:
+        print("boxer_blender: exportado", exportar())
