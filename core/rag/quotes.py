@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from core import prompts
 from core.rag.library import FRAGMENT_HEADER, ORIGIN_PREFIX, QA_SUFFIX, WIKI_SUFFIX, Library, without_source
-from core.rag.tokens import tokenize
+from core.rag.tokens import ASKING, tokenize
 from tools.review_findings import clean_quote, locate_quote, squash
 
 # "- [core/brain.py:40-55] línea copiada". La etiqueta es opcional: sin ella, la
@@ -500,10 +500,6 @@ def from_outside(tags: list) -> list:
     """El aviso de que viene de Wikipedia o de Stack Exchange, no de sus proyectos."""
     notices = [(WIKI_SUFFIX, prompts.FROM_WIKIPEDIA), (QA_SUFFIX, prompts.FROM_QA)]
     return [notice for suffix, notice in notices if any(suffix in tag for tag in tags)]
-
-
-# Lo que dice cómo se pregunta, no qué se busca.
-ASKING = "dime explica explicame sirve hace hacer puedo significa definicion sabes what how does"
 
 
 def has_term(shown: list, questions) -> bool:

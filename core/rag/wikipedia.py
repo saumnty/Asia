@@ -12,7 +12,7 @@ from core.rag.embedder import OllamaEmbedder
 from core.rag.embedding_cache import EmbeddingCache
 from core.rag.library import ENGLISH_SOURCE, WIKI_SUFFIX
 from core.rag.retriever import CANDIDATES, Hit, merge
-from core.rag.tokens import WORD, tokenize
+from core.rag.tokens import ASKING, WORD, tokenize
 from core.rag.word_index import ENGLISH, SPANISH, inverse_frequency
 
 ARTICLES = 3
@@ -224,7 +224,27 @@ def wikipedia_hits(question: str, source, n_results=5, embedder=None, translated
     archive = Archive(str(Path(source.path)))
     text, language, pages = zim_pages(archive, source, question, translated, keywords)
     fragments = article_fragments(archive, source, pages, text, language)
-    return rank_fragments(fragments, searches_for(question, source, translated), n_results, embedder)
+    searches = searches_for(question, source, translated)
+    return definition_first(rank_fragments(fragments, searches, len(fragments), embedder), fragments, searches)[:n_results]
+
+
+def definition_first(hits: list, fragments: list, searches: list) -> list:
+    """hits con la definición delante: el principio del artículo que se titula justo como lo que se pregunta.
+
+    Sin esto, «qué es X» podía enseñar la historia de X: todos los fragmentos de su artículo comparten las palabras
+    de la pregunta y los vectores no saben cuál define. Una pregunta con algo más («cuándo se descubrió X») no cambia.
+    """
+    for text, language in searches:
+        asked = set(tokenize(text, language)) - set(tokenize(ASKING, language))
+
+        for key, document, metadata in fragments:
+            # El primero de cada artículo que casa es su principio (closest_chunks lo pone delante).
+            if asked and set(tokenize(metadata["label"], language)) == asked:
+                # Puede no haber pasado el corte de candidatos: entonces se añade.
+                lead = next((hit for hit in hits if hit.document == document), None) or Hit(document, metadata, coverage=1.0)
+                return [lead] + [hit for hit in hits if hit.document != document]
+
+    return hits
 
 
 def searches_for(question: str, source, translated: str) -> list:

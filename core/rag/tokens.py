@@ -41,6 +41,10 @@ def stem(token: str, language: str = "spanish") -> str:
     return stemmer(language).stemWord(token)
 
 
+# Lo que dice cómo se pregunta, no qué se busca.
+ASKING = "dime explica explicame sirve hace hacer puedo significa definicion sabes what how does"
+
+
 def tokenize(text: str, language: str = "spanish") -> list:
     tokens = []
 
