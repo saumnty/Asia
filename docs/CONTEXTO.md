@@ -1,4 +1,4 @@
-# Contexto de Asia · 31-dic-2026
+# Contexto de Asia · 1-ene-2027
 
 Respóndeme en español.
 
@@ -52,6 +52,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   1.0 en el ROADMAP.
 
 ## Estado
+- 1-ene-2027, rama `avatar-realista` (desde `noche-30dic`), sin push: la bóxer en 3D según las fotos (modelo por código con esqueleto y cinco animaciones, glTF), en la app con three.js 0.188.0 local y en `dist\AsiaAvatar.exe`; la boca sigue el volumen de la voz de Piper; `listen` y `respond` publican escuchando/pensando. MCP de Blender instalado (solo desarrollo, `docs/avatar/BLENDER_MCP.md`) y pywebview. «qué es X» en Wikipedia enseña primero la definición (buscar-04). El nodo Principled ya se buscaba por tipo (3bf5cf5). Revisión Opus 5.6: 0 altas, 3 medias y 8 bajas; arregladas salvo puerto fijo y suplantación del 8765 (anotadas en `docs/avatar/APP.md`). Falta tu prueba con voz real.
 - 31-dic (fallos del examen, 24/30), rama `noche-30dic`, sin push, sin instalar ni usar red, `settings.json` sin tocar: «recuérdame en N minutos / mañana a las H que X» programa un recordatorio con la confirmación de `/programar`; «cuántos días faltan / cuánto falta para <fecha>» se calcula en código; «busca en la biblioteca X» suma la enciclopedia si X no es de tus proyectos; «escribe una función…» sin archivo enseña el código en el chat; `/buscar` no dice «No encontré una respuesta directa» si los fragmentos traen lo buscado; el examen acepta cambia/guardar y un diff que compile. pytest completo: 10 603 pasan (3 saltadas) y sin capa Windows 10 528 (78 saltadas). El examen no se ha vuelto a correr con el modelo real.
 - 30-dic (maratón nocturna), rama `noche-30dic` desde `arreglos-2-1`, sin push, `main`, `settings.json` y `defaults.json` sin tocar, nada instalado ni enviado: examen local de 30 pedidos (scripts/examen, sin correr contra Ollama), diagnóstico de L15, R16, R24, V05, V06 y L30 en `logs/diagnostico.jsonl`, capa `core/plataforma` (simulado sin Windows; Linux real sin probar), diseño de proactiva (2x_DISENO §34) e inventario de ramas. Ver docs/planes/RESUMEN_NOCHE_30dic.md.
 - 29-dic (arreglos de pruebas 2.1), rama `arreglos-2-1` desde `integracion-x2`, sin push, `main`, `settings.json` y `defaults.json` sin tocar, nada instalado ni enviado: fallos de los bloques 1 a 3 y voz V01 a V09 arreglados (proveedores, aprender, bots, modo código, app, voz, laboratorio), más 13 hallazgos de la revisión Opus; pytest completo en ambos modos, 10 505 pasan. Sin probar en tu equipo (docs/planes/RESUMEN_NOCHE_arreglos.md).
@@ -562,6 +563,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   de la TV, Wake-on-LAN; diseño en 2x_DISENO.md, sección 14. Sin código ni dependencias.
 
 ### HECHO
+- 1-ene: 🔄 rama `avatar-realista`: bóxer realista animada, ventana propia (.exe) y definición primero en Wikipedia; falta tu prueba.
 - 31-dic: 🔄 rama `noche-30dic`: los seis fallos del examen (recordatorios, días que faltan, biblioteca, código en el chat, fragmentos y criterios del examen).
 - 30-dic: 🔄 rama `noche-30dic` (sin push): examen local, diagnóstico, capa de plataforma, diseño de proactiva y RAMAS.md.
 - 29-dic: 🔄 rama `arreglos-2-1` (sin push): arreglos de tus pruebas 2.1; Ctrl+F8 para hablar; Gemini CLI fuera (Google ya no deja entrar) con respaldo a AI Studio.
@@ -677,6 +679,7 @@ audio de Windows desactivadas y volumen de entrada al 100. iPhone.
   se revisa tras v2.0.
 
 ## Pendientes míos
+- 1-ene: probar `AsiaAvatar.exe` con Asia encendida y voz; mirar el modelo junto a la perrita y decir qué cambiar (`docs/avatar/APP.md`).
 - 31-dic: volver a correr scripts\examen\examen_qwen.ps1 y comparar con 24/30; decidir si `/buscar X` (sin «en wikipedia») debe consultar también Wikipedia.
 - 30-dic: correr scripts\examen\examen_qwen.ps1; pytest en Ubuntu (docs/MULTIPLATAFORMA.md); contestar las preguntas de 2x_DISENO §34.12; mirar docs/planes/RAMAS.md antes de borrar ramas.
 - Repetir en `arreglos-2-1` las filas 🔁 de `docs/planes/PRUEBAS_2_1.md` y decidir si la fusionas.

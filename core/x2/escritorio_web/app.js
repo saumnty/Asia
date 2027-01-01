@@ -9,6 +9,7 @@ const CLAVE = "asia_token", QUIETO = "asia_quieto";
 const lienzo = $("lienzo");
 const formas = { orbe: new Orbe(lienzo), boxer: new Boxer(lienzo) };
 let reposo = 0, sondeando = false;
+let dicho = "libre", hastaVoz = 0, finVoz = 0;       // el último estado publicado y hasta cuándo suena la voz
 const formaPedida = (location.hash.match(/forma=(orbe|boxer)/) || [])[1];      // lo pide la ventana de la bóxer (.exe)
 let ignorados = 0, cortes = 0;      // para el diagnóstico: mensajes no enviados y envíos cortados
 let forma = "orbe", ultimo = 0, enChat = false, sondeo = 0, vista = "conversacion", caida = false, ultima = null;
@@ -68,13 +69,25 @@ async function sondear() {
   conexion("Conectada", true);
   ignorados -= i; cortes -= c;
   if (caida) { caida = false; if (!enChat) ponerEstado("libre"); }
+  // El primer sondeo trae el historial: solo vale el último estado; ni voces viejas, ni saltos, ni formas de antes.
+  const primero = ultimo === 0;
   ultimo = r.datos.ultimo;
   for (const e of r.datos.eventos) {
-    if (e.tipo === "estado" && !enChat) ponerEstado(e.datos.estado);
-    else if (e.tipo === "voz") formas.boxer.voz(e.datos);
-    else if (e.tipo === "forma") ponerForma(e.datos.forma);
-    else if (e.tipo === "aviso") { aviso(e.datos.texto); formas.boxer.saltar(); }
+    if (e.tipo === "estado") { dicho = e.datos.estado; if (!primero && !enChat && Date.now() >= hastaVoz) ponerEstado(dicho); }
+    else if (e.tipo === "voz") { if (!primero) sonar(e.datos); }
+    else if (e.tipo === "forma") { if (!primero) ponerForma(e.datos.forma); }
+    else if (e.tipo === "aviso") { aviso(e.datos.texto); if (!primero) formas.boxer.saltar(); }
   }
+  if (primero && !enChat) ponerEstado(dicho);
+}
+
+// La voz de Asia: la bóxer mueve la boca y mientras dura se ve «Hablando» (también en el orbe).
+function sonar(datos) {
+  formas.boxer.voz(datos);
+  const dura = (datos.niveles || []).length * datos.paso || 0;
+  hastaVoz = Date.now() + dura; clearTimeout(finVoz);
+  if (dura && !enChat) ponerEstado("hablando");
+  finVoz = setTimeout(() => { if (!enChat) ponerEstado(dicho); }, dura);
 }
 
 // ---------------------------------------------------------------- chat

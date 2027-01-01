@@ -1,4 +1,5 @@
 """La ventana de la boxer: la boca sigue a la voz, los estados llegan a la app y el .exe solo sirve sus archivos."""
+import http.client
 import sys
 import threading
 import urllib.error
@@ -132,26 +133,55 @@ def test_reconoce_a_asia_solo_si_contesta_su_app():
     assert not app.asia_encendida(lambda *a, **k: R(b"otra cosa"))
     assert not app.asia_encendida(apagada)
 
+    def bloqueada(*a, **k):
+        raise urllib.error.HTTPError("u", 429, "bloqueado", None, None)
+
+    def no_es_http(*a, **k):
+        raise http.client.BadStatusLine("basura")
+
+    assert app.asia_encendida(bloqueada) is None
+    assert app.asia_encendida(no_es_http) is False
+
 
 def test_cambia_a_asia_cuando_aparece_y_vuelve_cuando_se_apaga():
-    respuestas = iter([False, True, True, False, True, False, False])
+    respuestas = iter([False, True, False, False, None, True, False, False, None, False])
     cargadas = []
     cerrada = threading.Event()
 
     def encendida():
-        valor = next(respuestas, None)
+        valor = next(respuestas, "fin")
 
-        if valor is None:
+        if valor == "fin":
             cerrada.set()
+            return None
 
-        return bool(valor)
+        return valor
 
     app.vigilar(SimpleNamespace(load_url=cargadas.append), cerrada, "http://local/", encendida=encendida, cada=0)
 
-    assert cargadas == [f"{app.ASIA}/#forma=boxer", "http://local/"]      # un fallo suelto no cambia de página
+    assert cargadas == [f"{app.ASIA}/#forma=boxer", "http://local/"]      # hacen falta tres faltas seguidas; un error no cuenta
 
 
 def test_el_exe_no_arrastra_el_resto_de_asia():
     fuente = (es.WEB.parent / "avatar_app.py").read_text(encoding="utf-8")
 
     assert "from core" not in fuente and "import core" not in fuente
+
+
+def test_cortar_justo_al_empezar_deja_la_boca_quieta(bus, monkeypatch):
+    altavoz = Speaker()
+    monkeypatch.setitem(sys.modules, "sounddevice",
+                        SimpleNamespace(play=lambda *a: altavoz.stop(), wait=lambda: None, stop=lambda: None))
+    altavoz.play(np.full(2205, 0.3, dtype="float32"), 22050)
+
+    assert eventos(bus, "voz")[-1]["niveles"] == []
+
+
+def test_la_app_no_repite_el_historial_y_el_lienzo_no_tapa_el_orbe():
+    app_js = (es.WEB / "app.js").read_text(encoding="utf-8")
+    boxer_js = (es.WEB / "boxer.js").read_text(encoding="utf-8")
+
+    assert "const primero = ultimo === 0;" in app_js and "if (!primero) sonar(e.datos)" in app_js
+    assert "if (!primero) ponerForma" in app_js and 'ponerEstado("hablando")' in app_js
+    assert "lienzo.hidden = true" in boxer_js and "!(this.salto > 0)" in boxer_js
+    assert 'PLANO[this.quieto ? "reposo" : this.clip]' in boxer_js

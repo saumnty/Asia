@@ -1,5 +1,6 @@
 """Micrófono y altavoz con sounddevice. El audio solo vive en memoria."""
 import queue
+import sys
 from contextlib import contextmanager
 
 import numpy as np
@@ -123,23 +124,33 @@ class FrameReader:
 def _a_la_app(audio=None, frecuencia=0):
     """La boca del avatar sigue a la voz (solo si el servicio de la app está encendido). Nunca rompe el sonido."""
     try:
-        from core.x2 import escritorio
-        escritorio.publicar_voz(audio, frecuencia)
+        escritorio = sys.modules.get("core.x2.escritorio")      # sin cargar: no hay servicio, no se importa nada
+
+        if escritorio is not None:
+            escritorio.publicar_voz(audio, frecuencia)
     except Exception:
         pass
 
 
 class Speaker:
+    _cortes = 0     # cuántas veces se ha cortado: un corte justo al empezar no deja la boca moviéndose
+
     def play(self, audio: np.ndarray, sample_rate: int):
         """Reproduce y espera a que termine."""
         import sounddevice as sd
 
+        cortes = self._cortes
         sd.play(audio, sample_rate)
         _a_la_app(audio, sample_rate)
+
+        if cortes != self._cortes:
+            _a_la_app()
+
         sd.wait()
 
     def stop(self):
         import sounddevice as sd
 
+        self._cortes += 1
         sd.stop()
         _a_la_app()

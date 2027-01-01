@@ -1011,8 +1011,11 @@ def show_state(window, state, levels=()):
         send(state, levels)
 
     try:        # la app de escritorio de 2.x sigue a la voz (no hace nada si el servicio está apagado)
-        from core.x2 import escritorio
-        escritorio.publicar_estado(state)
+        # Si nadie cargó el módulo, no hay servicio encendido: no se importa nada (antes de abrir el micrófono cuenta).
+        escritorio = sys.modules.get("core.x2.escritorio")
+
+        if escritorio is not None:
+            escritorio.publicar_estado(state)
     except Exception:
         pass
 

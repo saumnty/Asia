@@ -35,7 +35,7 @@ export class Boxer {
     return this.habla.niveles[i] / 100;
   }
 
-  saltar() { if (this.modo === "3d") this.salto = this.acciones.saltar.getClip().duration; }
+  saltar() { if (this.modo === "3d" && !(this.salto > 0)) this.salto = this.acciones.saltar.getClip().duration; }
 
   tamano() {
     const r = this.lienzo3d && this.modo === "3d" ? this.lienzo3d.getBoundingClientRect() : this.lienzo.getBoundingClientRect();
@@ -67,6 +67,7 @@ export class Boxer {
     this.THREE = THREE;
     const lienzo = document.createElement("canvas");
     lienzo.setAttribute("role", "img"); lienzo.setAttribute("aria-label", "Bóxer de Asia");
+    lienzo.hidden = true;      // si cambiaste al orbe mientras cargaba, no lo tapa; empezar() lo muestra
     this.lienzo.after(lienzo); this.lienzo3d = lienzo;
     this.pintor = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true });
     this.pintor.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -166,7 +167,7 @@ diffuseColor.rgb *= 0.90 + 0.20 * hebra + 0.06 * capa;`);
       cabeza.h.quaternion.multiply(new this.THREE.Quaternion().setFromAxisAngle(cabeza.eje, 0.11 * this.boca));
     }
 
-    const p = PLANO[this.clip], k = this.quieto ? 1 : Math.min(1, dt * 3.5);
+    const p = PLANO[this.quieto ? "reposo" : this.clip], k = this.quieto ? 1 : Math.min(1, dt * 3.5);
     this.mira.lerp(new this.THREE.Vector3(...p.mira), k);
     this.dist += (p.dist - this.dist) * k; this.giro += (p.giro - this.giro) * k; this.altura += (p.alto - this.altura) * k;
     // La perra se gira sobre sí misma; la cámara sigue el punto que mira (la cabeza queda adelante al girar).

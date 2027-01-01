@@ -6,15 +6,18 @@
 
 A propósito solo usa la biblioteca estándar y pywebview: el .exe no lleva el resto de Asia, ni tus datos.
 """
+import http.client
 import os
 import sys
 import threading
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ASIA = "http://127.0.0.1:8765"
 CADA = 3        # segundos entre una mirada y otra a Asia
+FALTAS = 3      # miradas seguidas sin contestar para dejar su app (un equipo cargado por el modelo tarda)
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".glb": "model/gltf-binary"}
 SEGURIDAD = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
@@ -69,32 +72,37 @@ def servir(web: Path) -> ThreadingHTTPServer:
     return servidor
 
 
-def asia_encendida(abrir=None) -> bool:
-    """True si en el puerto de Asia contesta su app (sin proxy: es este equipo)."""
+def asia_encendida(abrir=None) -> bool | None:
+    """True si en el puerto de Asia contesta su app (sin proxy: es este equipo). None: algo contesta con un error
+    (Asia bloquea un minuto tras varios códigos malos): ni aparece ni desaparece."""
     abrir = abrir or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
     try:
-        with abrir(f"{ASIA}/static/boxer.js", timeout=1) as respuesta:
+        with abrir(f"{ASIA}/static/boxer.js", timeout=4) as respuesta:
             return b"class Boxer" in respuesta.read(200_000)
-    except (OSError, ValueError):
+    except urllib.error.HTTPError:
+        return None
+    except (OSError, ValueError, http.client.HTTPException):
         return False
 
 
 def vigilar(ventana, cerrada, local: str, encendida=asia_encendida, cada=CADA):
-    """Pasa a la app de Asia cuando aparece y vuelve a la perra sola cuando se apaga (dos miradas sin ella)."""
+    """Pasa a la app de Asia cuando aparece y vuelve a la perra sola cuando se apaga (FALTAS miradas sin ella)."""
     en_asia, faltas = False, 0
 
     while not cerrada.wait(cada):
-        if encendida():
+        estado = encendida()
+
+        if estado:
             faltas = 0
 
             if not en_asia:
                 en_asia = True
                 ventana.load_url(f"{ASIA}/#forma=boxer")
-        elif en_asia:
+        elif en_asia and estado is not None:
             faltas += 1
 
-            if faltas >= 2:
+            if faltas >= FALTAS:
                 en_asia = False
                 ventana.load_url(local)
 
